@@ -1,0 +1,60 @@
+"""El formato de las contribuciones."""
+import unittest
+
+from contribuir import MARCAS, Ficha, FichaMal, Vista, archivos, comprueba, ejecuta, enlace, escribe, lee, rellena, repasa
+
+
+def una(**k):
+    d = dict(lenguaje="python", codigo="n = int(input())\na = [0] * n\nfor i in range(n):\n    a[i] = i\nprint(sum(a))\n", titulo="Suma: fácil", problema="https://cses.fi/problemset/task/1083",
+             autor="SebasMusk", entrada="4\n\n")
+    return Ficha(**{**d, **k})
+
+
+class Formato(unittest.TestCase):
+    def test_ida_y_vuelta(self):
+        for len_ in MARCAS:
+            f = una(lenguaje=len_, entrada="3\n  con sangría\n\núltima\n", salida="1\n", vistas={"uf.e": Vista("bosque", ("1d", "comprime"), "UF"), "g": Vista("lista")})
+            g = lee(escribe(f), f.nombre)
+            for c in ("lenguaje", "codigo", "titulo", "problema", "autor", "entrada", "salida", "vistas"):
+                self.assertEqual(getattr(f, c), getattr(g, c), c)
+
+    def test_nombres(self):
+        self.assertEqual(una().nombre, "cses-1083-sebasmusk.py")
+        self.assertEqual(una(problema="https://codeforces.com/contest/1167/problem/C", lenguaje="cpp").nombre, "cf-1167c-sebasmusk.cpp")
+        self.assertEqual(una(problema="").nombre, "suma-facil-sebasmusk.py")
+
+    def test_fichas_malas(self):
+        for texto in ("print(1)\n", '"""---\ntitulo: x\n', '"""---\ncolor: rojo\n---"""\n', '"""---\nvistas:\n  a = lista\n---"""\n'):
+            with self.assertRaises(FichaMal):
+                lee(texto, "x.py")
+        self.assertTrue(repasa(una(problema="javascript:alert(1)")))
+        self.assertTrue(repasa(una(autor="a b")))
+        self.assertTrue(repasa(una(titulo="")))
+        self.assertTrue(repasa(una(entrada='"""')))
+        self.assertTrue(repasa(una(vistas={"a": Vista("dibujo_que_no_existe")})))
+
+    def test_comprueba(self):
+        f = una()
+        rellena(f, ejecuta(f))
+        self.assertEqual((f.salida, f.vistas["a"].dibujo), ("6\n", "lista"))
+        self.assertEqual(comprueba(f), [])
+        f.salida = "7\n"
+        self.assertIn("la salida no coincide", comprueba(f)[0])
+        f.codigo = "print(1 / 0)\n"
+        self.assertIn("falla al ejecutarse, línea 1", comprueba(f)[0])
+
+    def test_enlace(self):
+        url, cabe = enlace(una())
+        self.assertTrue(cabe and url.startswith("https://github.com/") and "filename=corpus%2Fcses-1083-sebasmusk.py&value=" in url)
+        self.assertFalse(enlace(una(codigo="x = 1\n" * 3000))[1])
+
+    def test_corpus_legible(self):
+        for p in archivos():
+            with self.subTest(p.name):
+                f = lee(p.read_text(encoding="utf-8"), p.name)
+                self.assertEqual(repasa(f), [])
+                self.assertEqual(escribe(f), p.read_text(encoding="utf-8"))
+
+
+if __name__ == "__main__":
+    unittest.main()

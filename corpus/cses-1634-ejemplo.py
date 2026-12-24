@@ -1,0 +1,22 @@
+"""---
+titulo: Monedas: DP en una lista
+problema: https://cses.fi/problemset/task/1634
+autor: ejemplo
+vistas:
+  monedas: lista  # 1d fija list
+  dp: lista  # 1d list
+entrada: |
+  3 11
+  1 5 7
+salida: |
+  3
+---"""
+n, x = map(int, input().split())
+monedas = list(map(int, input().split()))
+INF = 10**9
+dp = [0] + [INF] * x
+for i in range(1, x + 1):
+    for c in monedas:
+        if c <= i:
+            dp[i] = min(dp[i], dp[i - c] + 1)
+print(dp[x] if dp[x] < INF else -1)

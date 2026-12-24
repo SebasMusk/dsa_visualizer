@@ -1,0 +1,54 @@
+/* ---
+titulo: Kruskal
+problema: https://cses.fi/problemset/task/1675
+autor: ejemplo
+vistas:
+  padre: bosque  # 1d identidad list raiz_igual salta
+  tam: lista  # 1d cuenta list
+  e: tabla  # structs
+entrada: |
+  6 8
+  1 2 4
+  1 3 3
+  2 3 1
+  2 4 7
+  3 4 6
+  4 5 2
+  5 6 5
+  4 6 8
+salida: |
+  17
+--- */
+#include <bits/stdc++.h>
+using namespace std;
+
+struct Arista {
+    int u, v, w;
+    bool operator<(const Arista& o) const { return w < o.w; }
+};
+
+int padre[100005], tam[100005];
+
+int busca(int x) {
+    while (x != padre[x]) x = padre[x];
+    return x;
+}
+
+int main() {
+    int n, m;
+    cin >> n >> m;
+    vector<Arista> e(m);
+    for (auto& [u, v, w] : e) cin >> u >> v >> w;
+    sort(e.begin(), e.end());
+    for (int i = 1; i <= n; i++) padre[i] = i, tam[i] = 1;
+    long long total = 0;
+    for (int i = 0; i < m; i++) {
+        int a = busca(e[i].u), b = busca(e[i].v);
+        if (a == b) continue;
+        if (tam[a] < tam[b]) swap(a, b);
+        padre[b] = a;
+        tam[a] += tam[b];
+        total += e[i].w;
+    }
+    cout << total << "\n";
+}

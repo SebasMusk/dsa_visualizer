@@ -1,0 +1,65 @@
+# Contribuir
+
+## Añadir una solución
+
+1. Abre el visualizador, pega tu solución y una entrada **pequeña** (con 6 u 8 elementos se ve
+   mejor que con 100) y ejecútala.
+2. Pulsa **Contribuir**. Comprueba que cada estructura se dibuja como toca y cambia lo que esté
+   mal: de ahí aprende el visualizador.
+3. Pulsa **Preparar** y luego **Proponer en GitHub**. Se abre GitHub con el archivo ya escrito:
+   *Propose new file* y *Create pull request*. No hace falta saber git.
+
+GitHub ejecuta el programa y comprueba que compila, que acaba bien y que da la salida que dice.
+Cuando alguien del club lo acepta, sale en la galería y mejora los dibujos de todo el mundo.
+
+Si prefieres hacerlo a mano, pon el archivo en `corpus/`, con la ficha al principio (mira
+cualquiera de los que hay), y:
+
+```
+python3 contribuir.py --arregla corpus/cf-1167c-tu-usuario.cpp
+```
+
+### Qué se puede enviar
+
+- Código **tuyo**. Si llevas una plantilla de otros (KACTL, la de tu equipo…), dilo en un comentario.
+- De concursos **ya terminados**. Nada de un concurso en marcha, ni aunque sea virtual.
+- Sin copiar el enunciado: pon el enlace. La entrada, mejor inventada por ti.
+- Aceptas que se comparta con la [licencia MIT](LICENSE).
+
+Dos soluciones distintas al mismo problema son bienvenidas. También corregir una que ya está: edita
+su archivo en GitHub y cambia el dibujo en `vistas`.
+
+## Añadir un dibujo
+
+Un dibujo es un archivo en `web/dibujos/`, y se apunta solo. El mínimo es este:
+
+```js
+Visor.dibujo({
+  id: 'puntos',                                   // el nombre que se guarda en las fichas
+  nombre: 'Puntos',                               // el que se lee en el desplegable
+  vale: v => Array.isArray(v) && v.every(p => Array.isArray(p) && p.length === 2),
+  alto: (v, ancho) => 200,                        // en píxeles
+  pinta(L, v, ctx) {                              // L es el lienzo; ctx.hl, lo que hay que resaltar
+    v.forEach(([x, y], i) => L.pon('circle', 'p' + i, {cx: 20 + 10 * x, cy: 180 - 10 * y, r: 5, fill: '#00d4d4'}));
+  },
+});
+```
+
+Cada elemento lleva un identificador (`'p' + i`): el lienzo lo reutiliza de un paso al siguiente y
+borra lo que no se vuelve a pintar. `L.red(nodos, aristas)` dibuja cualquier cosa con nodos y mueve
+los que cambian de sitio; `web/dibujos/grafos.js` es un buen ejemplo. Añade el `id` a `DIBUJOS`, en
+`vistas/reglas.py`, y su nombre a `NOMBRES`, en `galeria.py`.
+
+Para que se elija solo, añade una regla en `vistas/reglas.py`. Si el código hace algo que todavía no
+se detecta, el sitio es `vistas/hechos.py`, y sirve a la vez para C++ y Python.
+
+## Arreglar algo
+
+`python3 -m unittest` pasa las pruebas en un minuto. Si has encontrado un programa que se rompe al
+dibujarlo, añádelo a `tests/test_cpp.py` o a `tests/test_python.py`: aunque no sepas arreglarlo, ya
+es media solución.
+
+Para quien mantiene el repositorio: las pruebas ejecutan el código de cada propuesta en una máquina
+de GitHub de usar y tirar, sin permisos ni contraseñas. No cambies `pull_request` por
+`pull_request_target` en `.github/workflows/`: le daría al código de cualquiera permiso para
+escribir aquí.

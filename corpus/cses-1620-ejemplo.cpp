@@ -1,0 +1,44 @@
+/* ---
+titulo: Máquinas de una fábrica: buscar la respuesta
+problema: https://cses.fi/problemset/task/1620
+autor: ejemplo
+vistas:
+  k: lista  # 1d list
+entrada: |
+  3 7
+  3 2 5
+salida: |
+  8
+--- */
+#include <bits/stdc++.h>
+using namespace std;
+
+typedef long long ll;
+
+int n;
+ll t;
+vector<ll> k;
+
+bool llega(ll x) {
+    ll hechas = 0;
+    for (int i = 0; i < n; i++) {
+        hechas += x / k[i];
+        if (hechas >= t) return true;
+    }
+    return false;
+}
+
+int main() {
+    cin >> n >> t;
+    k.resize(n);
+    for (ll& x : k) cin >> x;
+    ll lo = 0, hi = 100, ans = -1;
+    while (lo <= hi) {
+        ll mid = (lo + hi) / 2;
+        if (llega(mid)) {
+            ans = mid;
+            hi = mid - 1;
+        } else lo = mid + 1;
+    }
+    cout << ans << "\n";
+}

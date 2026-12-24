@@ -1,0 +1,28 @@
+/* ---
+titulo: Contar palabras con un map
+autor: ejemplo
+vistas:
+  veces: mapa  # cuenta map mapa
+entrada: |
+  7
+  sol mar sol luna mar sol rio
+salida: |
+  sol 3
+--- */
+#include <bits/stdc++.h>
+using namespace std;
+
+int main() {
+    int n;
+    cin >> n;
+    map<string, int> veces;
+    for (int i = 0; i < n; i++) {
+        string s;
+        cin >> s;
+        veces[s]++;
+    }
+    string mejor;
+    for (auto& [s, c] : veces)
+        if (mejor.empty() || c > veces[mejor]) mejor = s;
+    cout << mejor << " " << veces[mejor] << "\n";
+}

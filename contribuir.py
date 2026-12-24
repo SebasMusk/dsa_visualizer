@@ -1,0 +1,258 @@
+"""contribuir.py — las soluciones del club, una por archivo, en corpus/.
+
+Cada archivo es el programa tal cual, con una ficha en un comentario al principio:
+
+    /* ---
+    titulo: News Distribution
+    problema: https://codeforces.com/problemset/problem/1167/C
+    autor: SebasMusk
+    vistas:
+      uf.e: bosque     # clase:UF 1d comprime list raiz_negativa salta
+    entrada: |
+      7 5
+      …
+    salida: |
+      4 4 1 4 4 2 2
+    --- */
+
+`vistas` es lo que enseña al visualizador: qué dibujo tiene cada variable (lo revisa quien
+contribuye) y, detrás de la almohadilla, las señales que había en el código (lo escribe la app).
+
+    python3 contribuir.py                    comprueba todo el corpus
+    python3 contribuir.py corpus/x.cpp       comprueba un archivo
+    python3 contribuir.py --arregla x.cpp    le escribe la salida, las vistas que falten y las señales
+"""
+from __future__ import annotations
+
+import re
+import sys
+import unicodedata
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Dict, Iterable, List, Optional, Tuple
+from urllib.parse import quote
+
+from traza import LENGUAJES, NoCompila, trazar
+from vistas.aprender import Consejero, Ejemplo
+from vistas.reglas import DIBUJOS
+
+REPO = "SebasMusk/dsa_visualizer"
+CORPUS = Path(__file__).resolve().parent / "corpus"
+MARCAS = {"cpp": ("/* ---", "--- */"), "python": ('"""---', '---"""')}
+CLAVES = ("titulo", "problema", "autor", "vistas", "entrada", "salida")
+MAX_CODIGO, MAX_ENTRADA, MAX_URL = 30_000, 5_000, 7_500
+JUECES = [(r"codeforces\.com/(?:problemset/problem|contest|gym)/(\d+)/(?:problem/)?(\w+)", "cf-{0}{1}"), (r"cses\.fi/problemset/\w+/(\d+)", "cses-{0}"),
+          (r"atcoder\.jp/contests/\w+/tasks/(\w+)", "at-{0}"), (r"kattis\.com/(?:\w+/)*problems/(\w+)", "kattis-{0}"), (r"leetcode\.com/problems/([\w-]+)", "lc-{0}"),
+          (r"aceptaelreto\.com/.*id=(\d+)", "aer-{0}"), (r"spoj\.com/problems/(\w+)", "spoj-{0}"), (r"usaco\.org/.*cpid=(\d+)", "usaco-{0}")]
+
+
+class FichaMal(ValueError):
+    """El archivo no tiene una ficha que se pueda leer."""
+
+
+@dataclass
+class Vista:
+    dibujo: str
+    senales: Tuple[str, ...] = ()
+    clase: str = ""
+
+
+@dataclass
+class Ficha:
+    lenguaje: str
+    codigo: str
+    titulo: str = ""
+    problema: str = ""
+    autor: str = ""
+    entrada: str = ""
+    salida: str = ""
+    vistas: Dict[str, Vista] = field(default_factory=dict)
+    archivo: str = ""
+
+    @property
+    def nombre(self) -> str:
+        """Nombre del archivo: juez y número si se reconoce el enlace, y si no, el título."""
+        base = next((f.format(*(g.lower() for g in m.groups())) for p, f in JUECES for m in [re.search(p, self.problema)] if m), "") or _llano(self.titulo) or "solucion"
+        return f"{base}-{_llano(self.autor) or 'anonimo'}{LENGUAJES[self.lenguaje]}"
+
+
+def _llano(s: str) -> str:
+    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", "-", s).strip("-")[:60]
+
+
+# ── Leer y escribir ───────────────────────────────────────────────────────────
+def escribe(f: Ficha) -> str:
+    ini, fin = MARCAS[f.lenguaje]
+    bloque = lambda t: "".join(f"  {x}".rstrip() + "\n" for x in t.rstrip("\n").split("\n"))      # noqa: E731
+    s = f"{ini}\ntitulo: {f.titulo}\n"
+    if f.problema:
+        s += f"problema: {f.problema}\n"
+    s += f"autor: {f.autor}\nvistas:\n"
+    for n, v in f.vistas.items():
+        nota = " ".join(([f"clase:{v.clase}"] if v.clase else []) + list(v.senales))
+        s += f"  {n}: {v.dibujo}" + (f"  # {nota}" if nota else "") + "\n"
+    s += f"entrada: |\n{bloque(f.entrada)}salida: |\n{bloque(f.salida)}{fin}\n"
+    return s + f.codigo.strip("\n") + "\n"
+
+
+def lee(texto: str, archivo: str = "") -> Ficha:
+    lenguaje = next((k for k, ext in LENGUAJES.items() if archivo.endswith(ext)), None) or ("cpp" if texto.lstrip().startswith("/*") else "python")
+    ini, fin = MARCAS[lenguaje]
+    lineas = texto.replace("\r\n", "\n").split("\n")
+    if lineas[0].strip() != ini or fin not in (x.strip() for x in lineas):
+        raise FichaMal(f"falta la ficha: el archivo tiene que empezar por «{ini}» y cerrarla con «{fin}»")
+    corte = next(i for i, x in enumerate(lineas) if x.strip() == fin)
+    f = Ficha(lenguaje, "\n".join(lineas[corte + 1:]).strip("\n") + "\n", archivo=archivo)
+    i = 1
+    while i < corte:
+        m = re.fullmatch(r"(\w+):\s*(.*)", lineas[i])
+        if not lineas[i].strip():
+            i += 1
+            continue
+        if not m or m.group(1) not in CLAVES:
+            raise FichaMal(f"línea {i + 1} de la ficha: «{lineas[i].strip()[:40]}». Solo puede haber: {', '.join(CLAVES)}")
+        clave, valor = m.groups()
+        i += 1
+        dentro: List[str] = []
+        while i < corte and (lineas[i].startswith("  ") or not lineas[i].strip()) and (clave == "vistas" or valor == "|"):
+            dentro.append(lineas[i][2:])
+            i += 1
+        if clave == "vistas":
+            for x in filter(str.strip, dentro):
+                v = re.fullmatch(r"([^:\s]+):\s*(\w+)\s*(?:#\s*(.*))?", x.strip())
+                if not v:
+                    raise FichaMal(f"vista mal escrita: «{x.strip()}». Es «variable: dibujo»")
+                nota = (v.group(3) or "").split()
+                f.vistas[v.group(1)] = Vista(v.group(2), tuple(s for s in nota if not s.startswith("clase:")), next((s[6:] for s in nota if s.startswith("clase:")), ""))
+        elif clave in ("entrada", "salida"):
+            setattr(f, clave, "\n".join(dentro).rstrip("\n") + "\n" if valor == "|" else valor + "\n")
+        else:
+            setattr(f, clave, valor.strip())
+    return f
+
+
+# ── Comprobar ─────────────────────────────────────────────────────────────────
+def repasa(f: Ficha) -> List[str]:
+    """Lo que se ve sin ejecutar nada."""
+    mal = []
+    if not f.titulo:
+        mal.append("falta el título")
+    if not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}", f.autor):
+        mal.append("falta tu usuario de GitHub en «autor»")
+    if f.problema and not re.fullmatch(r"https://[\w.-]+/[^\s\"'<>]*", f.problema):
+        mal.append("el enlace del problema tiene que empezar por https://")
+    if len(f.codigo) > MAX_CODIGO:
+        mal.append(f"el código pasa de {MAX_CODIGO // 1000} KB")
+    if len(f.entrada) > MAX_ENTRADA:
+        mal.append(f"la entrada pasa de {MAX_ENTRADA // 1000} KB: pon un caso pequeño, que se vea bien")
+    fin = MARCAS[f.lenguaje][1][-2:]
+    if any(fin in x for x in (f.titulo, f.entrada, f.salida)):
+        mal.append(f"el título, la entrada y la salida no pueden contener {fin}")
+    for n, v in f.vistas.items():
+        if v.dibujo not in DIBUJOS:
+            mal.append(f"no hay ningún dibujo que se llame «{v.dibujo}» ({n})")
+    return mal
+
+
+def ejecuta(f: Ficha, consejero: Optional[Consejero] = None) -> Dict[str, Any]:
+    return trazar(f.lenguaje, f.codigo, f.entrada, consejero=consejero)
+
+
+def comprueba(f: Ficha, traza: Optional[Dict[str, Any]] = None) -> List[str]:
+    """Todo: la ficha está bien, el programa compila, acaba sin errores y da la salida que dice."""
+    mal = repasa(f)
+    if mal:
+        return mal
+    try:
+        t = traza or ejecuta(f)
+    except NoCompila as e:
+        return [f"no compila: {e}"]
+    if t["error"]:
+        return [f"falla al ejecutarse, línea {t['error']['linea']}: {t['error']['mensaje']}"]
+    if t["truncada"]:
+        mal.append("da demasiados pasos: pon una entrada más pequeña")
+    if t["salida"].split() != f.salida.split():
+        mal.append(f"la salida no coincide: la ficha dice «{' '.join(f.salida.split())[:60]}» y el programa da «{' '.join(t['salida'].split())[:60]}»")
+    vistas = {n: d for n, d in t["variables"].items() if d.get("senales")}
+    for n in f.vistas:
+        if n not in vistas:
+            mal.append(f"el programa no tiene ninguna estructura que se llame «{n}»")
+    for n, d in vistas.items():
+        if n not in f.vistas:
+            mal.append(f"falta decir cómo se ve «{n}»")
+        elif sorted(f.vistas[n].senales) != d["senales"] or f.vistas[n].clase != d.get("clase", ""):
+            mal.append(f"las señales de «{n}» no están al día")
+    if any(x.startswith(("falta decir", "las señales")) for x in mal):
+        mal.append(f"se arregla solo con: python3 contribuir.py --arregla {f.archivo or 'archivo'}")
+    return mal
+
+
+def rellena(f: Ficha, traza: Dict[str, Any]) -> None:
+    """Pone la salida real, las señales de cada variable y un dibujo a las que no lo tengan."""
+    from vistas.aprender import con_reglas
+    f.salida = traza["salida"]
+    nuevas = {}
+    for n, d in traza["variables"].items():
+        if d.get("senales"):
+            ya = f.vistas.get(n)
+            nuevas[n] = Vista(ya.dibujo if ya else d.get("vista") or con_reglas(n, d["senales"]), tuple(d["senales"]), d.get("clase", ""))
+    f.vistas = nuevas
+
+
+# ── El corpus entero ──────────────────────────────────────────────────────────
+def archivos() -> List[Path]:
+    return sorted(p for ext in LENGUAJES.values() for p in CORPUS.glob(f"*{ext}"))
+
+
+def todas() -> List[Ficha]:
+    res = []
+    for p in archivos():
+        try:
+            res.append(lee(p.read_text(encoding="utf-8"), p.name))
+        except FichaMal:
+            pass                                     # lo cuenta la comprobación; la app sigue con el resto
+    return res
+
+
+def ejemplos(fichas: Optional[Iterable[Ficha]] = None) -> List[Ejemplo]:
+    """De qué aprende el visualizador: una variable revisada por alguien, con sus señales."""
+    return [Ejemplo(f.archivo, n, v.clase, v.senales, v.dibujo) for f in (todas() if fichas is None else fichas) for n, v in f.vistas.items() if v.senales]
+
+
+def consejero() -> Consejero:
+    return Consejero(ejemplos())
+
+
+def enlace(f: Ficha) -> Tuple[str, bool]:
+    """Página de GitHub con el archivo ya escrito. GitHub hace el fork y la petición de cambios
+    por ti. Si el código no cabe en la dirección, el segundo valor es False y hay que pegarlo."""
+    base = f"https://github.com/{REPO}/new/main?filename={quote('corpus/' + f.nombre, safe='')}"
+    larga = f"{base}&value={quote(escribe(f), safe='')}"
+    return (larga, True) if len(larga) <= MAX_URL else (base, False)
+
+
+def main(args: List[str]) -> int:
+    arregla = "--arregla" in args
+    rutas = [Path(a) for a in args if not a.startswith("--")] or archivos()
+    c, fallos = consejero(), 0
+    for p in rutas:
+        try:
+            f = lee(p.read_text(encoding="utf-8"), p.name)
+            t = ejecuta(f, c) if not repasa(f) else None
+            if arregla and t is not None:
+                rellena(f, t)
+                p.write_text(escribe(f), encoding="utf-8")
+            mal = comprueba(f, t)
+        except FichaMal as e:
+            mal = [str(e)]
+        except NoCompila as e:
+            mal = [f"no compila: {e}"]
+        fallos += bool(mal)
+        print(f"{'MAL' if mal else 'bien'}  {p.name}" + "".join(f"\n       {m}" for m in mal))
+    print(f"\n{len(rutas) - fallos} de {len(rutas)} bien")
+    return 1 if fallos else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

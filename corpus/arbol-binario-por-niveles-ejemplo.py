@@ -1,0 +1,42 @@
+"""---
+titulo: Árbol binario por niveles
+autor: ejemplo
+vistas:
+  valores: lista  # 1d fija list no_enteros
+  tree: arbol  # map mapa_hijos recorre_fila
+  hijos: lista  # 1d crece list no_enteros
+  q: cola  # 2d crece deque mengua
+  niveles: rejilla  # 2d_desigual crece fila_crece list no_nodos
+  fila: lista  # 1d list no_enteros
+entrada: |
+  7
+  3 9 20 - 4 15 7
+salida: |
+  3
+  9 20
+  4 15 7
+---"""
+from collections import deque
+
+n = int(input())
+valores = input().split()
+tree = {}
+for i in range(n):
+    if valores[i] != "-":
+        hijos = []
+        for j in (2 * i + 1, 2 * i + 2):
+            hijos.append(valores[j] if j < n and valores[j] != "-" else None)
+        tree[valores[i]] = hijos
+
+q = deque([(valores[0], 0)])
+niveles = []
+while q:
+    x, d = q.popleft()
+    if d == len(niveles):
+        niveles.append([])
+    niveles[d].append(x)
+    for h in tree[x]:
+        if h is not None:
+            q.append((h, d + 1))
+for fila in niveles:
+    print(*fila)
