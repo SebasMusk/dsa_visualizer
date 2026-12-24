@@ -20,6 +20,7 @@ import clang.cindex as ci
 from vistas import usos_cpp
 from vistas.hechos import Uso
 
+from .arreglos import SUFIJO, arregla
 from .instrumentar import AQUI, ErrorDeCompilacion, Instrumentador
 
 # Opciones que ayudan a encontrar fallos. No todos los compiladores las tienen: se prueban una vez.
@@ -142,12 +143,11 @@ def _al_ejecutar(que: str, stderr: str, linea: str = "") -> str:
 class Motor:
     """Compilador y analizador ya calientes. Uno por proceso; un trabajo cada vez."""
 
-    def __init__(self, std: str = "c++17") -> None:
+    def __init__(self, std: str = "") -> None:
         problema = falta()
         if problema:
             raise RuntimeError(problema)
         self.cxx, self.extra = herramientas()
-        self.std = std
         try:                                             # más pila para la recursión: los jueces dan 256 MB; macOS, 64 como mucho
             blando, duro = resource.getrlimit(resource.RLIMIT_STACK)
             tope = PILA if duro == resource.RLIM_INFINITY else min(PILA, duro)
@@ -156,17 +156,23 @@ class Motor:
         except (ValueError, OSError):
             pass
         self.dir = Path(tempfile.mkdtemp(prefix="viz_cpp_"))
-        self.inst = Instrumentador(std, self.extra)
         self.cerrojo = threading.Lock()
-        self.base = [f"-std={std}", "-O0", "-g0", "-w", "-fno-omit-frame-pointer", "-DONLINE_JUDGE", "-D_GLIBCXX_ASSERTIONS", *self.extra]
-        self.flags = self._prepara_cabeceras()
+        for self.std in [std] if std else ["c++20", "c++17"]:      # C++20 entiende casi todo lo anterior; un compilador viejo puede no tenerlo
+            self.base = [f"-std={self.std}", "-O0", "-g0", "-w", "-Wno-narrowing", "-fno-omit-frame-pointer", "-DONLINE_JUDGE", "-D_GLIBCXX_ASSERTIONS", *self.extra]
+            try:
+                self.flags = self._prepara_cabeceras()
+                break
+            except RuntimeError:
+                if self.std == "c++17" or std:
+                    raise
+        self.inst = Instrumentador(self.std, self.extra)
         # En Linux, lld enlaza en la mitad de tiempo; si no está, se usa el enlazador normal.
         self.enlaza = ["-fuse-ld=lld"] if self.es_clang and sys.platform != "darwin" and shutil.which("ld.lld") else []
 
     def _prepara_cabeceras(self) -> List[str]:
         """Precompila viz.hpp (con toda la librería estándar) y viz.cpp, para que cada edición tarde poco."""
         inc = self.dir / "inc"
-        inc.mkdir()
+        inc.mkdir(exist_ok=True)
         for f in ("viz.hpp", "viz.cpp"):
             (inc / f).write_bytes((AQUI / f).read_bytes())
         self.es_clang = "clang" in subprocess.run([self.cxx, "--version"], capture_output=True, text=True).stdout.lower()
@@ -211,35 +217,38 @@ class Motor:
         with open(traza, encoding="utf-8", errors="replace") as f:
             for linea in f:
                 try:
-                    pasos.append(json.loads(linea))
+                    pasos.append(json.loads(linea.replace(SUFIJO, "")))
                 except ValueError:
                     pass                                   # la última línea puede quedar a medias
         with open(sale, "rb") as f:
             salida = f.read(MAX_SALIDA + 1)
         return pasos, salida[:MAX_SALIDA].decode(errors="ignore"), stderr, rc
 
+    def _analiza(self, codigo: str, a_medias: bool) -> Tuple[str, str]:
+        """(código, código con sondas). Si el análisis se queja de algo que tiene arreglo, lo arregla y repite."""
+        for intento in range(12):
+            try:
+                return codigo, self.inst.instrumentar(codigo)
+            except ErrorDeCompilacion as e:
+                nuevo = arregla(codigo, e, a_medias) if intento < 11 else None
+                if nuevo is None:
+                    e.mensaje = e.mensaje.replace(SUFIJO, "")
+                    raise
+                codigo = nuevo
+        raise AssertionError
+
     # ── todo junto ────────────────────────────────────────────────────────────
     def trazar(self, codigo: str, entrada: str = "", max_pasos: int = 1500, limite: float = 3.0, a_medias: bool = False) -> Tuple[Dict[str, Any], Dict[str, Uso]]:
         """(traza en el formato de docs/formato_traza.md, qué hace el código con cada estructura).
-        Lanza ErrorDeCompilacion si no compila. `a_medias`: aún se está escribiendo, así que se perdonan
-        el ; que va detrás de un struct (el editor cierra la llave solo) y un for o un if todavía sin cuerpo."""
+        Lanza ErrorDeCompilacion si no compila. `a_medias`: aún se está escribiendo (ver arreglos.py)."""
         with self.cerrojo:
             t0 = time.perf_counter()
             if not re.search(r"\bmain\s*\(", codigo):      # aún no hay main: no hay nada que ejecutar
                 codigo_c = codigo + "\nint main() {}\n"
             else:
                 codigo_c = codigo
-            for intento in range(6):
-                try:
-                    instrumentado = self.inst.instrumentar(codigo_c)
-                    break
-                except ErrorDeCompilacion as e:
-                    if not a_medias or intento == 5 or not re.match(r"expected (';' after (struct|class|enum|union)|statement$)", e.mensaje):
-                        raise
-                    lineas = codigo_c.encode().split(b"\n")
-                    lineas[e.linea - 1] = lineas[e.linea - 1][:e.columna - 1] + b";" + lineas[e.linea - 1][e.columna - 1:]
-                    codigo_c = b"\n".join(lineas).decode()
-            usos = usos_cpp.usos(self.inst)
+            codigo_c, instrumentado = self._analiza(codigo_c, a_medias)
+            usos = {k.replace(SUFIJO, ""): u.sin(SUFIJO) for k, u in usos_cpp.usos(self.inst).items()}
             try:
                 exe = self.compilar(instrumentado)
             except ErrorDeCompilacion:                    # el análisis no vio ningún error: será cosa de las sondas

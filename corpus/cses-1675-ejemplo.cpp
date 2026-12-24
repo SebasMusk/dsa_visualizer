@@ -3,7 +3,7 @@ titulo: Kruskal
 problema: https://cses.fi/problemset/task/1675
 autor: ejemplo
 vistas:
-  padre: bosque  # 1d identidad list raiz_igual salta
+  padre: bosque  # 1d busca_raiz identidad list raiz_igual salta
   tam: lista  # 1d cuenta list
   e: tabla  # structs
 entrada: |

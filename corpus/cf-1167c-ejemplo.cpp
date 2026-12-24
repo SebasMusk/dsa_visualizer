@@ -3,7 +3,7 @@ titulo: Grupos de amigos con DSU
 problema: https://codeforces.com/problemset/problem/1167/C
 autor: ejemplo
 vistas:
-  uf.e: bosque  # clase:UF 1d comprime cuenta list raiz_negativa salta
+  uf.e: bosque  # clase:UF 1d busca_raiz comprime cuenta list raiz_negativa salta
   g: lista  # 1d list
 entrada: |
   9 4

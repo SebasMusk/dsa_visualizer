@@ -69,8 +69,9 @@ def cabeceras_propias() -> List[str]:
 class Instrumentador:
     """Un analizador que se reutiliza: la primera vez lee las cabeceras (~1 s) y luego ~35 ms por edición."""
 
-    def __init__(self, std: str = "c++17", extra: Sequence[str] = ()):
-        self.args = ["-x", "c++", f"-std={std}", "-DONLINE_JUDGE", "-I", str(AQUI), *cabeceras_propias(), *extra]
+    def __init__(self, std: str = "c++20", extra: Sequence[str] = ()):
+        # Se incluye siempre la librería entera: muchos jueces perdonan que falte un #include, y viz.hpp también la trae.
+        self.args = ["-x", "c++", f"-std={std}", "-DONLINE_JUDGE", "-I", str(AQUI), *cabeceras_propias(), *extra, "-include", "bits/stdc++.h", "-Wno-narrowing"]
         self.index = ci.Index.create()
         self.tu = None
         # libclang solo reutiliza las cabeceras si el archivo existe en disco.

@@ -59,6 +59,10 @@ class _Lector(ast.NodeVisitor):
             if isinstance(valor, (ast.Tuple, ast.List)) and len(valor.elts) == len(destino.elts):
                 for d, v in zip(destino.elts, valor.elts):
                     self._asigna(d, op, v)
+            else:                                 # d, u = heappop(pq): los dos salen de ahí
+                for d in destino.elts:
+                    if isinstance(d, ast.Name):
+                        self._asigna(d, op, valor)
             return
         k = dict(op=op, texto=texto(valor), dentro=self.dentro(valor), linea=getattr(destino, "lineno", 0))
         if isinstance(destino, ast.Name):
@@ -66,7 +70,7 @@ class _Lector(ast.NodeVisitor):
         elif isinstance(destino, ast.Subscript):
             a = self.acceso(destino)
             if a:
-                self.anota("asigna", acceso=a, **k)
+                self.anota("asigna", acceso=a, destino=texto(destino), **k)
 
     def visit_ClassDef(self, n: ast.ClassDef) -> None:
         antes, self.clase = self.clase, n.name
@@ -106,10 +110,10 @@ class _Lector(ast.NodeVisitor):
             donde = donde.args[0]
         if numerado and isinstance(destino, ast.Tuple) and len(destino.elts) == 2:
             destino = destino.elts[1]
-        nombres = next((x.id for x in ast.walk(destino) if isinstance(x, ast.Name)), "")      # for v, w in adj[u]: el nodo es v
+        nombres = [x.id for x in ast.walk(destino) if isinstance(x, ast.Name)]                 # for v, w in adj[u]: el nodo es v
         a = self.acceso(donde) or (self.en(self.clave(donde), []) if self.clave(donde) else None)
         if a:
-            self.anota("recorre", acceso=a, nombre=nombres)
+            self.anota("recorre", acceso=a, nombre=nombres[0] if nombres else "", nombres=nombres, linea=getattr(destino, "lineno", 0))
 
     def _bucle(self, n: ast.AST) -> None:
         antes, self.bucle = self.bucle, self.bucle or (n.lineno, n.end_lineno)
@@ -144,11 +148,11 @@ class _Lector(ast.NodeVisitor):
         else:
             nombre = ""
         if nombre and n.args and self.clave(n.args[0]):
-            self.anota("metodo", acceso=self.en(self.clave(n.args[0]), []), nombre="heapq", texto=nombre)
+            self.anota("metodo", acceso=self.en(self.clave(n.args[0]), []), nombre="heapq", texto=",".join([nombre, *map(texto, n.args[1:])]))
         elif isinstance(f, ast.Attribute):
             a = self.acceso(f.value) or (self.en(self.clave(f.value), []) if self.clave(f.value) else None)
             if a:
-                self.anota("metodo", acceso=a, nombre=f.attr)
+                self.anota("metodo", acceso=a, nombre=f.attr, texto=",".join(map(texto, n.args)))
         nom = f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else ""
         params, linea = self.params.get(nom, ([], 0))
         for p, v in zip(params, n.args):

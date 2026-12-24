@@ -4,7 +4,7 @@ problema: https://cses.fi/problemset/task/1753
 autor: ejemplo
 vistas:
   s: texto  # fija str texto
-  pi: lista  # 1d list salta
+  pi: lista  # 1d list
 entrada: |
   abacabadabacaba
   aba

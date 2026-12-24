@@ -49,7 +49,7 @@ template <class T> struct es_struct<T, std::void_t<decltype(std::declval<const T
 template <class T, class = void> struct es_rango : std::false_type {};
 template <class T> struct es_rango<T, std::void_t<decltype(std::begin(std::declval<const T&>())), decltype(std::end(std::declval<const T&>()))>> : std::true_type {};
 template <class T, class = void> struct es_mapa : std::false_type {};
-template <class T> struct es_mapa<T, std::void_t<typename T::mapped_type>> : std::true_type {};
+template <class T> struct es_mapa<T, std::void_t<typename T::mapped_type>> : std::bool_constant<!std::is_empty_v<typename T::mapped_type>> {};      // el ordered_set de pb_ds es un «mapa a nada»
 template <class T, class = void> struct es_conjunto : std::false_type {};
 template <class T> struct es_conjunto<T, std::void_t<typename T::key_type>> : std::bool_constant<!es_mapa<T>::value> {};
 template <class T> struct es_par : std::false_type {};

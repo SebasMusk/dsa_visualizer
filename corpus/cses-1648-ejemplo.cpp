@@ -4,7 +4,7 @@ problema: https://cses.fi/problemset/task/1648
 autor: ejemplo
 vistas:
   f.bit: fenwick  # clase:BIT 1d cuenta list lowbit1
-  a: lista  # 1d list salta
+  a: lista  # 1d list
 entrada: |
   8 3
   3 2 4 5 1 1 5 3

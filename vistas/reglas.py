@@ -82,11 +82,8 @@ def regla(nombre: str, senal: Set[str]) -> Tuple[Optional[str], str]:
         for h in ("lowbit1", "lowbit0"):
             if h in s:
                 return "fenwick", h
-        if "comprime" in s:
-            return "bosque", "comprime"
-        for h in ("raiz_igual", "raiz_negativa"):
-            if h in s and "salta" in s:
-                return "bosque", h
+        if "busca_raiz" in s:
+            return "bosque", "busca_raiz"
     if ("1d" in s or "structs" in s) and not s & {"deque", "stack", "heap", "set", "str", "heapq"}:
         for h in ("hijos1", "hijos0"):
             if h in s:
@@ -96,8 +93,9 @@ def regla(nombre: str, senal: Set[str]) -> Tuple[Optional[str], str]:
             return "trie", "crea_nodo"
         if "vecinos" in s:
             return "grafo", "vecinos"
-        if "no_nodos" in s:
-            return "rejilla", "no_nodos"
+        for h in ("no_nodos", "filas_ajenas"):
+            if h in s:
+                return "rejilla", h
         if "fila_crece" in s and "dos_indices" not in s:
             return None, ""
         if "dos_indices" in s:

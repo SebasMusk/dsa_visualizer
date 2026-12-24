@@ -13,7 +13,7 @@ PYTHON = [
     ("bosque", "e", "e = [-1] * 4\ndef r(x):\n    if e[x] < 0:\n        return x\n    e[x] = r(e[x])\n    return e[x]\ne[2] = 1\nr(2)\n"),
     ("fenwick", "k", "k = [0] * 9\nw = 3\nwhile w < 9:\n    k[w] += 1\n    w += w & -w\n"),
     ("segmentos", "h", "h = [0] * 16\np = 13\nh[p] = 5\nwhile p > 1:\n    p //= 2\n    h[p] = h[2 * p] + h[2 * p + 1]\n"),
-    ("grafo", "conexiones", "conexiones = [[] for _ in range(4)]\nfor a, b in ((1, 2), (2, 3), (1, 3)):\n    conexiones[a].append(b)\ns = [0] * 4\nfor y in conexiones[1]:\n    s[y] = 1\n"),
+    ("grafo", "conexiones", "conexiones = [[] for _ in range(4)]\nfor a, b in ((1, 2), (2, 3), (1, 3)):\n    conexiones[a].append(b)\ns = [0] * 4\nfor x in range(4):\n    for y in conexiones[x]:\n        s[y] = s[x] + 1\n"),
     ("rejilla", "m", "m = [[0] * 3 for _ in range(3)]\nfor i in range(3):\n    for j in range(3):\n        m[i][j] = i * j\n"),
     (None, "parent", "parent = [0, 5, 2, 7]\nfor i in range(4):\n    parent[i] += 1\n"),                      # se llama parent, pero no lo es
     (None, "cnt", "cnt = [0] * 10\nn = 90210\nwhile n:\n    cnt[n % 10] += 1\n    n //= 10\n"),         # n //= 10 no recorre cnt

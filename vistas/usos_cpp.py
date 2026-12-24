@@ -93,7 +93,7 @@ class _Lector:
         else:
             a = self.acceso(d)
             if a:
-                self.sucesos.append(Suceso("asigna", acceso=a, **k))
+                self.sucesos.append(Suceso("asigna", acceso=a, destino=self.texto(d), **k))
 
     def mira(self, c) -> None:
         k, linea = c.kind, c.extent.start.line
@@ -117,6 +117,11 @@ class _Lector:
             t = self.texto(c)
             if t.startswith("++") or t.endswith("++"):
                 self.asigna(next(iter(c.get_children())), "++", None, linea)
+        elif k == K.DECL_STMT and re.match(rb"(const\s+)?auto\s*&?&?\s*\[", self.raw[c.extent.start.offset:c.extent.end.offset]):      # auto [d, u] = pq.top();
+            m = re.match(rb"[^\[]*\[([^\]]*)\]\s*(?:=|\{|\()", self.raw[c.extent.start.offset:c.extent.end.offset])
+            v = next((x for x in c.walk_preorder() if x.kind.is_expression() and m and x.extent.start.offset >= c.extent.start.offset + m.end()), None)
+            for n in m.group(1).decode(errors="replace").replace(" ", "").split(",") if v is not None else []:
+                self.sucesos.append(Suceso("asigna", nombre=n, op="=", texto=self.texto(v), dentro=self.dentro(v), linea=linea))
         elif k == K.VAR_DECL:
             h = [x for x in c.get_children() if x.kind.is_expression()]
             if h and c.spelling:
@@ -128,7 +133,7 @@ class _Lector:
             for x in h[1:-1] or h[:-1]:
                 a = self.acceso(x) or (self.en(self.clave(x), []) if self.clave(x) else None)
                 if a:
-                    self.sucesos.append(Suceso("recorre", acceso=a, nombre=quien[0] if quien else ""))
+                    self.sucesos.append(Suceso("recorre", acceso=a, nombre=quien[0] if quien else "", nombres=quien, linea=linea))
                     break
         elif k == K.CALL_EXPR:
             self.llamada(c)
@@ -151,7 +156,7 @@ class _Lector:
             if dueno and metodo in _CONTENEDOR:
                 a = self.acceso(dueno[0]) or (self.en(self.clave(dueno[0]), []) if self.clave(dueno[0]) else None)
                 if a:
-                    self.sucesos.append(Suceso("metodo", acceso=a, nombre=metodo))
+                    self.sucesos.append(Suceso("metodo", acceso=a, nombre=metodo, texto=",".join(map(self.texto, args))))
         if nombre in ("iota", "sort", "make_heap", "push_heap"):
             for x in c.walk_preorder():
                 k = self.clave(x)
