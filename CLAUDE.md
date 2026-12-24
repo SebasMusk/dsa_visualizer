@@ -1,0 +1,46 @@
+# Para trabajar en este proyecto
+
+Visualizador de programas de C++ y Python para programación competitiva. Lee primero `README.md`
+(qué hace) y `docs/formato_traza.md` (lo que une los trazadores con el visor).
+
+## Órdenes
+
+```
+python3 app.py                               # el editor, en http://127.0.0.1:8765
+python3 -m unittest                          # todas las pruebas (~1 min)
+python3 -m unittest tests.test_cpp           # solo las de C++
+python3 contribuir.py                        # ejecuta y comprueba todo corpus/
+python3 contribuir.py --arregla corpus/*     # vuelve a escribir señales y salidas
+python3 -m vistas.aprender                   # cuánto aciertan las reglas y el modelo
+```
+
+## Reglas
+
+- **El código del usuario no se toca ni se le pide que cambie.** Si un programa no se dibuja bien,
+  se arregla el trazador, no el programa.
+- **Nada por nombres si se puede saber por el código.** Qué es una estructura se decide en
+  `vistas/hechos.py` y `vistas/reglas.py` mirando qué hace el programa con ella.
+- **El visor solo conoce la traza.** Nada de Python ni de C++ en `web/`. Lo que falte se añade al
+  formato y se documenta.
+- **Un dibujo, un registro** en `web/dibujos/` con `Visor.dibujo({...})`. La geometría va en
+  `web/colocar.js`, que no sabe de SVG.
+- **Sin dependencias nuevas** salvo que no haya otra manera. Hoy solo hay una: `libclang`.
+- Tiene que funcionar en **Mac con Apple Silicon** y en Linux. Las cabeceras y las señales no son
+  iguales: lo comprueban las dos máquinas de `.github/workflows/comprobar.yml`.
+- `.github/workflows/` ejecuta código de cualquiera: siempre `pull_request`, nunca
+  `pull_request_target`, y con permiso solo de lectura.
+- `app.py` ejecuta código, así que solo atiende a su propia página (dirección, origen y llave). No
+  lo abras a la red.
+
+## Al cambiar algo
+
+- `vistas/`: cambian las señales guardadas en el corpus. Pasa `python3 contribuir.py --arregla corpus/*`
+  y mira el `git diff`: el dibujo que eligió cada persona no debe cambiar.
+- `cpp/viz.hpp`: se compila con cada programa, así que cada línea cuesta tiempo en cada edición. Lo
+  que no dependa de los tipos va en `cpp/viz.cpp`.
+- Un programa que se rompía: a `tests/test_cpp.py` o `tests/test_python.py`, para que no vuelva.
+
+## Estilo
+
+Textos, comentarios y commits en castellano. Un commit por parte, con un mensaje que diga qué cambia
+para quien lo usa. Los mensajes de error dicen qué ha pasado y dónde, y no asustan.
