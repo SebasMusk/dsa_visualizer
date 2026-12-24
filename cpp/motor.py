@@ -1,0 +1,331 @@
+"""motor.py — C++ de principio a fin: instrumentar, compilar, ejecutar y leer la traza."""
+from __future__ import annotations
+
+import copy
+import json
+import os
+import re
+import resource
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+import clang.cindex as ci
+
+from vistas import usos_cpp
+from vistas.hechos import Uso
+
+from .instrumentar import AQUI, ErrorDeCompilacion, Instrumentador
+
+# Opciones que ayudan a encontrar fallos. No todos los compiladores las tienen: se prueban una vez.
+_PATRON = ["-ftrivial-auto-var-init=pattern"]            # lo no inicializado sale como «¿?», no como basura
+_COMPRUEBA = "signed-integer-overflow,integer-divide-by-zero,bounds,return,shift-exponent"
+_TRAMPAS_CLANG = [f"-fsanitize={_COMPRUEBA}", f"-fsanitize-trap={_COMPRUEBA}"]
+_TRAMPAS_GCC = [f"-fsanitize={_COMPRUEBA}", "-fsanitize-undefined-trap-on-error"]
+
+MAX_SALIDA = 200_000
+PILA = 256 << 20
+
+
+def _dice(*orden: str) -> str:
+    """Lo que escribe una orden, o "" si falla."""
+    r = subprocess.run(orden, capture_output=True, text=True) if shutil.which(orden[0]) else None
+    return r.stdout.strip() if r is not None and r.returncode == 0 else ""
+
+
+def _compilador() -> str:
+    # En Mac, el de Apple aunque haya otro instalado: tiene que ser el que va con las cabeceras del sistema.
+    return os.environ.get("VIZ_CXX") or ("/usr/bin/clang++" if sys.platform == "darwin" else "clang++" if shutil.which("clang++") else "g++")
+
+
+def herramientas() -> Tuple[str, List[str]]:
+    """(compilador, opciones) para esta máquina. VIZ_CXX elige otro compilador, y VIZ_OPCIONES añade opciones."""
+    extra = os.environ.get("VIZ_OPCIONES", "").split()
+    if sys.platform == "darwin":
+        dev, sdk = _dice("xcode-select", "-p"), _dice("xcrun", "--show-sdk-path")
+        for lib in (Path(dev) / "usr/lib/libclang.dylib", Path(dev) / "Toolchains/XcodeDefault.xctoolchain/usr/lib/libclang.dylib"):
+            if dev and lib.exists() and not ci.Config.loaded:      # la misma versión que las cabeceras del sistema
+                ci.Config.set_library_file(str(lib))
+                ci.Config.set_compatibility_check(False)
+                break
+        extra = ["-stdlib=libc++", "-I", str(AQUI / "shim"), *(["-isysroot", sdk] if sdk else []), "-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST", *extra]
+    return _compilador(), extra
+
+
+def falta() -> Optional[str]:
+    """Qué hay que instalar para usar C++, o None si está todo."""
+    if sys.platform == "darwin" and not _dice("xcode-select", "-p"):      # /usr/bin/clang++ está siempre, pero solo avisa de que falta
+        return "Falta el compilador de C++. Instálalo con: xcode-select --install"
+    return None if shutil.which(_compilador()) else "Falta un compilador de C++. En Ubuntu o en WSL: sudo apt install clang"
+
+
+# ── Errores, en cristiano ─────────────────────────────────────────────────────
+_AL_COMPILAR = [
+    (r"use of undeclared identifier '(.+?)'", "no se ha declarado «{0}»"),
+    (r"expected ';'.*", "falta un «;»"),
+    (r"expected '\)'.*", "falta un «)»"),
+    (r"expected '\}'.*", "falta una «}}»"),
+    (r"expected expression", "aquí falta una expresión"),
+    (r"no member named '(.+?)' in '(.+?)'", "«{1}» no tiene nada que se llame «{0}»"),
+    (r"no matching function for call to '(.+?)'", "ninguna versión de «{0}» acepta esos argumentos"),
+    (r"no matching member function for call to '(.+?)'", "ninguna versión de «{0}» acepta esos argumentos"),
+    (r"unknown type name '(.+?)'", "no conozco el tipo «{0}»"),
+    (r"redefinition of '(.+?)'.*", "«{0}» ya estaba definido"),
+    (r"invalid operands to binary expression \('(.+?)' and '(.+?)'\)", "no se puede operar «{0}» con «{1}»"),
+    (r"no viable conversion from '(.+?)' to '(.+?)'", "no se puede convertir «{0}» en «{1}»"),
+    (r"'(.+?)' file not found", "no encuentro la cabecera «{0}»"),
+    (r"extraneous closing brace.*", "sobra una «}}»"),
+    (r"a type specifier is required for all declarations|unknown type name|expected unqualified-id", "esto ha quedado fuera de una función: ¿sobra o falta una llave?"),
+    (r"non-void function does not return a value.*", "la función puede acabar sin devolver nada"),
+    (r"expected '(.+?)'.*", "falta «{0}»"),
+    (r"called object type '(.+?)' is not a function.*", "«{0}» no es una función: ¿falta un operador antes del paréntesis?"),
+    (r"subscripted value is not an array, pointer, or vector", "no se puede usar [ ] aquí: no es una lista"),
+    (r"type '(.+?)' does not provide a subscript operator", "«{0}» no se puede indexar con [ ]"),
+    (r"variable '(.+?)' cannot be implicitly captured.*", "la lambda no puede usar «{0}»: ponle [&]"),
+    (r"reference to '(.+?)' is ambiguous", "«{0}» también existe en std: cámbiale el nombre"),
+]
+VACIO = "front(), back(), top() o pop() con el contenedor vacío"
+_AL_EJECUTAR = {
+    "timeout": "Se ha pasado de tiempo: ¿bucle infinito?",
+    "largo": "No ha terminado a tiempo: ¿bucle infinito, o una entrada demasiado grande para dibujarla?",
+    "output": "Imprime sin parar: ¿bucle infinito?",
+    "nulo": "Has usado un puntero nulo",
+    "pila": "Se ha llenado la pila: ¿recursión sin fin?",
+    "honda": "No ha terminado a tiempo, con miles de llamadas abiertas: ¿recursión sin fin?",
+    "segfault": "Acceso a memoria que no es tuya: ¿índice fuera de rango o puntero suelto?",
+    "fpe": "División entre cero",
+    "desborda": "Desbordamiento: el resultado no cabe en su tipo (¿int en lugar de long long?)",
+    "array": "Índice fuera del array",
+    "sin_return": "La función termina sin devolver nada: falta un return",
+    "desplaza": "Desplazamiento de bits imposible (¿1 << i en lugar de 1LL << i?)",
+    "abort": "El programa ha abortado",
+    "trap": "El programa se ha parado en esta línea: ¿índice fuera de rango, o un contenedor vacío?",
+    "trampa": "El programa se ha parado en esta línea: ¿índice fuera de rango, desbordamiento, división entre cero o un return que falta?",
+}
+
+
+def en_castellano(mensaje: str) -> str:
+    for patron, frase in _AL_COMPILAR:
+        m = re.search(patron, mensaje)
+        if m:
+            return frase.format(*m.groups())
+    return mensaje
+
+
+def _al_ejecutar(que: str, stderr: str, linea: str = "") -> str:
+    """`linea`: el código de la línea que ha fallado."""
+    if que in ("nulo", "segfault", "trap") and re.search(r"\.(top|front|back|pop\w*)\(\)", linea) and "->" not in linea:
+        return VACIO                                      # no todas las librerías lo comprueban
+    if que == "abort":
+        if "Assertion '__n < this->size()'" in stderr or "_M_range_check" in stderr or "out_of_range" in stderr:
+            return "Índice fuera de rango"
+        if "!this->empty()" in stderr:
+            return VACIO
+        if "ios_base::failure" in stderr or "basic_ios::clear" in stderr:
+            return "Se ha acabado la entrada: el programa intenta leer más de lo que hay"
+        if "bad_alloc" in stderr or "length_error" in stderr:
+            return "Pide más memoria de la que hay (¿tamaño negativo o enorme?)"
+        m = re.search(r"Assertion [`'](.+?)' failed", stderr) or re.search(r"Assertion failed: \((.+?)\), f", stderr)      # Linux, macOS
+        if m:
+            return f"No se cumple assert({m.group(1)})"
+        m = re.search(r"(?:instance of '|exception of type )([\w:]*\w)", stderr)
+        if m:
+            return f"Excepción sin capturar: {m.group(1)}"
+    return _AL_EJECUTAR.get(que, que)
+
+
+class Motor:
+    """Compilador y analizador ya calientes. Uno por proceso; un trabajo cada vez."""
+
+    def __init__(self, std: str = "c++17") -> None:
+        problema = falta()
+        if problema:
+            raise RuntimeError(problema)
+        self.cxx, self.extra = herramientas()
+        self.std = std
+        try:                                             # más pila para la recursión: los jueces dan 256 MB; macOS, 64 como mucho
+            blando, duro = resource.getrlimit(resource.RLIMIT_STACK)
+            tope = PILA if duro == resource.RLIM_INFINITY else min(PILA, duro)
+            if blando != resource.RLIM_INFINITY and blando < tope:
+                resource.setrlimit(resource.RLIMIT_STACK, (tope, duro))
+        except (ValueError, OSError):
+            pass
+        self.dir = Path(tempfile.mkdtemp(prefix="viz_cpp_"))
+        self.inst = Instrumentador(std, self.extra)
+        self.cerrojo = threading.Lock()
+        self.base = [f"-std={std}", "-O0", "-g0", "-w", "-fno-omit-frame-pointer", "-DONLINE_JUDGE", "-D_GLIBCXX_ASSERTIONS", *self.extra]
+        self.flags = self._prepara_cabeceras()
+        # En Linux, lld enlaza en la mitad de tiempo; si no está, se usa el enlazador normal.
+        self.enlaza = ["-fuse-ld=lld"] if self.es_clang and sys.platform != "darwin" and shutil.which("ld.lld") else []
+
+    def _prepara_cabeceras(self) -> List[str]:
+        """Precompila viz.hpp (con toda la librería estándar) y viz.cpp, para que cada edición tarde poco."""
+        inc = self.dir / "inc"
+        inc.mkdir()
+        for f in ("viz.hpp", "viz.cpp"):
+            (inc / f).write_bytes((AQUI / f).read_bytes())
+        self.es_clang = "clang" in subprocess.run([self.cxx, "--version"], capture_output=True, text=True).stdout.lower()
+        trampas = _TRAMPAS_CLANG if self.es_clang else _TRAMPAS_GCC
+        # Con esto clang resuelve ya aquí las plantillas de la librería: la mitad de tiempo por edición.
+        una_vez = ["-fpch-instantiate-templates"] if self.es_clang else []
+        fallo = ""
+        for opc, mas in ((_PATRON + trampas, una_vez), (trampas, una_vez), (_PATRON, una_vez), (_PATRON + trampas, []), ([], [])):
+            flags = [*self.base, *opc]
+            sale = inc / ("viz.hpp.pch" if self.es_clang else "viz.hpp.gch")
+            r = subprocess.run([self.cxx, *flags, *mas, "-x", "c++-header", str(inc / "viz.hpp"), "-o", str(sale)], capture_output=True, text=True)
+            if r.returncode == 0:
+                self.objeto = inc / "viz.o"
+                r = subprocess.run([self.cxx, *self.base, "-O1", "-c", str(inc / "viz.cpp"), "-o", str(self.objeto)], capture_output=True, text=True)
+            if r.returncode == 0:
+                return [*flags, *(["-include-pch", str(sale)] if self.es_clang else []), "-I", str(inc)]
+            fallo = r.stderr
+        raise RuntimeError("No se han podido compilar las cabeceras de C++:\n" + fallo[-1500:])
+
+    # ── pasos sueltos ─────────────────────────────────────────────────────────
+    def compilar(self, codigo: str) -> Path:
+        src, exe = self.dir / "main.cpp", self.dir / "programa"
+        src.write_text(codigo, encoding="utf-8")
+        r = subprocess.run([self.cxx, *self.flags, str(src), str(self.objeto), *self.enlaza, "-o", str(exe)], capture_output=True, text=True, cwd=self.dir)
+        if r.returncode:
+            m = re.search(r"main\.cpp:(\d+):\d+: (?:fatal )?error: (.*)", r.stderr)
+            raise ErrorDeCompilacion(int(m.group(1)) if m else 0, m.group(2) if m else r.stderr.strip()[-300:] or "no compila")
+        return exe
+
+    def ejecutar(self, exe: Path, entrada: str, max_pasos: int, limite: float) -> Tuple[List[Dict[str, Any]], str, str, int]:
+        traza, sale = self.dir / "traza.jsonl", self.dir / "salida.txt"
+        traza.write_bytes(b"")
+        env = {"PATH": os.environ.get("PATH", ""), "VIZ_OUT": str(traza), "VIZ_MAX": str(max_pasos), "VIZ_TIMEOUT_MS": str(int(limite * 1000)),
+               "MALLOC_PERTURB_": "85", "MallocPreScribble": "1", "MallocScribble": "1"}      # memoria nueva con 0xAA, liberada con 0x55
+        with open(sale, "wb") as fo:
+            try:
+                p = subprocess.run([str(exe)], input=entrada.encode(), stdout=fo, stderr=subprocess.PIPE, env=env, cwd=self.dir, timeout=limite + 3)
+                stderr, rc = p.stderr.decode(errors="replace"), p.returncode
+            except subprocess.TimeoutExpired:
+                stderr, rc = "", -9
+        pasos = []
+        with open(traza, encoding="utf-8", errors="replace") as f:
+            for linea in f:
+                try:
+                    pasos.append(json.loads(linea))
+                except ValueError:
+                    pass                                   # la última línea puede quedar a medias
+        with open(sale, "rb") as f:
+            salida = f.read(MAX_SALIDA + 1)
+        return pasos, salida[:MAX_SALIDA].decode(errors="ignore"), stderr, rc
+
+    # ── todo junto ────────────────────────────────────────────────────────────
+    def trazar(self, codigo: str, entrada: str = "", max_pasos: int = 1500, limite: float = 3.0, a_medias: bool = False) -> Tuple[Dict[str, Any], Dict[str, Uso]]:
+        """(traza en el formato de docs/formato_traza.md, qué hace el código con cada estructura).
+        Lanza ErrorDeCompilacion si no compila. `a_medias`: aún se está escribiendo, así que se perdonan
+        el ; que va detrás de un struct (el editor cierra la llave solo) y un for o un if todavía sin cuerpo."""
+        with self.cerrojo:
+            t0 = time.perf_counter()
+            if not re.search(r"\bmain\s*\(", codigo):      # aún no hay main: no hay nada que ejecutar
+                codigo_c = codigo + "\nint main() {}\n"
+            else:
+                codigo_c = codigo
+            for intento in range(6):
+                try:
+                    instrumentado = self.inst.instrumentar(codigo_c)
+                    break
+                except ErrorDeCompilacion as e:
+                    if not a_medias or intento == 5 or not re.match(r"expected (';' after (struct|class|enum|union)|statement$)", e.mensaje):
+                        raise
+                    lineas = codigo_c.encode().split(b"\n")
+                    lineas[e.linea - 1] = lineas[e.linea - 1][:e.columna - 1] + b";" + lineas[e.linea - 1][e.columna - 1:]
+                    codigo_c = b"\n".join(lineas).decode()
+            usos = usos_cpp.usos(self.inst)
+            try:
+                exe = self.compilar(instrumentado)
+            except ErrorDeCompilacion:                    # el análisis no vio ningún error: será cosa de las sondas
+                exe = self.compilar(self.inst.instrumentar(codigo_c, retornos=False))
+            crudos, salida, stderr, rc = self.ejecutar(exe, entrada, max_pasos, limite)
+            ms = (time.perf_counter() - t0) * 1000
+        return a_traza(codigo, entrada, crudos, salida, stderr, rc, ms), usos
+
+
+def a_traza(codigo: str, entrada: str, crudos: List[Dict[str, Any]], salida: str, stderr: str, rc: int, ms: float) -> Dict[str, Any]:
+    """Las líneas JSON que escribe viz.hpp → la traza común."""
+    lineas, bruto, info, pasos, error, truncada, alias = codigo.split("\n"), salida.encode(), {}, [], None, False, []
+    for p in crudos:
+        if "error" in p:
+            que = p["error"]
+            texto = "".join(lineas[p["linea"] - 1:p["linea"]]) if p["linea"] else ""
+            error = {"tipo": que, "mensaje": _al_ejecutar("largo" if truncada and que == "timeout" else que, stderr, texto), "linea": p["linea"]}
+            break
+        if "truncada" in p:
+            truncada = True
+            continue
+        for n, (tipo, clase, *tam) in p.pop("nuevas", {}).items():
+            d = info.setdefault(n, {})
+            if tipo:
+                d["tipo"] = tipo
+            if clase:
+                d["clase"] = clase
+            if tam:
+                d["n"] = max(d.get("n", 0), tam[0])
+        alias += p.pop("alias", [])
+        p["salida"] = len(bruto[:p["salida"]].decode(errors="ignore"))
+        if not p.get("nivel"):
+            p.pop("nivel", None)
+        pasos.append(p)
+    if error is None and rc != 0:
+        linea = pasos[-1]["linea"] if pasos else 0
+        if rc == -9:
+            error = {"tipo": "timeout", "mensaje": _AL_EJECUTAR["largo" if truncada else "timeout"], "linea": linea}
+        elif rc > 0:
+            error = {"tipo": "salida", "mensaje": f"main ha devuelto {rc}, y un programa que acaba bien devuelve 0", "linea": linea}
+        else:
+            error = {"tipo": "senal", "mensaje": _AL_EJECUTAR["segfault"], "linea": linea}
+    fin = {"linea": error["linea"] if error else pasos[-1]["linea"] if pasos else 0, "salida": len(salida), "fin": True}
+    if error:
+        fin["error"] = error["mensaje"]
+    pasos.append(fin)
+    _rellena_colas(pasos, info)
+    return {"formato": 1, "lenguaje": "cpp", "codigo": lineas, "entrada": entrada, "salida": salida, "variables": info,
+            "pasos": pasos, "error": error, "truncada": truncada, "ms": round(ms), "alias": alias}
+
+
+def _rellena_colas(pasos: List[Dict[str, Any]], info: Dict[str, Dict[str, Any]]) -> None:
+    """Una lista grande llega sin su cola repetida. Se deja en todos los pasos el mismo largo, para que el
+    dibujo no salte: hasta la última posición que se usa, y como poco hasta n si hay una variable n."""
+    largo: Dict[str, int] = {}
+    ancho: Dict[str, int] = {}
+    for p in pasos:
+        for n, v in p.get("cambia", {}).items():
+            if info.get(n, {}).get("n") and isinstance(v, list) and v:
+                largo[n] = max(largo.get(n, 0), len(v))
+                if all(isinstance(f, list) and f for f in v) and info[n].get("tipo") == "list":
+                    ancho[n] = max(ancho.get(n, 0), max(map(len, v)))
+    def hasta(usado: int, nombres: str) -> int:
+        """El último valor es la cola y sobra; pero si n (o m) dice que hay alguna posición más, se deja."""
+        enes = [v + 1 for p in pasos for k, v in p.get("cambia", {}).items() if k in nombres.split() and isinstance(v, int) and usado <= v + 1 <= 121]
+        return max(usado - 1, max(enes) if enes and max(enes) - usado <= 60 else 1)
+
+    largo = {n: hasta(k, "n N") for n, k in largo.items()}
+    ancho = {n: max(k - 1, min((v + 1 for p in pasos for x, v in p.get("cambia", {}).items() if x in ("m", "M", "W", "k", "n") and isinstance(v, int) and k <= v + 1 <= k + 3), default=1))
+             for n, k in ancho.items()}
+    for p in pasos:
+        for n, v in p.get("cambia", {}).items():
+            if n in largo and isinstance(v, list) and v:
+                if n in ancho and all(isinstance(f, list) and f for f in v):
+                    for f in v:
+                        f += [f[-1]] * (ancho[n] - len(f))
+                        del f[ancho[n]:]
+                v += [copy.copy(v[-1]) for _ in range(min(largo[n], info[n]["n"]) - len(v))]
+                del v[largo[n]:]
+
+
+_motor: Optional[Motor] = None
+
+
+def motor() -> Motor:
+    global _motor
+    if _motor is None:
+        _motor = Motor()
+    return _motor

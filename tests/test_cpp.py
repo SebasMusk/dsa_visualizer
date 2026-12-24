@@ -1,0 +1,205 @@
+"""El trazador de C++: programas raros a propósito y errores típicos de concurso.
+
+Si encuentras un programa que se rompe al dibujarlo, añádelo aquí.
+"""
+import random
+import unittest
+
+from cpp import falta
+from traza import NoCompila, trazar
+
+H = '#include <bits/stdc++.h>\nusing namespace std;\n'
+BIEN = {}
+BIEN['define int ll'] = (H + '#define int long long\nsigned main(){ int n; cin>>n; int s=0; for(int i=1;i<=n;i++) s+=i; cout<<s<<endl; return 0; }','5','15')
+BIEN['macros first second'] = (H + '#define f first\n#define s second\n#define pb push_back\n#define all(x) x.begin(),x.end()\nint main(){ vector<pair<int,int>> v; v.pb({2,1}); v.pb({1,3}); sort(all(v)); for(auto p:v) cout<<p.f<<p.s; }','','1321')
+BIEN['vla'] = (H + 'int main(){ int n,m; cin>>n>>m; int a[n],g[n][m]; for(int i=0;i<n;i++){a[i]=i; for(int j=0;j<m;j++) g[i][j]=i*j;} int s=0; for(int i=0;i<n;i++) for(int j=0;j<m;j++) s+=g[i][j]+a[i]; cout<<s; }','3 4','30')
+BIEN['switch con declaraciones'] = (H + 'int main(){ int q; cin>>q; int x=0; while(q--){ char c; cin>>c; switch(c){ case \'+\': x++; break; case \'-\': { int d=1; x-=d; break; } default: x*=2; } } cout<<x; }','4 + + * -','3')
+BIEN['goto y do while'] = (H + 'int main(){ int i=0; otra: i++; if(i<3) goto otra; do i--; while(i>0); cout<<i; }','','0')
+BIEN['ternarios y comas'] = (H + 'int f(int x){ return x<2?1:f(x-1)+f(x-2); } int main(){ int a=1,b=2; a++,b++; for(int i=0,j=5;i<j;i++,j--) a+=i,b+=j; cout<<f(6)<<" "<<a<<" "<<b; }','','13 5 15')
+BIEN['lambda recursiva auto'] = (H + 'int main(){ auto f=[&](auto&& self,int n)->int{ if(n<=1) return 1; return n*self(self,n-1); }; cout<<f(f,5); }','','120')
+BIEN['function con captura ='] = (H + 'int main(){ int k=3; function<int(int)> g=[=](int x){ int y=x*k; return y; }; cout<<g(4); }','','12')
+BIEN['y_combinator'] = (H + 'template<class F> struct y_combinator_result{ F f; template<class... A> decltype(auto) operator()(A&&... a){ return f(ref(*this),forward<A>(a)...);} }; template<class F> decltype(auto) y_combinator(F&& f){ return y_combinator_result<decay_t<F>>{forward<F>(f)}; }\nint main(){ auto f=y_combinator([&](auto self,int n)->int{ return n?n+self(n-1):0; }); cout<<f(4); }','','10')
+BIEN['plantilla variádica'] = (H + 'template<class... T> void lee(T&... a){ (cin>>...>>a); } template<class T> T suma(T a){return a;} template<class T,class... R> T suma(T a,R... r){return a+suma(r...);} int main(){ int a,b,c; lee(a,b,c); cout<<suma(a,b,c); }','1 2 3','6')
+BIEN['herencia y virtual'] = (H + 'struct A{ int x=1; virtual int f(){return x;} virtual ~A(){} }; struct B:A{ int y=2; int f() override {return x+y;} }; int main(){ B b; A* p=&b; cout<<p->f(); unique_ptr<A> q=make_unique<B>(); cout<<q->f(); }','','33')
+BIEN['unique_ptr arbol'] = (H + 'struct N{ int v; unique_ptr<N> l,r; N(int v):v(v){} }; void ins(unique_ptr<N>& t,int v){ if(!t) t=make_unique<N>(v); else if(v<t->v) ins(t->l,v); else ins(t->r,v);} int alto(const unique_ptr<N>& t){ return t?1+max(alto(t->l),alto(t->r)):0; } int main(){ unique_ptr<N> r; for(int x:{4,2,6,1,3}) ins(r,x); cout<<alto(r); }','','3')
+BIEN['nodos en array'] = (H + 'struct N{int v; N *s;}; N pool[100]; int c=0; N* nuevo(int v){ N* p=&pool[c++]; p->v=v; p->s=0; return p;} int main(){ N* h=0; for(int i=0;i<4;i++){ N* p=nuevo(i); p->s=h; h=p;} int s=0; for(N* p=h;p;p=p->s) s=s*10+p->v; cout<<s; }','','3210')
+BIEN['nodo en la pila'] = (H + 'struct N{int v; N* n;}; int f(){ N a{1,nullptr}, b{2,&a}; N* p=&b; int s=0; while(p){ s+=p->v; p=p->n;} return s; } int main(){ int t=0; for(int i=0;i<3;i++) t+=f(); cout<<t; }','','9')
+BIEN['puntero colgante'] = (H + 'struct N{int v; N* n;}; int main(){ N* a=new N{1,nullptr}; N* b=a; delete a; N* c=new N{5,nullptr}; cout<<c->v<<(b!=nullptr); }','','51')
+BIEN['new propio (bump)'] = (H + 'static char buf[1<<20]; void* operator new(size_t s){ static size_t i=sizeof buf; return (void*)&buf[i=(i-s)&~7]; } void operator delete(void*) noexcept {} void operator delete(void*,size_t) noexcept {}\nstruct N{int v; N* n;}; int main(){ N* h=0; for(int i=0;i<3;i++) h=new N{i,h}; int s=0; while(h){s+=h->v;h=h->n;} cout<<s; }','','3')
+BIEN['bitset y complex'] = (H + 'int main(){ bitset<8> b(5); b<<=1; complex<double> z(1,2); z*=z; cout<<b<<" "<<z.real(); }','','00001010 -3')
+BIEN['int128 y ull'] = (H + 'typedef unsigned long long ull; int main(){ __int128 x=1; for(int i=0;i<30;i++) x*=10; ull h=0; for(char c:string("hola")) h=h*131+c; cout<<(long long)(x%1000007)<<" "<<h; }','',None)
+BIEN['string y char'] = (H + 'int main(){ string s; getline(cin,s); int c[26]={0}; for(char ch:s) if(isalpha(ch)) c[tolower(ch)-\'a\']++; cout<<max_element(c,c+26)-c; }','La casa azul','0')
+BIEN['vector<bool>'] = (H + 'int main(){ int n=30; vector<bool> p(n+1,true); p[0]=p[1]=false; for(int i=2;i*i<=n;i++) if(p[i]) for(int j=i*i;j<=n;j+=i) p[j]=false; int c=0; for(int i=0;i<=n;i++) c+=p[i]; cout<<c; }','','10')
+BIEN['set multiset it'] = (H + 'int main(){ multiset<int> s{3,1,3}; s.erase(s.find(3)); auto it=s.lower_bound(2); cout<<*it<<s.size(); map<string,vector<int>> m; m["a"].push_back(1); cout<<m["a"].size(); }','','321')
+BIEN['struct local y tuple'] = (H + 'int main(){ struct P{int a; string b;}; vector<P> v{{2,"x"},{1,"y"}}; sort(v.begin(),v.end(),[](const P& p,const P& q){return p.a<q.a;}); tuple<int,char,double> t{1,\'z\',2.5}; auto [i,c,d]=t; cout<<v[0].b<<i<<c<<d; }','','y1z2.5')
+BIEN['try catch'] = (H + 'int main(){ vector<int> v(3); try { v.at(7)=1; } catch(const out_of_range& e){ int k=1; cout<<"mal"<<k; } }','','mal1')
+BIEN['if else encadenado sin llaves'] = (H + 'int main(){ int x; cin>>x; if(x==1) cout<<"uno"; else if(x==2) cout<<"dos"; else if(x==3) { cout<<"tres"; } else cout<<"otro"; if(x>1) if(x>2) cout<<"!"; else cout<<"?"; }','3','tres!')
+BIEN['solve con casos'] = (H + 'void solve(){ int n; cin>>n; vector<int> a(n); for(auto&x:a) cin>>x; int m=*max_element(a.begin(),a.end()); cout<<m<<"\\n"; } int main(){ ios::sync_with_stdio(0); cin.tie(0); int t; cin>>t; while(t--) solve(); }','2\n3 1 5 2\n2 9 4\n','5 9')
+BIEN['constexpr y static'] = (H + 'constexpr int cuad(int x){ return x*x; } int cuenta(){ static int c=0; return ++c; } int main(){ constexpr int k=cuad(4); cuenta(); cuenta(); cout<<k<<cuenta(); }','','163')
+BIEN['namespace y enum'] = (H + 'namespace geo { struct Pt{ int x,y; }; int cross(Pt a,Pt b){ return a.x*b.y-a.y*b.x; } } enum Color{ROJO,VERDE}; enum class D{A=5}; int main(){ geo::Pt p{1,2},q{3,4}; Color c=VERDE; D d=D::A; cout<<geo::cross(p,q)<<c<<(int)d; }','','-215')
+BIEN['referencia y auto&'] = (H + 'int& mayor(int& a,int& b){ return a>b?a:b; } int main(){ int a=1,b=2; mayor(a,b)=7; auto& r=a; r+=3; cout<<a<<b; }','','47')
+BIEN['tabulado raro'] = (H + 'int main()\n{\n\tint n = 3 ;\n\tfor( int i = 0 ; i < n ; ++ i )\n\t\tif( i % 2 == 0 )\n\t\t\tcout << i ;\n\t\telse\n\t\t\tcout << "-" ;\n\treturn 0 ;\n}','','0-2')
+BIEN['comentarios traicioneros'] = (H + 'int main(){ int x=1; // for(;;) {\n /* return; } */ if(x) /* a */ x++; // b\n cout<<x; string s="}{;"; cout<<s.size(); }','','23')
+BIEN['global con constructor'] = (H + 'struct G{ vector<int> v; G():v(3,7){} int s(){ int t=0; for(int x:v) t+=x; return t; } } g; int n=g.s(); int main(){ cout<<n; }','','21')
+BIEN['inline asm pragma'] = ('#pragma GCC optimize("O3,unroll-loops")\n#pragma GCC target("avx2")\n'+H+'int main(){ int a[8]; iota(a,a+8,0); cout<<accumulate(a,a+8,0); }','','28')
+BIEN['return con comas'] = (H + 'typedef long long ll; ll euclid(ll a, ll b, ll &x, ll &y) { if (!b) return x = 1, y = 0, a; ll d = euclid(b, a % b, y, x); return y -= a/b * x, d; } int main(){ ll x,y; cout<<euclid(30,18,x,y)<<" "<<x<<" "<<y; }','','6 -1 2')
+BIEN['return con llaves'] = (H + 'pair<int,int> f(int a){ return {a,a+1}; } pair<int,int> g(int a){ return /* hola */ { a , a*2 }; } int main(){ auto [a,b]=f(3); cout<<a<<b<<g(4).second; }','','348')
+BIEN['plantilla que solo se mueve'] = (H + 'template<class T> T pasa(T x){ return x; } int main(){ auto p=pasa(make_unique<int>(4)); cout<<*p; }','','4')
+BIEN['macros con llaves'] = (H + '#define ADD { s+=i; }\n#define REP(i,n) for(int i=0;i<(n);i++)\n#define DBG(x) if(0) cerr<<x<<endl\nint main(){ int s=0; REP(i,5) if(i%2) ADD; REP(i,3) { DBG(i); s++; } int i=1; while(s<20) if(s>0) ADD\n cout<<s; }','','20')
+BIEN['recursión de cien mil niveles'] = (H + 'vector<int> g[200005]; int prof(int u,int p){ int m=0; for(int v:g[u]) if(v!=p) m=max(m,prof(v,u)); return m+1; } int main(){ int n=100000; for(int i=1;i<n;i++){ g[i].push_back(i+1); g[i+1].push_back(i);} cout<<prof(1,0); }','','100000')
+
+FALLAN = {}
+FALLAN['desbordamiento'] = (H + 'int main(){\n int f=1;\n for(int i=1;i<20;i++)\n  f*=i;\n cout<<f; }',6,'Desbordamiento')
+FALLAN['array global'] = (H + 'int a[5];\nint main(){\n int s=0;\n for(int i=0;i<=5;i++)\n  s+=a[i];\n cout<<s; }',7,'Índice fuera del array')
+FALLAN['sin return'] = (H + 'int f(int x){\n if(x>0) return 1;\n}\nint main(){\n cout<<f(0); }',None,'return')
+FALLAN['1<<40'] = (H + 'int main(){\n int k=40;\n long long x=1<<k;\n cout<<x; }',5,'1LL')
+FALLAN['puntero nulo'] = (H + 'struct N{int v; N* n;};\nint main(){\n N* p=nullptr;\n cout<<p->v; }',6,'nulo')
+FALLAN['pila vacía'] = (H + 'int main(){\n stack<int> s;\n cout<<s.top(); }',5,'vacío')
+FALLAN['stoi'] = (H + 'int main(){\n string s="hola";\n cout<<stoi(s); }',5,'invalid_argument')
+FALLAN['assert'] = (H + 'int main(){\n int x=2;\n assert(x==3); }',5,'assert')
+FALLAN['at()'] = (H + 'int main(){\n vector<int> v(2);\n cout<<v.at(5); }',5,'rango')
+FALLAN['división'] = (H + 'int main(){\n int a=5,b=0;\n cout<<a%b; }',5,'cero')
+FALLAN['imprime sin fin'] = (H + 'int main(){\n while(true)\n  cout<<"x"; }',5,None)
+FALLAN['bucle en sort'] = (H + 'int main(){\n vector<int> v(50);\n for(int i=0;;) { i=0; } }',5,'tiempo')
+FALLAN['recursión sin fin'] = (H + 'int f(int x){\n return f(x+1)+1; }\nint main(){\n cout<<f(0); }',4,'recursión sin fin')
+FALLAN['sin inicializar'] = (H + 'int main(){\n int x;\n int y=3;\n if(y>2) y++;\n cout<<y; }',None,None)
+
+
+@unittest.skipIf(falta(), falta() or "")
+class Cpp(unittest.TestCase):
+    def test_programas_raros(self):
+        """Estilos de concurso que suelen romper estas herramientas: la salida tiene que ser la de siempre."""
+        for nombre, (codigo, entrada, salida) in BIEN.items():
+            with self.subTest(nombre):
+                t = trazar("cpp", codigo, entrada)
+                self.assertIsNone(t["error"])
+                if salida is not None:
+                    self.assertEqual(t["salida"].split(), salida.split())
+
+    def test_errores(self):
+        """Cada error se señala en su línea y se explica en castellano."""
+        for nombre, (codigo, linea, mensaje) in FALLAN.items():
+            with self.subTest(nombre):
+                e = trazar("cpp", codigo, "", limite=.5)["error"]
+                if nombre == "sin inicializar":
+                    self.assertIsNone(e)
+                    continue
+                self.assertIsNotNone(e)
+                if linea:
+                    self.assertEqual(e["linea"], linea)
+                if mensaje:
+                    self.assertIn(mensaje, e["mensaje"])
+
+    def test_sin_inicializar(self):
+        t = trazar("cpp", H + "int main(){ int x; double d; int a[3]; x=1; d=2; a[1]=5; cout<<x+d+a[1]; }")
+        antes = {}
+        for p in t["pasos"]:
+            for n, v in p.get("cambia", {}).items():
+                antes.setdefault(n, v)
+        self.assertEqual(antes, {"x": "¿?", "d": "¿?", "a": ["¿?"] * 3})
+
+    def test_no_compila(self):
+        for codigo, linea, mensaje in ((H + "int main(){\n int x=1\n}", 4, "falta un «;»"), (H + "int main(){\n x=1;\n}", 4, "no se ha declarado «x»")):
+            with self.assertRaises(NoCompila) as c:
+                trazar("cpp", codigo)
+            self.assertEqual((c.exception.linea, c.exception.mensaje), (linea, mensaje))
+
+    def test_a_medias(self):
+        """En vivo se perdona el ; de detrás de un struct y un bucle aún sin cuerpo; al pulsar Ejecutar, no."""
+        codigo = H + "struct Ñu { vector<int> p;\n struct B { int x; }\n}\nint main(){ Ñu n; n.p={3,1}; n.p[0]=2;\n for (int i = 0; i < 2; i++)\n}"
+        with self.assertRaises(NoCompila) as c:
+            trazar("cpp", codigo)
+        self.assertIn(";", c.exception.mensaje)
+        self.assertIn("n.p", trazar("cpp", codigo, a_medias=True)["variables"])
+
+    def test_sin_main(self):
+        """Mientras se escribe la clase, aún no hay main: no hay nada que dibujar, pero no es un error."""
+        t = trazar("cpp", H + "struct DSU { vector<int> p; };")
+        self.assertIsNone(t["error"])
+
+    def test_memoria_liberada(self):
+        t = trazar("cpp", H + "struct N{int v; N* n;};\nint main(){\n N* a=new N{1,nullptr};\n N* b=a;\n delete a;\n int k=0;\n k++;\n cout<<k; }")
+        self.assertEqual([p["cambia"]["b"] for p in t["pasos"] if "b" in p.get("cambia", {})][-1], "memoria liberada")
+        self.assertTrue(any(None in p.get("nodos", {}).values() for p in t["pasos"]))
+
+    def test_arrays_enormes(self):
+        """int a[200005]: solo viaja lo que se usa, y el dibujo no cambia de tamaño."""
+        t = trazar("cpp", H + "int a[200005]; long long dp[3005][3005];\nint main(){ int n; cin>>n; for(int i=1;i<=n;i++){ cin>>a[i]; dp[i][1]=a[i]; } }", "4\n5 6 7 8")
+        self.assertEqual({len(p["cambia"]["a"]) for p in t["pasos"] if "a" in p.get("cambia", {})}, {5})
+        self.assertEqual({(len(p["cambia"]["dp"]), len(p["cambia"]["dp"][0])) for p in t["pasos"] if "dp" in p.get("cambia", {})}, {(5, 5)})      # n = 4: posiciones 0…4
+        self.assertEqual(t["variables"]["a"]["n"], 200005)
+
+
+BFS_PY = """
+from collections import deque
+n, m = map(int, input().split())
+adj = [[] for _ in range(n + 1)]
+for i in range(m):
+    a, b = map(int, input().split())
+    adj[a].append(b)
+    adj[b].append(a)
+dist = [-1] * (n + 1)
+q = deque([1])
+dist[1] = 0
+while q:
+    u = q.popleft()
+    for v in adj[u]:
+        if dist[v] == -1:
+            dist[v] = dist[u] + 1
+            q.append(v)
+"""
+BFS_CPP = H + """
+int main() {
+    int n, m;
+    cin >> n >> m;
+    vector<vector<int>> adj(n + 1);
+    for (int i = 0; i < m; i++) {
+        int a, b;
+        cin >> a >> b;
+        adj[a].push_back(b);
+        adj[b].push_back(a);
+    }
+    vector<int> dist(n + 1, -1);
+    queue<int> q;
+    q.push(1);
+    dist[1] = 0;
+    while (!q.empty()) {
+        int u = q.front();
+        q.pop();
+        for (int v : adj[u])
+            if (dist[v] == -1) {
+                dist[v] = dist[u] + 1;
+                q.push(v);
+            }
+    }
+}
+"""
+
+
+def estados(traza, nombre):
+    res = []
+    for p in traza["pasos"]:
+        v = p.get("cambia", {}).get(nombre)
+        if v is not None and (not res or res[-1] != v):
+            res.append(v)
+    return res
+
+
+@unittest.skipIf(falta(), falta() or "")
+class CppContraPython(unittest.TestCase):
+    def test_mismos_estados(self):
+        """El mismo BFS en los dos lenguajes tiene que pasar por los mismos estados, en grafos al azar."""
+        azar = random.Random(7)
+        for _ in range(12):
+            n = azar.randint(2, 8)
+            aristas = [(a, b) for a in range(1, n + 1) for b in range(a + 1, n + 1)]
+            azar.shuffle(aristas)
+            aristas = aristas[:azar.randint(1, len(aristas))]
+            entrada = f"{n} {len(aristas)}\n" + "".join(f"{a} {b}\n" for a, b in aristas)
+            c, p = trazar("cpp", BFS_CPP, entrada), trazar("python", BFS_PY, entrada)
+            for nombre in ("adj", "dist"):
+                self.assertEqual(estados(c, nombre), estados(p, nombre), (nombre, entrada))
+
+
+if __name__ == "__main__":
+    unittest.main()

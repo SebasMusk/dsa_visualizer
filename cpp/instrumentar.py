@@ -1,0 +1,400 @@
+"""instrumentar.py — mete sondas en un programa C++ sin tocar lo que hace.
+
+libclang lee el código y devuelve su árbol. Con él sabemos dónde empieza y acaba cada
+instrucción, y ahí se insertan llamadas a cpp/viz.hpp. Las expresiones del usuario se
+quedan como están (salvo los return, que pasan por vz_ret para ver el valor), y las
+líneas no se mueven: los errores del compilador siguen señalando la línea correcta.
+"""
+from __future__ import annotations
+
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from typing import List, Optional, Sequence, Tuple
+
+import clang.cindex as ci
+from clang.cindex import CursorKind as K
+from clang.cindex import TypeKind as TK
+
+
+def _tolera(clase, otro) -> None:
+    """El libclang de un Xcode nuevo puede hablar de cosas que este paquete aún no conoce: cuentan como «otra cosa»."""
+    conocido = clase.from_id
+
+    def from_id(i):
+        try:
+            return conocido(i)
+        except ValueError:
+            return otro
+    clase.from_id = staticmethod(from_id)
+
+
+_tolera(K, K.UNEXPOSED_EXPR)
+_tolera(TK, TK.UNEXPOSED)
+
+AQUI = Path(__file__).resolve().parent
+FUNCIONES = {K.FUNCTION_DECL, K.CXX_METHOD, K.CONSTRUCTOR, K.DESTRUCTOR, K.FUNCTION_TEMPLATE}
+STRUCTS = {K.STRUCT_DECL, K.CLASS_DECL, K.CLASS_TEMPLATE, K.CLASS_TEMPLATE_PARTIAL_SPECIALIZATION}
+BUCLES = {K.FOR_STMT, K.CXX_FOR_RANGE_STMT, K.WHILE_STMT, K.DO_STMT}
+SALTOS = {K.RETURN_STMT, K.BREAK_STMT, K.CONTINUE_STMT, K.CXX_THROW_EXPR, K.GOTO_STMT}
+NUMEROS = {TK.BOOL, TK.CHAR_S, TK.CHAR_U, TK.SCHAR, TK.UCHAR, TK.SHORT, TK.USHORT, TK.INT, TK.UINT, TK.LONG, TK.ULONG,
+           TK.LONGLONG, TK.ULONGLONG, TK.FLOAT, TK.DOUBLE, TK.LONGDOUBLE, TK.ENUM}
+# Una lambda con nombre es una función del usuario; la que se pasa a sort() no.
+LAMBDA_CON_NOMBRE = re.compile(r"\s*[=({]\s*(?:(?:std\s*::\s*)?function\s*<.*>\s*[({]\s*|\w*(?:combinator|fix|rec)\w*\s*(?:<.*>)?\s*[({]\s*)?$", re.S)
+MEMORIA = ("void operator delete(void* p) noexcept { __viz::vz_libera(p); free(p); } "
+           "void operator delete(void* p, std::size_t) noexcept { __viz::vz_libera(p); free(p); } "
+           "void* operator new(std::size_t n) { void* p = malloc(n ? n : 1); if (!p) throw std::bad_alloc(); __viz::vz_reserva(p); return p; } ")
+
+
+class ErrorDeCompilacion(Exception):
+    def __init__(self, linea: int, mensaje: str, columna: int = 0):
+        super().__init__(f"línea {linea}: {mensaje}")
+        self.linea, self.mensaje, self.columna = linea, mensaje, columna
+
+
+def cabeceras_propias() -> List[str]:
+    """Dónde están stddef.h y compañía: las trae el compilador, no el paquete libclang."""
+    clang = "/usr/bin/clang" if sys.platform == "darwin" else "clang"
+    for orden, opcion in (([clang, "-print-resource-dir"], "-resource-dir"), (["g++", "-print-file-name=include"], "-isystem")):
+        if shutil.which(orden[0]):
+            ruta = subprocess.run(orden, capture_output=True, text=True).stdout.strip()
+            if ruta:
+                return [opcion, ruta]
+    return []
+
+
+class Instrumentador:
+    """Un analizador que se reutiliza: la primera vez lee las cabeceras (~1 s) y luego ~35 ms por edición."""
+
+    def __init__(self, std: str = "c++17", extra: Sequence[str] = ()):
+        self.args = ["-x", "c++", f"-std={std}", "-DONLINE_JUDGE", "-I", str(AQUI), *cabeceras_propias(), *extra]
+        self.index = ci.Index.create()
+        self.tu = None
+        # libclang solo reutiliza las cabeceras si el archivo existe en disco.
+        self.ruta = str(Path(tempfile.mkdtemp(prefix="viz_")) / "main.cpp")
+
+    # ── análisis ─────────────────────────────────────────────────────────────
+    def analizar(self, src: str):
+        archivos = [(self.ruta, src)]
+        # preámbulo precompilado desde la 1.ª vez; se saltan los cuerpos, pero solo los de las cabeceras
+        opciones = 0x04 | 0x100 | 0x40 | 0x800
+        if self.tu is None:
+            Path(self.ruta).write_text(src, encoding="utf-8")
+            self.tu = self.index.parse(self.ruta, self.args, unsaved_files=archivos, options=opciones)
+        else:
+            self.tu.reparse(unsaved_files=archivos, options=opciones)
+        for d in self.tu.diagnostics:
+            if d.severity >= ci.Diagnostic.Error:
+                raise ErrorDeCompilacion(d.location.line, d.spelling, d.location.column)
+        return self.tu
+
+    def propios(self):
+        """Lo que está escrito en el archivo del usuario, no en las cabeceras."""
+        for c in self.tu.cursor.get_children():
+            if c.location.file and c.location.file.name == self.ruta:
+                yield c
+
+    # ── instrumentación ──────────────────────────────────────────────────────
+    def instrumentar(self, src: str, retornos: bool = True) -> str:
+        """`retornos=False`: no toca los return. Es el plan B si lo instrumentado no compila."""
+        self.analizar(src)
+        self.retornos = retornos
+        self.raw = src.encode()
+        self.ins: List[Tuple[int, int, str]] = []        # (posición, orden, texto)
+        self.n = 0
+        self.nuevo_propio = False
+        self.nodos = False
+        for c in self.propios():
+            self.arriba(c)
+        trozos, ultimo = [], 0
+        for pos, _, txt in sorted(self.ins, key=lambda t: (t[0], t[1])):
+            trozos += [self.raw[ultimo:pos], b" ", txt.encode()]       # el espacio, por si justo antes hay un nombre
+            ultimo = pos
+        trozos.append(self.raw[ultimo:])
+        memoria = MEMORIA if self.nodos and not self.nuevo_propio else ""
+        return f'#include "viz.hpp"\n{memoria}\n#line 1 "main.cpp"\n' + b"".join(trozos).decode()
+
+    def pon(self, pos: int, texto: str) -> None:
+        self.n += 1
+        self.ins.append((pos, self.n, texto))
+
+    def texto(self, c) -> str:
+        return self.raw[c.extent.start.offset:c.extent.end.offset].decode(errors="replace")
+
+    def es_llave(self, bloque) -> bool:
+        """False si las { } salen de una macro: ahí no se puede insertar nada."""
+        i = bloque.extent.start.offset
+        return self.raw[i:i + 1] == b"{" and self.raw[bloque.extent.end.offset - 1:bloque.extent.end.offset] == b"}"
+
+    def en_macro(self, c) -> bool:
+        """¿El principio de `c` viene de expandir una macro? Entonces su final tampoco es de fiar."""
+        t = next(iter(c.get_tokens()), None)
+        return t is None or t.extent.start.offset != c.extent.start.offset
+
+    def var(self, nombre: str, tipo=None) -> str:
+        self.n += 1
+        k = self.n
+        if tipo is not None and tipo.get_canonical().kind == TK.VARIABLEARRAY:       # int a[n], int a[n][m]
+            a = nombre
+            if tipo.get_canonical().get_array_element_type().kind == TK.VARIABLEARRAY:
+                return (f"__viz::Tiras<__viz::limpio<decltype({a}[0][0])>> vzT_{k}(&{a}[0][0], sizeof({a})/sizeof({a}[0]), "
+                        f"sizeof({a}[0])/sizeof({a}[0][0]));__viz::vz_var vzV_{k}(\"{a}\",vzT_{k});")
+            return f"__viz::Tira<__viz::limpio<decltype({a}[0])>> vzT_{k}{{{a}, sizeof({a})/sizeof({a}[0])}};__viz::vz_var vzV_{k}(\"{a}\",vzT_{k});"
+        return f'__viz::vz_var vzV_{k}("{nombre}",{nombre});'
+
+    def fin(self, nodo) -> int:
+        """Posición justo detrás de una instrucción, con su ';' incluido."""
+        hijos = list(nodo.get_children())
+        if nodo.kind == K.COMPOUND_STMT and self.es_llave(nodo):
+            return nodo.extent.end.offset
+        if nodo.kind in (K.IF_STMT, K.FOR_STMT, K.WHILE_STMT, K.CXX_FOR_RANGE_STMT) and hijos:
+            return self.fin(hijos[-1])
+        if nodo.kind in (K.CASE_STMT, K.DEFAULT_STMT, K.LABEL_STMT) and hijos:
+            return self.fin(hijos[-1])
+        pos = nodo.extent.end.offset
+        m = re.compile(rb"(?:\s|//[^\n]*\n|/\*.*?\*/)*;", re.S).match(self.raw, pos)
+        if m and not self.raw[:pos].rstrip().endswith(b";"):
+            return m.end()
+        return pos
+
+    def arriba(self, c) -> None:                         # declaraciones fuera de las funciones
+        if c.kind in FUNCIONES:
+            self.funcion(c)
+        elif c.kind in STRUCTS and c.is_definition():
+            self.struct(c)
+        elif c.kind in (K.NAMESPACE, K.LINKAGE_SPEC, K.UNEXPOSED_DECL):
+            for k in c.get_children():
+                self.arriba(k)
+        elif c.kind == K.VAR_DECL and c.spelling and not c.type.is_const_qualified() and not self.es_constante(c):
+            m = re.compile(rb"[^;]*;", re.S).match(self.raw, c.extent.end.offset)
+            if m and not self.en_macro(c):
+                self.n += 1
+                self.pon(m.end(), f'static __viz::vz_global vzG_{self.n}("{c.spelling}",{c.spelling});')
+
+    def es_constante(self, c) -> bool:
+        t = c.type.get_canonical()
+        while t.kind in (TK.CONSTANTARRAY, TK.INCOMPLETEARRAY):
+            t = t.get_array_element_type()
+        return t.is_const_qualified() or "constexpr" in self.texto(c).split("=")[0]
+
+    def struct(self, c) -> None:
+        nombre = "" if "(" in c.spelling else c.spelling
+        campos, bases = [], []
+        for k in c.get_children():
+            if k.kind == K.FIELD_DECL and k.spelling and not k.is_bitfield():
+                campos.append(k.spelling)
+                if "*" in k.type.get_canonical().spelling or "_ptr<" in k.type.spelling:
+                    self.nodos = True
+            elif k.kind == K.CXX_BASE_SPECIFIER:
+                d = k.type.get_declaration()
+                if d.location.file and d.location.file.name == self.ruta:
+                    bases.append(k.type.spelling)
+            elif k.kind in FUNCIONES:
+                self.funcion(k)
+            elif k.kind in STRUCTS and k.is_definition():
+                self.struct(k)
+        if self.raw[c.extent.end.offset - 1:c.extent.end.offset] != b"}":
+            return                                       # el struct entero sale de una macro
+        cuerpo = "".join(f"this->{b}::__viz_fields(__w);" for b in bases)
+        cuerpo += "".join(f'__w.vz_field("{f}",{f},"{nombre}");' for f in campos)
+        self.pon(c.extent.end.offset - 1, f' public: void __viz_fields(__viz::W& __w) const {{(void)__w;{cuerpo}}} static const char* __viz_nombre() {{return "{nombre}";}} ')
+
+    # ── funciones ────────────────────────────────────────────────────────────
+    def devuelve(self, c) -> Optional[str]:
+        """Tipo con el que se puede envolver el return, o None si es mejor no tocarlo."""
+        if c.kind in (K.CONSTRUCTOR, K.DESTRUCTOR):
+            return None
+        t = c.result_type
+        canon = t.get_canonical()
+        if canon.kind in NUMEROS or canon.spelling in ("std::string", "std::basic_string<char>"):
+            return canon.spelling if canon.kind != TK.ENUM else t.spelling
+        if canon.kind == TK.POINTER and "(" not in canon.spelling:
+            return t.spelling
+        if re.fullmatch(r"std::pair<[\w ]+, [\w ]+>", canon.spelling):
+            return canon.spelling
+        if canon.kind == TK.UNEXPOSED and re.fullmatch(r"\w+", t.spelling) and t.spelling != "auto":      # T, en una plantilla
+            return t.spelling
+        return None
+
+    def funcion(self, c, lambda_: str = "") -> None:
+        cuerpo = next((k for k in c.get_children() if k.kind == K.COMPOUND_STMT), None)
+        nombre = lambda_ or c.spelling.split("<")[0]
+        if nombre.startswith(("operator new", "operator delete")):
+            self.nuevo_propio = True
+        if cuerpo is None or not self.es_llave(cuerpo) or nombre.startswith("operator") or c.kind == K.DESTRUCTOR:
+            return
+        if not lambda_ and re.search(rb"\b(constexpr|consteval)\b", self.raw[c.extent.start.offset:cuerpo.extent.start.offset]):
+            return
+        dueno = c.semantic_parent
+        if not lambda_ and dueno is not None and dueno.kind in STRUCTS and c.kind != K.CONSTRUCTOR and "(" not in dueno.spelling:
+            nombre = f"{dueno.spelling}.{nombre}"
+        params = [p for p in c.get_children() if p.kind == K.PARM_DECL and p.spelling and "..." not in self.texto(p)
+                  and "(lambda" not in p.type.get_canonical().spelling and "std::function" not in p.type.get_canonical().spelling
+                  and not (lambda_ and re.match(r"\s*(const\s+)?auto\b", self.texto(p)) and re.search(r"\b(self|dfs|f|rec|go)\b", p.spelling))]
+        self.n += 1
+        marco = f"vzF_{self.n}"
+        cab = f'__viz::vz_frame {marco}("{nombre}");' + "".join(self.var(p.spelling, p.type) for p in params)
+        cab += f"{marco}.vz_entra({c.extent.start.line});"
+        antes, self.ret = getattr(self, "ret", None), (self.devuelve(c) if not lambda_ else self.devuelve_lambda(c))
+        self.bloque(cuerpo, cab)
+        self.ret = antes
+
+    def devuelve_lambda(self, c) -> Optional[str]:
+        t = c.type.get_canonical().get_result() if c.type.get_canonical().kind == TK.FUNCTIONPROTO else None
+        for k in c.get_children():                       # el operator() de la lambda no se ve: se mira su -> tipo
+            pass
+        m = re.search(r"\)\s*(?:mutable\s*)?->\s*([\w: ]+?)\s*\{", self.texto(c).split("{", 1)[0] + "{")
+        if m and m.group(1).strip() in ("int", "long long", "ll", "bool", "double", "char", "string", "long", "ld"):
+            return m.group(1).strip()
+        return t.spelling if t is not None and t.kind in NUMEROS else None
+
+    def bloque(self, b, cab: str = "", solo_pasos: bool = False) -> None:
+        """Un { ... }: una sonda delante de cada instrucción."""
+        if not self.es_llave(b):
+            return
+        if cab:
+            self.pon(b.extent.start.offset + 1, cab)
+        hijos, pos = list(b.get_children()), b.extent.start.offset + 1
+        for st in hijos:
+            if st.extent.start.offset >= pos:
+                self.instruccion(st, solo_pasos)
+                pos = max(pos, self.fin(st))
+        # Y otra al cerrar, para que se vea lo que ha hecho la última línea.
+        if hijos and hijos[-1].kind not in SALTOS:
+            self.pon(b.extent.end.offset - 1, f"__viz::vz_step({hijos[-1].extent.end.line});")
+
+    def cuerpo(self, st, cab: str = "") -> None:
+        """Cuerpo de un bucle o de un if: si es una sola instrucción, se le ponen llaves."""
+        if st.kind == K.COMPOUND_STMT:
+            self.bloque(st, cab)
+        elif st.kind != K.NULL_STMT and not self.en_macro(st):
+            self.pon(st.extent.start.offset, "{" + cab)
+            self.instruccion(st)
+            self.pon(self.fin(st), "}" if st.kind in SALTOS else f"__viz::vz_step({st.extent.end.line});}}")
+        elif st.kind != K.NULL_STMT:
+            fin = self.fin(st)
+            if self.raw[fin - 1:fin] == b";":            # una macro con su ';': se puede rodear, no abrir
+                self.pon(st.extent.start.offset, "{" + cab + f"__viz::vz_step({st.extent.start.line});")
+                self.pon(fin, f"__viz::vz_step({st.extent.end.line});}}")
+
+    def instruccion(self, st, solo_pasos: bool = False) -> None:
+        k = st.kind
+        if k == K.COMPOUND_STMT:
+            return self.bloque(st)
+        hijos = list(st.get_children())
+        if k in (K.CASE_STMT, K.DEFAULT_STMT, K.LABEL_STMT):
+            if hijos and hijos[-1].kind.is_statement() or hijos and k == K.DEFAULT_STMT or len(hijos) > 1:
+                self.instruccion(hijos[-1], solo_pasos)
+            return
+        if k != K.NULL_STMT:
+            self.pon(st.extent.start.offset, f"__viz::vz_step({st.extent.start.line});")
+        if k == K.DECL_STMT:
+            self.declaracion(st, hijos, solo_pasos)
+        elif k == K.RETURN_STMT:
+            self.retorno(st, hijos)
+        elif k in BUCLES and hijos:
+            self.bucle(st, hijos)
+        elif k == K.IF_STMT:
+            for b in self.ramas(st, hijos):
+                if b.kind == K.IF_STMT and not self.en_macro(b):       # else if
+                    self.pon(b.extent.start.offset, "{")
+                    self.instruccion(b)
+                    self.pon(self.fin(b), "}")
+                else:
+                    self.cuerpo(b)
+        elif k == K.SWITCH_STMT:
+            if hijos and hijos[-1].kind == K.COMPOUND_STMT:
+                self.bloque(hijos[-1], solo_pasos=True)  # un case no puede saltar por encima de una declaración
+        elif k in (K.CXX_TRY_STMT, K.CXX_CATCH_STMT):
+            for h in hijos:
+                if h.kind == K.COMPOUND_STMT:
+                    self.bloque(h)
+                elif h.kind == K.CXX_CATCH_STMT:
+                    for b in h.get_children():
+                        if b.kind == K.COMPOUND_STMT:
+                            self.bloque(b)
+
+    def declaracion(self, st, hijos, solo_pasos: bool) -> None:
+        vars_: List[Tuple[str, object]] = []
+        for d in hijos:
+            canon = d.type.get_canonical().spelling if d.kind == K.VAR_DECL else ""
+            if d.kind == K.VAR_DECL and d.spelling and not d.spelling.startswith("["):
+                if "std::function" in canon or "(lambda" in canon or canon == "auto":
+                    self.lambdas(d)
+                else:
+                    if not (d.type.is_const_qualified() and canon.replace("const ", "") in ("int", "long", "long long", "double")):
+                        vars_.append((d.spelling, d.type))
+                    self.lambdas(d)
+            elif d.kind in STRUCTS and d.is_definition():
+                self.struct(d)
+            elif d.kind == K.UNEXPOSED_DECL or d.kind == K.VAR_DECL:    # auto [a, b] = ...
+                vars_ += [(n, None) for n in self.enlaces(d)]
+        if vars_ and not solo_pasos:
+            self.pon(self.fin(st), "".join(self.var(n, t) for n, t in vars_))
+
+    def retorno(self, st, hijos) -> None:
+        if not (self.retornos and self.ret and hijos) or self.en_macro(st):
+            return
+        e = hijos[0]
+        fin = self.fin(st)
+        ini = st.extent.start.offset + len("return")
+        if self.raw[st.extent.start.offset:ini] != b"return" or self.raw[fin - 1:fin] != b";" or e.extent.start.offset < ini:
+            return
+        # Entre paréntesis por si lleva comas: return x = 1, y = 0, a;   Pero return {a, b}; no los admite.
+        abre, cierra = ("", "") if self.raw[ini:fin].lstrip().startswith(b"{") else ("(", ")")
+        self.pon(ini, f" __viz::vz_ret<{self.ret}>({abre}")
+        self.pon(fin - 1, f"{cierra},{st.extent.start.line})")
+
+    def bucle(self, st, hijos) -> None:
+        linea, propias = st.extent.start.line, []
+        if st.kind in (K.FOR_STMT, K.CXX_FOR_RANGE_STMT) and len(hijos) > 1:
+            primero = hijos[0]
+            for d in (list(primero.get_children()) if primero.kind == K.DECL_STMT else [primero]):
+                if d.kind == K.VAR_DECL and d.spelling and not d.spelling.startswith("["):
+                    propias.append((d.spelling, d.type))
+                elif d.kind in (K.VAR_DECL, K.UNEXPOSED_DECL):
+                    propias += [(n, None) for n in self.enlaces(d)]
+        b = hijos[0] if st.kind == K.DO_STMT else hijos[-1]
+        if b.extent.start.offset <= st.extent.start.offset or (b.kind == K.COMPOUND_STMT and not self.es_llave(b)):
+            return
+        cab = "".join(self.var(n, t) for n, t in propias)
+        if propias:
+            cab += f"__viz::vz_step({linea});"
+        self.cuerpo(b, cab)
+
+    def ramas(self, st, hijos):
+        """El «entonces» y el «si no» de un if: lo que hay detrás del paréntesis de la condición."""
+        prof, cierre = 0, None
+        for t in list(st.get_tokens())[1:]:
+            if t.spelling == "(":
+                prof += 1
+            elif t.spelling == ")":
+                prof -= 1
+                if prof == 0:
+                    cierre = t.extent.end.offset
+                    break
+        return [c for c in hijos if cierre is not None and c.extent.start.offset >= cierre]
+
+    def enlaces(self, d) -> List[str]:
+        m = re.search(r"\[([\w\s,]+)\]", self.texto(d))
+        return [x.strip() for x in m.group(1).split(",") if x.strip()] if m else []
+
+    def lambdas(self, d) -> None:
+        """auto dfs = [&](int u) {...};  y  function<void(int)> dfs = [&](int u) {...};"""
+        def busca(n):
+            for c in n.get_children():
+                if c.kind == K.LAMBDA_EXPR:
+                    return c
+                r = busca(c)
+                if r is not None:
+                    return r
+            return None
+        c = busca(d)
+        if c is None:
+            return
+        previo = self.raw[d.location.offset + len(d.spelling.encode()):c.extent.start.offset].decode(errors="replace")
+        if LAMBDA_CON_NOMBRE.fullmatch(previo):
+            self.funcion(c, lambda_=d.spelling)
