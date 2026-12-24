@@ -1,0 +1,70 @@
+"""galeria.py — la galería del club: todas las soluciones de corpus/, ya dibujadas, en una web estática.
+
+    python3 galeria.py             la deja en _sitio/   (GitHub Actions la publica en cada cambio)
+
+En la página no se ejecuta ningún programa: solo se enseñan las trazas, que ya están hechas.
+"""
+from __future__ import annotations
+
+import html
+import json
+import shutil
+import sys
+from pathlib import Path
+from typing import Any, Dict, List
+
+import contribuir
+from js_renderer import WEB, archivos_js
+from traza import NoCompila
+
+SITIO = Path(__file__).resolve().parent / "_sitio"
+NOMBRES = {"lista": "Lista", "barras": "Barras", "texto": "Texto", "cola": "Cola", "pila": "Pila", "prioridad": "Cola de prioridad", "mapa": "Mapa", "tabla": "Tabla",
+           "rejilla": "Rejilla", "grafo": "Grafo", "arbol": "Árbol binario", "bosque": "DSU", "fenwick": "Fenwick", "segmentos": "Árbol de segmentos",
+           "monticulo": "Montículo", "trie": "Trie", "nodos": "Punteros"}
+
+
+def etiquetas(t: Dict[str, Any], f: contribuir.Ficha) -> List[str]:
+    """Por qué se puede filtrar. Una lista a secas no dice nada, salvo que no haya otra cosa."""
+    e = [v.dibujo for v in f.vistas.values() if v.dibujo != "oculta"]
+    if any(p.get("nodos") for p in t["pasos"]):
+        e.insert(0, "nodos")
+    if any(all(t["variables"].get(x, {}).get("tipo") == "list" for x in par) for par in (("izq", "der"), ("left", "right"), ("lc", "rc"), ("l", "r"))):
+        e.insert(0, "arbol")                                 # el visor junta las dos listas en un árbol binario
+    propias = [x for x in dict.fromkeys(e) if x not in ("lista", "texto")]
+    return propias or list(dict.fromkeys(e))[:1]
+
+
+def construye(destino: Path = SITIO, artefacto: bool = False) -> int:
+    """Crea la web y devuelve cuántas soluciones tiene. Las que fallan se saltan y se avisa."""
+    if destino.exists():
+        shutil.rmtree(destino)
+    (destino / "datos").mkdir(parents=True)
+    indice, consejero = [], contribuir.consejero()
+    for f in contribuir.todas():
+        try:
+            t = contribuir.ejecuta(f, consejero)
+        except NoCompila as e:
+            print(f"  se salta {f.archivo}: {e}", file=sys.stderr)
+            continue
+        for n, v in f.vistas.items():                        # en la galería manda lo que dijo quien la envió
+            t["variables"].setdefault(n, {})["vista"] = v.dibujo
+        clave = f.archivo.replace(".", "-")
+        (destino / "datos" / f"{clave}.json").write_text(json.dumps(t, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        indice.append({"id": clave, "archivo": f.archivo, "titulo": f.titulo, "autor": f.autor, "problema": f.problema, "lenguaje": f.lenguaje,
+                       "pasos": len(t["pasos"]), "etiquetas": etiquetas(t, f)})
+    datos = {"repo": contribuir.REPO, "nombres": NOMBRES, "soluciones": sorted(indice, key=lambda x: x["titulo"].lower())}
+    (destino / "datos" / "indice.json").write_text(json.dumps(datos, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    for f in (*archivos_js(), WEB / "visor.css", WEB / "galeria.css", WEB / "galeria.js", WEB / "logo.svg"):
+        shutil.copy(f, destino / f.name)
+    pagina = (WEB / "galeria.html").read_text(encoding="utf-8").replace("{{REPO}}", html.escape(contribuir.REPO))
+    pagina = pagina.replace("{{GUIONES}}", "".join(f'<script src="{f.name}"></script>\n' for f in archivos_js()))
+    if artefacto:                                            # solo el contenido: quien la aloja pone el resto
+        cabeza, cuerpo = pagina.split("<!--cabeza-->")[1], pagina.split("<!--cuerpo-->")[1]
+        pagina = cabeza + cuerpo
+    (destino / "index.html").write_text(pagina, encoding="utf-8")
+    (destino / ".nojekyll").write_text("")
+    return len(indice)
+
+
+if __name__ == "__main__":
+    print(f"{construye(artefacto='--artefacto' in sys.argv)} soluciones en {SITIO}")

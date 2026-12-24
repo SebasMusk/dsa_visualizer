@@ -1,0 +1,64 @@
+/* galeria.js — la lista de soluciones y, al abrir una, su animación. */
+(() => {
+'use strict';
+const $ = id => document.getElementById(id), {esc} = Visor.util, trazas = new Map();
+let I = {soluciones: [], nombres: {}}, filtro = '', abierta = null;
+const JUEZ = u => { try { return new URL(u).hostname.replace(/^(www|open)\./, ''); } catch (e) { return ''; } };
+const lenguaje = s => s.lenguaje === 'cpp' ? 'C++' : 'Python';
+const segura = u => /^https:\/\//.test(u) ? esc(u) : '';
+
+function traza(id) {
+  if (!trazas.has(id)) trazas.set(id, fetch('datos/' + encodeURIComponent(id) + '.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }));
+  return trazas.get(id);
+}
+// Las miniaturas se dibujan cuando están a punto de verse, con el mismo código que la animación.
+const vigia = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { vigia.unobserve(e.target); mini(e.target); } }, {rootMargin: '300px'});
+async function mini(caja) {
+  try {
+    const t = await traza(caja.dataset.id), svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    if (abierta) return vigia.observe(caja);                  // no se toca el visor mientras está en uso
+    if (Visor.miniatura(t, svg, 400)) caja.replaceChildren(svg);
+  } catch (e) { /* sin miniatura, la tarjeta sigue sirviendo */ }
+}
+
+function pinta() {
+  const q = $('busca').value.trim().toLowerCase();
+  const v = I.soluciones.filter(s => (!filtro || s.etiquetas.includes(filtro) || s.lenguaje === filtro) &&
+    [s.titulo, s.autor, s.archivo, lenguaje(s), ...s.etiquetas.map(e => I.nombres[e])].join(' ').toLowerCase().includes(q));
+  $('tarjetas').innerHTML = v.map(s => '<li><a href="#' + esc(s.id) + '"><div class="mini" data-id="' + esc(s.id) + '"></div><h3>' + esc(s.titulo) + '</h3><p>' +
+    esc([lenguaje(s), s.etiquetas.map(e => I.nombres[e] || e).join(', ')].join(': ')) + (s.autor === 'ejemplo' ? '' : '<br>de ' + esc(s.autor)) + '</p></a></li>').join('');
+  $('nada').hidden = v.length > 0;
+  document.querySelectorAll('.mini').forEach(m => vigia.observe(m));
+}
+function chips() {
+  const n = {};
+  for (const s of I.soluciones) for (const e of [...s.etiquetas, s.lenguaje]) n[e] = (n[e] || 0) + 1;
+  const orden = [...Object.keys(n).filter(e => e !== 'cpp' && e !== 'python').sort((a, b) => n[b] - n[a]), 'cpp', 'python'].filter(e => n[e]);
+  $('chips').innerHTML = orden.map(e => '<button type="button" data-e="' + esc(e) + '" aria-pressed="' + (e === filtro) + '">' + esc(e === 'cpp' ? 'C++' : e === 'python' ? 'Python' : I.nombres[e] || e) + '<i>' + n[e] + '</i></button>').join('');
+}
+$('chips').onclick = e => { const b = e.target.closest('button'); if (b) { filtro = filtro === b.dataset.e ? '' : b.dataset.e; chips(); pinta(); } };
+$('busca').oninput = pinta;
+
+async function abre() {
+  const id = decodeURIComponent(location.hash.slice(1)), s = I.soluciones.find(x => x.id === id);
+  Visor.parar();
+  abierta = s || null;
+  $('indice').hidden = !!s; $('detalle').hidden = !s;
+  if (!s) { document.title = 'Galería del visualizador'; document.querySelectorAll('.mini:empty').forEach(m => vigia.observe(m)); return; }
+  $('d-titulo').textContent = s.titulo;
+  $('d-datos').innerHTML = [s.autor === 'ejemplo' ? 'Ejemplo del proyecto' : 'De <a href="https://github.com/' + encodeURIComponent(s.autor) + '">' + esc(s.autor) + '</a>',
+    segura(s.problema) && '<a href="' + segura(s.problema) + '">Enunciado en ' + esc(JUEZ(s.problema)) + '</a>',
+    '<a href="https://github.com/' + esc(I.repo) + '/blob/main/corpus/' + encodeURIComponent(s.archivo) + '">Ver o corregir en GitHub</a>'].filter(Boolean).join('. ') + '.';
+  scrollTo(0, 0);
+  try {
+    const t = await traza(id);
+    if (abierta !== s) return;
+    $('d-entrada').textContent = t.entrada; $('d-ent').hidden = !t.entrada.trim();
+    Visor.cargar(t);
+  } catch (e) { $('right').innerHTML = '<div class="nodata">No se ha podido cargar esta solución.</div>'; }
+}
+Visor.montar({});
+addEventListener('hashchange', abre);
+fetch('datos/indice.json').then(r => r.json()).then(d => { I = d; chips(); pinta(); abre(); })
+  .catch(() => { $('nada').hidden = false; $('nada').textContent = 'No se ha podido cargar la galería.'; });
+})();

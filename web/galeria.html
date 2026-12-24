@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!--cabeza-->
+<title>Galería del visualizador</title>
+<meta name="claude:search" content="Galería de estructuras de datos y algoritmos de programación competitiva, dibujados paso a paso a partir de programas reales en C++ y Python. Se filtra por estructura (grafo, DSU, Fenwick, árbol de segmentos, trie, punteros) y cada solución se reproduce como una animación con su código al lado.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Soluciones de programación competitiva dibujadas paso a paso.">
+<link rel="icon" href="logo.svg">
+<link rel="stylesheet" href="visor.css">
+<link rel="stylesheet" href="galeria.css">
+<!--cabeza-->
+</head>
+<body>
+<!--cuerpo-->
+<main id="indice">
+  <header class="gcab">
+    <img src="logo.svg" alt="" width="56" height="56">
+    <div><h1>Galería del visualizador</h1>
+    <p>Programas de verdad, en C++ y Python, dibujados paso a paso. Para el Club de Algoritmia de la Universidad de Sevilla.</p></div>
+    <a class="gb" id="repo" href="https://github.com/{{REPO}}">Añade la tuya</a>
+  </header>
+  <div class="filtros"><input type="search" id="busca" placeholder="Busca un problema o un algoritmo" aria-label="Buscar"><div id="chips" role="group" aria-label="Filtrar por estructura"></div></div>
+  <ul id="tarjetas"></ul>
+  <p id="nada" hidden>No hay ninguna con eso. Podría ser la tuya.</p>
+</main>
+<section id="detalle" hidden>
+  <header class="dbar"><a class="gb" href="#">← Galería</a><div><h2 id="d-titulo"></h2><p id="d-datos"></p></div></header>
+  <div id="app">
+    <div id="bar"><div id="badge">—</div><button id="btoggle" type="button">⟨ Ocultar código</button></div>
+    <div id="main">
+      <div id="left">
+        <div id="code-wrap"></div>
+        <details id="d-ent"><summary>Entrada</summary><pre id="d-entrada"></pre></details>
+        <div id="meta-wrap"><div class="sec-title">Variables</div><div id="scbadges" class="badges"></div></div>
+      </div>
+      <div id="right"></div>
+    </div>
+    <div id="outwrap"><span id="outlabel">Salida</span><pre id="outtext"></pre></div>
+    <div id="ctrl">
+      <button class="cbtn" id="bprev" type="button" title="Anterior (←)" aria-label="Paso anterior">⏮</button>
+      <button class="cbtn" id="bplay" type="button" title="Reproducir o pausar" aria-label="Reproducir o pausar">▶</button>
+      <button class="cbtn" id="bnext" type="button" title="Siguiente (→)" aria-label="Paso siguiente">⏭</button>
+      <button class="cbtn ctext" id="bover" type="button" title="Paso sobre: avanza sin entrar en las funciones que se llaman (Shift+→)">↷ sobre</button>
+      <button class="cbtn ctext" id="bout" type="button" title="Salir: avanza hasta volver de la función actual">⤴ salir</button>
+      <input type="range" id="slider" min="0" max="0" value="0" aria-label="Paso">
+      <span id="counter">1 / 1</span>
+      <select id="speed" title="Velocidad de reproducción" aria-label="Velocidad"><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select>
+    </div>
+  </div>
+</section>
+{{GUIONES}}<script src="galeria.js"></script>
+<!--cuerpo-->
+</body>
+</html>
