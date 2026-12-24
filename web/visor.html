@@ -1,0 +1,30 @@
+<div id="app">
+  <div id="bar">
+    <div id="badge">—</div>
+    <button id="btoggle" type="button">⟨ Ocultar código</button>
+  </div>
+  <div id="main">
+    <div id="left">
+      <div id="code-wrap"></div>
+      <div id="meta-wrap">
+        <div class="sec-title">Variables</div>
+        <div id="scbadges" class="badges"></div>
+        <div id="metaextra"></div>
+      </div>
+    </div>
+    <div id="right"></div>
+  </div>
+  <div id="outwrap"><span id="outlabel">Salida</span><pre id="outtext"></pre></div>
+  <div id="ctrl">
+    <button class="cbtn" id="bprev" type="button" title="Anterior (←)" aria-label="Paso anterior">⏮</button>
+    <button class="cbtn" id="bplay" type="button" title="Reproducir o pausar" aria-label="Reproducir o pausar">▶</button>
+    <button class="cbtn" id="bnext" type="button" title="Siguiente (→)" aria-label="Paso siguiente">⏭</button>
+    <button class="cbtn ctext" id="bover" type="button" title="Paso sobre: avanza sin entrar en las funciones que se llaman (Shift+→)">↷ sobre</button>
+    <button class="cbtn ctext" id="bout" type="button" title="Salir: avanza hasta volver de la función actual">⤴ salir</button>
+    <input type="range" id="slider" min="0" value="0" aria-label="Paso">
+    <span id="counter">1 / 1</span>
+    <select id="speed" title="Velocidad de reproducción" aria-label="Velocidad">
+      <option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option>
+    </select>
+  </div>
+</div>

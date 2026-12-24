@@ -1,0 +1,64 @@
+/* Dibuja todos los pasos de unas trazas sin navegador: `node tests/visor.js trazas.json`.
+ * Lo que sale por la salida estándar lo comprueba test_visor.py. */
+'use strict';
+const fs = require('fs'), path = require('path'), vm = require('vm');
+const WEB = path.join(__dirname, '..', 'web');
+const mundo = vm.createContext({document: {getElementById: () => null}, console});
+const lee = f => new vm.Script(fs.readFileSync(f, 'utf8'), {filename: f}).runInContext(mundo);
+lee(path.join(WEB, 'colocar.js'));
+lee(path.join(WEB, 'visor.js'));
+for (const f of fs.readdirSync(path.join(WEB, 'dibujos')).sort()) if (f.endsWith('.js')) lee(path.join(WEB, 'dibujos', f));
+const Visor = vm.runInContext('Visor', mundo);
+
+// Un lienzo que no pinta: apunta lo que le piden y se queja de las coordenadas imposibles.
+class Falso {
+  constructor(W, H) { this.W = W; this.H = H; this.n = 0; this.mal = []; this.nodos = []; }
+  ve(id, o) { this.n++; for (const [k, v] of Object.entries(o)) if (v === undefined || typeof v === 'number' && !Number.isFinite(v) || /NaN|undefined|Infinity/.test(String(v))) this.mal.push(id + '.' + k + ' = ' + v); }
+  pon(tag, id, a, txt) { this.ve(id, a); if (txt !== undefined) this.ve(id, {txt}); }
+  rect(id, x, y, w, h, relleno, mas) { this.ve(id, {x, y, w, h, relleno, ...mas}); if (y + h > this.H + 1 || x < -1 || x + w > this.W + 1) this.mal.push(id + ' se sale'); }
+  texto(id, x, y, txt, color, mas) { this.ve(id, {x, y, txt, color, ...mas}); }
+  linea(id, x1, y1, x2, y2, color, mas) { this.ve(id, {x1, y1, x2, y2, color, ...mas}); }
+  capa() { return null; }
+  aviso(txt) { this.ve('aviso', {txt}); }
+  red(nodos, aristas) {
+    this.nodos = nodos;
+    for (const {id, x, y, r, w, h, relleno} of nodos) {
+      this.ve('nodo ' + id, w ? {x, y, w, h, relleno} : {x, y, r, relleno});
+      if (y + (r || h / 2) > this.H + 1 || x - (r || w / 2) < -1 || x + (r || w / 2) > this.W + 1) this.mal.push('nodo ' + id + ' se sale');
+    }
+    for (const e of aristas) this.ve('arista ' + e.id, {a: e.a, b: e.b});
+  }
+}
+// Nodos redondos que se pisan.
+function choques(ns) {
+  let n = 0;
+  for (let i = 0; i < ns.length; i++) for (let j = 0; j < i; j++) if (ns[i].r && ns[j].r && Math.hypot(ns[i].x - ns[j].x, ns[i].y - ns[j].y) < ns[i].r + ns[j].r - 1) n++;
+  return n;
+}
+
+const DIBUJOS = new Map(Visor.dibujos().map(d => [d.id, d])), res = {};
+for (const [nombre, traza] of Object.entries(JSON.parse(fs.readFileSync(process.argv[2], 'utf8')))) {
+  const r = res[nombre] = {mal: [], choques: 0, usados: {}, pintado: 0};
+  Visor.prepara(traza);
+  const pasos = Visor.pasos();
+  for (const W of [380, 760]) for (let i = 0; i < pasos.length; i++) for (const q of Visor.examina(i)) {
+    const d = DIBUJOS.get(q.tipo), ctx = {W, hl: q.hl, antes: q.antes, info: q.info, nombre: q.nombre, vars: pasos[i].vars, nodos: pasos[i].nodos, prev: pasos[i - 1], pasos};
+    try {
+      if (d.html) {
+        const div = {innerHTML: '', lastChild: {}, querySelector: () => null};
+        d.pinta(div, q.valor, ctx);
+        r.usados[q.tipo] = 1; r.pintado++;
+        if (!div.innerHTML || /NaN|undefined|Infinity/.test(div.innerHTML)) r.mal.push('paso ' + i + ', ' + q.nombre + ' (' + q.tipo + '): ' + div.innerHTML.slice(0, 80));
+        continue;
+      }
+      const H = d.alto(q.valor, W, q.info, ctx), L = new Falso(W, H);
+      if (!(H > 0 && H < 5000)) L.mal.push('alto = ' + H);
+      d.pinta(L, q.valor, ctx);
+      r.usados[q.tipo] = (r.usados[q.tipo] || 0) + 1; r.pintado += L.n; r.choques += choques(L.nodos);
+      for (const m of L.mal.slice(0, 2)) r.mal.push('paso ' + i + ', ' + q.nombre + ' (' + q.tipo + ', ' + W + ' px): ' + m);
+    } catch (e) { r.mal.push('paso ' + i + ', ' + q.nombre + ' (' + q.tipo + '): ' + e.stack.split('\n').slice(0, 3).join(' ')); }
+    if (r.mal.length > 6) break;
+  }
+  r.vistas = Visor.vistas();
+}
+console.log(JSON.stringify(res));

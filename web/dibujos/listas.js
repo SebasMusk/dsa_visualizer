@@ -1,0 +1,91 @@
+/* Celdas en fila: lista, texto, cola, pila, mapa y barras. */
+{
+const {RC, CELDA, GRIS, tinta, texto, corta, papel, tienePapel, etiqueta, esSimple} = Visor.util;
+const MAX = 120;
+const celda = v => corta(texto(v), 9);
+
+// Ancho de celda según el texto más largo que ha tenido la variable: así no baila entre pasos.
+function medidas(v, W, inf, extra) {
+  const largo = Math.max(1, ...v.map(x => celda(x).length), ...(extra || []).map(x => x.length));
+  inf.ancho = Math.max(inf.ancho || 0, Math.min(84, Math.max(34, 14 + 8 * largo)));
+  const n = Math.min(v.length, MAX), comodo = Math.min(64, (W - 12) / Math.max(1, n));
+  const cw = Math.max(inf.ancho, comodo), porFila = Math.max(1, Math.floor((W - 8) / cw));
+  return {cw, porFila, filas: Math.max(1, Math.ceil(n / porFila)), n};
+}
+const FILA = 76;
+
+function pintaCeldas(L, v, ctx, o = {}) {
+  const {hl, info} = ctx, claves = o.claves, m = medidas(v, L.W, info, claves);
+  if (!v.length) return L.aviso(o.vacio || '[ vacía ]');
+  const libres = m.filas === 1 ? Math.max(4, (L.W - m.n * m.cw) / 2) : 4;
+  for (let i = 0; i < m.n; i++) {
+    const f = Math.floor(i / m.porFila), x = libres + (i % m.porFila) * m.cw, y = f * FILA, k = claves ? claves[i] : i;
+    const r = papel(hl, k), actual = tienePapel(hl, k, 'current'), val = v[i];
+    let fondo = r && r !== 'current' ? RC[r] : o.fondo || CELDA;
+    if (typeof val === 'boolean' && fondo === CELDA) fondo = val ? '#00a857' : '#333350';
+    else if (val === null || val === '¿?') fondo = '#333350';
+    let cab = claves ? corta(claves[i], Math.floor(m.cw / 7)) : String(i), color = GRIS;
+    if (o.cabeza) [cab, color] = o.cabeza(i, v.length, cab);
+    L.rect('r' + i, x, y + 17, m.cw - 4, 38, fondo, actual ? {stroke: RC.frontier, 'stroke-width': 3} : {});
+    L.texto('i' + i, x + m.cw / 2 - 2, y + 12, cab, color, {'font-size': 11});
+    L.texto('v' + i, x + m.cw / 2 - 2, y + 41, celda(val), tinta(fondo), {'font-size': 13, 'font-weight': 700});
+    const e = etiqueta(hl, k);
+    if (e) L.texto('e' + i, x + m.cw / 2 - 2, y + 69, e, RC.frontier, {'font-size': 12, 'font-weight': 700});
+  }
+  if (v.length > MAX) L.texto('mas', L.W / 2, L.H - 4, 'y ' + (v.length - MAX) + ' más', GRIS, {'font-size': 11});
+}
+const alto = (v, W, inf) => Math.max(1, medidas(v, W, inf).filas) * FILA + (v.length > MAX ? 16 : 0);
+const plana = v => Array.isArray(v) && v.every(x => !Array.isArray(x) || x.every(esSimple));
+
+Visor.dibujo({id: 'lista', nombre: 'Lista', indices: true, vale: plana, alto, pinta: (L, v, ctx) => pintaCeldas(L, v, ctx)});
+
+Visor.dibujo({id: 'texto', nombre: 'Letras', indices: true, vale: v => typeof v === 'string' && v.length > 0 && v.length <= MAX,
+  alto: (v, W, inf) => alto(Array.from(v), W, inf), pinta: (L, v, ctx) => pintaCeldas(L, Array.from(v), ctx)});
+
+Visor.dibujo({id: 'cola', nombre: 'Cola', indices: true, vale: plana, alto,
+  pinta: (L, v, ctx) => pintaCeldas(L, v, ctx, {vacio: '[ cola vacía ]', cabeza: (i, n, c) =>
+    n === 1 ? ['único', RC.frontier] : i === 0 ? ['frente', RC.frontier] : i === n - 1 ? ['final', RC.frontier] : [c, GRIS]})});
+
+// Una priority_queue de C++ no tiene posiciones: llega ya en el orden en que va a salir.
+Visor.dibujo({id: 'prioridad', nombre: 'Cola de prioridad', indices: true, vale: (v, inf) => inf.tipo === 'heap' && plana(v), alto,
+  pinta: (L, v, ctx) => pintaCeldas(L, v, {...ctx, hl: {...ctx.hl, current: [], labels: {}}}, {vacio: '[ vacía ]', cabeza: i => i ? ['', GRIS] : ['sale ya', RC.frontier]})});
+
+Visor.dibujo({id: 'mapa', nombre: 'Mapa', vale: v => v && typeof v === 'object' && !Array.isArray(v) && !('@' in v) && Object.values(v).every(esSimple),
+  alto: (v, W, inf) => { const k = Object.keys(v); return medidas(Object.values(v), W, inf, k.map(x => corta(x, 9))).filas * FILA; },
+  pinta: (L, v, ctx) => pintaCeldas(L, Object.values(v), ctx, {claves: Object.keys(v), vacio: '{ vacío }', fondo: '#3b6ea5'})});
+
+// La pila crece hacia arriba: el tope, siempre a la vista.
+const HP = 26;
+Visor.dibujo({id: 'pila', nombre: 'Pila', indices: true, vale: plana,
+  alto: v => 16 + HP * Math.max(3, Math.min(8, v.length)) + (v.length > 8 ? 18 : 0),
+  pinta(L, v, {hl}) {
+    if (!v.length) return L.aviso('[ pila vacía ]');
+    const n = v.length, ven = Math.min(n, 8), w = Math.min(150, L.W * 0.5), x = (L.W - w) / 2;
+    for (let f = 0; f < ven; f++) {
+      const i = n - 1 - f, y = 8 + f * HP, r = papel(hl, i), fondo = r && r !== 'current' ? RC[r] : CELDA;
+      L.rect('r' + i, x, y, w, HP - 4, fondo, tienePapel(hl, i, 'current') ? {stroke: RC.frontier, 'stroke-width': 3} : {});
+      L.texto('i' + i, x - 10, y + 16, i, GRIS, {'text-anchor': 'end', 'font-size': 11});
+      L.texto('v' + i, x + w / 2, y + 16, corta(texto(v[i]), 16), tinta(fondo), {'font-size': 13, 'font-weight': 700});
+      const lado = [f ? '' : '← tope', etiqueta(hl, i)].filter(Boolean).join(' ');
+      if (lado) L.texto('e' + i, x + w + 8, y + 16, lado, RC.frontier, {'text-anchor': 'start', 'font-weight': 700});
+    }
+    if (n > ven) L.texto('mas', L.W / 2, 8 + ven * HP + 13, 'y ' + (n - ven) + ' más abajo', GRIS, {'font-size': 11});
+  }});
+
+// Alturas: histogramas, ordenaciones, ventanas.
+Visor.dibujo({id: 'barras', nombre: 'Barras', indices: true,
+  vale: v => Array.isArray(v) && v.length > 1 && v.length <= 80 && v.every(x => typeof x === 'number'), alto: () => 170,
+  pinta(L, v, ctx) {
+    const {hl, info} = ctx;
+    info.tope = Math.max(info.tope || 1, ...v.map(Math.abs));
+    const cw = Math.min(56, (L.W - 12) / v.length), x0 = (L.W - cw * v.length) / 2, H = 112;
+    v.forEach((y, i) => {
+      const r = papel(hl, i), fondo = r && r !== 'current' ? RC[r] : CELDA, h = Math.max(2, Math.abs(y) / info.tope * H), x = x0 + i * cw;
+      L.rect('r' + i, x + 1, 18 + H - h, cw - 3, h, y < 0 ? '#c2517a' : fondo, {rx: 2, ...(tienePapel(hl, i, 'current') ? {stroke: RC.frontier, 'stroke-width': 3} : {})});
+      if (cw >= 20) L.texto('v' + i, x + cw / 2 - 1, 13 + H - h, corta(texto(y), Math.floor(cw / 7)), '#d4d4d4');
+      if (cw >= 16) L.texto('i' + i, x + cw / 2 - 1, H + 33, i, GRIS, {'font-size': 11});
+      const e = etiqueta(hl, i);
+      if (e) L.texto('e' + i, x + cw / 2 - 1, H + 49, e, RC.frontier, {'font-weight': 700});
+    });
+  }});
+}

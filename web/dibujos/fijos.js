@@ -1,0 +1,40 @@
+/* Paneles que no salen de una variable: rango de búsqueda binaria y llamadas a funciones. */
+{
+const {esc, GRIS} = Visor.util;
+
+Visor.dibujo({id: 'rango', nombre: 'Rango de búsqueda', entero: true, interno: true, html: true, vale: () => false,
+  pinta(div, {cfg, L0, H0, act, ans, filas}, {W}) {
+    const borde = Math.min(90, Math.max(44, 7 * Math.max(String(L0).length, String(H0).length) + 16)), tw = W - 2 * borde, largo = H0 - L0 || 1;
+    const X = v => borde + Math.max(0, Math.min(1, (v - L0) / largo)) * tw, cabe = (x, m) => Math.max(m + 4, Math.min(W - m - 4, x));
+    const t = (x, y, s, c, a = 'middle', n = 12, b = '') => '<text x="' + x.toFixed(1) + '" y="' + y + '" fill="' + c + '" text-anchor="' + a + '" font-size="' + n + '"' + (b && ' font-weight="700"') + '>' + esc(s) + '</text>';
+    let h = '<rect x="' + borde + '" y="48" width="' + tw + '" height="8" rx="3" fill="#2d2d2d"/>';
+    if (act.lo <= act.hi) h += '<rect x="' + X(act.lo) + '" y="46" width="' + Math.max(3, X(act.hi) - X(act.lo)) + '" height="12" rx="2" fill="#00ff88" opacity=".35"/>';
+    h += t(borde - 8, 56, L0, GRIS, 'end', 11) + t(W - borde + 8, 56, H0, GRIS, 'start', 11);
+    const xl = X(act.lo), xh = X(act.hi), a = cfg.lo + '=' + act.lo, b = cfg.hi + '=' + act.hi;
+    h += t(xl, 45, '▼', '#ff5c93') + t(xh, 45, '▼', '#ff5c93');
+    if (Math.abs(xh - xl) < (a.length + b.length) * 7 + 14) h += t(cabe((xl + xh) / 2, (a.length + b.length + 4) * 3.8), 31, '[' + a + ', ' + b + ']', '#ff5c93', 'middle', 12, 'b');
+    else h += t(cabe(xl, a.length * 4), 31, a, '#ff5c93', 'middle', 12, 'b') + t(cabe(xh, b.length * 4), 31, b, '#ff5c93', 'middle', 12, 'b');
+    if (act.mid !== null) h += t(X(act.mid), 57, '◆', '#ff8c00', 'middle', 13) + t(cabe(X(act.mid), 30), 14, cfg.mid + '=' + act.mid, '#ff8c00', 'middle', 12, 'b');
+    if (ans !== null) { const x = X(ans); h += '<line x1="' + x + '" y1="58" x2="' + x + '" y2="88" stroke="#e6db74" stroke-width="1.5"/>' + t(x > W - 90 ? x - 5 : x + 5, 88, 'ans=' + ans, '#e6db74', x > W - 90 ? 'end' : 'start', 12, 'b'); }
+    let r = '';
+    const ven = filas.slice(-30), x0 = 40, x1 = Math.max(x0 + 60, W - 190);
+    ven.forEach((f, k) => {
+      const y = k * 19, u = k === ven.length - 1, Z = v => x0 + Math.max(0, Math.min(1, (v - L0) / largo)) * (x1 - x0);
+      if (u) r += '<rect x="0" y="' + y + '" width="' + W + '" height="19" rx="3" fill="#262626" stroke="#00ff88" stroke-opacity=".6"/>';
+      r += t(5, y + 14, filas.length - ven.length + k + 1, u ? '#00ff88' : GRIS, 'start', 11) + '<rect x="' + x0 + '" y="' + (y + 7) + '" width="' + (x1 - x0) + '" height="6" rx="2" fill="#2d2d2d"/>';
+      if (f.lo <= f.hi) r += '<rect x="' + Z(f.lo) + '" y="' + (y + 6) + '" width="' + Math.max(3, Z(f.hi) - Z(f.lo)) + '" height="8" rx="1" fill="#00ff88" opacity="' + (u ? .7 : .35) + '"/>';
+      if (f.mid !== null) r += '<rect x="' + (Z(f.mid) - 1) + '" y="' + (y + 3) + '" width="3" height="13" fill="#ff8c00"/>';
+      r += t(x1 + 10, y + 14, f.mid !== null ? cfg.mid + '=' + f.mid + (f.out ? ' → ' + f.out : '') : cfg.lo + '=' + f.lo + ', ' + cfg.hi + '=' + f.hi, u ? '#e6e6e6' : '#a8a8a8', 'start', 12);
+    });
+    div.innerHTML = '<svg class="vsvg" style="height:94px">' + h + '</svg><div class="rgcasc"><svg class="vsvg" style="height:' + (ven.length * 19 + 2) + 'px">' + r + '</svg></div>';
+    div.lastChild.scrollTop = 1e6;
+  }});
+
+Visor.dibujo({id: 'llamadas', nombre: 'Llamadas', interno: true, html: true, vale: () => false,
+  pinta(div, {hechas, abiertas, nivel, filas}) {         // siempre el mismo alto: si creciera, movería los demás paneles
+    const fila = (c, s) => '<div class="crow ' + c + '">' + esc(s) + '</div>';
+    div.innerHTML = '<div class="calllist" style="min-height:' + 21 * filas + 'px">' + (hechas.map(c => fila(c.ret === true ? 'ctrue' : c.ret === false ? 'cfalse' : 'cneu', '↩ ' + c.texto)).join('') +
+      (nivel > abiertas.length ? fila('cnone', nivel - abiertas.length === 1 ? '⋯ otra llamada por encima' : '⋯ ' + (nivel - abiertas.length) + ' llamadas por encima') : '') +
+      abiertas.map((c, i) => fila('copen', '\u00a0'.repeat(2 * i) + '⋯ ' + c.texto)).join('') || fila('cnone', '(sin llamadas todavía)')) + '</div>';
+  }});
+}
