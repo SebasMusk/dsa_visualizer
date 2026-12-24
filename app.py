@@ -1,207 +1,242 @@
-"""
-app.py - DSA Visualizer Engine (CAUS)
+"""app.py — el visualizador, en tu navegador:
 
-Single flow, no AI:
-  paste Python code + test input (stdin) -> run with CodeInstrumentor -> visualize
+    python3 app.py
+
+Es un servidor que solo atiende a este ordenador. Ejecuta código, así que comprueba en cada
+petición que viene de su propia página: ninguna otra web que tengas abierta puede usarlo.
 """
 from __future__ import annotations
 
+import argparse
+import json
+import mimetypes
+import secrets
+import subprocess
 import sys
+import threading
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Optional
+from typing import Any, Dict, Optional
 
-import streamlit as st
+import contribuir
+from js_renderer import WEB
+from traza import LENGUAJES
 
-sys.path.insert(0, str(Path(__file__).parent))
-
-from tracker import StateTracker
-from instrumentor import CodeInstrumentor, highlighted_source_html
-from visualizer import COLORS
-from js_renderer import VIZ_IFRAME_HEIGHT, build_viz_html
-
-# ── Page config ────────────────────────────────────────────────────────────────
-
-st.set_page_config(
-    page_title="DSA Visualizer",
-    page_icon="⚡",
-    layout="wide",
-    initial_sidebar_state="collapsed",
-)
-
-# ── CSS ────────────────────────────────────────────────────────────────────────
-
-st.markdown(f"""
-<style>
-  .stApp {{ background-color:{COLORS['bg']}; color:{COLORS['text']}; }}
-  [data-testid="stSidebar"] {{ background-color:{COLORS['bg2']}; }}
-  h1,h2,h3 {{ color:{COLORS['visited']} !important;
-              font-family:'JetBrains Mono','Fira Code',monospace; }}
-  .step-badge {{
-    background:{COLORS['bg2']}; border:1px solid {COLORS['visited']};
-    border-radius:6px; padding:6px 14px; font-family:monospace;
-    font-size:14px; color:{COLORS['visited']}; display:inline-block; margin-bottom:10px;
-  }}
-  .meta-panel {{
-    background:{COLORS['bg2']}; border:1px solid {COLORS['grid_ln']};
-    border-radius:8px; padding:12px 14px;
-    font-family:'JetBrains Mono',monospace; font-size:12px; line-height:1.8;
-  }}
-  .meta-key {{ color:{COLORS['frontier']}; font-weight:bold; }}
-  .meta-val {{ color:{COLORS['text']}; }}
-  #MainMenu,footer,header {{ visibility:hidden; }}
-</style>
-""", unsafe_allow_html=True)
-
-# ── Session state ──────────────────────────────────────────────────────────────
-
-_DEFAULTS = {
-    "viz_snapshots": [], "viz_source": "", "viz_exec_time": None,
-    "viz_output": "", "viz_stderr": "", "viz_truncated": False,
-    "viz_error": None, "viz_ran": False,
-}
-for k, v in _DEFAULTS.items():
-    if k not in st.session_state:
-        st.session_state[k] = v
-
-# ── Helpers ────────────────────────────────────────────────────────────────────
-
-def _render_complexity_bar(exec_time_ms: Optional[float], steps: int) -> None:
-    parts = []
-    if steps:
-        parts.append(f"<span><b style='color:#00ff88'>{steps}</b> pasos</span>")
-    if exec_time_ms is not None:
-        if exec_time_ms < 1:
-            t_str = f"{exec_time_ms*1000:.0f}µs"
-        elif exec_time_ms < 1000:
-            t_str = f"{exec_time_ms:.1f}ms"
-        else:
-            t_str = f"{exec_time_ms/1000:.2f}s"
-        parts.append(f"<span>Tiempo real: <b style='color:#00ff88'>{t_str}</b></span>")
-    if not parts:
-        return
-    sep = "<span style='color:#333;margin:0 8px'>|</span>"
-    st.markdown(
-        f'<div style="background:#1a1a1a;border:1px solid #2d2d2d;border-radius:6px;'
-        f'padding:8px 14px;font-family:JetBrains Mono,monospace;font-size:12px;'
-        f'color:#888;display:flex;align-items:center;gap:0;margin-top:6px">'
-        f'{sep.join(parts)}</div>',
-        unsafe_allow_html=True
-    )
+AQUI = Path(__file__).resolve().parent
+MAX_CUERPO = 1_000_000
+LIMITE = {"cpp": (0.3, 3.0), "python": (1.0, 8.0)}           # segundos de ejecución: en vivo, y al pulsar Ejecutar
+MARGEN = {"cpp": 25.0, "python": 4.0}                        # lo que además puede tardar en compilar y escribir la traza
 
 
-# ── Header ─────────────────────────────────────────────────────────────────────
+class Obrero:
+    """Un proceso que traza. Si se atasca, se tira y se arranca otro."""
 
-st.markdown("""
-<div style="display:flex;align-items:center;gap:20px;margin-bottom:8px">
-  <svg width="80" height="80" viewBox="0 0 200 200">
-    <polygon points="100,18 182,73 152,175 48,175 18,73"
-             fill="none" stroke="#1e3a5f" stroke-width="3"/>
-    <line x1="100" y1="18"  x2="152" y2="175" stroke="#2d5a8e" stroke-width="1.5" opacity="0.7"/>
-    <line x1="100" y1="18"  x2="48"  y2="175" stroke="#2d5a8e" stroke-width="1.5" opacity="0.7"/>
-    <line x1="182" y1="73"  x2="48"  y2="175" stroke="#2d5a8e" stroke-width="1.5" opacity="0.7"/>
-    <line x1="182" y1="73"  x2="18"  y2="73"  stroke="#2d5a8e" stroke-width="1.5" opacity="0.7"/>
-    <line x1="152" y1="175" x2="18"  y2="73"  stroke="#2d5a8e" stroke-width="1.5" opacity="0.7"/>
-    <circle cx="100" cy="18"  r="12" fill="#00ff88" stroke="#1a1a2e" stroke-width="3"/>
-    <circle cx="182" cy="73"  r="12" fill="#00d4d4" stroke="#1a1a2e" stroke-width="3"/>
-    <circle cx="152" cy="175" r="12" fill="#00d4d4" stroke="#1a1a2e" stroke-width="3"/>
-    <circle cx="48"  cy="175" r="12" fill="#00d4d4" stroke="#1a1a2e" stroke-width="3"/>
-    <circle cx="18"  cy="73"  r="12" fill="#00d4d4" stroke="#1a1a2e" stroke-width="3"/>
-  </svg>
-  <div>
-    <div style="font-size:26px;font-weight:700;color:#00ff88;
-                font-family:JetBrains Mono,monospace;line-height:1.1">
-      DSA Visualizer Engine
-    </div>
-    <div style="font-size:12px;color:#555;font-family:monospace;margin-top:2px">
-      Club de Algoritmia · Universidad de Sevilla · CAUS
-    </div>
-  </div>
-</div>
-""", unsafe_allow_html=True)
+    def __init__(self, lenguaje: str) -> None:
+        self.lenguaje, self.cerrojo = lenguaje, threading.Lock()
+        self.p: Optional[subprocess.Popen] = None
 
-# ── Inputs ─────────────────────────────────────────────────────────────────────
+    def arranca(self) -> Optional[str]:
+        """None si está listo; si no, qué ha fallado."""
+        if self.p is not None and self.p.poll() is None:
+            return None
+        self.para()
+        self.p = subprocess.Popen([sys.executable, str(AQUI / "obrero.py"), self.lenguaje], cwd=AQUI, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  text=True, encoding="utf-8")
+        r = self.lee(60)
+        return None if r.get("listo") else r.get("fallo") or "El trazador no arranca."
 
-st.markdown("Pega tu código Python y un input de prueba. Lo ejecutamos paso a paso y lo visualizamos.")
+    def calienta(self) -> None:
+        with self.cerrojo:
+            self.arranca()
 
-user_code = st.text_area(
-    "Tu código Python", height=300, key="code_input",
-    placeholder="n = int(input())\narr = list(map(int, input().split()))\n...",
-)
-stdin_text = st.text_area(
-    "Input de prueba (stdin)", height=100, key="stdin_input",
-    placeholder="5\n1 2 3 4 5",
-)
-watch_vars_str = st.text_input(
-    "Variables a observar (opcional)", key="watch_vars",
-    placeholder="vacío = todas · ej: dist, visited, dp",
-)
+    def lee(self, segundos: float) -> Dict[str, Any]:
+        reloj = threading.Timer(segundos, self.p.kill)
+        reloj.start()
+        try:
+            linea = self.p.stdout.readline()
+        finally:
+            reloj.cancel()
+        return json.loads(linea) if linea.endswith("\n") else {}
 
-run_btn = st.button("⚡  Visualizar", type="primary")
+    def para(self) -> None:
+        if self.p is not None:
+            self.p.kill()
+            self.p.wait()
+            self.p.stdin.close()
+            self.p.stdout.close()
+            self.p = None
 
-if run_btn:
-    if not user_code.strip():
-        st.warning("Pega tu código antes de continuar.")
-    else:
-        watch_vars = [v.strip() for v in watch_vars_str.split(",") if v.strip()] or None
-        tracker = StateTracker()
-        instr = CodeInstrumentor(tracker, watch_vars=watch_vars)
-        with st.spinner("⚙️ Ejecutando…"):
-            instr.run(user_code, stdin_text=stdin_text)
+    def traza(self, codigo: str, entrada: str, vivo: bool) -> Dict[str, Any]:
+        limite = LIMITE[self.lenguaje][0 if vivo else 1]
+        with self.cerrojo:
+            fallo = self.arranca()
+            if fallo:
+                self.para()
+                return {"fallo": fallo}
+            try:
+                self.p.stdin.write(json.dumps({"codigo": codigo, "entrada": entrada, "limite": limite, "vivo": vivo}) + "\n")
+                self.p.stdin.flush()
+                r = self.lee(limite + MARGEN[self.lenguaje])
+            except OSError:
+                r = {}
+            if not r:
+                self.para()
+                return {"fallo": "El programa ha tumbado el trazador: ¿usa muchísima memoria o no termina nunca?"}
+            if ((r.get("traza") or {}).get("error") or {}).get("tipo") == "TimeoutError":
+                self.para()                              # en Python puede quedar un hilo que no para nunca
+            return r
 
-        st.session_state["viz_snapshots"] = tracker.snapshots
-        st.session_state["viz_source"]    = user_code
-        st.session_state["viz_exec_time"] = instr.exec_time_ms
-        st.session_state["viz_output"]    = instr.output
-        st.session_state["viz_stderr"]    = instr.stderr_output
-        st.session_state["viz_truncated"] = instr.truncated
-        st.session_state["viz_error"]     = instr.error_info
-        st.session_state["viz_ran"]       = True
 
-# ── Results ────────────────────────────────────────────────────────────────────
+OBREROS = {k: Obrero(k) for k in LENGUAJES}
 
-if st.session_state["viz_ran"]:
-    snaps = st.session_state["viz_snapshots"]
-    source = st.session_state["viz_source"]
-    err = st.session_state["viz_error"]
 
-    if err:
-        line = err.get("line")
-        where = f" en la línea {line}" if line else ""
-        st.error(f"**{err['type']}**{where}: {err['msg']}")
-        if line:
-            src_lines = source.splitlines()
-            if 0 < line <= len(src_lines):
-                st.code(f"{line:>4} │ {src_lines[line - 1]}", language="python")
-            with st.expander("Ver código con la línea del error", expanded=False):
-                st.markdown(highlighted_source_html(source, line, COLORS),
-                            unsafe_allow_html=True)
-    else:
-        st.success(f"✅ Ejecución completada — **{len(snaps)} pasos** capturados.")
+def trazar(d: Dict[str, Any]) -> Dict[str, Any]:
+    len_ = d.get("lenguaje")
+    if len_ not in OBREROS:
+        return {"fallo": "No conozco ese lenguaje."}
+    return OBREROS[len_].traza(str(d.get("codigo", "")), str(d.get("entrada", "")), bool(d.get("vivo")))
 
-    _render_complexity_bar(st.session_state["viz_exec_time"], len(snaps))
 
-    if st.session_state["viz_truncated"]:
-        ran_ok = "El programa se ejecutó entero (la salida está completa), pero s" if not err else "S"
-        st.warning(
-            f"⚠️ Traza truncada en {len(snaps)} pasos. {ran_ok}olo se visualizan "
-            f"los primeros {len(snaps)} pasos. Usa «Variables a observar» o un input más pequeño."
-        )
+def ficha(d: Dict[str, Any]) -> Dict[str, Any]:
+    """Prepara una contribución: ejecuta el programa, rellena la ficha y dice qué falta."""
+    f = contribuir.Ficha(d.get("lenguaje", ""), str(d.get("codigo", "")), *(" ".join(str(d.get(k, "")).split()) for k in ("titulo", "problema", "autor")), str(d.get("entrada", "")))
+    if f.lenguaje not in OBREROS:
+        return {"mal": ["No conozco ese lenguaje."]}
+    f.vistas = {str(n): contribuir.Vista(str(v)) for n, v in (d.get("vistas") or {}).items()}
+    mal = contribuir.repasa(f)
+    if mal:
+        return {"mal": mal}
+    r = trazar({**d, "vivo": False})
+    if "traza" not in r:
+        n = r.get("no_compila")
+        return {"mal": [f"No compila. Línea {n['linea']}: {n['mensaje']}" if n else r.get("fallo", "No se ha podido ejecutar.")]}
+    contribuir.rellena(f, r["traza"])
+    mal = contribuir.comprueba(f, r["traza"])
+    if mal:
+        return {"mal": mal}
+    k = 2
+    base = f.nombre
+    nombre = base
+    while (contribuir.CORPUS / nombre).exists():              # otra solución tuya al mismo problema
+        nombre = base.replace(".", f"-{k}.")
+        k += 1
+    f.archivo = nombre
+    url, cabe = contribuir.enlace(f)
+    return {"archivo": nombre, "texto": contribuir.escribe(f), "enlace": url, "cabe": cabe, "salida": f.salida}
 
-    st.markdown("**Salida del programa**")
-    st.code(st.session_state["viz_output"] or "(sin salida)", language="text")
-    if st.session_state["viz_stderr"]:
-        with st.expander("stderr", expanded=False):
-            st.code(st.session_state["viz_stderr"], language="text")
 
-    if snaps:
-        st.divider()
-        # st.iframe embeds an HTML string via srcdoc (replaces the deprecated
-        # st.components.v1.html). The page is 840px inside an 860px frame with
-        # body{overflow:hidden}, so no scrollbar appears.
-        st.iframe(
-            build_viz_html(snaps, source_lines=source.splitlines(),
-                           output=st.session_state["viz_output"]),
-            height=VIZ_IFRAME_HEIGHT,
-        )
-    elif not err:
-        st.info("No se capturaron pasos: el código no asignó variables observables.")
+def guardar(d: Dict[str, Any]) -> Dict[str, Any]:
+    r = ficha(d)
+    if "texto" in r:
+        contribuir.CORPUS.mkdir(exist_ok=True)
+        (contribuir.CORPUS / r["archivo"]).write_text(r["texto"], encoding="utf-8")
+        r["guardado"] = f"corpus/{r['archivo']}"
+    return r
+
+
+def corpus() -> Dict[str, Any]:
+    return {"fichas": [{"archivo": f.archivo, "titulo": f.titulo, "autor": f.autor, "problema": f.problema, "lenguaje": f.lenguaje, "codigo": f.codigo, "entrada": f.entrada,
+                        "vistas": {n: v.dibujo for n, v in f.vistas.items()}} for f in contribuir.todas()]}
+
+
+POST = {"/api/trazar": trazar, "/api/ficha": ficha, "/api/guardar": guardar}
+
+
+class Manejador(BaseHTTPRequestHandler):
+    llave = secrets.token_urlsafe(24)
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *_: Any) -> None:
+        pass
+
+    def responde(self, codigo: int, cuerpo: bytes, tipo: str) -> None:
+        self.send_response(codigo)
+        self.send_header("Content-Type", tipo)
+        self.send_header("Content-Length", str(len(cuerpo)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'")
+        self.end_headers()
+        self.wfile.write(cuerpo)
+
+    def json(self, d: Dict[str, Any], codigo: int = 200) -> None:
+        self.responde(codigo, json.dumps(d, ensure_ascii=False, separators=(",", ":")).encode(), "application/json; charset=utf-8")
+
+    def es_de_casa(self, con_llave: bool) -> bool:
+        """El nombre con el que se pide y la llave de la página: sin las dos cosas, no es nuestro editor."""
+        casa = {f"{h}:{self.server.server_port}" for h in ("127.0.0.1", "localhost")}
+        origen = self.headers.get("Origin")
+        return self.headers.get("Host") in casa and (origen is None or origen.removeprefix("http://") in casa) and \
+            (not con_llave or secrets.compare_digest(self.headers.get("X-Llave", "").encode(), self.llave.encode()))
+
+    def do_GET(self) -> None:
+        ruta = self.path.split("?")[0]
+        if not self.es_de_casa(con_llave=ruta.startswith("/api/")):
+            return self.json({"fallo": "No permitido."}, 403)
+        if ruta == "/":
+            dibujos = "".join(f'<script src="/web/dibujos/{f.name}"></script>\n' for f in sorted((WEB / "dibujos").glob("*.js")))
+            pagina = (WEB / "index.html").read_text(encoding="utf-8").replace("{{LLAVE}}", self.llave).replace("{{DIBUJOS}}\n", dibujos)
+            return self.responde(200, pagina.encode(), "text/html; charset=utf-8")
+        if ruta == "/api/corpus":
+            return self.json(corpus())
+        archivo = (WEB / ruta.removeprefix("/web/")).resolve()
+        if ruta.startswith("/web/") and WEB in archivo.parents and archivo.is_file():
+            tipo = mimetypes.guess_type(archivo.name)[0] or "application/octet-stream"
+            return self.responde(200, archivo.read_bytes(), tipo + ("; charset=utf-8" if tipo.startswith("text/") or tipo.endswith("javascript") else ""))
+        self.json({"fallo": "No existe."}, 404)
+
+    def do_POST(self) -> None:
+        n = int(self.headers.get("Content-Length") or 0)
+        if n > MAX_CUERPO:
+            self.close_connection = True
+            return self.json({"fallo": "Demasiado grande."}, 413)
+        cuerpo = self.rfile.read(n)
+        if not self.es_de_casa(con_llave=True):
+            return self.json({"fallo": "No permitido."}, 403)
+        accion = POST.get(self.path)
+        if accion is None:
+            return self.json({"fallo": "No existe."}, 404)
+        try:
+            d = json.loads(cuerpo)
+            if not isinstance(d, dict):
+                raise ValueError
+        except ValueError:
+            return self.json({"fallo": "Petición mal hecha."}, 400)
+        self.json(accion(d))
+
+
+def servidor(puerto: int) -> ThreadingHTTPServer:
+    """En el puerto pedido o, si está ocupado, en uno de los siguientes."""
+    for p in range(puerto, puerto + 20):
+        try:
+            return ThreadingHTTPServer(("127.0.0.1", p), Manejador)
+        except OSError:
+            continue
+    raise SystemExit(f"No hay ningún puerto libre entre {puerto} y {puerto + 19}.")
+
+
+def main() -> None:
+    a = argparse.ArgumentParser(description="Visualizador de C++ y Python para programación competitiva.")
+    a.add_argument("--puerto", type=int, default=8765)
+    a.add_argument("--sin-navegador", action="store_true", help="no abre la página")
+    o = a.parse_args()
+    s = servidor(o.puerto)
+    url = f"http://127.0.0.1:{s.server_port}"
+    for ob in OBREROS.values():                               # que estén calientes cuando llegue la primera tecla
+        threading.Thread(target=ob.calienta, daemon=True).start()
+    print(f"Visualizador en {url}   (Ctrl+C para parar)")
+    if not o.sin_navegador:
+        webbrowser.open(url)
+    try:
+        s.serve_forever()
+    except KeyboardInterrupt:
+        print()
+    finally:
+        for ob in OBREROS.values():
+            ob.para()
+
+
+if __name__ == "__main__":
+    main()

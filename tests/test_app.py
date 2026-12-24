@@ -1,0 +1,73 @@
+"""El servidor local: que funcione, y que solo lo pueda usar su propia página."""
+import http.client
+import json
+import threading
+import unittest
+
+import app
+
+
+class Servidor(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.s = app.servidor(18765)
+        threading.Thread(target=cls.s.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.s.shutdown()
+        cls.s.server_close()
+        for o in app.OBREROS.values():
+            o.para()
+
+    def pide(self, metodo, ruta, datos=None, llave=True, **cab):
+        c = http.client.HTTPConnection("127.0.0.1", self.s.server_port, timeout=60)
+        h = {"X-Llave": app.Manejador.llave} if llave else {}
+        c.request(metodo, ruta, json.dumps(datos) if datos is not None else None, {**h, **cab})
+        r = c.getresponse()
+        cuerpo = r.read()
+        c.close()
+        return r.status, cuerpo
+
+    def traza(self, codigo, **k):
+        return json.loads(self.pide("POST", "/api/trazar", {"lenguaje": "python", "codigo": codigo, **k})[1])
+
+    def test_solo_su_pagina(self):
+        """Otra web abierta en el navegador no puede mandar código a este servidor."""
+        d = {"lenguaje": "python", "codigo": "x = 1"}
+        self.assertEqual(self.pide("POST", "/api/trazar", d, llave=False)[0], 403)
+        self.assertEqual(self.pide("POST", "/api/trazar", d, Origin="https://otra.web")[0], 403)
+        self.assertEqual(self.pide("POST", "/api/trazar", d, Host="otra.web")[0], 403)
+        self.assertEqual(self.pide("GET", "/", Host="otra.web")[0], 403)             # DNS rebinding: no se le da la llave
+        self.assertEqual(self.pide("GET", "/api/corpus", llave=False)[0], 403)
+        self.assertEqual(self.pide("POST", "/api/trazar", d)[0], 200)
+
+    def test_archivos(self):
+        self.assertEqual(self.pide("GET", "/web/visor.js")[0], 200)
+        for ruta in ("/web/../app.py", "/web/%2e%2e/app.py", "/web//etc/passwd", "/web/", "/app.py"):
+            self.assertEqual(self.pide("GET", ruta)[0], 404, ruta)
+
+    def test_traza(self):
+        self.assertEqual(self.traza("print(2 + 2)")["traza"]["salida"], "4\n")
+        self.assertEqual(self.traza("x = = 1")["no_compila"]["linea"], 1)
+        self.assertIn("fallo", json.loads(self.pide("POST", "/api/trazar", {"lenguaje": "cobol"})[1]))
+        self.assertEqual(self.pide("POST", "/api/trazar", [1])[0], 400)
+
+    def test_se_recupera(self):
+        """Un programa que cuelga o tumba al obrero no deja el editor sin servicio."""
+        r = self.traza("while True:\n    pass", vivo=True)
+        self.assertEqual(r["traza"]["error"]["tipo"], "TimeoutError")
+        self.traza("x = 10 ** 10 ** 8", vivo=True)
+        self.traza("x = [0] * 10 ** 11", vivo=True)
+        self.assertEqual(self.traza("print(1)")["traza"]["salida"], "1\n")
+
+    def test_ficha(self):
+        d = {"lenguaje": "python", "codigo": "a = [3, 1]\na.sort()\nprint(a)\n", "entrada": "", "titulo": "Ordenar", "autor": "yo", "problema": "", "vistas": {"a": "barras"}}
+        r = json.loads(self.pide("POST", "/api/ficha", d)[1])
+        self.assertIn("a: barras", r["texto"])
+        self.assertEqual(r["salida"], "[1, 3]\n")
+        self.assertIn("mal", json.loads(self.pide("POST", "/api/ficha", {**d, "autor": ""})[1]))
+
+
+if __name__ == "__main__":
+    unittest.main()

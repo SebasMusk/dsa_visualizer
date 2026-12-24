@@ -1,0 +1,1 @@
+CodeMirror 5.65.21, sin modificar: https://codemirror.net/5/ (licencia MIT, en LICENSE)

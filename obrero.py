@@ -1,0 +1,59 @@
+"""obrero.py — un proceso aparte que traza programas. Lo arranca app.py, uno por lenguaje.
+
+Si el programa que se dibuja se cuelga, llena la memoria o tumba el proceso, solo cae este
+obrero: el editor lo cambia por otro. Habla por líneas: un trabajo en JSON por la entrada,
+su resultado en JSON por la salida.
+
+    {"codigo": …, "entrada": …, "limite": 0.3, "vivo": true}  →  {"traza": {…}} | {"no_compila": {…}} | {"fallo": "…"}
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import traceback
+
+
+def main(lenguaje: str) -> None:
+    sale = os.fdopen(os.dup(1), "w", encoding="utf-8")       # lo que imprima cualquier otro va al error estándar
+    os.dup2(2, 1)
+    try:
+        import resource
+        resource.setrlimit(resource.RLIMIT_AS, (3 << 30, 3 << 30))
+    except (ImportError, ValueError, OSError):               # macOS no lo admite: queda el límite de tiempo
+        pass
+    from contribuir import CORPUS, consejero
+    from traza import NoCompila, trazar
+
+    def version() -> float:
+        return max((p.stat().st_mtime for p in [CORPUS, *CORPUS.glob("*")] if p.exists()), default=0.0)
+
+    def di(d: dict) -> None:
+        sale.write(json.dumps(d, ensure_ascii=False, separators=(",", ":")) + "\n")
+        sale.flush()
+
+    visto, consejos = version(), consejero()
+    if lenguaje == "cpp":
+        try:                                                 # calienta: cabeceras precompiladas y analizador
+            trazar("cpp", "#include <bits/stdc++.h>\nusing namespace std;\nint main() { vector<int> v(1); }\n")
+        except ImportError:                                  # el resto de la app, Python incluido, no necesita instalar nada
+            di({"fallo": "En Windows, C++ solo funciona dentro de WSL." if sys.platform == "win32" else "Para C++ falta un paquete: pip install -r requirements.txt"})
+            return
+        except Exception as e:
+            di({"fallo": str(e)})
+            return
+    di({"listo": lenguaje})
+    for linea in sys.stdin:
+        t = json.loads(linea)
+        try:
+            if version() != visto:                           # alguien ha contribuido: se vuelve a aprender
+                visto, consejos = version(), consejero()
+            di({"traza": trazar(lenguaje, t["codigo"], t.get("entrada", ""), limite=t.get("limite", 3.0), a_medias=bool(t.get("vivo")), consejero=consejos)})
+        except NoCompila as e:
+            di({"no_compila": {"linea": e.linea, "mensaje": e.mensaje, "original": e.original}})
+        except Exception:
+            di({"fallo": traceback.format_exc()[-1500:]})
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])

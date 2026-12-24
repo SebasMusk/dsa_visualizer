@@ -1,0 +1,126 @@
+"""El editor y la galería, en un navegador de verdad. Opcional: pip install playwright
+
+Usa el Chromium de Playwright o, si no está, el Chrome del ordenador.
+"""
+import functools
+import tempfile
+import threading
+import time
+import unittest
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import app
+import galeria
+from cpp import falta
+
+try:
+    from playwright.sync_api import Error, sync_playwright
+except ImportError:
+    sync_playwright = None
+
+
+class Callado(SimpleHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+
+@unittest.skipIf(sync_playwright is None, "hace falta playwright")
+class Navegador(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.pw = sync_playwright().start()
+        try:
+            try:
+                cls.nav = cls.pw.chromium.launch()
+            except Error:
+                cls.nav = cls.pw.chromium.launch(channel="chrome")
+        except Error:
+            cls.pw.stop()
+            raise unittest.SkipTest("no hay ningún navegador")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.nav.close()
+        cls.pw.stop()
+
+    def sirve(self, servidor):
+        threading.Thread(target=servidor.serve_forever, daemon=True).start()
+        self.addCleanup(servidor.server_close)
+        self.addCleanup(servidor.shutdown)
+        return f"http://127.0.0.1:{servidor.server_port}"
+
+    def pagina(self, url, ancho=1280):
+        p = self.nav.new_page(viewport={"width": ancho, "height": 800})
+        self.errores = []
+        p.on("pageerror", lambda e: self.errores.append(str(e)))
+        p.on("console", lambda m: self.errores.append(m.text) if m.type == "error" else None)
+        self.addCleanup(p.close)
+        p.goto(url)
+        return p
+
+    def espera(self, p, donde, texto, segundos=60):
+        fin = time.time() + segundos
+        while time.time() < fin:
+            if texto in (p.text_content(donde) or ""):
+                return
+            p.wait_for_timeout(50)
+        self.fail(f"{donde} dice «{p.text_content(donde)}», y debería decir «{texto}». Errores: {self.errores}")
+
+    def escribe(self, p, codigo):
+        p.evaluate("c => document.querySelector('.CodeMirror').CodeMirror.setValue(c)", codigo)
+
+    def cabe(self, p):
+        self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth - innerWidth"), 0, "la página se desplaza de lado")
+
+    def test_editor(self):
+        self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])
+        p = self.pagina(self.sirve(app.servidor(18800)))
+        self.espera(p, "#estado", "Listo") if not falta() else None
+        self.cabe(p)
+
+        p.click("#l-python")
+        self.escribe(p, "class DSU:\n    def __init__(self, n):\n        self.p = list(range(n))\n    def find(self, x):\n        while self.p[x] != x:\n            x = self.p[x]\n        return x\n"
+                        "d = DSU(4)\nd.p[3] = 1\nprint(d.find(3))\n")
+        self.espera(p, "#outtext", "1")
+        self.assertEqual(p.input_value("[data-panel='d.p'] .vcomo"), "bosque")
+
+        self.escribe(p, "a = [3, 1\n")                       # a medias, en vivo
+        self.espera(p, "#estado", "ínea")
+        self.escribe(p, "a = [3, 1, 2]\na.sort()\nprint(a)\n")
+        self.espera(p, "#outtext", "[1, 2, 3]")
+
+        p.click("#b-contribuye")                             # preparar una contribución cambiando un dibujo
+        p.select_option("[data-v='a']", "barras")
+        p.fill("#f-titulo", "Ordenar tres números")
+        p.fill("#f-autor", "SebasMusk")
+        for c in p.query_selector_all("#ficha input[type=checkbox]"):
+            c.check()
+        p.click("#f-prepara")
+        self.espera(p, "#f-archivo", "ordenar-tres-numeros-sebasmusk.py")
+        self.assertIn("a: barras", p.text_content("#f-texto"))
+        self.assertIn("github.com", p.get_attribute("#f-enlace", "href"))
+        self.assertEqual(self.errores, [])
+
+    def test_galeria(self):
+        with tempfile.TemporaryDirectory() as d:
+            n = galeria.construye(Path(d) / "sitio")
+            url = self.sirve(ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Callado, directory=Path(d) / "sitio")))
+            for ancho in (1280, 390):
+                with self.subTest(ancho=ancho):
+                    p = self.pagina(url, ancho)
+                    p.wait_for_selector("#tarjetas svg")
+                    self.assertEqual(p.locator("#tarjetas li").count(), n)
+                    self.cabe(p)
+                    p.click("#tarjetas li a")
+                    p.wait_for_selector("#detalle:not([hidden]) #right .vwrap, #detalle:not([hidden]) #right .nodata")
+                    p.press("body", "ArrowRight")
+                    self.assertTrue(p.text_content("#counter").startswith("2 /"))
+                    self.cabe(p)
+                    p.click(".dbar a")
+                    p.wait_for_selector("#indice:not([hidden])")
+                    self.assertEqual(self.errores, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
