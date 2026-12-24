@@ -35,12 +35,11 @@ import string as _string
 import sys
 import threading
 import time
-import traceback
 import types
 import typing as _typing
+import weakref
 from collections import deque
-from copy import deepcopy
-from typing import Any, Callable, Dict, List, Optional, Set
+from typing import Any, Callable, Dict, Iterator, List, Optional, Set, Tuple
 
 from tracker import StateTracker
 
@@ -96,6 +95,7 @@ _MAX_RECURSION_LIMIT = 200_000
 # more than 50 cells / 20 graph nodes) and this much nesting. Real sizes go to
 # metadata['__sizes__'].
 _SNAP_MAX_ITEMS = 300
+_SNAP_MAX_INNER = 64
 _SNAP_MAX_DEPTH = 20
 # Stack sizes tried (in order) for the thread that runs user code. Deep Python
 # recursion needs a big C stack; the first size the OS accepts is used.
@@ -229,48 +229,105 @@ def _normalise(value: Any) -> Any:
     return value
 
 
+def _is_dict_graph(v: Any) -> bool:
+    """{u: {v: weight}} where every v is also a u."""
+    return isinstance(v, dict) and len(v) > 1 and all(isinstance(x, dict) for x in v.values()) and any(v.values()) \
+        and all(k in v and isinstance(w, (int, float, str)) for x in v.values() for k, w in x.items())
+
+
+def _is_dict_tree(v: Any) -> bool:
+    """A trie made of nested dicts: at least three levels."""
+    return isinstance(v, dict) and any(isinstance(x, dict) and any(isinstance(y, dict) for y in x.values()) for x in v.values())
+
+
 def _is_weighted_adj(rows: Any) -> bool:
-    """Every row is a list and every entry a 2-tuple (neighbour, weight)."""
-    rows = list(rows)
-    if not rows or not all(isinstance(r, list) for r in rows):
-        return False
-    items = [e for r in rows for e in r]
-    return bool(items) and all(isinstance(e, tuple) and len(e) == 2 for e in items)
+    """Every row is a list and every entry a 2-tuple (neighbour, weight). It runs at every step: it stops at the first
+    entry that is something else, and only looks at the rows that a snapshot keeps."""
+    some = False
+    for r in _itertools.islice(rows, _SNAP_MAX_ITEMS):
+        if not isinstance(r, list):
+            return False
+        for e in r:
+            if not (isinstance(e, tuple) and len(e) == 2):
+                return False
+            some = True
+    return some
 
 
 _ATOMIC = (int, float, complex, bool, str, bytes, type(None))
+_CONTAINER = (list, tuple, dict, set, frozenset, deque)
 
 
-def _bounded_copy(obj: Any, depth: int = 0) -> Any:
-    """Deep copy that keeps only the first _SNAP_MAX_ITEMS items of each container."""
-    if isinstance(obj, _ATOMIC):
-        return obj
-    if depth >= _SNAP_MAX_DEPTH:
-        return '…'
-    L, d = _SNAP_MAX_ITEMS, depth + 1
-    if isinstance(obj, list):
-        return [_bounded_copy(x, d) for x in obj[:L]]
-    if isinstance(obj, tuple):
-        return tuple(_bounded_copy(x, d) for x in obj[:L])
-    if isinstance(obj, dict):
-        return {k: _bounded_copy(v, d) for k, v in _itertools.islice(obj.items(), L)}
-    if isinstance(obj, (set, frozenset)):
-        return type(obj)(_itertools.islice(obj, L))
-    if isinstance(obj, deque):
-        return deque(_bounded_copy(x, d) for x in _itertools.islice(obj, L))
-    try:
-        return deepcopy(obj)
-    except Exception:
-        return repr(obj)
+# ── Objects of the user's own classes ─────────────────────────────────────────
+# A DSU or a Graph is shown field by field (dsu.parent, dsu.size). An object that links to
+# others (a list node, a tree node) is shown as a node, and whoever holds it, as a pointer.
+
+_LINK_NAMES = {'next', 'nxt', 'sig', 'siguiente', 'prev', 'ant', 'anterior', 'left', 'right', 'l', 'r', 'lc', 'rc',
+               'izq', 'der', 'child', 'children', 'hijo', 'hijos', 'ch', 'parent', 'padre', 'link', 'fail', 'up', 'down',
+               'random', 'nodes', 'nexts', 'trans'}
+_MAX_NODES = 200
 
 
-def _view(value: Any) -> Any:
-    """Cheap top-level truncation, comparable with a _bounded_copy of the value."""
-    if isinstance(value, (list, tuple)) and len(value) > _SNAP_MAX_ITEMS:
-        return value[:_SNAP_MAX_ITEMS]
-    if isinstance(value, dict) and len(value) > _SNAP_MAX_ITEMS:
-        return dict(_itertools.islice(value.items(), _SNAP_MAX_ITEMS))
-    return value
+def _is_user_object(v: Any) -> bool:
+    c = type(v)
+    return c.__module__ == '__main__' and not isinstance(v, (type, types.FunctionType, BaseException, *_CONTAINER, *_ATOMIC)) \
+        and (hasattr(v, '__dict__') or hasattr(c, '__slots__'))
+
+
+def _fields(obj: Any) -> Iterator[Tuple[str, Any]]:
+    d = getattr(obj, '__dict__', None)
+    if d is not None:
+        yield from list(d.items())
+    for c in type(obj).__mro__:
+        for k in getattr(c, '__slots__', ()) if not isinstance(getattr(c, '__slots__', ()), str) else (c.__slots__,):
+            if k not in ('__dict__', '__weakref__') and hasattr(obj, k):
+                yield k, getattr(obj, k)
+
+
+def _node_classes(tree: Optional[ast.AST]) -> Set[str]:
+    """Classes whose objects link to other objects: self.next = None, children = {}…"""
+    res = set()
+    for c in ast.walk(tree) if tree is not None else ():
+        if not isinstance(c, ast.ClassDef):
+            continue
+        for n in ast.walk(c):
+            targets = n.targets if isinstance(n, ast.Assign) else [n.target] if isinstance(n, ast.AnnAssign) else []
+            for t in [x for g in targets for x in (g.elts if isinstance(g, ast.Tuple) else [g])]:
+                own = isinstance(t, ast.Attribute) and isinstance(t.value, ast.Name) and t.value.id == 'self'
+                name = t.attr if own else t.id if isinstance(t, ast.Name) and n in c.body else ''
+                v = n.value
+                empty = v is None or isinstance(v, ast.Constant) and v.value is None or isinstance(v, (ast.Dict, ast.List, ast.ListComp, ast.Name, ast.Tuple, ast.Call, ast.BinOp))
+                if name.lower() in _LINK_NAMES and empty and not (name.lower() in ('parent', 'padre') and isinstance(v, (ast.ListComp, ast.List, ast.Call, ast.BinOp))):
+                    res.add(c.name)
+    return res
+
+
+class _Ref:
+    """A variable that points to a node."""
+    __slots__ = ('obj',)
+
+    def __init__(self, obj: Any) -> None:
+        self.obj = obj
+
+
+def _cap(v: Any, depth: int) -> int:
+    """Items kept of a container. Big matrices are cut on both sides."""
+    if depth == 0 and not (isinstance(v, list) and len(v) > _SNAP_MAX_INNER and isinstance(v[0], list) and len(v[0]) > _SNAP_MAX_INNER):
+        return _SNAP_MAX_ITEMS
+    return _SNAP_MAX_INNER
+
+
+def _view(v: Any) -> Any:
+    """Cheap truncation of a plain list or dict, comparable with its copy in a snapshot."""
+    rows = isinstance(v, (list, tuple)) and v or isinstance(v, dict) and v.values() or ()
+    if any(isinstance(x, (list, tuple)) and len(x) > _SNAP_MAX_INNER for x in _itertools.islice(rows, _SNAP_MAX_ITEMS)):
+        cut = lambda x: x[:_SNAP_MAX_INNER] if isinstance(x, (list, tuple)) else x      # noqa: E731
+        if isinstance(v, dict):
+            return {k: cut(x) for k, x in _itertools.islice(v.items(), _cap(v, 0))}
+        return type(v)(cut(x) for x in v[:_cap(v, 0)])
+    if isinstance(v, (list, tuple)):
+        return v if len(v) <= _SNAP_MAX_ITEMS else v[:_SNAP_MAX_ITEMS]
+    return v if len(v) <= _SNAP_MAX_ITEMS else dict(_itertools.islice(v.items(), _SNAP_MAX_ITEMS))
 
 
 def _big_size(value: Any) -> Optional[int]:
@@ -279,16 +336,20 @@ def _big_size(value: Any) -> Optional[int]:
     return None
 
 
-def _kind(value: Any) -> Optional[str]:
+def tipo_de(value: Any) -> Optional[str]:
     """Python-side type hint for the renderer (lost once values become JSON)."""
+    if isinstance(value, _Ref):
+        return 'ptr'
+    if isinstance(value, dict):
+        return 'weighted_adj' if _is_weighted_adj(value.values()) or _is_dict_graph(value) else 'map'
+    if isinstance(value, list) and value and all(_is_user_object(x) for x in value):
+        return 'structs'
     if isinstance(value, deque):
         return 'deque'
     if isinstance(value, (set, frozenset)):
         return 'set'
     if isinstance(value, tuple):
         return 'tuple'
-    if isinstance(value, dict) and _is_weighted_adj(value.values()):
-        return 'weighted_adj'
     if isinstance(value, list) and _is_weighted_adj(value):
         return 'weighted_adj'
     if isinstance(value, list) and value and all(isinstance(x, tuple) for x in value):
@@ -298,48 +359,6 @@ def _kind(value: Any) -> Optional[str]:
     if isinstance(value, str):
         return 'str'
     return None
-
-
-def _index_vars(code: str) -> tuple:
-    """Which names are used as indices, globally and per container.
-
-    X[expr] makes the names that appear directly in `expr` pointers of X:
-    a[i], a[lo:hi], a[mid+1], dp[i-1][j] (dp ← i, j). A nested subscript counts
-    for its own container: dp[c - w[i]] gives dp ← c and w ← i, so `i` is not
-    drawn under dp. `k` in `need > k` is a value, never an index.
-    Returns (sorted global list, {container: sorted names}); ([], {}) if the
-    code doesn't parse.
-    """
-    try:
-        tree = ast.parse(code)
-    except (SyntaxError, ValueError):
-        return [], {}
-
-    def direct_names(expr):
-        found, stack = set(), [expr]
-        while stack:
-            node = stack.pop()
-            if isinstance(node, ast.Subscript):
-                continue            # handled as its own container
-            if isinstance(node, ast.Name):
-                found.add(node.id)
-            stack.extend(ast.iter_child_nodes(node))
-        return found
-
-    def root_name(node):
-        while isinstance(node, ast.Subscript):
-            node = node.value
-        return node.id if isinstance(node, ast.Name) else None
-
-    per: Dict[str, set] = {}
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Subscript):
-            names = direct_names(node.slice)
-            container = root_name(node.value)
-            if container and names:
-                per.setdefault(container, set()).update(names)
-    all_names = sorted(set().union(*per.values())) if per else []
-    return all_names, {k: sorted(v) for k, v in per.items()}
 
 
 _CALL_TEXT_MAX = 40
@@ -370,17 +389,21 @@ def _call_args(frame) -> str:
     if code.co_flags & 0x08:   # **kwargs
         names.append(code.co_varnames[n])
     loc = frame.f_locals
+    name = code.co_name
+    if names and names[0] == 'self' and _is_user_object(loc.get('self')):     # DSU.find(x=3), Node(val=5)
+        cls = type(loc['self']).__name__
+        name = cls if name == '__init__' else f"{cls}.{name}"
+        names = names[1:]
     args = ", ".join(f"{a}={_short(loc[a])}" for a in names if a in loc)
-    return _clip(f"{code.co_name}({args})")
+    return _clip(f"{name}({args})")
 
 
 def _is_trackable(name: str, value: Any) -> bool:
     if name.startswith('_') or name in {'__builtins__', '__doc__', '__name__'}:
         return False
-    if callable(value) and not isinstance(value, (list, dict, set, deque, tuple)):
+    if callable(value) and not isinstance(value, _CONTAINER):
         return False  # skip functions, lambdas, classes
-    return isinstance(value, (int, float, bool, str,
-                               list, tuple, dict, set, frozenset, deque))
+    return isinstance(value, (int, float, bool, str, *_CONTAINER))
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -427,6 +450,11 @@ class CodeInstrumentor:
         self._kinds: Dict[str, str] = {}
         self._sizes: Dict[str, int] = {}   # real len() of containers bigger than the snapshot cap
         self._owner: Dict[str, int] = {}   # var name → id() of the frame that last set it
+        self._classes: Dict[str, str] = {} # 'dsu.parent' → 'DSU'
+        self.alias: Set[Tuple[str, str]] = set()   # (visible name, other name of the same object)
+        self._node_cls: Set[str] = set()
+        self._nodes: Dict[int, list] = {}  # id(obj) → [number, ref to the object, class, last fields shown]
+        self._node_count = 0
         self._deadline = 0.0
         self._last_line = 0
         self._out: Optional[io.StringIO] = None   # stdout of the traced run
@@ -515,7 +543,7 @@ class CodeInstrumentor:
                 ret = arg if isinstance(arg, bool) else None
                 self._record(frame, lineno, out_len, force=True, call={
                     'kind': 'return', 'name': name, 'ret': ret,
-                    'text': _clip(f"{text} → {_short(arg)}", 2 * _CALL_TEXT_MAX)})
+                    'text': text if name == '__init__' else _clip(f"{text} → {_short(arg)}", 2 * _CALL_TEXT_MAX)})
             else:
                 self._record(frame, lineno, out_len)
 
@@ -531,41 +559,171 @@ class CodeInstrumentor:
     def _release(self, fid: int) -> None:
         owned = [k for k, owner in self._owner.items() if owner == fid]
         for k in owned:
-            del self._owner[k]
-            self._kinds.pop(k, None)
-            self._sizes.pop(k, None)
-            self._prev.pop(k, None)
+            self._forget(k)
         if owned:
             self.tracker.unwatch(*owned)
 
+    def _forget(self, name: str) -> None:
+        self._owner.pop(name, None)
+        self._kinds.pop(name, None)
+        self._sizes.pop(name, None)
+        self._classes.pop(name, None)
+
+    # ── What is visible from a frame ──────────────────────────────────────────
+
+    def _is_node(self, obj: Any) -> bool:
+        if isinstance(obj, dict):
+            n = self._nodes.get(id(obj))
+            return _is_dict_tree(obj) or n is not None and n[1]() is obj
+        c = type(obj)
+        if c.__name__ in self._node_cls:
+            return True
+        if any(type(x) is c for _, x in _fields(obj)):
+            self._node_cls.add(c.__name__)
+            return True
+        return False
+
+    def _visible(self, names: Dict[str, Any], fid: int) -> Dict[str, Any]:
+        """Variables of a frame as they are shown: objects opened up, nodes as pointers, and
+        nothing twice when an outer function already shows the same list under another name."""
+        outer = {id(v.obj if isinstance(v, _Ref) else v): n for n, v in self.tracker.watched.items()
+                 if self._owner.get(n) != fid and isinstance(v, _CONTAINER)}
+        res: Dict[str, Any] = {}
+
+        def add(name: str, v: Any, depth: int, cls: str) -> None:
+            if _is_user_object(v) or isinstance(v, dict) and self._is_node(v):
+                if self._is_node(v):
+                    res[name] = _Ref(v)
+                elif depth < 2:
+                    for k, x in _fields(v):
+                        if not k.startswith('__'):
+                            add(f"{name}.{k}", x, depth + 1, type(v).__name__)
+                    return
+            elif cls and (v is None or isinstance(v, (*_ATOMIC, *_CONTAINER))) or not cls and _is_trackable(name, v):
+                if isinstance(v, _CONTAINER) and not isinstance(v, (tuple, frozenset)) and id(v) in outer:
+                    if outer[id(v)] != name:
+                        self.alias.add((outer[id(v)], name))
+                    return
+                res[name] = v
+            else:
+                return
+            if cls:
+                self._classes[name] = cls
+
+        for k, v in names.items():
+            if not k.startswith('_') and (self.watch_vars is None or k in self.watch_vars):
+                add(k, v, 0, "")
+        add = None      # it refers to itself: without this, the objects seen would outlive their variables
+        return res
+
+    # ── Copies for the snapshots ──────────────────────────────────────────────
+
+    def _copy(self, v: Any, depth: int = 0) -> Any:
+        """Bounded copy, with sets and deques as lists and nodes as {'@': number}."""
+        if isinstance(v, _ATOMIC):
+            return v
+        if isinstance(v, _Ref):
+            return self._node_ref(v.obj)
+        if depth >= _SNAP_MAX_DEPTH:
+            return '…'
+        v = _normalise(v)
+        L, d = _cap(v, depth), depth + 1
+        if isinstance(v, list):
+            return [x if isinstance(x, _ATOMIC) else self._copy(x, d) for x in v[:L]]
+        if isinstance(v, tuple):
+            return tuple(x if isinstance(x, _ATOMIC) else self._copy(x, d) for x in v[:L])
+        if isinstance(v, dict):
+            if depth and self._is_node(v):
+                return self._node_ref(v)
+            if depth == 0 and _is_dict_graph(v):
+                return {k: [(u, w) for u, w in x.items()] for k, x in v.items()}
+            return {k: self._copy(x, d) for k, x in _itertools.islice(v.items(), L)}
+        if _is_user_object(v):
+            return self._node_ref(v) if self._is_node(v) else {k: self._copy(x, d) for k, x in _fields(v)}
+        return type(v).__name__
+
+    def _same(self, v: Any, prev: Any) -> bool:
+        """Is the live value `v` still what the last snapshot shows?"""
+        try:
+            if isinstance(v, (list, tuple)):
+                if v and (_is_user_object(v[0]) or isinstance(v[0], (set, deque))):
+                    return self._copy(v) == prev
+                return _view(v) == prev
+            if isinstance(v, (set, frozenset, deque, _Ref)):
+                return self._copy(v) == prev
+            if isinstance(v, dict):
+                x = next(iter(v.values()), None)
+                if x is not None and (_is_user_object(x) or isinstance(x, (set, deque, dict))):
+                    return self._copy(v) == prev
+                return _view(v) == prev
+            return v == prev and type(v) is type(prev)
+        except Exception:
+            return False
+
+    # ── Linked nodes ──────────────────────────────────────────────────────────
+
+    def _node_ref(self, obj: Any) -> Any:
+        n = self._nodes.get(id(obj))
+        if n is None or n[1]() is not obj:
+            if len(self._nodes) >= _MAX_NODES:
+                return '…'
+            try:
+                ref: Callable[[], Any] = weakref.ref(obj)
+            except TypeError:                       # a dict, or __slots__ without __weakref__
+                ref = lambda o=obj: o               # noqa: E731
+            self._node_count += 1
+            n = self._nodes[id(obj)] = [self._node_count, ref, type(obj).__name__, None]
+        return {'@': n[0]}
+
+    def _node_fields(self, obj: Any) -> Dict[str, Any]:
+        if isinstance(obj, dict):                   # every nested dict is a child, even when empty
+            return {str(k): self._node_ref(x) if isinstance(x, dict) else self._copy(x, 1) for k, x in obj.items()}
+        return {k: self._copy(v, 1) for k, v in _fields(obj) if not k.startswith('__')}
+
+    def _scan_nodes(self) -> Dict[str, Any]:
+        """Nodes that are new or have changed since the last step (None: it no longer exists)."""
+        changes: Dict[str, Any] = {}
+        for key in [k for k, n in self._nodes.items() if n[1]() is None]:
+            n = self._nodes.pop(key)
+            if n[3] is not None:
+                changes[str(n[0])] = None
+        done = 0
+        while done < len(self._nodes):              # writing a node can discover more
+            for key in list(self._nodes)[done:]:
+                num, ref, cls, last = self._nodes[key]
+                obj = ref()
+                now = self._node_fields(obj) if obj is not None else {}
+                if now != last:
+                    changes[str(num)] = {'t': cls, 'c': now}
+                    self._nodes[key][3] = now
+                done += 1
+        return changes
+
     def _record(self, frame, lineno: int, out_len: int, force: bool = False,
                 call: Optional[Dict[str, Any]] = None, depth: Optional[int] = None) -> None:
-        raw = {
-            k: v for k, v in frame.f_locals.items()
-            if _is_trackable(k, v)
-            and (self.watch_vars is None or k in self.watch_vars)
-        }
-        current = {k: _normalise(v) for k, v in raw.items()}
+        fid = id(frame)
+        current = self._visible(frame.f_locals, fid)
 
         # Drop variables that vanished from the frame that provided them
         # (e.g. a comprehension's loop variable, or `del x`).
-        fid = id(frame)
-        gone = [k for k, owner in self._owner.items()
-                if owner == fid and k not in current]
+        gone = [k for k, owner in self._owner.items() if owner == fid and k not in current]
         for k in gone:
-            del self._owner[k]
-            self._kinds.pop(k, None)
-            self._sizes.pop(k, None)
-        for k in current:
-            self._owner[k] = fid
+            self._forget(k)
         if gone:
             self.tracker.unwatch(*gone)
+        for k in current:
+            self._owner[k] = fid
+        self.tracker.watch(**current)
 
-        if not force and (not current or not (gone or self._changed(current))):
+        watched = self.tracker.watched
+        for v in watched.values():                  # number the nodes before looking for changes
+            if isinstance(v, _Ref):
+                self._node_ref(v.obj)
+        nodes = self._scan_nodes() if self._nodes else {}
+        if not force and not nodes and (not watched or not self._changed(watched)):
             return
-
-        for k, v in raw.items():
-            kind = _kind(v)
+        for k, v in watched.items():
+            kind = tipo_de(v)
             if kind is not None:
                 self._kinds[k] = kind
             size = _big_size(v)
@@ -574,14 +732,13 @@ class CodeInstrumentor:
             else:
                 self._sizes[k] = size
 
-        self.tracker.watch(**current)
         src = self._src(lineno)
-        self.tracker.set_meta(line=lineno, source=src, __kinds__=dict(self._kinds),
-                              __sizes__=dict(self._sizes), out_len=out_len,
+        self.tracker.set_meta(line=lineno, source=src, __kinds__=dict(self._kinds), __sizes__=dict(self._sizes),
+                              __classes__=dict(self._classes), __nodes__=nodes, out_len=out_len,
                               depth=self._depth() if depth is None else depth, call=call)
         snap = self.tracker.snapshot(f"L{lineno}: {src}")
         # Snapshot copies are never mutated: reuse them instead of copying again.
-        self._prev = {k: snap.variables[k] for k in current}
+        self._prev = snap.variables
         self._snap_out_len = out_len
 
     def _src(self, lineno: Optional[int]) -> str:
@@ -591,13 +748,12 @@ class CodeInstrumentor:
 
     def _final_snapshot(self, output: str, error: Optional[Dict[str, Any]]) -> None:
         """Always-present last step: module-level state + full output (+ error)."""
-        g = self._globals or {}
-        raw = {k: v for k, v in list(g.items())
-               if _is_trackable(k, v)
-               and (self.watch_vars is None or k in self.watch_vars)}
+        self.tracker.replace_watched()
+        self._owner = {}
+        raw = self._visible({k: v for k, v in list((self._globals or {}).items()) if k not in _SAFE_MODULES}, 0)
         if raw:
-            self.tracker.replace_watched(**{k: _normalise(v) for k, v in raw.items()})
-            kinds = {k: kd for k, v in raw.items() if (kd := _kind(v)) is not None}
+            self.tracker.replace_watched(**raw)
+            kinds = {k: kd for k, v in raw.items() if (kd := tipo_de(v)) is not None}
             sizes = {k: sz for k, v in raw.items() if (sz := _big_size(v)) is not None}
         elif self.tracker.snapshots:
             # Everything lived inside main()/solve(): keep the last state seen.
@@ -609,25 +765,18 @@ class CodeInstrumentor:
             kinds, sizes = {}, {}
 
         line = (error or {}).get('line') or self._last_line or None
-        meta: Dict[str, Any] = dict(line=line, source=self._src(line), __kinds__=kinds,
-                                    __sizes__=sizes,
-                                    out_len=len(output), final=True, error=bool(error),
-                                    depth=0, call=None)
+        meta: Dict[str, Any] = dict(line=line, source=self._src(line), __kinds__=kinds, __sizes__=sizes,
+                                    __classes__=dict(self._classes), __nodes__=self._scan_nodes() if raw and self._nodes else {},
+                                    out_len=len(output), final=True, error=bool(error), depth=0, call=None)
         if error:
             meta['error_msg'] = f"{error['type']}: {error['msg']}"
         self.tracker.set_meta(**meta)
         self.tracker.snapshot("Fin del programa")
 
-    def _changed(self, current: Dict[str, Any]) -> bool:
-        if set(current) != set(self._prev):
+    def _changed(self, watched: Dict[str, Any]) -> bool:
+        if watched.keys() != self._prev.keys():
             return True
-        for k, v in current.items():
-            try:
-                if _view(v) != self._prev.get(k):
-                    return True
-            except Exception:
-                return True
-        return False
+        return any(not self._same(v, self._prev[k]) for k, v in watched.items())
 
     # ── Execution ─────────────────────────────────────────────────────────────
 
@@ -736,17 +885,22 @@ class CodeInstrumentor:
 
     # ── Public API ────────────────────────────────────────────────────────────
 
-    def run(self, code: str, stdin_text: str = "") -> Optional[str]:
+    def run(self, code: str, stdin_text: str = "", measure: bool = True) -> Optional[str]:
         """
         Instrument and execute code string with `stdin_text` as standard input.
         Returns None on success, or an error message string on failure/timeout.
+        measure=False skips the second, untraced run (exec_time_ms stays None).
         """
         self._src_lines = code.splitlines()
         self._prev      = {}
         self._kinds     = {}
         self._sizes     = {}
         self._owner     = {}
-        self.tracker.copy_fn = _bounded_copy
+        self._classes   = {}
+        self.alias      = set()
+        self._nodes     = {}
+        self._node_count = 0
+        self.tracker.copy_fn = self._copy
         self._last_line = 0
         self._snap_out_len = 0
         self._out = None
@@ -765,9 +919,7 @@ class CodeInstrumentor:
             self.error_info = {'type': 'SyntaxError', 'msg': e.msg, 'line': e.lineno}
             return f"SyntaxError (línea {e.lineno}): {e.msg}"
 
-        # Global metadata (carried by every snapshot): which names act as indices.
-        index_vars, index_map = _index_vars(code)
-        self.tracker.set_meta(__indexvars__=index_vars, __indexmap__=index_map)
+        self._node_cls = _node_classes(ast.parse(code))
 
         # 1) Traced run → snapshots + program output (consistent with the trace).
         traced = self._exec_once(compiled, stdin_text, traced=True)
@@ -775,6 +927,7 @@ class CodeInstrumentor:
         self.stderr_output = traced['stderr']
         self._final_snapshot(self.output, traced['error'])
         self._globals = None
+        self._nodes = {}
 
         if traced['error']:
             self.error_info = traced['error']
@@ -783,40 +936,8 @@ class CodeInstrumentor:
             return f"{self.error_info['type']}{where}: {self.error_info['msg']}"
 
         # 2) Untraced run → honest wall-clock time (tracing adds 10–100× overhead).
-        plain = self._exec_once(compiled, stdin_text, traced=False)
-        if not plain['error']:
-            self.exec_time_ms = plain['elapsed']
+        if measure:
+            plain = self._exec_once(compiled, stdin_text, traced=False)
+            if not plain['error']:
+                self.exec_time_ms = plain['elapsed']
         return None
-
-
-# ──────────────────────────────────────────────────────────────────────────────
-# Source display helper (used by app.py)
-# ──────────────────────────────────────────────────────────────────────────────
-
-def highlighted_source_html(source: str, active_line: int,
-                             colors: Dict[str, str]) -> str:
-    """HTML block of source code with active_line highlighted in magenta."""
-    lines = source.splitlines()
-    rows = []
-    for i, line in enumerate(lines, 1):
-        escaped = (line.replace("&", "&amp;")
-                       .replace("<", "&lt;")
-                       .replace(">", "&gt;"))
-        if i == active_line:
-            rows.append(
-                f'<div style="background:{colors["current"]}33;'
-                f'color:{colors["current"]};font-weight:bold;padding:1px 4px;">'
-                f'<span style="opacity:.6">{i:3d} ▶</span>  {escaped}</div>'
-            )
-        else:
-            rows.append(
-                f'<div style="color:{colors["text"]};padding:1px 4px;">'
-                f'<span style="opacity:.35">{i:3d}  </span>  {escaped}</div>'
-            )
-    inner = "\n".join(rows)
-    return (
-        f'<div style="background:{colors["bg2"]};border:1px solid {colors["grid_ln"]};'
-        f'border-radius:8px;padding:10px;font-family:JetBrains Mono,monospace;'
-        f'font-size:12px;overflow-x:auto;white-space:pre;max-height:420px;'
-        f'overflow-y:auto;">{inner}</div>'
-    )

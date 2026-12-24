@@ -1,0 +1,177 @@
+"""traza.py — ejecuta un programa y devuelve su traza, sea Python o C++.
+
+    from traza import trazar
+    t = trazar("cpp", codigo, entrada)
+
+El formato de lo que devuelve está en docs/formato_traza.md. Es lo único que conoce el visor:
+quien escriba un trazador para otro lenguaje solo tiene que producir lo mismo.
+"""
+from __future__ import annotations
+
+import json
+import time
+from collections import deque
+from typing import Any, Dict, List, Optional, Sequence
+
+from instrumentor import CodeInstrumentor, tipo_de
+from tracker import Snapshot, StateTracker
+from vistas import usos_python
+from vistas.aprender import Consejero, completa
+
+LENGUAJES = {"cpp": ".cpp", "python": ".py"}
+_DE_QUE_SE_SABE_MAS = ["", "tuple", "map", "list", "tuple_list", "structs", "weighted_adj", "ptr", "str", "set", "deque"]
+_PROPIAS = {"line", "source", "out_len", "depth", "call", "final", "error", "error_msg"}
+
+
+class NoCompila(Exception):
+    def __init__(self, linea: int, mensaje: str, original: str = ""):
+        super().__init__(f"línea {linea}: {mensaje}")
+        self.linea, self.mensaje, self.original = linea, mensaje, original
+
+
+def seguro(v: Any) -> Any:
+    """Un valor de Python → algo que JSON y JavaScript entienden igual."""
+    if v is None or isinstance(v, (bool, str)):
+        return v
+    if isinstance(v, int):
+        return v if -10**15 < v < 10**15 else str(v)          # JavaScript pierde cifras a partir de 2^53
+    if isinstance(v, float):
+        return "∞" if v == float("inf") else "-∞" if v == float("-inf") else "NaN" if v != v else float(f"{v:.6g}")
+    if isinstance(v, dict):
+        return {str(k): seguro(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple, deque)):
+        return [seguro(x) for x in v]
+    if isinstance(v, (set, frozenset)):
+        x = [seguro(y) for y in v]
+        try:
+            return sorted(x)
+        except TypeError:
+            return x
+    return str(v)
+
+
+def _largo_js(texto: str):
+    """Python cuenta caracteres y JavaScript unidades UTF-16: solo difieren si hay emojis y similares."""
+    if all(ord(c) <= 0xFFFF for c in texto):
+        return lambda n: min(n, len(texto))
+    acumulado = [0]
+    for c in texto:
+        acumulado.append(acumulado[-1] + (2 if ord(c) > 0xFFFF else 1))
+    return lambda n: acumulado[max(0, min(n, len(texto)))]
+
+
+def lineas(codigo: Sequence[str]) -> List[str]:
+    """Sin las líneas en blanco del final."""
+    n = len(codigo)
+    while n > 1 and not codigo[n - 1].strip():
+        n -= 1
+    return list(codigo[:n])
+
+
+def desde_snapshots(snaps: Sequence[Snapshot], codigo: Sequence[str] = (), salida: str = "", entrada: str = "",
+                    alias: Sequence = (), consejero: Optional[Consejero] = None) -> Dict[str, Any]:
+    """Los Snapshot de StateTracker (los de instrumentor.py o unos hechos a mano) → la traza común."""
+    js, variables, pasos, antes = _largo_js(salida), {}, [], {}
+    for s in snaps:
+        m = s.metadata
+        ahora = {k: seguro(v) for k, v in s.variables.items()}
+        texto = {k: json.dumps(v, ensure_ascii=False) for k, v in ahora.items()}
+        p: Dict[str, Any] = {"linea": m.get("line") or 0, "salida": js(int(m.get("out_len") or 0))}
+        if m.get("depth"):
+            p["nivel"] = m["depth"]
+        cambia = {k: v for k, v in ahora.items() if antes.get(k) != texto[k]}
+        if cambia:
+            p["cambia"] = cambia
+        quita = [k for k in antes if k not in ahora]
+        if quita:
+            p["quita"] = quita
+        if m.get("__nodes__"):
+            p["nodos"] = {k: v if v is None else {"t": v["t"], "c": seguro(v["c"])} for k, v in m["__nodes__"].items()}
+        if m.get("call"):
+            c = m["call"]
+            p["llamada"] = {"tipo": "entra" if c["kind"] == "call" else "sale", "texto": c["text"], **({"ret": c["ret"]} if isinstance(c.get("ret"), bool) else {})}
+        if any(s.highlights.values()) if isinstance(s.highlights, dict) else s.highlights:
+            p["resalta"] = {k: seguro(v) for k, v in s.highlights.items()}
+        extra = {k: seguro(v) for k, v in m.items() if k not in _PROPIAS and not k.startswith("__")}
+        if extra:
+            p["extra"] = extra
+        if m.get("final"):
+            p["fin"] = True
+            if m.get("error"):
+                p["error"] = m.get("error_msg") or "Error"
+        tipos = {k: t for k, v in s.variables.items() if (t := tipo_de(v))}       # los de un StateTracker hecho a mano no los traen
+        for k, t in {**tipos, **m.get("__kinds__", {})}.items():
+            d = variables.setdefault(k, {})
+            if _DE_QUE_SE_SABE_MAS.index(t) >= _DE_QUE_SE_SABE_MAS.index(d.get("tipo", "")):
+                d["tipo"] = t
+        for k, c in m.get("__classes__", {}).items():
+            variables.setdefault(k, {})["clase"] = c
+        for k, n in m.get("__sizes__", {}).items():
+            variables.setdefault(k, {})["n"] = max(n, variables.get(k, {}).get("n", 0))
+        antes = texto
+        pasos.append(p)
+    for d in variables.values():
+        d.setdefault("tipo", "")
+    traza = {"formato": 1, "lenguaje": "python", "codigo": lineas(codigo), "entrada": entrada, "salida": salida, "variables": variables, "pasos": pasos,
+             "error": None, "truncada": False, "alias": list(alias)}
+    _recorta_colas(traza)
+    completa(traza, usos_python.usos("\n".join(codigo)), consejero)
+    return traza
+
+
+def _recorta_colas(traza: Dict[str, Any], minimo: int = 64) -> None:
+    """[0] * 200005: de una lista enorme solo interesa la parte que llega a cambiar."""
+    listas: Dict[str, List[list]] = {}
+    for p in traza["pasos"]:
+        for n, v in p.get("cambia", {}).items():
+            if isinstance(v, list) and len(v) > minimo:
+                listas.setdefault(n, []).append(v)
+    enes = [v for p in traza["pasos"] for k, v in p.get("cambia", {}).items() if k in ("n", "N") and isinstance(v, int) and 0 < v <= 120]
+    for n, vs in listas.items():
+        util = max(enes) + 1 if enes else 1
+        for v in vs:
+            k = len(v)
+            while k > 1 and v[k - 1] == v[-1] and v[k - 2] == v[-1]:
+                k -= 1
+            util = max(util, k - 1)
+        for v in vs:
+            if util < len(v):
+                traza["variables"].setdefault(n, {}).setdefault("n", len(v))
+                del v[util:]
+
+
+def trazar_python(codigo: str, entrada: str = "", max_pasos: int = 1500, limite: float = 8.0, consejero: Optional[Consejero] = None,
+                  medir: bool = False) -> Dict[str, Any]:
+    t0 = time.perf_counter()
+    tracker = StateTracker()
+    ins = CodeInstrumentor(tracker, max_snapshots=max_pasos, timeout_seconds=limite)
+    ins.run(codigo, entrada, measure=medir)
+    e = ins.error_info
+    if e and e["type"] == "SyntaxError":
+        raise NoCompila(e["line"] or 0, "error de sintaxis: " + e["msg"], e["msg"])
+    t = desde_snapshots(tracker.snapshots, codigo.split("\n"), ins.output, entrada, sorted(ins.alias), consejero)
+    t.update(error={"tipo": e["type"], "mensaje": e["msg"], "linea": e["line"] or 0} if e else None, truncada=ins.truncated,
+             ms=round((time.perf_counter() - t0) * 1000))
+    if ins.exec_time_ms is not None:
+        t["ms_programa"] = round(ins.exec_time_ms, 3)
+    return t
+
+
+def trazar_cpp(codigo: str, entrada: str = "", max_pasos: int = 1500, limite: float = 3.0, consejero: Optional[Consejero] = None,
+               a_medias: bool = False) -> Dict[str, Any]:
+    from cpp import ErrorDeCompilacion, en_castellano, motor
+    try:
+        t, usos = motor().trazar(codigo, entrada, max_pasos, limite, a_medias)
+    except ErrorDeCompilacion as e:
+        raise NoCompila(min(e.linea, codigo.count("\n") + 1), en_castellano(e.mensaje), e.mensaje) from None
+    t["codigo"] = lineas(t["codigo"])
+    completa(t, usos, consejero)
+    return t
+
+
+def trazar(lenguaje: str, codigo: str, entrada: str = "", a_medias: bool = False, **k) -> Dict[str, Any]:
+    """`a_medias`: el código se está escribiendo, y se perdona lo que aún falta por cerrar."""
+    if lenguaje not in LENGUAJES:
+        raise ValueError(f"No sé trazar «{lenguaje}»: solo {', '.join(LENGUAJES)}")
+    codigo, entrada = codigo.replace("\r\n", "\n"), entrada.replace("\r\n", "\n")
+    return trazar_cpp(codigo, entrada, a_medias=a_medias, **k) if lenguaje == "cpp" else trazar_python(codigo, entrada, **k)

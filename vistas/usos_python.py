@@ -1,0 +1,169 @@
+"""usos_python.py — un programa de Python → los sucesos que entiende hechos.py."""
+from __future__ import annotations
+
+import ast
+from typing import Dict, List, Optional, Tuple
+
+from .hechos import Acceso, Suceso, Uso, reunir
+
+_COMPARA = {ast.Eq: "==", ast.NotEq: "!=", ast.Lt: "<", ast.LtE: "<=", ast.Gt: ">", ast.GtE: ">="}
+_OPERA = {ast.Add: "+=", ast.Sub: "-=", ast.Mult: "*=", ast.FloorDiv: "//=", ast.Div: "/=", ast.RShift: ">>=", ast.LShift: "<<=",
+          ast.BitAnd: "&=", ast.BitOr: "|=", ast.BitXor: "^=", ast.Mod: "%="}
+
+
+def texto(n: ast.AST) -> str:
+    return ast.unparse(n).replace(" ", "").replace("self.", "")
+
+
+class _Lector(ast.NodeVisitor):
+    def __init__(self) -> None:
+        self.sucesos: List[Suceso] = []
+        self.clase = ""
+        self.params: Dict[str, Tuple[List[str], int]] = {}
+        self.bucle: Optional[Tuple[int, int]] = None
+        self.funcion = (0, 10**9)
+
+    def clave(self, n: ast.AST) -> Optional[str]:
+        """parent → 'parent';  self.parent, dentro de la clase DSU → 'DSU.parent';  d.parent → '.parent'."""
+        if isinstance(n, ast.Name):
+            return n.id
+        if isinstance(n, ast.Attribute):
+            return f"{self.clase if isinstance(n.value, ast.Name) and n.value.id == 'self' else ''}.{n.attr}"
+        return None
+
+    def acceso(self, n: ast.AST) -> Optional[Acceso]:
+        idx: List[str] = []
+        while isinstance(n, ast.Subscript):
+            idx.insert(0, texto(n.slice))
+            n = n.value
+        k = self.clave(n)
+        return self.en(k, idx) if k and idx else None
+
+    def en(self, clave: str, idx: List[str]) -> Acceso:
+        return Acceso(clave, idx, self.bucle or self.funcion, self.funcion)
+
+    def dentro(self, n: Optional[ast.AST]) -> List[Acceso]:
+        res = []
+        for x in ast.walk(n) if n is not None else []:
+            if isinstance(x, ast.Subscript):
+                a = self.acceso(x)
+                if a:
+                    res.append(a)
+        return res
+
+    def anota(self, que: str, **k) -> None:
+        self.sucesos.append(Suceso(que, **k))
+
+    def _asigna(self, destino: ast.AST, op: str, valor: ast.AST) -> None:
+        if isinstance(destino, (ast.Tuple, ast.List)):
+            if isinstance(valor, (ast.Tuple, ast.List)) and len(valor.elts) == len(destino.elts):
+                for d, v in zip(destino.elts, valor.elts):
+                    self._asigna(d, op, v)
+            return
+        k = dict(op=op, texto=texto(valor), dentro=self.dentro(valor), linea=getattr(destino, "lineno", 0))
+        if isinstance(destino, ast.Name):
+            self.anota("asigna", nombre=destino.id, **k)
+        elif isinstance(destino, ast.Subscript):
+            a = self.acceso(destino)
+            if a:
+                self.anota("asigna", acceso=a, **k)
+
+    def visit_ClassDef(self, n: ast.ClassDef) -> None:
+        antes, self.clase = self.clase, n.name
+        self.generic_visit(n)
+        self.clase = antes
+
+    def visit_Assign(self, n: ast.Assign) -> None:
+        for d in n.targets:
+            self._asigna(d, "=", n.value)
+            k = self.clave(d)
+            v = texto(n.value)
+            if k and v.startswith(("list(range(", "[*range(")) or k and v.startswith("[") and v.split("for")[0].strip("[") == (v.split("for")[1].split("in")[0] if "for" in v else "?"):
+                self.anota("metodo", acceso=self.en(k, []), nombre="iota")
+        self.generic_visit(n)
+
+    def visit_AugAssign(self, n: ast.AugAssign) -> None:
+        self._asigna(n.target, _OPERA.get(type(n.op), "?="), n.value)
+        self.generic_visit(n)
+
+    def visit_NamedExpr(self, n: ast.NamedExpr) -> None:
+        self._asigna(n.target, "=", n.value)
+        self.generic_visit(n)
+
+    def visit_Compare(self, n: ast.Compare) -> None:
+        for a, op, b in zip([n.left, *n.comparators], n.ops, n.comparators):
+            for x, y in ((a, b), (b, a)):
+                if isinstance(x, ast.Subscript) and type(op) in _COMPARA:
+                    ac = self.acceso(x)
+                    if ac:
+                        self.anota("compara", acceso=ac, op=_COMPARA[type(op)], texto=texto(y))
+        self.generic_visit(n)
+
+    def _recorre(self, destino: ast.AST, donde: ast.AST) -> None:
+        numerado = False
+        while isinstance(donde, ast.Call) and donde.args and isinstance(donde.func, ast.Name) and donde.func.id in ("enumerate", "sorted", "reversed", "list"):
+            numerado |= donde.func.id == "enumerate"
+            donde = donde.args[0]
+        if numerado and isinstance(destino, ast.Tuple) and len(destino.elts) == 2:
+            destino = destino.elts[1]
+        nombres = next((x.id for x in ast.walk(destino) if isinstance(x, ast.Name)), "")      # for v, w in adj[u]: el nodo es v
+        a = self.acceso(donde) or (self.en(self.clave(donde), []) if self.clave(donde) else None)
+        if a:
+            self.anota("recorre", acceso=a, nombre=nombres)
+
+    def _bucle(self, n: ast.AST) -> None:
+        antes, self.bucle = self.bucle, self.bucle or (n.lineno, n.end_lineno)
+        if isinstance(n, ast.For):
+            self._recorre(n.target, n.iter)
+        self.generic_visit(n)
+        self.bucle = antes
+
+    visit_For = visit_While = _bucle
+
+    def visit_comprehension(self, n: ast.comprehension) -> None:
+        self._recorre(n.target, n.iter)
+        self.generic_visit(n)
+
+    def visit_Subscript(self, n: ast.Subscript) -> None:
+        a = self.acceso(n)
+        if a:
+            self.anota("accede", acceso=a)
+        self.generic_visit(n)
+
+    def visit_FunctionDef(self, n: ast.FunctionDef) -> None:
+        antes, self.funcion, self.bucle = (self.funcion, self.bucle), (n.lineno, n.end_lineno), None
+        self.generic_visit(n)
+        self.funcion, self.bucle = antes
+
+    def visit_Call(self, n: ast.Call) -> None:
+        f = n.func
+        if isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name) and f.value.id in ("heapq", "hq"):
+            nombre = f.attr
+        elif isinstance(f, ast.Name) and f.id.startswith("heap"):
+            nombre = f.id
+        else:
+            nombre = ""
+        if nombre and n.args and self.clave(n.args[0]):
+            self.anota("metodo", acceso=self.en(self.clave(n.args[0]), []), nombre="heapq", texto=nombre)
+        elif isinstance(f, ast.Attribute):
+            a = self.acceso(f.value) or (self.en(self.clave(f.value), []) if self.clave(f.value) else None)
+            if a:
+                self.anota("metodo", acceso=a, nombre=f.attr)
+        nom = f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else ""
+        params, linea = self.params.get(nom, ([], 0))
+        for p, v in zip(params, n.args):
+            self.anota("llama", nombre=p, op="=", texto=texto(v), dentro=self.dentro(v), linea=linea)
+        self.generic_visit(n)
+
+
+def usos(codigo: str) -> Dict[str, Uso]:
+    try:
+        arbol = ast.parse(codigo)
+    except (SyntaxError, ValueError):
+        return {}
+    v = _Lector()
+    for n in ast.walk(arbol):                     # primero los parámetros: se puede llamar antes de definir
+        if isinstance(n, ast.FunctionDef):
+            v.params[n.name] = ([a.arg for a in n.args.args if a.arg != "self"], n.lineno)
+    v.visit(arbol)
+    return reunir(v.sucesos)

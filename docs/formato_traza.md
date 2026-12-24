@@ -1,0 +1,112 @@
+# El formato de la traza
+
+Una traza es lo que ha hecho un programa, paso a paso, en JSON. La escriben los trazadores
+(`cpp/` y `instrumentor.py`) y la lee el visor (`web/visor.js`), que no sabe nada más: para añadir
+un lenguaje basta con producir esto.
+
+```python
+from traza import trazar
+t = trazar("cpp", codigo, entrada)        # o "python"
+```
+
+La de estas cuatro líneas de Python es así:
+
+```python
+a = [3, 1]
+for i in range(2):
+    a[i] += 1
+print(a)
+```
+
+```json
+{
+  "formato": 1,
+  "lenguaje": "python",
+  "codigo": ["a = [3, 1]", "for i in range(2):", "    a[i] += 1", "print(a)"],
+  "entrada": "",
+  "salida": "[4, 2]\n",
+  "variables": {
+    "a": {"tipo": "list", "senales": ["1d", "cuenta", "list"], "indices": {"i": [[2, 3]]}}
+  },
+  "pasos": [
+    {"linea": 2, "salida": 0, "cambia": {"a": [3, 1]}},
+    {"linea": 3, "salida": 0, "cambia": {"i": 0}},
+    {"linea": 2, "salida": 0, "cambia": {"a": [4, 1]}},
+    {"linea": 3, "salida": 0, "cambia": {"i": 1}},
+    {"linea": 2, "salida": 0, "cambia": {"a": [4, 2]}},
+    {"linea": 4, "salida": 7},
+    {"linea": 4, "salida": 7, "fin": true}
+  ],
+  "error": null,
+  "truncada": false,
+  "ms": 2
+}
+```
+
+## Los pasos
+
+Cada paso guarda **solo lo que cambia** respecto al anterior. `linea` es la que se va a ejecutar,
+contando desde 1, y los cambios son los que ya han ocurrido al llegar a ella.
+
+| Campo | |
+|---|---|
+| `linea` | línea del código. 0 si no hay |
+| `salida` | cuántos caracteres de `salida` se han escrito ya |
+| `cambia` | `{variable: valor nuevo}` |
+| `quita` | variables que dejan de existir |
+| `nivel` | profundidad de la llamada. No está si es 0 |
+| `llamada` | `{"tipo": "entra", "texto": "find(x=3)"}` o `{"tipo": "sale", "texto": "find(x=3) → 1"}`. Si devuelve un booleano, además `"ret": true` o `false` |
+| `nodos` | nodos con punteros que cambian: `{id: {"t": "Node", "c": {campo: valor}}}`. `null` si el nodo se ha borrado |
+| `resalta` | resaltados puestos a mano con `StateTracker`: `{variable: {"current": […], "visited": […]}}` |
+| `extra` | otros datos que enseñar, también de `StateTracker` |
+| `fin` | `true` en el último paso |
+| `error` | en el último paso, qué ha fallado |
+
+Las variables de una clase o un struct van campo a campo: `dsu.parent`, `dsu.size`.
+
+## Los valores
+
+| En el programa | En la traza |
+|---|---|
+| número, booleano, cadena | igual |
+| entero de más de 15 cifras | cadena: `"1000000007000000009"`. JavaScript perdería cifras |
+| infinito y NaN | `"∞"`, `"-∞"`, `"NaN"` |
+| `vector`, array, `deque`, `stack`, `queue`, `set`, `list`, `tuple`, `pair`… | lista. Los `set` de Python, ordenados |
+| `priority_queue` | lista, en el orden en que van a salir |
+| `map`, `dict` | objeto. Las claves, siempre como cadena |
+| struct dentro de una lista | objeto con sus campos |
+| puntero u objeto enlazado | `{"@": id}`, con el nodo en `nodos`. Nulo: `null` |
+| variable de C++ sin inicializar | `"¿?"` |
+| puntero a memoria ya liberada | `"memoria liberada"` |
+
+De las listas de más de 300 elementos (64 en las filas de una matriz) viaja solo el principio, y se
+quita la cola repetida: de un `int a[200005]` con 6 valores, viajan esos 6. El tamaño real queda en `n`.
+
+## Las variables
+
+`variables` dice qué se sabe de cada una sin mirar los pasos:
+
+| Campo | |
+|---|---|
+| `tipo` | `list`, `tuple_list`, `structs`, `weighted_adj`, `set`, `map`, `deque`, `stack`, `heap`, `str`, `ptr`, `tuple`, o `""` si es un número |
+| `clase` | struct o clase a la que pertenece: `UF` |
+| `n` | tamaño real, si se ha recortado |
+| `suelta` | `true` si se lee mejor como variable que como dibujo |
+| `vista` | dibujo que se propone: uno de `DIBUJOS`, en `vistas/reglas.py`. Si no está, decide el visor por la forma del valor |
+| `por`, `motivo` | quién lo propone (`regla`, `memoria` o `modelo`) y por qué |
+| `senales` | lo que hace el código con ella. Es lo que se guarda en el corpus |
+| `indices` | nombres que la indexan, con las líneas en las que lo hacen: `{"i": [[4, 6]]}` |
+| `recorre` | en un grafo, nombres que toman vértices |
+| `pares` | en una matriz, qué dos nombres la indexan juntos: `[["i", "j", [[4, 6]]]]` |
+| `base` | `0` si el Fenwick o el árbol de segmentos empieza en 0. Si no está, en 1 |
+
+Un trazador nuevo solo tiene que rellenar `tipo`, `clase` y `n`: el resto lo pone
+`vistas.aprender.completa()`, a partir de los sucesos que describe `vistas/hechos.py`.
+
+## Si algo sale mal
+
+`error` es `null` o `{"tipo", "mensaje", "linea"}`. `truncada` es `true` si el programa dio más
+pasos de los que caben (1500): el resto se ejecuta, pero no se dibuja.
+
+Un programa que no compila no tiene traza: `trazar` lanza `NoCompila`, con `linea`, `mensaje` y el
+mensaje `original` del compilador.

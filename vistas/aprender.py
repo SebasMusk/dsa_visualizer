@@ -1,0 +1,242 @@
+"""aprender.py — qué dibujo le toca a cada variable, aprendido de lo que ha corregido la gente.
+
+No hay entrenamiento aparte ni archivo de pesos: cada solución de corpus/ lleva en su cabecera
+qué dibujo tiene cada variable y qué señales había en el código. Aprender es contar esas parejas.
+
+    1. Memoria. El mismo campo del mismo struct (la plantilla que usa medio club) se dibuja
+       como lo corrigió la gente. Basta con una corrección.
+    2. Modelo (naive Bayes): suma lo que cada señal dice a favor de cada dibujo. Generaliza a
+       variables que nadie ha visto. Con pocos ejemplos se equivoca más que las reglas, así que
+       solo se usa cuando las gana prediciendo programas que se le han escondido.
+
+    python3 -m vistas.aprender        # enseña cuánto acierta cada uno
+"""
+from __future__ import annotations
+
+import math
+import re
+from collections import Counter, defaultdict
+from dataclasses import dataclass
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+
+from .hechos import Uso
+from .reglas import muestras, por_forma, regla, senales
+
+MINIMO = 200          # variables etiquetadas que hacen falta para fiarse del modelo
+SUAVE = 3             # cuántos ejemplos imaginarios, normales y corrientes, se suman a los de cada dibujo: con uno
+                      # solo no se puede estar seguro de nada
+
+
+@dataclass(frozen=True)
+class Ejemplo:
+    programa: str
+    nombre: str                     # uf.e
+    clase: str                      # UF, o "" si es una variable normal
+    senales: Tuple[str, ...]
+    vista: str                      # lo que eligió la persona
+
+
+def con_reglas(nombre: str, senal: Iterable[str]) -> str:
+    s = set(senal)
+    return regla(nombre, s)[0] or por_forma(nombre, s)
+
+
+def rasgos(e: Ejemplo) -> List[str]:
+    corto = e.nombre.split(".")[-1].lower()
+    return [*e.senales, "nombre:" + re.sub(r"\d+$", "", corto), "regla:" + con_reglas(e.nombre, e.senales)] + (["clase:" + e.clase] if e.clase else [])
+
+
+class Modelo:
+    """Naive Bayes sobre señales que están o no están."""
+
+    def __init__(self, ejemplos: Sequence[Ejemplo] = ()) -> None:
+        self.total: Counter = Counter()
+        self.con: Dict[str, Counter] = defaultdict(Counter)
+        for e in ejemplos:
+            self.suma(e, 1)
+
+    def suma(self, e: Ejemplo, signo: int) -> None:
+        self.total[e.vista] += signo
+        for r in set(rasgos(e)):
+            self.con[e.vista][r] += signo
+
+    def predice(self, e: Ejemplo) -> Tuple[str, float]:
+        """(dibujo, confianza entre 0 y 1)."""
+        n = sum(self.total.values())
+        if n <= 0:
+            return con_reglas(e.nombre, e.senales), 0.0
+        suyos = set(rasgos(e))
+        media = {r: (sum(c[r] for c in self.con.values()) + .5) / (n + 1) for r in suyos}      # lo frecuente que es cada señal
+        puntos = {}
+        for v, c in self.total.items():
+            if c > 0:
+                puntos[v] = math.log(c / n) + sum(math.log((self.con[v][r] + SUAVE * media[r]) / (c + SUAVE)) for r in suyos)
+        mejor = max(puntos, key=lambda v: (puntos[v], v))
+        z = sum(math.exp(p - puntos[mejor]) for p in puntos.values())
+        return mejor, 1 / z
+
+
+def firma(nombre: str, clase: str) -> Optional[Tuple[str, str]]:
+    return (clase, nombre.split(".")[-1]) if clase else None
+
+
+class Memoria:
+    def __init__(self, ejemplos: Sequence[Ejemplo] = ()) -> None:
+        self.votos: Dict[Tuple[str, str], Counter] = defaultdict(Counter)
+        for e in ejemplos:
+            f = firma(e.nombre, e.clase)
+            if f:
+                self.votos[f][e.vista] += 1
+
+    def predice(self, e: Ejemplo) -> Optional[str]:
+        v = self.votos.get(firma(e.nombre, e.clase) or ("", ""))
+        if not v:
+            return None
+        (a, na), *resto = v.most_common(2)
+        return None if resto and resto[0][1] == na else a                # empate: que decidan las reglas
+
+
+def evalua(ejemplos: Sequence[Ejemplo]) -> Dict[str, Any]:
+    """Aciertos en programas escondidos: se quita uno, se aprende del resto y se pregunta por él."""
+    por_programa: Dict[str, List[Ejemplo]] = defaultdict(list)
+    for e in ejemplos:
+        por_programa[e.programa].append(e)
+    bien, modelo = Counter(), Modelo(ejemplos)
+    fallos = []
+    for prog, suyos in por_programa.items():
+        for e in suyos:
+            modelo.suma(e, -1)
+        mem = Memoria([e for e in ejemplos if e.programa != prog])
+        for e in suyos:
+            r, m, p = con_reglas(e.nombre, e.senales), modelo.predice(e)[0], mem.predice(e)
+            bien["reglas"] += r == e.vista
+            bien["reglas+memoria"] += (p or r) == e.vista
+            bien["modelo+memoria"] += (p or m) == e.vista
+            if (p or r) != e.vista or (p or m) != e.vista:
+                fallos.append((e, p or r, p or m))
+        for e in suyos:
+            modelo.suma(e, 1)
+    n = len(ejemplos)
+    return {"variables": n, "programas": len(por_programa), "aciertos": dict(bien), "fallos": fallos,
+            "activo": n >= MINIMO and bien["modelo+memoria"] > bien["reglas+memoria"]}
+
+
+class Consejero:
+    """Lo que usa la app: junta reglas, memoria y (si se lo ha ganado) el modelo."""
+
+    def __init__(self, ejemplos: Sequence[Ejemplo] = ()) -> None:
+        self.ejemplos = list(ejemplos)
+        self.memoria = Memoria(self.ejemplos)
+        self.informe = evalua(self.ejemplos)
+        self.modelo = Modelo(self.ejemplos) if self.informe["activo"] else None
+
+    def propone(self, nombre: str, clase: str, senal: List[str], uso: Optional[Uso]) -> Dict[str, Any]:
+        """{'vista', 'por', 'motivo'} o {} si basta con la forma del valor."""
+        e = Ejemplo("", nombre, clase, tuple(senal), "")
+        v = self.memoria.predice(e)
+        if v:
+            return {"vista": v, "por": "memoria", "motivo": f"en el corpus, {clase}.{nombre.split('.')[-1]} se dibuja así"}
+        v, hecho = regla(nombre, set(senal))
+        if self.modelo:
+            m, seguro = self.modelo.predice(e)
+            if seguro >= .6 and m != (v or por_forma(nombre, set(senal))):
+                return {"vista": m, "por": "modelo", "motivo": f"por parecido con {len(self.ejemplos)} variables del corpus"}
+        if v:
+            prueba = uso.hechos.get(hecho, "") if uso else ""
+            return {"vista": v, "por": "regla", "motivo": f"el código hace {nombre.split('.')[-1]}{prueba}" if prueba.startswith("[") else f"el código hace {prueba}" if prueba else ""}
+        return {}
+
+
+def une_usos(usos: Dict[str, Uso], variables: Dict[str, Dict[str, Any]], alias: Iterable[Tuple[str, str]]) -> Dict[str, Uso]:
+    """Los usos van por nombre o por Clase.campo; aquí se llevan a los nombres con los que se ven en la traza.
+    `alias`: (visible, otro) cuando una función recibe la misma estructura con otro nombre."""
+    res: Dict[str, Uso] = {}
+    for n, d in variables.items():
+        corto, clase = n.split(".")[-1], d.get("clase", "")
+        for k in ([f"{clase}.{corto}", f".{corto}"] if "." in n else [n]):
+            if k in usos:
+                res.setdefault(n, Uso()).une(usos[k])
+    for visible, otro in alias:
+        if otro in res or otro in usos:
+            res.setdefault(visible, Uso()).une(res.get(otro) or usos[otro])
+    return res
+
+
+def _suelta(info: Dict[str, Any], m: Dict[str, Any], uso: Optional[Uso]) -> bool:
+    """Lo que se lee mejor como una variable más que como un dibujo."""
+    tipo = info.get("tipo", "")
+    if m["forma"] == "texto":                 # una cadena solo se despieza si el código mira sus letras
+        return tipo != "str" or not (uso and (uso.indices or uso.recorre))
+    return m["forma"] != "mapa" and (tipo == "" or tipo == "tuple" and m["largo"] <= 4)           # pair, tupla corta
+
+
+def _junta(rangos) -> List[List[int]]:
+    """Rangos de líneas que se pisan → uno solo."""
+    res: List[List[int]] = []
+    for a, b in sorted(rangos):
+        if res and a <= res[-1][1]:
+            res[-1][1] = max(res[-1][1], b)
+        else:
+            res.append([a, b])
+    return res
+
+
+def completa(traza: Dict[str, Any], usos: Dict[str, Uso], consejero: Optional[Consejero] = None) -> None:
+    """Añade a traza['variables'] qué dibujo le toca a cada una, por qué, y qué nombres la señalan."""
+    variables = traza["variables"]
+    ms = muestras(traza["pasos"])
+    for n in ms:
+        variables.setdefault(n, {})
+    propios = une_usos(usos, variables, traza.pop("alias", []))
+    for n in [n for n, m in ms.items() if _suelta(variables[n], m, propios.get(n))]:
+        variables[n]["suelta"] = True
+        del ms[n]
+    # Una variable que nunca cambia (la n) no señala nada: solo ensucia el dibujo.
+    valores: Dict[str, set] = defaultdict(set)
+    for i, p in enumerate(traza["pasos"]):
+        for n, v in p.get("cambia", {}).items():
+            if isinstance(v, (int, float)) and len(valores[n]) < 3 and (i or v):       # una global de C++ nace a 0
+                valores[n].add(v)
+    quietas = {n for n, v in valores.items() if len(v) < 2}
+    c = consejero or Consejero()
+    for n, m in ms.items():
+        d, u = variables[n], propios.get(n)
+        s = senales(d, u, m)
+        d.update(c.propone(n, d.get("clase", ""), s, u))
+        gemela = n.startswith("self.") and any(k != n and k.split(".")[-1] == n[5:] and variables[k].get("clase") == d.get("clase") for k in ms)
+        if not gemela:                        # self.parent, mientras se construye, es el mismo dsu.parent de después
+            d["senales"] = s
+        if u:
+            d["indices"] = {k: _junta(r) for k, r in sorted(u.indices.items()) if k not in quietas}
+            if u.recorre:
+                d["recorre"] = {k: _junta(u.indices.get(k, set()) | u.recorre.get(k, set())) for k in sorted({*u.indices, *u.recorre} - quietas)}
+            if u.pares:
+                d["pares"] = [[a, b, _junta(r)] for (a, b), r in u.pares.items() if not (a in quietas and b in quietas)]
+            if "lowbit0" in u.hechos or "hijos0" in u.hechos:
+                d["base"] = 0
+
+
+def informe(ejemplos: Sequence[Ejemplo]) -> str:
+    r = evalua(ejemplos)
+    n = r["variables"]
+    if not n:
+        return "El corpus está vacío: de momento deciden las reglas."
+    lineas = [f"{n} variables de {r['programas']} programas. Aciertos en programas escondidos:"]
+    lineas += [f"  {k:16} {r['aciertos'].get(k, 0):4} de {n}  ({100 * r['aciertos'].get(k, 0) / n:.0f} %)" for k in ("reglas", "reglas+memoria", "modelo+memoria")]
+    if r["activo"]:
+        lineas.append("El modelo gana: está activo.")
+    elif n < MINIMO:
+        lineas.append(f"Deciden las reglas y la memoria. El modelo espera a tener {MINIMO} variables.")
+    else:
+        lineas.append("Deciden las reglas y la memoria: el modelo aún no las gana.")
+    for e, reg, mod in r["fallos"][:12]:
+        lineas.append(f"  {e.programa}: {e.nombre} es {e.vista}; reglas dicen {reg}, modelo dice {mod}")
+    return "\n".join(lineas)
+
+
+if __name__ == "__main__":
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from contribuir import ejemplos
+    print(informe(ejemplos()))
