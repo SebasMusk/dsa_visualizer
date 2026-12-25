@@ -15,6 +15,8 @@ de Sevilla (CAUS).
 - **Tu código, tal cual.** Con tu plantilla, tus macros y tus nombres. No hay que añadir nada.
 - **Los errores, explicados.** «v[i+1]: i+1 vale 5, y v tiene 5». Índices, desbordamientos,
   punteros nulos o variables sin inicializar, en su línea y en castellano.
+- **Encuentra con qué falla.** «Buscar un fallo» prueba tu programa con mil entradas pequeñas al azar y
+  se queda con la más corta que salga mal. Sabe cómo son por tu ejemplo.
 - **Para aprender.** Más de 500 ejercicios resueltos: los de CSES, tema a tema, más algunos de
   Codeforces y los de siempre. Cada tema empieza por lo que hay que saber y unos pocos ejercicios en
   orden ([la ruta](docs/ruta.md)). Cada uno se puede intentar sin mirar, con una pista. **Comprobar**
@@ -55,6 +57,12 @@ se comprueba con cada cambio; puedes tener varios casos a la vez. **Ejecutar** (
 enseña el programa desde el primer paso, y con las flechas del teclado avanzas y retrocedes. Si
 una estructura no se dibuja como debería, elige otro dibujo en el desplegable que tiene encima: la
 próxima vez se acordará. El botón **?** explica los colores.
+
+Si el juez dice que está mal y no con qué, **Buscar un fallo**. De tu ejemplo saca un programita de
+Python que hace entradas parecidas (`n` y `m`, y luego `m` aristas; una permutación; un laberinto…):
+si no son como las del problema, lo cambias ahí mismo. Para saber qué tendría que salir compara con
+la solución del ejercicio o con otro programa tuyo, lento pero seguro. La entrada que falla se queda
+como un caso más, y se ve paso a paso.
 
 Para enseñárselo a alguien, el botón **⤓** descarga la animación en un archivo que se abre en
 cualquier navegador, sin instalar nada.
@@ -115,6 +123,7 @@ otras personas, y te lo recuerda al abrirlas.
 | `web/` | el editor, el visor y los dibujos, sin dependencias ni compilación |
 | `corpus/` | las soluciones, una por archivo |
 | `casos/`, `jueces.py` | con qué se prueba cada ejercicio, y quién decide cuando valen varias respuestas |
+| `generador.py` | saca del ejemplo el programa que hace entradas al azar, para buscar un fallo |
 | `docs/ruta.md` | por qué ejercicios empezar en cada tema |
 | `galeria.py` | la web con todas las soluciones dibujadas |
 

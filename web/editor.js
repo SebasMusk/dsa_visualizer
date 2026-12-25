@@ -15,7 +15,7 @@ const guarda = (k, v) => { try { localStorage.setItem('viz.' + k, v); } catch (e
 const recuerda = (k, d) => { try { return localStorage.getItem('viz.' + k) ?? d; } catch (e) { return d; } };
 
 let lenguaje = recuerda('lenguaje', 'cpp') === 'python' ? 'python' : 'cpp';
-let doc = {id: null, base: '', ejercicio: null};              // lo que hay abierto (ver abre)
+let doc = {id: null, base: '', ejercicio: null, busca: null};              // lo que hay abierto (ver abre)
 let elegidas = {}, avisa = '', enVuelo = false, pendiente = null, reloj = 0, ajeno = null, cargando = false, poniendo = false, lineaPaso = null, lineaSigue = null, lineaMal = null, lineaCursor = null;
 
 const cm = CodeMirror.fromTextArea($('codigo'), {
@@ -147,11 +147,12 @@ function cambia() {
 function empieza() { if ($('vivo').checked) lanza(true); else di('Pulsa Ejecutar'); }
 
 // ── Lenguaje, ejemplos y tamaño ───────────────────────────────────────────────
-/** Abre un programa en el editor: {lenguaje, codigo, casos, ejercicio, id si es uno de los guardados, base: cómo venía}. */
+/** Abre un programa en el editor: {lenguaje, codigo, casos, ejercicio, id si es uno de los guardados, base: cómo venía, busca: lo que ha escrito
+ * para buscar un fallo (ver busca.js)}. */
 function abre(d) {
   lenguaje = d.lenguaje === 'python' ? 'python' : 'cpp'; guarda('lenguaje', lenguaje); elegidas = {}; ajeno = null;
   const codigo = String(d.codigo);
-  doc = {id: d.id || null, base: typeof d.base === 'string' ? d.base : codigo, ejercicio: d.ejercicio || null};
+  doc = {id: d.id || null, base: typeof d.base === 'string' ? d.base : codigo, ejercicio: d.ejercicio || null, busca: d.busca || null};
   for (const l of ['cpp', 'python']) $('l-' + l).setAttribute('aria-pressed', l === lenguaje);
   cm.setOption('mode', lenguaje === 'cpp' ? 'text/x-c++src' : 'python');
   Casos.pon(d.casos);
@@ -172,7 +173,7 @@ function apunta() {
   const codigo = cm.getValue(), casos = Casos.todos();
   if (codigo.trim() && codigo !== doc.base) {
     doc.id = doc.id || Mios.nuevo();
-    Mios.guarda({id: doc.id, lenguaje, codigo, casos, ejercicio: doc.ejercicio});
+    Mios.guarda({id: doc.id, lenguaje, codigo, casos, ejercicio: doc.ejercicio, busca: doc.busca});
   }
   guarda(lenguaje + '.doc', JSON.stringify({...doc, codigo, casos}));
 }
@@ -236,6 +237,20 @@ $('e-prueba').onclick = async () => {
   avisa = 'Con este caso no sale';
   lanza(true);
 };
+Busca.montar({
+  pide,
+  actual() {
+    const e = doc.ejercicio, f = e && e.archivo && fichas.find(x => x.archivo === e.archivo);
+    return {lenguaje, codigo: cm.getValue(), entrada: Casos.entrada(), ejercicio: e && {titulo: e.titulo, problema: e.problema}, conSolucion: f && f.autor === 'ejemplo' ? f.archivo : null, busca: doc.busca};
+  },
+  guarda(busca) { doc.busca = busca; apunta(); },
+  falla(r) {
+    if (!r.falla) return recibe(r, false, lineas());
+    Casos.mete({entrada: r.falla.entrada, esperada: r.falla.esperada || ''}); apunta();
+    avisa = 'Con esta entrada falla';
+    lanza(true);
+  },
+});
 /** Con la solución delante, se puede saber qué debería salir con cualquier entrada. */
 function pintaCalcula() {
   const e = doc.ejercicio, c = Casos.actual();

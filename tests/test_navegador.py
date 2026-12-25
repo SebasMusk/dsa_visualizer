@@ -233,6 +233,69 @@ class Navegador(unittest.TestCase):
         self.codigo(p, "# Lo mío\nprint(1)\n")
         self.assertEqual(self.errores, [])
 
+    def test_buscar_un_fallo(self):
+        """Del ejemplo saca cómo son las entradas; con otro programa encuentra la más pequeña que falla, y la deja como un caso más."""
+        self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])
+        p = self.pagina(self.sirve(app.servidor(18960)))
+        en = lambda donde, texto=None: p.evaluate("([d, t]) => { const c = document.querySelector(d + ' .CodeMirror').CodeMirror; if (t !== null) c.setValue(t); return c.getValue(); }", [donde, texto])      # noqa: E731
+        p.click("#l-python")
+        lee = "n = int(input())\na = list(map(int, input().split()))\n"
+        self.escribe(p, "# El mayor\n" + lee + "m = 0\nfor x in a:\n    m = max(m, x)\nprint(m)\n")
+        p.fill("#entrada", "5\n-1 3 -2 5 2\n")
+        self.espera(p, "#outtext", "5")
+        p.click("#caso-busca")
+        self.espera(p, "#b-muestra", "\n")
+        self.assertIn("[randint(-10, 10) for _ in range(n)]", en("#b-genera"))
+        antes = p.text_content("#b-muestra")
+        p.click("#b-otra")
+        self.assertNotEqual(p.text_content("#b-muestra"), antes)
+        p.click("#b-busca")                                  # sin nada con qué comparar
+        self.espera(p, "#b-estado", "no se ha roto con ninguna")
+        en("#b-genera", "print(1")
+        self.espera(p, "#b-muestra", "falta cerrar")
+        self.assertEqual(p.text_content("#b-estado"), "")
+        p.click("#b-vuelve")
+        self.espera(p, "#b-muestra", "\n")
+        suyo = en("#b-genera").replace("-10, 10", "-5, 5")
+        en("#b-genera", suyo)
+        en("#b-codigo", lee + "print(max(a))\n")
+        p.click("#b-busca")
+        self.espera(p, "#estado", "Con esta entrada falla")
+        self.assertFalse(p.is_visible("#d-busca"))
+        self.assertRegex(p.input_value("#entrada"), r"^1\n-[1-5]\n$")
+        self.assertRegex(p.text_content("#veredicto"), "^Sale «0» y se espera «-[1-5]»$")
+        self.assertEqual(p.locator("#pestanas button").count(), 2)
+        self.escribe(p, "# El mayor\n" + lee + "print(max(a))\n")
+        self.espera(p, "#veredicto", "Coincide")
+
+        p.reload()                                           # lo que se escribió para buscar, también se guarda
+        self.espera(p, "#pestanas", "2 ✓")
+        p.click("#caso-busca")
+        self.espera(p, "#b-muestra", "\n")
+        self.assertEqual((en("#b-genera"), en("#b-codigo")), (suyo, lee + "print(max(a))\n"))
+        p.click("#b-busca")
+        self.espera(p, "#b-estado", "no ha fallado con ninguna")
+        p.click("#d-busca .dcab button")
+
+        p.click("#b-ejemplos")                               # y si es un ejercicio, se compara con su solución
+        p.fill("#busca", "missing number")
+        p.click("#lista [data-a]")
+        self.espera(p, "#estado", "La salida coincide")
+        p.click("#e-cambia")
+        self.escribe(p, "n = int(input())\na = sorted(map(int, input().split()))\nprint(next(i + 1 for i in range(n) if a[i] != i + 1))\n")
+        self.espera(p, "#estado", "Pulsa «Comprobar»")
+        p.click("#caso-busca")
+        self.espera(p, "#b-muestra", "\n")
+        self.assertEqual((p.is_visible("#b-solucion"), p.is_visible("#b-codigo")), (True, False))
+        p.click("#b-busca")
+        self.espera(p, "#estado", "Línea 3: ")                # si falta el último, se sale de la lista
+        self.assertEqual(p.input_value("#entrada"), "2\n1\n")
+        self.assertEqual(p.input_value("#esperada"), "2\n")
+        p.set_viewport_size({"width": 390, "height": 800})
+        p.click("#caso-busca")
+        self.cabe(p)
+        self.assertEqual(self.errores, [])
+
     def test_varias_respuestas(self):
         """Si valen varias, no hace falta que salga la del ejemplo; y si la suya no vale, se dice por qué."""
         self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])

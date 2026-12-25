@@ -14,20 +14,23 @@ import secrets
 import subprocess
 import sys
 import threading
+import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Dict, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import arranque
 import contribuir
 import recibidor
+from generador import NO_SE, deduce
 from js_renderer import WEB, archivos_js, html_de_traza
 from jueces import pega
 from traza import LENGUAJES
+from vistas.hechos import sin_fallar
 
 AQUI = Path(__file__).resolve().parent
-MAX_CUERPO, MAX_CASOS = 1_000_000, 8
+MAX_CUERPO, MAX_CASOS, LOTE = 1_000_000, 8, 250              # LOTE: entradas que se prueban de una vez al buscar un fallo
 LIMITE = {"cpp": (0.3, 3.0), "python": (1.0, 8.0)}           # segundos de ejecución: en vivo, y al pulsar Ejecutar
 MARGEN = {"cpp": 25.0, "python": 4.0}                        # lo que además puede tardar en compilar y escribir la traza
 
@@ -91,7 +94,7 @@ class Obrero:
             if not r:
                 self.para()
                 return {"fallo": "El programa ha tumbado el trazador: ¿usa muchísima memoria o no termina nunca?"}
-            if any(((x or {}).get("error") or {}).get("tipo") == "TimeoutError" for x in (r.get("traza"), r.get("falla"), *r.get("casos", []))):
+            if any(((x or {}).get("error") or {}).get("tipo") == "TimeoutError" for x in (r.get("traza"), r.get("falla"), *r.get("casos", []), *r.get("salidas", []))):
                 self.para()                              # en Python puede quedar un hilo que no para nunca
             return r
 
@@ -114,8 +117,14 @@ def trazar(d: Dict[str, Any]) -> Dict[str, Any]:
 def juzga(ejercicio: Any, esperadas: Any, entradas: Sequence[str], salidas: Sequence[Dict[str, Any]], r: Dict[str, Any]) -> None:
     """Si el problema admite varias respuestas, deja en r["pegas"] qué tiene de malo cada una: "" si vale, None si no se sabe cuál es una buena."""
     if isinstance(ejercicio, dict) and isinstance(esperadas, list):
-        base = contribuir.Ficha("cpp", "", str(ejercicio.get("titulo", "")), str(ejercicio.get("problema") or "")).base
+        base = _base(ejercicio)
         r["pegas"] = [None if s["error"] or not str(b).strip() else pega(base, e, s["salida"], str(b)) for e, s, b in zip(entradas, salidas, esperadas)]
+
+
+def _base(ejercicio: Any) -> str:
+    """Cómo se llama su juez, si lo tiene: «cses-1667»."""
+    e = ejercicio if isinstance(ejercicio, dict) else {}
+    return contribuir.Ficha("cpp", "", str(e.get("titulo", "")), str(e.get("problema") or "")).base
 
 
 def probar(d: Dict[str, Any]) -> Dict[str, Any]:
@@ -127,6 +136,65 @@ def probar(d: Dict[str, Any]) -> Dict[str, Any]:
     if not f or not casos:
         return {"fallo": "Este ejercicio no tiene más casos."}
     return {"probados": len(casos), **OBREROS[len_].pide({"codigo": str(d.get("codigo", "")), "prueba": casos, "problema": f.base, "limite": 1.0}, 20.0)}
+
+
+# ── Buscar un fallo: el programa, con muchas entradas al azar ─────────────────
+def deducir(d: Dict[str, Any]) -> Dict[str, Any]:
+    """Un programa que hace entradas como la del ejemplo."""
+    return {"genera": sin_fallar(deduce, str(d.get("entrada", "")), str(d.get("codigo", "")), si_falla=NO_SE)}
+
+
+def generar(d: Dict[str, Any]) -> Dict[str, Any]:
+    """Unas cuantas de las entradas que hace ese programa: {"entradas": […]}, o {"mal": qué le pasa}."""
+    entradas, mal = _entradas(str(d.get("genera", "")), d.get("semilla"), 5)
+    return {"mal": mal} if mal else {"entradas": entradas}
+
+
+def _entradas(genera: str, semilla: Any, cuantas: int) -> Tuple[List[str], str]:
+    r = OBREROS["python"].pide({"codigo": genera, "salidas": [""] * cuantas, "semilla": str(semilla), "limite": 1.0, "fallos": 1}, 12.0)
+    mal = _que_le_pasa(r)
+    entradas = [s["salida"] for s in r.get("salidas", [])]
+    return entradas, mal or ("" if any(e.strip() for e in entradas) else "No escribe nada: la entrada se escribe con print.")
+
+
+def _que_le_pasa(r: Dict[str, Any]) -> str:
+    """Lo primero que ha ido mal al sacar unas salidas, y en qué línea."""
+    e = r.get("no_compila") or next((s["error"] for s in r.get("salidas", []) if s["error"]), None)
+    return (f"Línea {e['linea']}: " if e["linea"] else "") + e["mensaje"] if e else r.get("fallo") or r.get("falta") or ""
+
+
+def buscar(d: Dict[str, Any]) -> Dict[str, Any]:
+    """El programa con LOTE entradas al azar: {"probadas": cuántas, "falla": la más pequeña con la que va mal, o null}. Se compara con lo que
+    escribe otro programa, que puede ser la solución de un ejercicio; sin él, solo se mira que no se rompa. Si lo que está mal es el que hace
+    las entradas, o el otro: {"mal": qué le pasa, "de": "genera" u "otro"}."""
+    len_, otro = d.get("lenguaje"), d.get("otro")
+    if isinstance(otro, dict) and otro.get("archivo"):
+        f = next((f for f in contribuir.todas() if f.archivo == otro["archivo"] and f.autor == "ejemplo"), None)      # la de otra persona no se ejecuta sola
+        otro = {"lenguaje": f.lenguaje, "codigo": f.codigo} if f else None
+    if len_ not in OBREROS or otro and otro.get("lenguaje") not in OBREROS:
+        return {"fallo": "No conozco ese lenguaje."}
+    r, t0 = _tanda(d, otro, str(d.get("semilla")), LOTE), time.monotonic()
+    for k in range(4):                                        # quizá falle con algo más pequeño, que se entiende mejor
+        if not r.get("falla") or time.monotonic() - t0 > 4:
+            break
+        menor = _tanda(d, otro, f"{d.get('semilla')} {k}", LOTE, len(r["falla"]["entrada"]))
+        r["falla"] = menor.get("falla") or r["falla"]
+    return r
+
+
+def _tanda(d: Dict[str, Any], otro: Optional[Dict[str, Any]], semilla: str, cuantas: int, menos_de: int = MAX_CUERPO) -> Dict[str, Any]:
+    entradas, mal = _entradas(str(d.get("genera", "")), semilla, cuantas)
+    if mal:
+        return {"mal": mal, "de": "genera"}
+    entradas = sorted({e for e in entradas if len(e) < menos_de}, key=lambda e: (len(e), e))
+    casos: List[Tuple[str, Optional[str]]] = [(e, None) for e in entradas]
+    if otro and entradas:
+        r = OBREROS[otro["lenguaje"]].pide({"codigo": str(otro.get("codigo", "")), "salidas": entradas, "limite": 2.0}, 14.0)
+        casos = [(e, s["salida"]) for e, s in zip(entradas, r.get("salidas", [])) if not s["error"]]      # si el que lo hace bien se rompe, esa entrada no vale
+        if not casos:
+            return {"mal": _que_le_pasa(r), "de": "otro", "entrada": entradas[0]}
+    r = OBREROS[d["lenguaje"]].pide({"codigo": str(d.get("codigo", "")), "prueba": casos, "problema": _base(d.get("ejercicio")), "limite": 1.0}, 1.0 * len(casos)) if casos else {"falla": None}
+    return {"probadas": len(casos), **r}
 
 
 def pagina(d: Dict[str, Any]) -> Dict[str, Any]:
@@ -202,7 +270,8 @@ def _pagina(llave: str) -> str:
     return s
 
 
-POST = {"/api/trazar": trazar, "/api/probar": probar, "/api/pagina": pagina, "/api/ficha": ficha, "/api/guardar": guardar}
+POST = {"/api/trazar": trazar, "/api/probar": probar, "/api/deducir": deducir, "/api/generar": generar, "/api/buscar": buscar, "/api/pagina": pagina,
+        "/api/ficha": ficha, "/api/guardar": guardar}
 
 
 class Manejador(BaseHTTPRequestHandler):

@@ -82,6 +82,43 @@ class Servidor(unittest.TestCase):
             self.assertEqual(prueba(c.replace("i < n", "i <= n"), "cpp")["falla"]["entrada"].split()[0], "2")
             self.assertEqual(prueba(c.replace("x, s", "x s"), "cpp")["no_compila"]["linea"], 2)
 
+    def test_buscar(self):
+        """«Buscar un fallo»: el programa con entradas al azar. Se queda con la más corta que sale mal, y si no hay con qué comparar, con la que se rompe."""
+        def busca(codigo, otro=None, genera=None, **k):
+            return json.loads(self.pide("POST", "/api/buscar", {"lenguaje": "python", "codigo": codigo, "genera": genera or hace, "otro": otro, "semilla": "1", **k})[1])
+        lee = "n = int(input())\na = list(map(int, input().split()))\n"
+        hace = json.loads(self.pide("POST", "/api/deducir", {"entrada": "5\n-1 3 -2 5 2\n", "codigo": lee})[1])["genera"]
+        self.assertIn("randint(-10, 10)", hace)
+        self.assertEqual(len(json.loads(self.pide("POST", "/api/generar", {"genera": hace, "semilla": "a"})[1])["entradas"]), 5)
+        bueno, malo = {"lenguaje": "python", "codigo": lee + "print(max(a))\n"}, lee + "m = 0\nfor x in a:\n    m = max(m, x)\nprint(m)\n"
+        r = busca(malo, bueno)["falla"]
+        self.assertEqual((r["entrada"].split()[0], r["salida"], r["error"]), ("1", "0\n", None))      # una lista con un solo número, negativo
+        self.assertEqual(r["esperada"], r["entrada"].split()[1] + "\n")
+        r = busca(bueno["codigo"], bueno)
+        self.assertEqual((r["falla"], r["probadas"] > 100), (None, True))
+        self.assertEqual(busca(malo)["falla"], None)                     # sin nada con qué comparar, no se ha roto
+        r = busca(lee + "print(a[3])\n")["falla"]
+        self.assertEqual((r["entrada"].split()[0], r["esperada"], r["error"]["linea"]), ("1", None, 3))
+        # La solución de un ejercicio, sin decir cuál es.
+        suma = "a = input().split()\nprint(sum(int(x) for x in a[1:]))\n"
+        r = busca(suma, {"archivo": "cses-1083-ejemplo.py"}, "n = 3\nprint(n)\nprint(1, 3)\n", ejercicio={"titulo": "", "problema": "https://cses.fi/problemset/task/1083"})
+        self.assertEqual((r["falla"]["esperada"], r["falla"]["entrada"]), ("2\n", "3\n1 3\n"))
+        # Si lo que está mal es lo demás, se dice qué.
+        for genera, dice in (("print(1", "Línea 1: falta cerrar «(»"), ("n = 1\nprnt(n)", "Línea 2: "), ("n = 1", "No escribe nada"), ("while True: pass", "Línea 1: Tiempo")):
+            r = busca(malo, bueno, genera)
+            self.assertEqual(r["de"], "genera")
+            self.assertIn(dice, r["mal"])
+            self.assertIn(dice, json.loads(self.pide("POST", "/api/generar", {"genera": genera})[1])["mal"])
+        r = busca(malo, {"lenguaje": "python", "codigo": "print(int(input('')) // 0)"})
+        self.assertEqual((r["de"], r["mal"]), ("otro", "Línea 1: división entre cero"))
+        medio = {"lenguaje": "python", "codigo": lee + "print(max(a) // (n > 1))\n"}
+        self.assertEqual(busca(malo, medio)["falla"]["entrada"].split()[0], "2")      # las entradas con las que se rompe el que está bien no cuentan
+        self.assertEqual(busca("x = = 1", bueno)["no_compila"]["linea"], 1)
+        self.assertIn("fallo", busca(malo, {"lenguaje": "cobol", "codigo": ""}))
+        if not falta():
+            c = "#include <bits/stdc++.h>\nusing namespace std;\nint main() { int n, m = %s; cin >> n; for (int x; n--;) cin >> x, m = max(m, x); cout << m; }\n"
+            self.assertEqual(busca(c % "0", {"lenguaje": "cpp", "codigo": c % "-99"}, lenguaje="cpp")["falla"]["entrada"].split()[0], "1")
+
     def test_pagina(self):
         """La animación, en un archivo que se abre solo: sin pedir nada a nadie, con los dibujos elegidos y aunque el título lleve cualquier cosa."""
         d = {"lenguaje": "python", "codigo": "a = [3, 1]\na.sort()\nprint(a)\n", "entrada": "", "titulo": "Ordenar </title><script>", "vistas": {"a": "barras"}}

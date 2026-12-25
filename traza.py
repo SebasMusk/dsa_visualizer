@@ -27,6 +27,7 @@ from vistas.hechos import mascaras, sin_fallar
 LENGUAJES = {"cpp": ".cpp", "python": ".py"}
 _DE_QUE_SE_SABE_MAS = ["", "tuple", "map", "list", "tuple_list", "structs", "weighted_adj", "ptr", "iter", "str", "set", "deque"]
 _PROPIAS = {"line", "source", "out_len", "depth", "call", "final", "error", "error_msg"}
+MUCHO = 4_000_000                           # letras: con más, no merece la pena seguir probando
 MARCA = "\1"                                # la lleva detrás el nombre de las estructuras hasta que pasan por nombra()
 
 
@@ -251,8 +252,8 @@ def trazar_python(codigo: str, entrada: str = "", max_pasos: int = 1500, limite:
     if e and e["type"] == "SyntaxError":
         raise NoCompila(e["line"] or 0, explica("SyntaxError", e["msg"]), e["msg"])
     t = desde_snapshots(tracker.snapshots, codigo.split("\n"), ins.output, entrada, sorted(ins.alias), consejero, ins.renames)
-    if e:                                                    # los nombres del programa, por si uno está mal escrito
-        dice = explica(e["type"], e["msg"], set(re.findall(r"[^\W\d]\w*", codigo)) - set(keyword.kwlist))
+    if e:
+        dice = explica(e["type"], e["msg"], _nombres(codigo))
         t["error"] = {"tipo": "entrada", "mensaje": dice, "linea": 0} if e["type"] == "FaltaEntrada" else {"tipo": e["type"], "mensaje": dice, "linea": e["line"] or 0, **({"original": f"{e['type']}: {e['msg']}"} if dice != e["msg"] else {})}
         t["pasos"][-1]["error"] = dice
     t.update(truncada=ins.truncated,
@@ -307,7 +308,37 @@ def prueba(lenguaje: str, codigo: str, entradas: Sequence[str], limite: float = 
                 res.append({"salida": "", "error": {"tipo": "entrada", "mensaje": str(falta), "linea": 0}})
                 continue
             err = ins.error_info
-            res.append({"salida": ins.output, "error": {"tipo": err["type"], "mensaje": err["msg"], "linea": err["line"] or 0} if err else None})
+            res.append({"salida": ins.output, "error": {"tipo": err["type"], "mensaje": explica(err["type"], err["msg"], _nombres(codigo)), "linea": err["line"] or 0} if err else None})
+    return res
+
+
+def _nombres(codigo: str) -> set:
+    """Los del programa, por si uno está mal escrito."""
+    return set(re.findall(r"[^\W\d]\w*", codigo)) - set(keyword.kwlist)
+
+
+def _prepara(lenguaje: str, codigo: str, entrada: str, limite: float) -> None:
+    """Deja el programa listo para prueba(), compilado si hace falta, o dice por qué no se puede."""
+    if lenguaje == "cpp":
+        from cpp import motor
+        if motor().de != codigo:
+            trazar_cpp(codigo, entrada, 1, limite)
+    else:
+        trazar_python(codigo, entrada, 2, limite)
+
+
+def salidas(lenguaje: str, codigo: str, entradas: Sequence[str], limite: float = 1.0, hasta: float = 10.0, fallos: int = 0) -> List[Dict[str, Any]]:
+    """Lo que escribe con cada entrada, como prueba(). Lo deja a los `hasta` segundos, o cuando no ha acabado a tiempo con dos.
+    `fallos`: si no es 0, también al fallar con tantas."""
+    codigo, res, mal, escrito, t0 = codigo.replace("\r\n", "\n"), [], [], 0, time.perf_counter()
+    if entradas:
+        _prepara(lenguaje, codigo, entradas[0], limite)
+    for e in entradas:
+        res += prueba(lenguaje, codigo, [e], limite)
+        mal += [res[-1]["error"]["tipo"]] if res[-1]["error"] else []
+        escrito += len(res[-1]["salida"])
+        if time.perf_counter() - t0 > hasta or escrito > MUCHO or fallos and len(mal) >= fallos or sum(t in ("timeout", "TimeoutError") for t in mal) > 1:
+            break
     return res
 
 
@@ -318,18 +349,17 @@ def coincide(da: str, espera: str) -> bool:
     return len(a) == len(b) and all(x == y or "." in y and numero(x) and numero(y) and abs(float(x) - float(y)) <= 1e-6 * max(1, abs(float(y))) for x, y in zip(a, b))
 
 
-def primer_fallo(lenguaje: str, codigo: str, casos: Sequence[Sequence[str]], limite: float = 1.0, problema: str = "") -> Optional[Dict[str, Any]]:
+def primer_fallo(lenguaje: str, codigo: str, casos: Sequence[Sequence[Optional[str]]], limite: float = 1.0, problema: str = "") -> Optional[Dict[str, Any]]:
     """El primero de los casos (entrada, salida que se espera) con el que el programa falla o da otra cosa. None si van bien todos.
-    Si el `problema` admite varias respuestas, decide su juez (ver jueces.py), y en `pega` va qué tiene de malo la que ha dado."""
+    Si no se sabe qué se espera (None), solo se mira que no falle. Si el `problema` admite varias respuestas, decide su juez (ver
+    jueces.py), y en `pega` va qué tiene de malo la que ha dado."""
     codigo = codigo.replace("\r\n", "\n")
-    if lenguaje == "cpp" and casos:
-        from cpp import motor
-        if motor().de != codigo:
-            trazar_cpp(codigo, casos[0][0], 1, limite)    # lo deja compilado, o dice por qué no se puede
-    elif casos:
-        trazar_python(codigo, casos[0][0], 2, limite)
+    if casos:
+        _prepara(lenguaje, codigo, casos[0][0], limite)
     for entrada, espera in casos:
         r = prueba(lenguaje, codigo, [entrada], limite)[0]
+        if espera is None and not r["error"]:
+            continue
         mal = None if r["error"] else pega(problema, entrada, r["salida"], espera)
         if r["error"] or mal or mal is None and not coincide(r["salida"], espera):
             return {"entrada": entrada, "esperada": espera, **r, **({"pega": mal} if mal else {})}

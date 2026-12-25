@@ -9,11 +9,14 @@ su resultado en JSON por la salida.
 Con "casos": ["…", …], otras entradas, la respuesta lleva también "casos": [{"salida": …, "error": …}, …].
 Con "prueba": [["entrada", "salida que se espera"], …] no se dibuja nada: {"falla": el primero que va mal, o null}. "problema" dice cuál es, por
 si admite varias respuestas.
+Con "salidas": ["entrada", …], tampoco: {"salidas": [{"salida": …, "error": …}, …]}, aunque pueden no estar todas (ver traza.salidas). "semilla"
+es la de los números al azar: con la misma salen los mismos.
 """
 from __future__ import annotations
 
 import json
 import os
+import random
 import sys
 import traceback
 
@@ -28,7 +31,7 @@ def main(lenguaje: str) -> None:
         pass
     from contribuir import CORPUS, consejero
     from leetcode import FaltaEntrada
-    from traza import NoCompila, primer_fallo, prueba, trazar
+    from traza import NoCompila, primer_fallo, prueba, salidas, trazar
 
     def version() -> float:
         return max((p.stat().st_mtime for p in [CORPUS, *CORPUS.glob("*")] if p.exists()), default=0.0)
@@ -56,6 +59,10 @@ def main(lenguaje: str) -> None:
             limite, casos = t.get("limite", 3.0), t.get("casos") or []
             if "prueba" in t:
                 di({"falla": primer_fallo(lenguaje, t["codigo"], t["prueba"], limite, t.get("problema", ""))})
+                continue
+            if "salidas" in t:
+                random.seed(t.get("semilla", 0))
+                di({"salidas": salidas(lenguaje, t["codigo"], t["salidas"], limite, fallos=t.get("fallos", 0))})
                 continue
             r: dict = {"traza": trazar(lenguaje, t["codigo"], t.get("entrada", ""), limite=limite, a_medias=bool(t.get("vivo")), consejero=consejos)}
             if casos:

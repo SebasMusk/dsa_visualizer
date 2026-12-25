@@ -49,7 +49,8 @@
       <textarea id="codigo" spellcheck="false" aria-label="Código"></textarea>
       <div id="caja-entrada">
         <div id="casos"><span class="sec-title">Casos</span><div id="pestanas" role="tablist" aria-label="Casos de prueba"></div>
-          <button type="button" id="caso-mas" title="Añadir otro caso" aria-label="Añadir otro caso">+</button><button type="button" id="caso-menos" hidden>Quitar este</button></div>
+          <button type="button" id="caso-mas" title="Añadir otro caso" aria-label="Añadir otro caso">+</button><button type="button" id="caso-menos" hidden>Quitar este</button>
+          <button type="button" id="caso-busca" title="Prueba el programa con muchas entradas pequeñas al azar y, si falla con alguna, te la enseña">Buscar un fallo</button></div>
         <div id="cajas">
           <label><span class="sec-title">Entrada</span><textarea id="entrada" spellcheck="false" placeholder="Pega aquí el ejemplo del enunciado"></textarea></label>
           <label><span class="sec-title">Salida esperada <span id="veredicto" role="status"></span><button type="button" id="e-calcula" title="Ejecuta la solución de este ejercicio con tu entrada" hidden>Sacarla de la solución</button></span><textarea id="esperada" spellcheck="false" placeholder="Si la pones, se comprueba"></textarea></label>
@@ -106,6 +107,8 @@
   </dl>
   <h3>Pregúntame</h3>
   <p>La animación se para antes de las líneas que importan y dices tú qué va a pasar: cuánto va a valer <code>dp[i][j]</code>, si se cumple un <code>if</code>, qué sale de la cola. Deja de preguntar por una línea cuando la aciertas dos veces seguidas. Vale con cualquier programa, también con los tuyos. Un sí o un no se contesta también con las teclas <kbd>S</kbd> y <kbd>N</kbd>.</p>
+  <h3>Buscar un fallo</h3>
+  <p>Cuando un juez dice que está mal y no dice con qué: prueba el programa con mil entradas pequeñas al azar y se queda con la más corta que falle. Para saber qué tendría que salir, se compara con la solución del ejercicio o con otro programa tuyo, más lento pero más sencillo.</p>
   <h3>Con el teclado</h3>
   <dl class="leyenda">
     <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Un paso atrás o adelante, si no estás escribiendo.</dd>
@@ -117,6 +120,22 @@
   <p>Pega la clase tal cual, sin <code>main</code>, y pon la entrada como sale en el enunciado: <code>nums = [2,7,11,15], target = 9</code>.</p>
   <h3>Traer un problema con un clic</h3>
   <p>Con la extensión <a href="https://github.com/jmerle/competitive-companion" target="_blank" rel="noopener">Competitive Companion</a> para Chrome o Firefox, su botón + en la página de un problema (de Codeforces, CSES, AtCoder…) trae aquí el nombre y los ejemplos.</p>
+</dialog>
+
+<dialog id="d-busca" aria-labelledby="t-busca">
+  <form method="dialog" class="dcab"><h2 id="t-busca">Buscar un fallo</h2><button class="b">Cerrar</button></form>
+  <p>Se prueba el programa con mil entradas pequeñas al azar. Si falla con alguna, se queda como un caso más, para ver paso a paso qué hace con ella.</p>
+  <h3>Cómo se hace una entrada <button type="button" class="enlace" id="b-vuelve" hidden>Volver a sacarlo del ejemplo</button></h3>
+  <p class="nota">Lo dice este programa de Python, sacado de tu ejemplo. Si lo que sale no es como las entradas del problema, cámbialo.</p>
+  <div class="mitades"><div id="b-genera"></div><div><pre id="b-muestra" aria-label="Una de las entradas que salen"></pre><button type="button" class="b" id="b-otra">Otra</button></div></div>
+  <h3>Con qué se compara</h3>
+  <p class="nota" id="b-solucion">Con lo que escribe la solución de este ejercicio.</p>
+  <div id="b-otro">
+    <div class="seg" role="group" aria-label="Lenguaje del otro programa"><button type="button" id="b-cpp" aria-pressed="true">C++</button><button type="button" id="b-python" aria-pressed="false">Python</button></div>
+    <p class="nota">Con otro programa que lo resuelva, aunque sea lento: el que prueba todas las posibilidades, por ejemplo. Si no pones ninguno, solo se mira que el tuyo no se rompa.</p>
+    <div id="b-codigo"></div>
+  </div>
+  <div class="fila"><button type="button" class="b fuerte" id="b-busca">Buscar</button><p id="b-estado" role="status"></p></div>
 </dialog>
 
 <dialog id="d-contribuye" aria-labelledby="t-contribuye">
@@ -152,6 +171,7 @@
 {{VISOR}}
 <script src="/web/casos.js"></script>
 <script src="/web/mios.js"></script>
+<script src="/web/busca.js"></script>
 <script src="/web/editor.js"></script>
 </body>
 </html>
