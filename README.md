@@ -1,15 +1,18 @@
 # DSA Visualizer
 
 Escribes tu solución en C++ o en Python y ves, al lado, qué hace con tus datos: el grafo que
-recorre, el DSU que junta, el árbol de segmentos que rellena, los punteros que mueve. Pensado
-para el Club de Algoritmia de la Universidad de Sevilla (CAUS).
+recorre, el DSU que junta, el árbol de segmentos que rellena, los punteros que mueve. Y junto a
+cada línea, los valores que ha ido tomando. Pensado para el Club de Algoritmia de la Universidad
+de Sevilla (CAUS).
 
-![A la izquierda, el código de Dijkstra; a la derecha, el grafo, las distancias y la cola de prioridad](docs/captura.png)
+![A la izquierda, el código de Dijkstra con los valores de cada línea; a la derecha, el grafo, las distancias y la cola de prioridad](docs/captura.png)
 
 - **En vivo.** El dibujo se actualiza cuando dejas de escribir, aunque el programa esté a medias.
 - **Tu código, tal cual.** Con tu plantilla, tus macros y tus nombres. No hay que añadir nada.
-- **Los errores, explicados.** Índices fuera de rango, desbordamientos, punteros nulos o variables
-  sin inicializar, en su línea y en castellano.
+- **Los errores, explicados.** «v[i+1]: i+1 vale 5, y v tiene 5». Índices, desbordamientos,
+  punteros nulos o variables sin inicializar, en su línea y en castellano.
+- **Para aprender.** Más de 260 ejercicios resueltos, de CSES, de Codeforces y de los de siempre, por
+  temas y por nivel. Cada uno se puede intentar sin mirar, con una pista y sus casos de prueba.
 - **Sin IA ni internet.** El programa se ejecuta en tu ordenador y se dibuja lo que pasa de verdad.
 
 Para ver soluciones ya dibujadas sin instalar nada, está la
@@ -44,12 +47,20 @@ seguridad, Herramientas para desarrolladores
 
 ## Usar
 
-Escribe el código, pega la entrada del ejemplo y mira. **Ejecutar** (⌘ o Ctrl + Intro) lo enseña
-desde el primer paso; con las flechas del teclado avanzas y retrocedes. Si una estructura no se
-dibuja como debería, elige otro dibujo en el desplegable que tiene encima.
+Escribe el código, pega la entrada del ejemplo y mira. Si pones también la salida que se espera,
+se comprueba con cada cambio; puedes tener varios casos a la vez. **Ejecutar** (⌘ o Ctrl + Intro)
+enseña el programa desde el primer paso, y con las flechas del teclado avanzas y retrocedes. Si
+una estructura no se dibuja como debería, elige otro dibujo en el desplegable que tiene encima: la
+próxima vez se acordará. El botón **?** explica los colores.
 
-El botón **Ejemplos** abre las soluciones del club. **Contribuir** prepara la tuya para añadirla:
-está contado en [CONTRIBUTING.md](CONTRIBUTING.md).
+En **Ejercicios** están las soluciones del club. Ábrelas para ver cómo funcionan, o pulsa
+**Resolverlo yo** y escribe la tuya. Lo que escribes se guarda solo, en *Mis programas*.
+
+Con la extensión [Competitive Companion](https://github.com/jmerle/competitive-companion) para
+Chrome o Firefox, un clic en la página de un problema trae aquí su nombre y sus ejemplos.
+
+**Contribuir** prepara tu solución para añadirla a las del club: está contado en
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Cómo sabe qué dibujar
 
@@ -61,8 +72,8 @@ Cuando alguien contribuye, corrige lo que haya salido mal, y esas correcciones s
 
 1. Si tu plantilla ya la ha usado otra persona, sus estructuras se dibujan como ella las corrigió.
 2. Para lo que nadie ha visto, deciden las reglas del código.
-3. Con 200 variables corregidas empezará a opinar un modelo estadístico, pero solo si acierta más
-   que las reglas en programas que se le han escondido. `python3 -m vistas.aprender` enseña cómo va.
+3. Hay también un modelo estadístico, que solo opina si acierta más que las reglas en programas que
+   se le han escondido. Hoy todavía no: `python3 -m vistas.aprender` enseña cómo va.
 
 ## Antes de ejecutar código de otra persona
 
@@ -73,6 +84,8 @@ otras personas, y te lo recuerda al abrirlas.
 ## Lo que no hace
 
 - Dibuja los primeros 1500 pasos. Está pensado para el ejemplo del enunciado, no para el caso máximo.
+- En Python solo se pueden importar los módulos habituales en un concurso (collections, heapq, math,
+  itertools…). `os`, `threading`, `re` o `numpy`, de momento, no.
 - No entra en las lambdas sin nombre, como la que pasas a `sort`, ni en las macros que esconden
   llaves: se ejecutan bien, pero en un solo paso.
 - Una estructura muy grande se dibuja recortada, y lo dice en su título.
@@ -81,12 +94,13 @@ otras personas, y te lo recuerda al abrirlas.
 
 | | |
 |---|---|
-| `app.py` | el servidor local y el editor |
+| `app.py`, `obrero.py` | el servidor local, y el proceso aparte que ejecuta los programas |
+| `recibidor.py` | recibe los problemas de Competitive Companion |
 | `traza.py` | ejecuta un programa y devuelve su traza |
 | `cpp/` | el trazador de C++: mete sondas en el código con libclang y lo compila |
-| `instrumentor.py`, `tracker.py` | el trazador de Python |
+| `instrumentor.py`, `tracker.py`, `errores_python.py` | el trazador de Python |
 | `vistas/` | qué dibujo le toca a cada variable |
-| `web/` | el visor y los dibujos, sin dependencias ni compilación |
+| `web/` | el editor, el visor y los dibujos, sin dependencias ni compilación |
 | `corpus/` | las soluciones, una por archivo |
 | `galeria.py` | la web con todas las soluciones dibujadas |
 
@@ -94,7 +108,7 @@ Lo que une las piezas es [el formato de la traza](docs/formato_traza.md): con é
 otro lenguaje o hacer otro visor.
 
 ```
-python3 -m unittest        # las pruebas
+python3 -m unittest        # las pruebas (unos tres minutos)
 python3 contribuir.py      # comprueba todas las soluciones del corpus
 python3 galeria.py         # crea la galería en _sitio/
 ```

@@ -4,8 +4,8 @@
 
 1. Abre el visualizador, pega tu solución y una entrada **pequeña** (con 6 u 8 elementos se ve
    mejor que con 100) y ejecútala.
-2. Pulsa **Contribuir**. Comprueba que cada estructura se dibuja como toca y cambia lo que esté
-   mal: de ahí aprende el visualizador.
+2. Pulsa **Contribuir**. Elige el tema y el nivel, comprueba que cada estructura se dibuja como toca
+   y cambia lo que esté mal: de ahí aprende el visualizador.
 3. Pulsa **Preparar** y luego **Proponer en GitHub**. Se abre GitHub con el archivo ya escrito:
    *Propose new file* y *Create pull request*. No hace falta saber git.
 
@@ -24,9 +24,12 @@ python3 contribuir.py --arregla corpus/cf-1167c-tu-usuario.cpp
 - Código **tuyo**. Si llevas una plantilla de otros (KACTL, la de tu equipo…), dilo en un comentario.
 - De concursos **ya terminados**. Nada de un concurso en marcha, ni aunque sea virtual.
 - Sin copiar el enunciado: pon el enlace. La entrada, mejor inventada por ti.
+- Con un comentario al principio que diga la idea en una o dos frases: es la pista que se da a quien
+  intenta el ejercicio.
 - Aceptas que se comparta con la [licencia MIT](LICENSE).
 
-Dos soluciones distintas al mismo problema son bienvenidas. También corregir una que ya está: edita
+¿No sabes por dónde empezar? En *Ejercicios* se ve cuántos hay de cada tema: los que menos tienen son
+los que más falta hacen. Dos soluciones distintas al mismo problema son bienvenidas. También corregir una que ya está: edita
 su archivo en GitHub y cambia el dibujo en `vistas`.
 
 ## Añadir un dibujo
@@ -55,7 +58,8 @@ se detecta, el sitio es `vistas/hechos.py`, y sirve a la vez para C++ y Python.
 
 ## Arreglar algo
 
-`python3 -m unittest` pasa las pruebas en un minuto. Si has encontrado un programa que se rompe al
+`python3 -m unittest` pasa todas las pruebas en unos tres minutos, y `python3 -m unittest tests.test_cpp`,
+solo las de C++. Si has encontrado un programa que se rompe al
 dibujarlo, añádelo a `tests/test_cpp.py` o a `tests/test_python.py`: aunque no sepas arreglarlo, ya
 es media solución.
 

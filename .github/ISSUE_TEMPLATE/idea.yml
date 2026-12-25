@@ -1,0 +1,10 @@
+name: Una idea
+description: Un dibujo nuevo, algo que echas en falta al estudiar o algo que se podría hacer mejor.
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Qué te gustaría
+      description: Cuenta para qué te haría falta. Si es un dibujo, un ejemplo de código y un boceto dicen más que mil palabras.
+    validations:
+      required: true

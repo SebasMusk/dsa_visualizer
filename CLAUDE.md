@@ -7,7 +7,7 @@ Visualizador de programas de C++ y Python para programación competitiva. Lee pr
 
 ```
 python3 app.py                               # el editor, en http://127.0.0.1:8765
-python3 -m unittest                          # todas las pruebas (~1 min)
+python3 -m unittest                          # todas las pruebas (~3 min)
 python3 -m unittest tests.test_cpp           # solo las de C++
 python3 contribuir.py                        # ejecuta y comprueba todo corpus/
 python3 contribuir.py --arregla corpus/*     # vuelve a escribir señales y salidas
@@ -24,9 +24,11 @@ python3 -m vistas.aprender                   # cuánto aciertan las reglas y el 
   formato y se documenta.
 - **Un dibujo, un registro** en `web/dibujos/` con `Visor.dibujo({...})`. La geometría va en
   `web/colocar.js`, que no sabe de SVG.
+- **Lo que escribe una persona no se pierde nunca.** Va a `web/mios.js`; abrir otra cosa no lo pisa.
 - **Sin dependencias nuevas** salvo que no haya otra manera. Hoy solo hay una: `libclang`.
 - Tiene que funcionar en **Mac con Apple Silicon** y en Linux. Las cabeceras y las señales no son
-  iguales: lo comprueban las dos máquinas de `.github/workflows/comprobar.yml`.
+  iguales: lo comprueban las dos máquinas de `.github/workflows/comprobar.yml`. Lo que Apple no trae de
+  g++ (`bits/stdc++.h`, `pb_ds`, `__gcd`…) está en `cpp/shim/`.
 - `.github/workflows/` ejecuta código de cualquiera: siempre `pull_request`, nunca
   `pull_request_target`, y con permiso solo de lectura.
 - `app.py` ejecuta código, así que solo atiende a su propia página (dirección, origen y llave). No
@@ -39,6 +41,10 @@ python3 -m vistas.aprender                   # cuánto aciertan las reglas y el 
 - `cpp/viz.hpp`: se compila con cada programa, así que cada línea cuesta tiempo en cada edición. Lo
   que no dependa de los tipos va en `cpp/viz.cpp`.
 - Un programa que se rompía: a `tests/test_cpp.py` o `tests/test_python.py`, para que no vuelva.
+- Un detector o un dibujo que falla no puede dejar a nadie sin ver su programa: se sigue sin él
+  (`hechos.sin_fallar`, `intenta` en `web/visor.js`). En las pruebas, en cambio, el fallo se ve.
+- Una solución nueva del corpus: comprobada contra una fuerza bruta, con un comentario al principio que
+  diga la idea (es la pista del ejercicio) y sin copiar el enunciado.
 
 ## Estilo
 

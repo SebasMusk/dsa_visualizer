@@ -9,7 +9,8 @@ function medidas(v, W, inf, extra) {
   const largo = Math.max(1, ...v.map(x => celda(x).length), ...(extra || []).map(x => x.length));
   inf.ancho = Math.max(inf.ancho || 0, Math.min(84, Math.max(34, 14 + 8 * largo)));
   const n = Math.min(v.length, MAX), comodo = Math.min(64, (W - 12) / Math.max(1, n));
-  const cw = Math.max(inf.ancho, comodo), porFila = Math.max(1, Math.floor((W - 8) / cw));
+  const justo = (W - 8) / Math.max(1, n), cw = justo < inf.ancho && justo >= .84 * inf.ancho ? justo : Math.max(inf.ancho, comodo);       // por unos píxeles no se parte en dos filas
+  const porFila = Math.max(1, Math.floor((W - 8) / cw + 1e-9));
   return {cw, porFila, filas: Math.max(1, Math.ceil(n / porFila)), n};
 }
 const FILA = 76;
