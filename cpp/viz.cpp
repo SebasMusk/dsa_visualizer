@@ -258,6 +258,11 @@ struct Traza {
   std::unordered_map<std::string, Visto> antes; std::unordered_set<std::string> dicha;
   struct Este { std::string nombre; int desde, hasta; };      // en qué pasos se ha enseñado un campo como «this.x»
   std::unordered_map<const void*, Este> estes;
+  bool recien(int hasta) const {         // ¿se acaba de construir? F a(2), b(3); a acabó cuando empezaba b, y b, ahora mismo
+    if (hasta == pasos) return true;
+    for (const auto& [p, x] : estes) if (x.desde == hasta + 1) return recien(x.hasta);
+    return false;
+  }
   Traza();
   static void alarma(long ms) { itimerval it{}; it.it_value.tv_sec = ms / 1000; it.it_value.tv_usec = ms % 1000 * 1000; setitimer(ITIMER_REAL, &it, nullptr); }
   void a_disco(const char* s, size_t t) { while (t) { ssize_t w = write(fd, s, t); if (w <= 0) return; s += w; t -= w; } }
@@ -374,7 +379,7 @@ static void amplia() {
     if (!legible(q, t.tam)) continue;
     if (!antes) ya.push_back(q);
     e.objeto = true;
-    abre(std::string(e.nombre).c_str(), q, t.campos, e.marco, VARIABLE);
+    abre(std::string(e.nombre).c_str(), q, t.campos, e.marco, e.de == ESTE ? ESTE : VARIABLE);
   }
 }
 static void recoge(size_t fijas) {
@@ -473,6 +478,7 @@ void paso(int linea, const char* llamada, bool detras) {
     }
     cual[e.clave] = i;                   // si varias llamadas tienen una lista con el mismo nombre, la de la última
   }
+  static std::vector<const void*> ya_tienen; ya_tienen.clear();
   for (size_t i = 0; i < V.size(); ++i) {
     if (auto it = cual.find(V[i].clave); it == cual.end() || it->second != i) continue;
     const Viva e = V[i];
@@ -492,9 +498,11 @@ void paso(int linea, const char* llamada, bool detras) {
     if (e.de == ESTE || !t.estes.empty()) {      // un objeto recién construido: lo que en el constructor era this.x ahora se sabe que es g.x
       auto otro = t.estes.find(e.p);
       if (otro != t.estes.end() && otro->second.nombre != e.nombre) {
-        const auto& [nombre, desde, hasta] = otro->second;
-        if (hasta == t.pasos) { con_coma(eran); eran += '['; esc(eran, nombre); eran += ','; esc(eran, e.nombre); eran += ',' + std::to_string(desde) + ']'; }
-        t.estes.erase(otro);
+        auto& [nombre, desde, hasta] = otro->second;
+        const bool si = t.recien(hasta);
+        if (si) { con_coma(eran); eran += '['; esc(eran, nombre); eran += ','; esc(eran, e.nombre); eran += ',' + std::to_string(desde) + ',' + std::to_string(hasta) + ']'; }
+        if (si && e.de == ESTE) { nombre = e.nombre; hasta = t.pasos; }      // this.x es ahora this.a.x: el de fuera también se está construyendo
+        else ya_tienen.push_back(e.p);
       }
     }
     it->second.valor = val;
@@ -510,6 +518,7 @@ void paso(int linea, const char* llamada, bool detras) {
       }
     }
   }
+  for (const void* p : ya_tienen) t.estes.erase(p);
   // Al escribir un nodo pueden aparecer otros, así que se repite hasta que no haya nuevos.
   if (!nodos().empty() || !borrados().empty()) {
     static std::unordered_set<int> hechos; hechos.clear();

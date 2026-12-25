@@ -33,6 +33,15 @@ class Python(unittest.TestCase):
         self.assertEqual({k: v for k, v in ultimo.items() if k[:2] == "c."}, {"c.n": 2, "c.nota.v": 8})
         self.assertEqual({k: v for k, v in ultimo.items() if k[:5] == "self."}, {"self.n": 2, "self.nota.v": 8, "self.v": 7} if "self.v" in ultimo else {"self.n": 2, "self.nota.v": 8})
 
+    def test_objetos_dentro_de_objetos(self):
+        """Dos construidos en la misma línea, y otros dentro de uno: cada campo con el nombre que tendrá, y el del de fuera no se pierde."""
+        t = trazar("python", "class F:\n    def __init__(self, n):\n        self.t = [0] * n\n        self.n = n\n    def pon(self, i):\n        self.t[i] = 1\n"
+                             "class G:\n    def __init__(self, n):\n        self.n = n\n        self.a = F(n)\n        self.b = F(n + 1)\n        self.a.pon(0)\n"
+                             "x, y = F(2), F(3)\ny.pon(1)\ng = G(1)\ng.b.pon(1)\n")
+        self.assertIsNone(t["error"])
+        self.assertEqual({k: v for k, v in final(t).items() if "." in k}, {"x.t": [0, 0], "x.n": 2, "y.t": [0, 1, 0], "y.n": 3, "g.n": 1, "g.a.t": [1], "g.a.n": 1, "g.b.t": [0, 1], "g.b.n": 2})
+        self.assertEqual({k for p in t["pasos"] for k in p.get("cambia", ())} & {"self.t", "self.n", "self.a.t"}, set())
+
     def test_campos_de_una_clase(self):
         t = trazar("python", "class DSU:\n    def __init__(self, n):\n        self.p = list(range(n))\n    def une(self, a, b):\n        self.p[a] = b\nd = DSU(3)\nd.une(0, 2)\n")
         self.assertEqual(final(t), {"d.p": [2, 1, 2]})

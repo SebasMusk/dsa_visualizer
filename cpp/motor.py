@@ -353,8 +353,8 @@ def a_traza(codigo: str, entrada: str, crudos: List[Dict[str, Any]], salida: str
                 d["ancho"] = tam[1]
         alias += p.pop("alias", [])
         van.append(len(pasos))
-        for viejo, nuevo, desde in p.pop("eran", []):
-            se_llama(pasos, p, info, viejo, nuevo, van[desde - 1])
+        for viejo, nuevo, desde, hasta in p.pop("eran", []):
+            se_llama(pasos, p, info, alias, viejo, nuevo, van[desde - 1], van[hasta - 1])
         if p.get("cambia") == {} and not {"quita", "nodos", "llamada", "si", "vueltas"} & p.keys() and p["salida"] == antes:
             pasos[-1]["linea"] = pasos[-1]["linea"] if "llamada" in pasos[-1] else p["linea"]      # solo traía el nombre
             continue

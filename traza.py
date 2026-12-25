@@ -74,31 +74,43 @@ def lineas(codigo: Sequence[str]) -> List[str]:
     return list(codigo[:n])
 
 
-def se_llama(pasos: List[Dict[str, Any]], ahora: Dict[str, Any], info: Dict[str, Dict[str, Any]], viejo: str, nuevo: str, desde: int) -> None:
-    """Mientras se construía, el campo de un objeto era «this.x» o «self.x». Ahora que el objeto tiene nombre, se le pone también en esos pasos."""
-    pone = {viejo + m: nuevo + m for m in ("", MARCA)}     # suelto o, con la marca, como estructura: ver traza.nombra
-    valor: Dict[str, Any] = {}
-    for p in pasos[desde:]:
-        for c in ("quita", "vuelven"):
-            if c in p:
-                p[c] = [pone.get(k, k) for k in p[c]]
-        if "cambia" in p:
-            p["cambia"] = {pone.get(k, k): v for k, v in p["cambia"].items()}
-            for v in p["cambia"].values():
-                if isinstance(v, dict) and isinstance(v.get("@"), list):
-                    v["@"][0] = pone.get(v["@"][0], v["@"][0])
-            valor.update({k: v for k, v in p["cambia"].items() if k in pone.values()})
-    for a, b in pone.items():
-        if a in ahora.get("quita", ()):                   # no se va: es el mismo
-            ahora["quita"].remove(a)
-            if b in ahora.get("cambia", ()) and ahora["cambia"][b] == valor.get(b):
-                del ahora["cambia"][b]
+def se_llama(pasos: List[Dict[str, Any]], ahora: Dict[str, Any], info: Dict[str, Dict[str, Any]], alias: List[Any], viejo: str, nuevo: str, desde: int, hasta: int) -> None:
+    """Mientras se construía, en los pasos de `desde` a `hasta`, el campo de un objeto era «this.x» o «self.x».
+    En el paso `ahora` el objeto ya tiene nombre: se le pone también en esos pasos."""
+    sigue = pasos[hasta + 1] if hasta + 1 < len(pasos) else ahora
+    for m in ("", MARCA):                                 # suelto o, con la marca, como estructura: ver traza.nombra
+        a, b, valor = viejo + m, nuevo + m, {}
+        otro: Dict[str, Any] = {}                         # «self.x» era antes el de otro objeto, y sigue ahí
+        if a not in pasos[desde].get("quita", ()):
+            otro = next((p.get("cambia", {}) for p in reversed(pasos[:desde]) if a in p.get("cambia", ()) or a in p.get("quita", ())), {})
+        for i, p in enumerate(pasos[desde:hasta + 1]):
+            for c in ("quita", "vuelven"):
+                if c in p and (i or c == "vuelven"):
+                    p[c] = [b if k == a else k for k in p[c]]
+            if "cambia" in p:
+                p["cambia"] = {b if k == a else k: v for k, v in p["cambia"].items()}
+                for v in p["cambia"].values():
+                    if isinstance(v, dict) and isinstance(v.get("@"), list) and v["@"][0] == a:
+                        v["@"][0] = b
+                if b in p["cambia"]:
+                    valor = {b: p["cambia"][b]}
+            if b in p.get("quita", ()):
+                valor = {}
+        if a not in otro and a in sigue.get("quita", ()):     # no se va: es el mismo
+            sigue["quita"].remove(a)
+        elif a in otro and a not in sigue.get("quita", ()):   # vuelve el del otro objeto
+            v = sigue.get("cambia", {}).pop(a, valor.get(b, otro[a]))
+            if v != otro[a]:
+                sigue.setdefault("cambia", {})[a] = v
+        if b in valor and b in ahora.get("cambia", ()) and ahora["cambia"][b] == valor[b]:
+            del ahora["cambia"][b]
         if a in info:
             info[b] = {**info[a], **info.get(b, {})}
-            if not any(a in p.get("cambia", ()) for p in pasos):
-                del info[a]
-    if not ahora.get("quita", True):
-        del ahora["quita"]
+            info[b].pop("mudada", None)
+            info[a]["mudada"] = True
+    if not sigue.get("quita", True):
+        del sigue["quita"]
+    alias += [type(q)((nuevo, q[1])) for q in alias if q[0] == viejo]
 
 
 def nombra(traza: Dict[str, Any]) -> None:
@@ -110,6 +122,8 @@ def nombra(traza: Dict[str, Any]) -> None:
         hay = (hay | nuevas).difference(p.get("quita", ()))
         todas |= nuevas
         chocan |= {k for k in nuevas if (k[:-1] if k[-1:] == MARCA else k + MARCA) in hay}
+    for k in [k for k, d in traza["variables"].items() if d.pop("mudada", False) and k not in todas]:      # todos sus pasos son ahora de otra: ver se_llama
+        del traza["variables"][k]
     pone = {k: k[:-1] + ("[]" if k in chocan or k[:-1] in chocan else "") for k in todas | set(traza["variables"]) if k[-1:] == MARCA}
     if not pone:
         return
@@ -183,13 +197,14 @@ def desde_snapshots(snaps: Sequence[Snapshot], codigo: Sequence[str] = (), salid
             variables.setdefault(k, {})["n"] = max(n, variables.get(k, {}).get("n", 0))
         antes = texto
         pasos.append(p)
-    for ahora, viejo, nuevo, desde in cambian:
+    alias = list(alias)
+    for ahora, viejo, nuevo, desde, hasta in cambian:
         if ahora < len(pasos):
-            se_llama(pasos[:ahora], pasos[ahora], variables, viejo, nuevo, desde)
+            se_llama(pasos[:ahora], pasos[ahora], variables, alias, viejo, nuevo, desde, hasta)
     for d in variables.values():
         d.setdefault("tipo", "")
     traza = {"formato": 1, "lenguaje": "python", "codigo": lineas(codigo), "entrada": entrada, "salida": salida, "variables": variables, "pasos": pasos,
-             "error": None, "truncada": False, "alias": list(alias)}
+             "error": None, "truncada": False, "alias": alias}
     nombra(traza)
     _recorta_colas(traza)
     completa(traza, sin_fallar(usos_python.usos, "\n".join(codigo), si_falla={}), consejero)

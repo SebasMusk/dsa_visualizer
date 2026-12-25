@@ -197,6 +197,14 @@ class Cpp(unittest.TestCase):
         self.assertEqual({k: v for k, v in self.ultimos(t).items() if k[-2:] in (".n", ".v")}, {"a.n": 1, "a.v": [1, "¿?"], "b.n": 1, "b.v": [3, "¿?"], "s.n": 1})
         dentro = [p["cambia"] for p in t["pasos"] if p.get("tras") == 11 and "a.n" in p.get("cambia", {})]
         self.assertEqual(dentro, [{"a.n": 1}], "n++ se ve en su línea")
+        t = trazar("cpp", H + "struct F { vector<int> t; F(int n) : t(n) {} void pon(int i) { t[i] = 1; } };\nstruct G { F a, b; int s = 4; G(int n) : a(n), b(n + 1) { s = n; } };\n"
+                              "int main() { F x(2), y(3); y.pon(0); G g(1); g.b.pon(1); x.pon(1); }")
+        self.assertIsNone(t["error"])
+        self.assertEqual({k: v for k, v in self.ultimos(t).items() if "." in k}, {"x.t": [0, 1], "y.t": [1, 0, 0], "g.a.t": [0], "g.b.t": [0, 1], "g.s": 1}, "varios construidos de una vez, cada uno con su nombre")
+        self.assertEqual({k for p in t["pasos"] for k in p.get("quita", ()) if "this" in k or k[-2:] == ".t"}, set())
+        t = trazar("cpp", H + "struct F { vector<int> t; F(int n) : t(n) {} void pon(int i) { t[i] = 1; } };\nstruct G { F* a; F b; G(int n) : a(new F(n)), b(n) { a->pon(0); b.pon(0); } };\nint main() { G h(1), k(2); k.a->pon(1); }")
+        self.assertIsNone(t["error"])
+        self.assertEqual({k: v for k, v in self.ultimos(t).items() if "." in k}, {"h.a.t": [1], "h.b.t": [1], "k.a.t": [1, 1], "k.b.t": [1, 0]}, "también si a uno se llega por un puntero")
         t = trazar("cpp", H + "class Solution {\nvector<int> memo;\npublic:\nint f(int n) {\nmemo.assign(n, 1);\nreturn memo[0];\n}\n};\nint main(){\ncout << Solution().f(2);\n}")
         self.assertEqual(self.ultimos(t)["this.memo"], [1, 1])
 

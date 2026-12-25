@@ -505,7 +505,7 @@ class CodeInstrumentor:
         self.alias: Set[Tuple[str, str]] = set()   # (visible name, other name of the same object)
         self._objects: Dict[str, Tuple[Any, int]] = {}       # 's', 's.queue' → the object opened up under that name, and the frame that shows it
         self._selfs: Dict[int, list] = {}          # id(obj) → [obj, first and last step in which it was only «self», its fields then]
-        self.renames: List[Tuple[int, str, str, int]] = []   # step, 'self.top', 's.top', since which step
+        self.renames: List[Tuple[int, str, str, int, int]] = []   # step, 'self.top', 's.top', first and last step in which it was only «self»
         self._node_cls: Set[str] = set()
         self._judge: Optional[Callable[[Dict[str, Any]], str]] = None
         self._given: Dict[str, Any] = {}   # names that the program finds already defined
@@ -762,7 +762,7 @@ class CodeInstrumentor:
 
     def _name_new_objects(self, opened: Dict[str, Any], res: Dict[str, Any]) -> None:
         """While it was being built, an object was only «self». Once it has a name, those steps get it too."""
-        now = len(self.tracker)
+        now, named = len(self.tracker), []
         for name, obj in opened.items():
             was = self._selfs.get(id(obj))
             if name == 'self':
@@ -771,9 +771,13 @@ class CodeInstrumentor:
                 was[2] = now
                 was[3].update(dict.fromkeys(k for k in res if k.startswith('self.')))
             elif was is not None and was[0] is obj:
-                if was[2] >= now - 1:
-                    self.renames += [(now, k.rstrip(_MARK), name + k.rstrip(_MARK)[4:], was[1]) for k in was[3]]
+                named.append((name, was))
                 del self._selfs[id(obj)]
+        first = now                             # a, b = F(2), F(3): each one ends where the next begins
+        for name, was in sorted(named, key=lambda q: -q[1][2]):
+            if was[2] >= first - 1:
+                self.renames += [(now, k.rstrip(_MARK), name + k.rstrip(_MARK)[4:], was[1], was[2]) for k in was[3]]
+                first = was[1]
 
     # ── Copies for the snapshots ──────────────────────────────────────────────
 
