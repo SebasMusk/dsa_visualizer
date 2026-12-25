@@ -327,6 +327,7 @@ static void senal(int s, siginfo_t* si, void* ctx) {
   }
   traza().muere(que);
 }
+size_t vz_bit(size_t n, size_t i) { if (i >= n) traza().muere("array"); return i; }
 Traza::Traza() : buf((char*)malloc(cap)) {
   const char* p = getenv("VIZ_OUT");
   fd = open(p ? p : "/dev/null", O_WRONLY | O_CREAT | O_TRUNC, 0644);

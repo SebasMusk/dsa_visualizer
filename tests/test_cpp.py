@@ -65,6 +65,7 @@ BIEN['recursión de cien mil niveles'] = (H + 'vector<int> g[200005]; int prof(i
 FALLAN = {}
 FALLAN['desbordamiento'] = (H + 'int main(){\n int f=1;\n for(int i=1;i<20;i++)\n  f*=i;\n cout<<f; }',6,'Desbordamiento')
 FALLAN['array global'] = (H + 'int a[5];\nint main(){\n int s=0;\n for(int i=0;i<=5;i++)\n  s+=a[i];\n cout<<s; }',7,'Índice fuera del array')
+FALLAN['bitset'] = (H + 'int main(){\n bitset<10> b;\n int i=10;\n b[i-1]=b[i-3]^1;\n b[i]=1;\n cout<<b; }',7,'Índice fuera del array')
 FALLAN['sin return'] = (H + 'int f(int x){\n if(x>0) return 1;\n}\nint main(){\n cout<<f(0); }',None,'return')
 FALLAN['1<<40'] = (H + 'int main(){\n int k=40;\n long long x=1<<k;\n cout<<x; }',5,'1LL')
 FALLAN['puntero nulo'] = (H + 'struct N{int v; N* n;};\nint main(){\n N* p=nullptr;\n cout<<p->v; }',6,'nulo')
@@ -286,6 +287,17 @@ cout << resta({5, 1}, {2, 3}).y << k({{1, 2}, 4}, 1) << mide(crea(3)) << suma({1
         self.assertEqual([[len(f) for f in v[n]] for n in ("visto", "dp", "todo")], [[4] * 3, [6] * 3, [17] * 17])
         self.assertEqual((v["visto"][2][3], v["dp"][2][3], v["todo"][16][16], v["a"][39]), (True, 7, 288, 39 * 39))
         self.assertEqual({t["variables"][n]["vista"] for n in ("visto", "dp", "todo")}, {"rejilla"})
+
+    def test_bitsets(self):
+        """Se dibuja como un vector<bool>, con el bit 0 el primero, y solo lo que se usa. En un campo, una pareja o un mapa, el texto que se imprime."""
+        t = trazar("cpp", H + "bitset<3001> g[3001];\nint main(){\nbitset<100001> s; s[0] = 1;\nfor (int x : {3, 1, 4}) s |= s << x;\nfor (int i = 1; i < 4; i++) g[i][i + 1] = 1;\nif (g[2][3]) g[1] |= g[2];\n"
+                              "map<bitset<4>, int> *p = nullptr; (void)p;\nunordered_map<bitset<4>, int> m; m[bitset<4>(\"0101\")] = 7;\npair<int, bitset<3>> q = {1, 3};\nstruct E { bitset<3> b; int d; }; vector<E> v; v.push_back({5, 2});\ncout << s.count();\n}")
+        self.assertIsNone(t["error"])
+        v = self.ultimos(t)
+        self.assertEqual([i for i, x in enumerate(v["s"]) if x], [0, 1, 3, 4, 5, 7, 8])
+        self.assertEqual((t["variables"]["s"]["n"], len(v["s"]) < 12, t["variables"]["g"]["n"], len(v["g"]) < 6), (100001, True, 3001, True))
+        self.assertEqual(([i for i, x in enumerate(v["g"][1]) if x], t["variables"]["g"]["vista"]), ([2, 3], "rejilla"))
+        self.assertEqual((v["m"], v["q"], v["v"]), ({"0101": 7}, [1, "011"], [{"b": "101", "d": 2}]))
 
     def test_arrays_enormes(self):
         """int a[200005]: solo viaja lo que se usa, y el dibujo no cambia de tamaño."""

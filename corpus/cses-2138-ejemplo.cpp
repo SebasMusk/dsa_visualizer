@@ -7,7 +7,7 @@ nivel: 3
 autor: ejemplo
 vistas:
   adj: grafo  # 2d_desigual fila_crece list recorre_fila vecinos
-  llega: rejilla  # dos_indices list textos
+  llega: rejilla  # 2d dos_indices list
   hecho: lista  # 1d list no_enteros
 entrada: |
   6 7
@@ -25,7 +25,7 @@ salida: |
 #include <bits/stdc++.h>
 using namespace std;
 
-const int N = 8;                               // en el juez, 50001
+const int N = 50001;
 vector<int> adj[N];
 bitset<N> llega[N];
 bool hecho[N];

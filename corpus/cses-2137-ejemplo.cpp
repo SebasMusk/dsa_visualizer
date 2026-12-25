@@ -6,7 +6,8 @@ tema: bits
 nivel: 2
 autor: ejemplo
 vistas:
-  fila: lista  # list textos
+  fila: lista  # 2d list
+  f: lista  # 1d list no_enteros
 entrada: |
   4
   1011
@@ -21,7 +22,7 @@ salida: |
 #include <bits/stdc++.h>
 using namespace std;
 
-const int N = 5;                                // en el juez, 3000
+const int N = 3000;
 
 int main() {
     int n;

@@ -155,6 +155,8 @@ class Instrumentador:
         self.hay_this = False
         for c in self.propios():
             self.arriba(c)
+        if b"bitset" in self.raw:
+            self.bitsets()
         trozos, ultimo = [], 0
         for pos, _, txt in sorted(self.ins, key=lambda t: (t[0], t[1])):
             trozos += [self.raw[ultimo:pos], b" ", txt.encode()]       # el espacio, por si justo antes hay un nombre
@@ -519,6 +521,17 @@ class Instrumentador:
                     cierre = t.extent.end.offset
                     break
         return [c for c in hijos if cierre is not None and c.extent.start.offset >= cierre]
+
+    def bitsets(self) -> None:
+        """b[i], en un bitset: si i se sale no avisa nadie, ni el compilador ni la librería."""
+        for c in self.propios():
+            for n in c.walk_preorder():
+                if n.kind == K.CALL_EXPR and n.spelling == "operator[]":
+                    de, *_, i = n.get_children()
+                    m = re.match(r"(?:const )?std::(?:__\w+::)?bitset<(\d+)", de.type.get_canonical().spelling)
+                    if m and not self.en_macro(n) and not self.en_macro(i) and self.raw[n.extent.end.offset - 1:n.extent.end.offset] == b"]":
+                        self.pon(i.extent.start.offset, f"__viz::vz_bit({m[1]},")
+                        self.pon(n.extent.end.offset - 1, ")")
 
     def enlaces(self, d) -> List[str]:
         m = re.search(r"\[([\w\s,]+)\]", self.texto(d))

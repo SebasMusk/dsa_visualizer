@@ -8,8 +8,9 @@ autor: ejemplo
 vistas:
   x: lista  # 1d list
   ultimo: lista  # 1d list
-  llega: texto  # fija str texto
-  grupo: grafo  # 2d_desigual fila_crece fila_mengua list no_nodos recorre_fila
+  llega: lista  # 1d list no_enteros
+  nuevas: lista  # 1d list no_enteros
+  grupo: cubetas  # 2d_desigual fila_crece fila_mengua list no_nodos recorre_fila
   uno: lista  # 1d list no_enteros
 entrada: |
   5

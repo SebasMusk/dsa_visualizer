@@ -164,8 +164,17 @@ template <class T, class C, class P> struct adaptador<std::priority_queue<T, C, 
 // Los elementos de vector<bool> no son bool, sino un objeto que lo imita.
 template <class T> inline constexpr bool es_bit = std::is_same_v<T, bool> || std::is_same_v<T, limpio<decltype(*std::declval<std::vector<bool>&>().begin())>> ||
                                                   std::is_same_v<T, limpio<decltype(*std::declval<const std::vector<bool>&>().begin())>>;
-template <class T> inline constexpr bool es_texto = std::is_same_v<T, std::string> || std::is_same_v<T, std::string_view> || es_bits<T>::value ||
+template <class T> inline constexpr bool es_texto = std::is_same_v<T, std::string> || std::is_same_v<T, std::string_view> ||
                                                     (std::is_array_v<T> && std::is_same_v<std::remove_cv_t<std::remove_extent_t<T>>, char>);
+
+// Un bitset se cuenta como un vector<bool>, con el bit 0 el primero: así se usa, con índices. Al imprimirlo sale del revés.
+template <size_t N> struct Bit {
+  const std::bitset<N>* b; size_t i;
+  bool operator*() const { return (*b)[i]; }
+  Bit& operator++() { ++i; return *this; }
+  bool operator!=(const Bit& o) const { return i != o.i; }
+};
+template <size_t N> Bit<N> bit(const std::bitset<N>& b, size_t i) { return {&b, i}; }
 
 // int a[n]: C++ no deja pasar un array de tamaño variable a una plantilla, así que se envuelve.
 template <class T> struct Tira { const T* p; size_t n; const T* begin() const { return p; } const T* end() const { return p + n; } };
@@ -197,6 +206,12 @@ template <class It> bool dump_seq(std::string& o, It b, It e, size_t total, int 
   marcas.resize(base);
   o += ']';
   return true;
+}
+
+// Lo que va suelto dentro de otra cosa: en un campo, en una pareja, en un mapa. Ahí un bitset es un dato más: «0101», como se imprime.
+template <class T> bool suelto(std::string& o, const T& x, int prof) {
+  if constexpr (es_bits<T>::value) { esc(o, x.to_string().substr(0, 400)); return true; }
+  else return dump(o, x, prof);
 }
 
 struct W {                                              // recibe los campos de un struct
@@ -245,14 +260,14 @@ template <class T> bool dump(std::string& o, const T& x, int prof) {
   else if constexpr (listo<D>::value) { const typename D::element_type* p = x.get(); return dump(o, p, prof); }
   else if constexpr (es_quiza<D>::value) { if (x) return dump(o, *x, prof); o += "null"; return true; }
   else if constexpr (es_variante<D>::value) { if (x.valueless_by_exception()) return false; return std::visit([&](const auto& a) { return dump(o, a, prof); }, x); }
-  else if constexpr (es_par<D>::value) { o += '['; bool ok = dump(o, x.first, prof + 1); o += ','; ok = ok && dump(o, x.second, prof + 1); o += ']'; return ok; }
+  else if constexpr (es_par<D>::value) { o += '['; bool ok = suelto(o, x.first, prof + 1); o += ','; ok = ok && suelto(o, x.second, prof + 1); o += ']'; return ok; }
   else if constexpr (es_tupla<D>::value) {
     o += '['; bool ok = true, primero = true;
-    std::apply([&](const auto&... a) { ((primero ? void(primero = false) : void(o += ','), ok = ok && dump(o, a, prof + 1)), ...); }, x);
+    std::apply([&](const auto&... a) { ((primero ? void(primero = false) : void(o += ','), ok = ok && suelto(o, a, prof + 1)), ...); }, x);
     o += ']'; return ok;
   }
   else if constexpr (es_complejo<D>::value) { o += '['; dump(o, x.real(), prof + 1); o += ','; dump(o, x.imag(), prof + 1); o += ']'; return true; }
-  else if constexpr (es_bits<D>::value) { esc(o, x.to_string().substr(0, 400)); return true; }
+  else if constexpr (es_bits<D>::value) return dump_seq(o, bit(x, 0), bit(x, x.size()), x.size(), prof, prof ? 16 : 32);
   else if constexpr (adaptador<D>::value) {
     if constexpr (std::string_view(adaptador<D>::tipo) == "heap") {      // en el orden en que van a salir
       if (x.size() <= 120) {
@@ -271,11 +286,11 @@ template <class T> bool dump(std::string& o, const T& x, int prof) {
     o += '{'; int n = 0; std::string k, antes;
     for (auto& kv : x) {
       if (n >= CAP || quedan <= 0) break;
-      k.clear(); if (!dump(k, kv.first, prof + 1)) return false;
+      k.clear(); if (!suelto(k, kv.first, prof + 1)) return false;
       if (multi && n && k == antes) o += ',';
       else { if (multi && n) o += ']'; if (n) o += ','; if (k[0] == '"') o += k; else esc(o, k); o += multi ? ":[" : ":"; }
       ++n; if (multi) antes = k;
-      if (!dump(o, kv.second, prof + 1)) return false;
+      if (!suelto(o, kv.second, prof + 1)) return false;
     }
     if (multi && n) o += ']';
     o += '}'; return true;
@@ -323,6 +338,7 @@ template <class T> constexpr const char* tipo_de() {
   else if constexpr (es_quiza<D>::value) return tipo_de<typename D::value_type>();
   else if constexpr (adaptador<D>::value) return adaptador<D>::tipo;
   else if constexpr (es_deque<D>::value) return "deque";
+  else if constexpr (es_bits<D>::value) return "list";
   else if constexpr (es_conjunto<D>::value) return "set";
   else if constexpr (es_mapa<D>::value) {
     if constexpr (es_rango<typename D::mapped_type>::value && !es_texto<typename D::mapped_type>) {
@@ -372,7 +388,7 @@ template <class T> void W::vz_field(const char* n, const T& x, const char* clase
   const size_t m = json->size(); const bool era = primero;
   if (!primero) *json += ',';
   primero = false; esc(*json, n); *json += ':';
-  if (!dump(*json, x, prof + 1)) { json->resize(m); primero = era; }
+  if (!suelto(*json, x, prof + 1)) { json->resize(m); primero = era; }
 }
 struct vz_var {
   size_t marca;
@@ -392,6 +408,7 @@ struct vz_frame {
   }
   ~vz_frame();
 };
+size_t vz_bit(size_t n, size_t i);                       // el índice de un bitset, si no se sale
 inline void vz_step(int linea) { paso(linea); }
 inline void vz_fin(int linea) { paso(linea, nullptr, true); }
 inline void vz_linea(int linea) { va_por(linea); }      // un bucle vuelve a mirar su condición

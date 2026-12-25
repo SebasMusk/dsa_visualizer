@@ -12,7 +12,7 @@ vistas:
   grupo: lista  # 1d list raiz_negativa
   pila: pila  # 1d crece list mengua
   son: cubetas  # 2d_desigual fila_crece filas_ajenas list no_nodos recorre_fila
-  llega: rejilla  # dos_indices list textos
+  llega: rejilla  # 2d dos_indices list
 entrada: |
   6 6 4
   1 2
@@ -36,7 +36,7 @@ salida: |
 #include <bits/stdc++.h>
 using namespace std;
 
-const int N = 8;                                // en el juez, 50000
+const int N = 50000;
 
 int n, m, q, reloj, grupos;
 vector<vector<int>> ady;
