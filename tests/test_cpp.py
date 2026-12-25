@@ -5,7 +5,7 @@ Si encuentras un programa que se rompe al dibujarlo, añádelo aquí.
 import random
 import unittest
 
-from cpp import falta
+from cpp import falta, motor
 from traza import NoCompila, trazar
 
 H = '#include <bits/stdc++.h>\nusing namespace std;\n'
@@ -31,6 +31,13 @@ BIEN['int128 y ull'] = (H + 'typedef unsigned long long ull; int main(){ __int12
 BIEN['string y char'] = (H + 'int main(){ string s; getline(cin,s); int c[26]={0}; for(char ch:s) if(isalpha(ch)) c[tolower(ch)-\'a\']++; cout<<max_element(c,c+26)-c; }','La casa azul','0')
 BIEN['vector<bool>'] = (H + 'int main(){ int n=30; vector<bool> p(n+1,true); p[0]=p[1]=false; for(int i=2;i*i<=n;i++) if(p[i]) for(int j=i*i;j<=n;j+=i) p[j]=false; int c=0; for(int i=0;i<=n;i++) c+=p[i]; cout<<c; }','','10')
 BIEN['set multiset it'] = (H + 'int main(){ multiset<int> s{3,1,3}; s.erase(s.find(3)); auto it=s.lower_bound(2); cout<<*it<<s.size(); map<string,vector<int>> m; m["a"].push_back(1); cout<<m["a"].size(); }','','321')
+BIEN['iteradores de todas clases'] = (H + 'int main(){ set<int> s{1,2,3,4,5,6}; for(auto it=s.begin();it!=s.end();) if(*it%2) it=s.erase(it); else ++it; list<int> l{3,1,2}; auto a=l.begin(), b=next(a); l.splice(l.end(),l,a); l.erase(b); forward_list<int> f{7,8}; auto c=f.before_begin(); f.erase_after(c); unordered_map<string,int> u; u["x"]=1; auto d=u.find("y"), e=u.find("x"); deque<int> q{1,2,3}; auto g=q.end(); --g; array<int,3> h{4,5,6}; auto i=find(h.begin(),h.end(),5); vector<bool> j(2); auto k=j.begin(); vector<int> v{9,8,7}; auto m=v.rbegin(); ++m; set<int>::iterator nada; vector<int>::iterator otro; istream_iterator<int> n(cin), fin; multimap<int,int> o{{1,2},{1,3}}; auto [p,r]=o.equal_range(1); string t="hola"; auto w=t.find("a"); auto x=t.begin()+1; v.push_back(1); v.clear(); v.shrink_to_fit(); cout<<s.size()<<l.front()<<(d==u.end())<<e->second<<*g<<*i<<distance(p,r)<<w<<*x; }','','32113523o')
+BIEN['iteradores guardados'] = (H + 'int main(){ list<pair<int,int>> l; unordered_map<int,list<pair<int,int>>::iterator> d; for(int i=0;i<4;i++){ l.push_front({i,i*i}); d[i]=l.begin(); } l.splice(l.begin(),l,d[1]); l.erase(d[0]); d.erase(0); vector<set<int>::iterator> v; set<int> s{5,6}; for(auto it=s.begin();it!=s.end();++it) v.push_back(it); v.push_back(s.end()); cout<<l.front().second<<d[3]->second<<*v[1]; }','','196')
+BIEN['punteros a casillas'] = (H + 'int a[6]={1,4,9,16,25,36}; int suma(int* a,int n){ int s=0; for(int i=0;i<n;i++) s+=a[i]; return s; } void ordena(int* i,int* f){ for(int* p=i;p<f;p++) for(int* q=p+1;q<f;q++) if(*q<*p) swap(*p,*q); } int main(){ int* p=lower_bound(a,a+6,10); int b[4]={3,1,2,0}; ordena(b,b+4); int* nada=nullptr; double* d=new double[3](); d[1]=2; pair<int,int> x{1,2}; auto* y=&x; cout<<p-a<<suma(a+2,3)<<b[0]<<b[3]<<(nada==0)<<d[1]<<y->second; }','','35003122')
+BIEN['pb_ds'] = ('#include <bits/stdc++.h>\n#include <ext/pb_ds/assoc_container.hpp>\n#include <ext/pb_ds/tree_policy.hpp>\n#include <ext/pb_ds/priority_queue.hpp>\nusing namespace std;\nusing namespace __gnu_pbds;\n'
+    'template<class T> using Set = tree<T, null_type, less<T>, rb_tree_tag, tree_order_statistics_node_update>;\ntypedef tree<int, null_type, less_equal<int>, rb_tree_tag, tree_order_statistics_node_update> Multi;\n'
+    'int main(){ Set<int> s; for(int x:{5,1,9,3}) s.insert(x); auto it=s.find_by_order(2); Multi m; for(int x:{2,2,2,7}) m.insert(x); gp_hash_table<int,int> h; h[4]+=3; '
+    '__gnu_pbds::priority_queue<int> q; auto a=q.push(4); q.push(6); q.modify(a,9); cout<<*it<<s.order_of_key(9)<<m.order_of_key(7)<<m.order_of_key(2)<<h[4]<<q.top()<<(s.find_by_order(9)==s.end()); }','','5330391')
 BIEN['struct local y tuple'] = (H + 'int main(){ struct P{int a; string b;}; vector<P> v{{2,"x"},{1,"y"}}; sort(v.begin(),v.end(),[](const P& p,const P& q){return p.a<q.a;}); tuple<int,char,double> t{1,\'z\',2.5}; auto [i,c,d]=t; cout<<v[0].b<<i<<c<<d; }','','y1z2.5')
 BIEN['try catch'] = (H + 'int main(){ vector<int> v(3); try { v.at(7)=1; } catch(const out_of_range& e){ int k=1; cout<<"mal"<<k; } }','','mal1')
 BIEN['if else encadenado sin llaves'] = (H + 'int main(){ int x; cin>>x; if(x==1) cout<<"uno"; else if(x==2) cout<<"dos"; else if(x==3) { cout<<"tres"; } else cout<<"otro"; if(x>1) if(x>2) cout<<"!"; else cout<<"?"; }','3','tres!')
@@ -87,7 +94,7 @@ class Cpp(unittest.TestCase):
                 self.assertIsNotNone(e)
                 if linea:
                     self.assertEqual(e["linea"], linea)
-                if mensaje:
+                if mensaje and ("clang" in motor().cxx or not e["mensaje"].startswith("El programa se ha parado en esta línea")):      # g++ no dice el motivo
                     self.assertIn(mensaje, e["mensaje"])
 
     def test_sin_inicializar(self):
