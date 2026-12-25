@@ -18,10 +18,12 @@ salida: |
   2
   1
 --- */
+// up[v][j]: a quién se llega subiendo 2^j desde v, que son dos subidas de 2^(j-1). Para un LCA se igualan las alturas y luego suben los dos a la vez, con los saltos más
+// grandes que aún los dejen en sitios distintos: el de justo encima es la respuesta.
 #include <bits/stdc++.h>
 using namespace std;
 
-const int LOG = 4;
+const int LOG = 4;                              // en el juez, 18: 2^18 pasa de 200000
 int up[200005][LOG], prof[200005];
 
 int main() {

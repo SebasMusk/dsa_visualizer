@@ -18,6 +18,8 @@ entrada: |
 salida: |
   1 2 2 1 2 1
 --- */
+// Al primero se le pone un equipo; a sus amigos, el otro; a los de estos, otra vez el primero… Si dos amigos acaban en el mismo equipo, no se puede. Y hay que empezar de
+// nuevo en cada grupo suelto.
 #include <bits/stdc++.h>
 using namespace std;
 

@@ -13,6 +13,8 @@ entrada: |
 salida: |
   2 3 3 1 1 1
 --- */
+// Si detrás de un número viene otro menor o igual, el primero ya no será nunca el mínimo: se quita. En la cola quedan de menor a mayor, y el mínimo de la ventana es siempre
+// el de delante.
 #include <bits/stdc++.h>
 using namespace std;
 

@@ -14,6 +14,8 @@ salida: |
   18
   20
 --- */
+// El mismo Fenwick, con las posiciones desde 0: s[i] guarda la suma de un trozo que acaba en i. Con pos |= pos + 1 se pasa al siguiente trozo que contiene pos, y con pos &=
+// pos - 1 se salta el que se acaba de sumar.
 #include <bits/stdc++.h>
 using namespace std;
 

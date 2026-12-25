@@ -13,6 +13,7 @@ entrada: |
 salida: |
   3
 ---"""
+# dp[i]: con cuántas monedas, como poco, se paga i. La última es alguna de las que hay: se prueban todas, y para lo que falta, i - c, ya se sabe la respuesta.
 n, x = map(int, input().split())
 monedas = list(map(int, input().split()))
 INF = 10**9

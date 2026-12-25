@@ -21,6 +21,8 @@ salida: |
   3 4
   2 4
 ---"""
+# Cada grupo es un árbol y su raíz lo representa: dos están juntos si suben a la misma raíz. Al buscar, todos los del camino se cuelgan de la raíz (así la próxima vez es
+# inmediato), y al unir, el pequeño se cuelga del grande.
 class DSU:
     def __init__(self, n):
         self.parent = list(range(n + 1))

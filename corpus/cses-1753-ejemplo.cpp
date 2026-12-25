@@ -13,6 +13,8 @@ entrada: |
 salida: |
   4
 --- */
+// pi[i]: cuántas letras del principio coinciden con las que acaban en i. Al fallar una no se empieza de cero: se prueba con el siguiente trozo más corto que también es
+// principio. Pegando patrón, # y texto, el patrón está donde pi vale su largo.
 #include <bits/stdc++.h>
 using namespace std;
 

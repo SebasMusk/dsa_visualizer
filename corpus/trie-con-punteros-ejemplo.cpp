@@ -17,6 +17,8 @@ entrada: |
 salida: |
   SI
 --- */
+// Un árbol con una letra en cada rama: las palabras que empiezan igual comparten el camino. Para buscar una se baja letra a letra; si falta una rama, no está, y si se llega
+// al final, falta ver si ahí acababa alguna.
 #include <bits/stdc++.h>
 using namespace std;
 

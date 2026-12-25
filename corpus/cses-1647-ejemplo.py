@@ -1,6 +1,6 @@
 """---
 titulo: Árbol de segmentos en Python
-problema: https://cses.fi/problemset/task/1649
+problema: https://cses.fi/problemset/task/1647
 tema: rangos
 nivel: 2
 autor: ejemplo
@@ -16,6 +16,8 @@ salida: |
   3
   1
 ---"""
+# Cada nodo guarda el mínimo de un tramo, y sus hijos, el de cada mitad. Una consulta baja solo por los nodos que se cortan con ella: el que cae entero dentro responde sin
+# bajar más.
 def build(v, l, r):
     if l == r:
         tree[v] = a[l]

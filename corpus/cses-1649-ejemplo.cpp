@@ -16,6 +16,8 @@ salida: |
   2
   4
 --- */
+// Las hojas, de n a 2n - 1, son los valores, y cada nodo guarda el mínimo de sus dos hijos. Al cambiar uno se sube hasta la raíz. Para preguntar, los dos extremos suben a
+// la vez, cogiendo el nodo que se quede fuera al subir.
 #include <bits/stdc++.h>
 using namespace std;
 

@@ -18,6 +18,7 @@ entrada: |
 salida: |
   3
 ---"""
+# Desde una casilla sin visitar se recorre todo lo que está unido a ella: eso es una habitación. Hay tantas como veces haya que empezar un recorrido nuevo.
 n, m = map(int, input().split())
 grid = [list(input()) for _ in range(n)]
 seen = [[False] * m for _ in range(n)]
@@ -33,7 +34,7 @@ for i in range(n):
             r, c = stack.pop()
             for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
                 nr, nc = r + dr, c + dc
-                if grid[nr][nc] == "." and not seen[nr][nc]:
+                if 0 <= nr < n and 0 <= nc < m and grid[nr][nc] == "." and not seen[nr][nc]:
                     seen[nr][nc] = True
                     stack.append((nr, nc))
 print(rooms)

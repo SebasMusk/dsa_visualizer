@@ -21,6 +21,8 @@ entrada: |
 salida: |
   0 5 2 6 8 9
 --- */
+// Se va fijando la distancia del que está más cerca de todos los que esperan: como no hay aristas negativas, ya no puede mejorar. Desde él se mejora a sus vecinos. El
+// montículo da siempre el más cercano; lo que se quedó viejo se salta.
 #include <bits/stdc++.h>
 using namespace std;
 typedef long long ll;

@@ -12,6 +12,8 @@ entrada: |
 salida: |
   1 5
 --- */
+// Con los números en orden, un puntero en el menor y otro en el mayor. Si la suma se queda corta, el menor no sirve con ninguno; si se pasa, el que no sirve es el mayor. En
+// cada paso se descarta uno.
 #include <bits/stdc++.h>
 using namespace std;
 

@@ -16,6 +16,8 @@ salida: |
   11
   10
 ---"""
+# tree[i] guarda la suma de un trozo que acaba en i y mide lo que diga su bit más bajo, i & -i. Para sumar hasta i se van quitando bits; para cambiar un valor se avanza por
+# los trozos que lo contienen.
 class Fenwick:
     def __init__(self, n):
         self.n = n

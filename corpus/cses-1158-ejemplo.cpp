@@ -15,6 +15,8 @@ entrada: |
 salida: |
   13
 --- */
+// dp[i][j]: lo más que se consigue con los i primeros libros y j monedas. El libro i se deja (lo mismo que sin él) o se compra: entonces quedan j menos su precio para los
+// de antes.
 #include <bits/stdc++.h>
 using namespace std;
 

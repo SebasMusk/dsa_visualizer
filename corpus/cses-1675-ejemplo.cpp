@@ -21,6 +21,8 @@ entrada: |
 salida: |
   17
 --- */
+// Las carreteras, de la más barata a la más cara. Cada una se arregla solo si une dos grupos que aún estaban separados; si no, cerraría un ciclo y sobra. Un DSU dice en qué
+// grupo está cada ciudad.
 #include <bits/stdc++.h>
 using namespace std;
 
@@ -44,6 +46,7 @@ int main() {
     sort(e.begin(), e.end());
     for (int i = 1; i <= n; i++) padre[i] = i, tam[i] = 1;
     long long total = 0;
+    int grupos = n;
     for (int i = 0; i < m; i++) {
         int a = busca(e[i].u), b = busca(e[i].v);
         if (a == b) continue;
@@ -51,6 +54,8 @@ int main() {
         padre[b] = a;
         tam[a] += tam[b];
         total += e[i].w;
+        grupos--;
     }
-    cout << total << "\n";
+    if (grupos > 1) cout << "IMPOSSIBLE\n";
+    else cout << total << "\n";
 }

@@ -11,6 +11,7 @@ entrada: |
 salida: |
   sol 3
 --- */
+// Un map guarda, para cada palabra, cuántas veces ha salido. Está siempre en orden alfabético: en caso de empate, gana la primera que se encuentra.
 #include <bits/stdc++.h>
 using namespace std;
 

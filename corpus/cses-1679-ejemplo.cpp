@@ -22,6 +22,8 @@ entrada: |
 salida: |
   1 2 3 4 5 6 7
 --- */
+// Se puede hacer ya lo que no espera a nadie: lo que tiene grado 0. Al hacerlo, los de después esperan a uno menos, y los que se queden a 0 pasan a la cola. Si al final
+// falta alguno por salir, es que hay un ciclo.
 #include <bits/stdc++.h>
 using namespace std;
 
@@ -48,6 +50,6 @@ int main() {
             if (--grado[v] == 0) cola.push(v);
     }
     if ((int)orden.size() < n) cout << "IMPOSSIBLE";
-    for (int x : orden) cout << x << " ";
+    else for (int x : orden) cout << x << " ";
     cout << "\n";
 }

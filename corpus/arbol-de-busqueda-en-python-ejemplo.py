@@ -10,6 +10,7 @@ entrada: |
 salida: |
   esta en 2 pasos
 ---"""
+# A la izquierda de cada nodo van los menores y a la derecha, los mayores. Para buscar uno se compara y se elige lado: en cada paso se descarta una rama entera.
 class Node:
     def __init__(self, key):
         self.key = key

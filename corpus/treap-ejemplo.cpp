@@ -15,6 +15,8 @@ entrada: |
 salida: |
   6 8
 --- */
+// Un árbol de búsqueda que se mantiene bajo gracias al azar: por val es de búsqueda, y por pri, un montículo. Con dos operaciones se hace todo: split parte el árbol en los
+// menores que k y los demás, y merge los vuelve a pegar.
 #include <bits/stdc++.h>
 using namespace std;
 

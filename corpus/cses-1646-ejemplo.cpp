@@ -15,6 +15,7 @@ salida: |
   11
   25
 --- */
+// pre[i]: lo que suman los i primeros. Un tramo es lo que hay hasta su final menos lo que hay antes de su principio: cada consulta es una resta.
 #include <bits/stdc++.h>
 using namespace std;
 

@@ -12,6 +12,7 @@ entrada: |
 salida: |
   1 2 3 4 5 7 8 9
 --- */
+// Se parte en dos, se ordena cada mitad (de la misma manera) y se mezclan: siempre sale el menor de los dos primeros. Como solo se parte log n veces, cuesta n · log n.
 #include <bits/stdc++.h>
 using namespace std;
 

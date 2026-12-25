@@ -13,6 +13,8 @@ entrada: |
 salida: |
   5
 ---"""
+# La ventana crece por la derecha. Si la que entra ya estaba dentro, se van quitando por la izquierda hasta que deje de estar. Ningún puntero vuelve atrás, así que en total
+# son 2n pasos.
 n = int(input())
 k = list(map(int, input().split()))
 vistos = set()

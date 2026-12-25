@@ -12,6 +12,7 @@ entrada: |
 salida: |
   NO
 ---"""
+# Lo último que se abre es lo primero que se tiene que cerrar: eso es una pila. Al cerrar, lo de arriba tiene que ser su pareja; y al final no puede quedar nada abierto.
 s = input()
 pareja = {")": "(", "]": "[", "}": "{"}
 stack = []

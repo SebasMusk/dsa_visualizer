@@ -14,6 +14,7 @@ entrada: |
 salida: |
   0 1 0 3 4 3 3 7
 --- */
+// Si delante de un número hay otro mayor o igual, ese ya no sirve a nadie más: se quita. En la pila quedan solo los que aún pueden ser respuesta, y arriba, el más cercano.
 #include <bits/stdc++.h>
 using namespace std;
 

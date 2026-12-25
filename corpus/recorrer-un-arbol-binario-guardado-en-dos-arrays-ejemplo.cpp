@@ -19,6 +19,7 @@ entrada: |
 salida: |
   4 2 7 5 1 3 6
 --- */
+// Los nodos van numerados, y dos arrays dicen qué hijos tiene cada uno: no hacen falta punteros. Primero todo lo de la izquierda, luego el nodo y luego lo de la derecha.
 #include <bits/stdc++.h>
 using namespace std;
 

@@ -14,6 +14,8 @@ entrada: |
 salida: |
   2
 --- */
+// dp[i][j]: lo que cuesta convertir las i primeras letras de una en las j primeras de la otra. La última letra se quita, se añade, se cambia o, si ya es igual, se deja
+// gratis.
 #include <bits/stdc++.h>
 using namespace std;
 

@@ -17,6 +17,8 @@ salida: |
   9 20
   4 15 7
 ---"""
+# El árbol viene en una lista: los hijos de i están en 2i + 1 y 2i + 2, y un - es que no hay nadie. Para recorrerlo por niveles, una cola: se saca un nodo y se meten sus
+# hijos detrás de los que ya esperaban.
 from collections import deque
 
 n = int(input())

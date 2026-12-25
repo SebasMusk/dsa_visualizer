@@ -19,6 +19,8 @@ entrada: |
 salida: |
   0 5 2 6 8
 ---"""
+# Se va fijando la distancia del que está más cerca de todos los que esperan: como no hay aristas negativas, ya no puede mejorar. El montículo da siempre el más cercano. Si
+# a uno se le ha mejorado después de entrar, lo que había dentro es viejo y se salta.
 import heapq
 import sys
 

@@ -23,6 +23,8 @@ salida: |
   4
   1 2 4 6
 --- */
+// El BFS mira primero a los que están a un paso, luego a los de dos… Cuando llega a uno por primera vez, ese es el camino más corto. Apuntando desde dónde se llegó a cada
+// uno, el camino sale volviendo desde el final.
 #include <bits/stdc++.h>
 using namespace std;
 

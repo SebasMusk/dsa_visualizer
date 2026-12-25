@@ -11,6 +11,8 @@ entrada: |
 salida: |
   1 2 3 3 5 6 9
 ---"""
+# De las dos listas se coge siempre el menor de los primeros y se engancha al final. No se copia nada: solo se cambian los punteros. El nodo 0 del principio es para no
+# tratar aparte al primero.
 class Node:
     def __init__(self, val, next=None):
         self.val = val

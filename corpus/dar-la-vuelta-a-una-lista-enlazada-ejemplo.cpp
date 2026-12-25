@@ -10,6 +10,7 @@ entrada: |
 salida: |
   5 1 4 1 3
 --- */
+// Se va nodo a nodo haciendo que cada uno apunte al de antes. Hay que apuntarse primero cuál era el siguiente (sig), porque al cambiar next se pierde.
 #include <bits/stdc++.h>
 using namespace std;
 

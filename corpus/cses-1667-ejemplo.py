@@ -22,6 +22,8 @@ salida: |
   4
   1 2 4 6
 ---"""
+# El BFS mira primero a los que están a un paso, luego a los de dos… parent hace dos cosas: dice quién está ya visto y desde dónde se llegó a él. El camino sale volviendo
+# desde el final.
 from collections import defaultdict, deque
 
 n, m = map(int, input().split())

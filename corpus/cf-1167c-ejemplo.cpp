@@ -16,6 +16,8 @@ entrada: |
 salida: |
   5 5 4 5 5 4 5 4 4
 --- */
+// Un grupo de amigos se pasa la noticia: todos acaban en el mismo conjunto. Basta unir a cada uno con el primero de su grupo; al final, cada persona se entera de lo mismo
+// que todo su conjunto, así que se responde con su tamaño.
 #include <bits/stdc++.h>
 using namespace std;
 

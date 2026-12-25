@@ -12,6 +12,8 @@ entrada: |
 salida: |
   8
 --- */
+// Cuanto más tiempo, más productos: si con x llega, con más también. Entonces la respuesta se busca por mitades, como en una lista ordenada, y solo hay que saber contar
+// cuántos se hacen en un tiempo dado.
 #include <bits/stdc++.h>
 using namespace std;
 
@@ -34,7 +36,7 @@ int main() {
     cin >> n >> t;
     k.resize(n);
     for (ll& x : k) cin >> x;
-    ll lo = 0, hi = 100, ans = -1;
+    ll lo = 0, hi = 100, ans = -1;              // en el juez, hasta 10^18
     while (lo <= hi) {
         ll mid = (lo + hi) / 2;
         if (llega(mid)) {

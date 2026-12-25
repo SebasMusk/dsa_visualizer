@@ -12,6 +12,7 @@ entrada: |
 salida: |
   44
 ---"""
+# Lo que se une pronto se paga muchas veces, así que primero se unen siempre los dos más pequeños. Un montículo los da enseguida, y lo que sale vuelve a entrar en él.
 from heapq import heapify, heappop, heappush
 
 n = int(input())

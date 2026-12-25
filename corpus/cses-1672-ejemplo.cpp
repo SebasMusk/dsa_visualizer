@@ -21,6 +21,8 @@ salida: |
   10
   5
 --- */
+// La distancia entre todas las parejas a la vez. Tras la vuelta k, d[i][j] es lo que se tarda pasando solo por ciudades de la 1 a la k: o no se pasa por k, o se va hasta
+// ella y de ella al final. El bucle de k tiene que ir fuera.
 #include <bits/stdc++.h>
 using namespace std;
 

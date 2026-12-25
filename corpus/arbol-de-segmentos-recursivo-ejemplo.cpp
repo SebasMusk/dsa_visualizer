@@ -17,6 +17,8 @@ salida: |
   21
   5
 --- */
+// Cada nodo guarda la suma de un tramo, y sus hijos, la de cada mitad. Una consulta baja solo por los nodos que se cortan con ella: el que cae entero dentro responde sin
+// bajar más. En cada nivel se miran cuatro como mucho.
 #include <bits/stdc++.h>
 using namespace std;
 

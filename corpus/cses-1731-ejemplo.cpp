@@ -19,6 +19,8 @@ entrada: |
 salida: |
   2
 --- */
+// dp[i]: de cuántas maneras se forma lo que va de i al final. Desde cada i se baja por el trie leyendo el texto: cada vez que ahí acaba una palabra, se suma lo que se puede
+// hacer con lo que queda. sig[u][c] es a qué nodo se va desde u con la letra c.
 #include <bits/stdc++.h>
 using namespace std;
 

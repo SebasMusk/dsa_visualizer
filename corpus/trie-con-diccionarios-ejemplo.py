@@ -10,6 +10,7 @@ entrada: |
 salida: |
   12
 ---"""
+# Un árbol con una letra en cada rama: las palabras que empiezan igual comparten el camino. Cada nodo es un diccionario {letra: nodo}, y $ marca dónde acaba una palabra.
 trie = {}
 for palabra in input().split():
     nodo = trie

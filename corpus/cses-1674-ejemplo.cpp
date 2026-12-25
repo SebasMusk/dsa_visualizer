@@ -13,6 +13,7 @@ entrada: |
 salida: |
   6 1 3 0 0 0 0
 --- */
+// Los subordinados de uno son los suyos directos, más los que tenga cada uno de ellos. Se le pregunta primero a los de abajo: por eso se suma al volver de cada llamada.
 #include <bits/stdc++.h>
 using namespace std;
 

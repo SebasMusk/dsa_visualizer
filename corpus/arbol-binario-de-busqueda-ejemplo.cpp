@@ -11,6 +11,8 @@ entrada: |
 salida: |
   20 30 35 40 50 60 70 80
 --- */
+// A la izquierda de cada nodo van los menores y a la derecha, los demás. Para meter uno se baja desde la raíz, eligiendo lado, hasta dar con un hueco. Y recorriendo
+// izquierda, nodo, derecha salen en orden.
 #include <bits/stdc++.h>
 using namespace std;
 
