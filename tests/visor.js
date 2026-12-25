@@ -15,11 +15,11 @@ const Visor = vm.runInContext('Visor', mundo);
 
 // Un lienzo que no pinta: apunta lo que le piden y se queja de las coordenadas imposibles.
 class Falso {
-  constructor(W, H) { this.W = W; this.H = H; this.n = 0; this.mal = []; this.nodos = []; this.aristas = []; }
+  constructor(W, H) { this.W = W; this.H = H; this.n = 0; this.mal = []; this.nodos = []; this.aristas = []; this.textos = []; }
   ve(id, o) { this.n++; for (const [k, v] of Object.entries(o)) if (v === undefined || typeof v === 'number' && !Number.isFinite(v) || /NaN|undefined|Infinity/.test(String(v))) this.mal.push(id + '.' + k + ' = ' + v); }
   pon(tag, id, a, txt) { this.ve(id, a); if (txt !== undefined) this.ve(id, {txt}); }
   rect(id, x, y, w, h, relleno, mas) { this.ve(id, {x, y, w, h, relleno, ...mas}); if (y + h > this.H + 1 || x < -1 || x + w > this.W + 1) this.mal.push(id + ' se sale'); }
-  texto(id, x, y, txt, color, mas) { this.ve(id, {x, y, txt, color, ...mas}); }
+  texto(id, x, y, txt, color, mas) { this.ve(id, {x, y, txt, color, ...mas}); if (id[0] === 'v') this.textos.push(String(txt)); }
   linea(id, x1, y1, x2, y2, color, mas) { this.ve(id, {x1, y1, x2, y2, color, ...mas}); }
   capa() { return null; }
   aviso(txt) { this.ve('aviso', {txt}); }
@@ -59,6 +59,7 @@ for (const [nombre, traza] of process.argv[2] === '--dibujos' ? [] : Object.entr
       d.pinta(L, q.valor, ctx);
       r.usados[q.tipo] = (r.usados[q.tipo] || 0) + 1; r.pintado += L.n; r.choques += choques(L.nodos);
       if (i === pasos.length - 1 && L.nodos.length) (r.redes = r.redes || {})[q.nombre] = L.aristas.map(e => e.a + '>' + e.b + (e.texto ? ' ' + e.texto : '') + (e.tenue ? ' …' : ''));      // con qué acaba
+      if (i === pasos.length - 1 && L.textos.length) (r.textos = r.textos || {})[q.nombre] = L.textos;
       for (const m of L.mal.slice(0, 2)) r.mal.push('paso ' + i + ', ' + q.nombre + ' (' + q.tipo + ', ' + W + ' px): ' + m);
     } catch (e) { r.mal.push('paso ' + i + ', ' + q.nombre + ' (' + q.tipo + '): ' + e.stack.split('\n').slice(0, 3).join(' ')); }
     if (r.mal.length > 6) break;

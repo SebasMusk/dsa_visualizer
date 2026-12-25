@@ -33,8 +33,8 @@ function tinta(fondo) {
 const FAMOSOS = {'2147483647': 'INT_MAX', '-2147483648': 'INT_MIN', '1061109567': '0x3f…', '9223372036854775807': 'LL_MAX', '-9223372036854775808': 'LL_MIN', '4557430888798830399': '0x3f…'};
 function numero(s) {
   if (s.length < 6) return s;
-  const m = /^(-?\d{1,2}?)(0{5,})$/.exec(s);
-  return FAMOSOS[s] || (m ? m[1] + 'e' + m[2].length : s);
+  const m = /^(-?)(\d{1,2}?)(0{5,}?)([1-9]\d?|)$/.exec(s);                  // 1000000006 → 1e9+6: lo que sale tanto al trabajar módulo un primo
+  return FAMOSOS[s] || (m ? m[1] + m[2] + 'e' + (m[3] + m[4]).length + (m[4] && (m[1] || '+') + m[4]) : s);
 }
 function texto(v) {                         // un valor dentro de una celda
   if (typeof v === 'number') return Number.isInteger(v) ? numero(String(v)) : String(+v.toPrecision(4));

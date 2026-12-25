@@ -215,6 +215,11 @@ class Dibujos(unittest.TestCase):
             with self.subTest(k):
                 self.assertEqual((r["tabla"], r["mal"]), (espera[k], []))
 
+    def test_numeros_largos(self):
+        """Lo que sale al trabajar módulo un primo, y los infinitos, se leen enteros."""
+        r = dibuja({"t": trazar("python", "MOD = 10**9 + 7\na = [[MOD - 1, 5 * 10**8 + 4], [837261512, 4 * 10**18]]\nb = [-MOD, 10**5, 6800000, 1000001, 99]\nprint(a[0][1], b[2])\n")})["t"]
+        self.assertEqual(r["textos"], {"a": ["1e9+6", "5e8+4", "837261512", "4e18"], "b": ["-1e9-7", "1e5", "68e5", "1e6+1", "99"]})
+
     def test_a_que_nodo_lleva(self):
         """En las llamadas, de un puntero se dice qué hay en su nodo, y las letras de un trie se leen."""
         trazas = {"python": trazar("python", """
