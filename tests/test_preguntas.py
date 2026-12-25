@@ -87,6 +87,14 @@ int main() {
         veces = Counter(x[0] for x in self.pregunta("cpp", codigo, "3 5\n2 3\n1 2\n3 4\n", "mal"))
         self.assertEqual((veces["if (j >= p[i - 1])"], veces["dp[i][j] = max(dp[i][j], dp[i - 1][j - p[i - 1]] + v[i - 1]);"]), (6, 6))
 
+    def test_devuelve_varios(self):
+        """Si devuelve una pareja o un struct de números, se contestan todos, sin paréntesis ni nada."""
+        q = self.pregunta("python", "def parte(a, b):\n    return a // b, a % b\nfor k in (17, 23, 9):\n    c, r = parte(k, 5)\n")
+        self.assertEqual([x for x in q if x[1] == "devuelve"], [["return a // b, a % b", "devuelve", f"parte(a={a}, b=5)", vale] for a, vale in ((23, "4 3"), (9, "1 4"))])
+        if not falta():
+            q = self.pregunta("cpp", H + "struct P { int x, y; };\nP resta(P a, P b) { return {a.x - b.x, a.y - b.y}; }\nint main() {\n    P o{0, 0};\n    for (int i = 1; i < 4; i++)\n        o = resta(o, {i, 2});\n}\n")
+            self.assertEqual([x[2:] for x in q if x[1] == "devuelve"], [["resta(a={-1,-2}, b={2,2})", "-3 -4"], ["resta(a={-3,-4}, b={3,2})", "-6 -6"]])
+
     def test_acierta(self):
         """Lo que se da por bueno: da igual cómo se separe, y las comillas."""
         casos = [([7], "7", True), ([7], " 7 ", True), ([7], "+7", True), ([7], "8", False), ([7], "", False), ([7], "siete", False), ([-3], "−3", True), ([-3], "-3", True), ([-3], "3", False),

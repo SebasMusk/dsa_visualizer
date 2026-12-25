@@ -603,6 +603,20 @@ std::string recorta(const std::string& v) {      // lo que cabe en el texto de u
   while (k < v.size() && k && ((unsigned char)v[k] & 0xC0) == 0x80) --k;
   return k < v.size() ? v.substr(0, k) + "…" : v;
 }
+std::string sin_nombres(const std::string& v) {      // {"x":3,"y":1} → {3,1}
+  std::string o, abiertos;
+  bool clave = false;                    // lo que viene es el nombre de un campo
+  for (size_t i = 0; i < v.size(); ++i) {
+    const size_t ini = i;
+    if (v[i] == '"') while (++i < v.size() && v[i] != '"') if (v[i] == '\\') ++i;
+    if (clave) { clave = false; ++i; continue; }        // y sus dos puntos
+    o.append(v, ini, i + 1 - ini);
+    if (v[ini] == '{' || v[ini] == '[') abiertos += v[ini];
+    else if ((v[ini] == '}' || v[ini] == ']') && !abiertos.empty()) abiertos.pop_back();
+    clave = (v[ini] == '{' && v[ini + 1] != '}') || (v[ini] == ',' && abiertos.back() == '{');
+  }
+  return recorta(o);
+}
 bool dentro_de_funcion() { return marcos().size() > 1 && !traza().acabada; }
 void sale(int linea, const std::string& valor, int ret, const std::string& nodo) {
   Marco& m = marcos().back(); m.sale = true;
@@ -614,20 +628,29 @@ void sale(int linea, const std::string& valor, int ret, const std::string& nodo)
 vz_frame::vz_frame(const char* n) : fin((const char*)__builtin_frame_address(1)) { marcos().push_back({n}); args = vivas().size(); }
 void vz_frame::vz_entra(int linea) {
   if (!dentro_de_funcion()) return;
-  std::string x = std::string(marcos().back().nombre) + '(', v, nombres;
+  std::string x = std::string(marcos().back().nombre) + '(', v, nombres, objeto, campos;
+  auto cierra = [&] { if (campos.find_first_not_of("…,") != std::string::npos) x += "={" + campos + '}'; objeto.clear(); campos.clear(); };
   for (size_t i = args; i < vivas().size(); ++i) {
     vivas()[i].de = PARAMETRO;
     const Viva e = vivas()[i];
     con_coma(nombres); esc(nombres, e.nombre);
-    if (x.size() >= 90) continue;
+    if (x.size() + campos.size() >= 90) continue;
+    v.clear(); quedan = 12;
+    if (const size_t punto = e.nombre.find('.'); punto != std::string::npos) {      // un struct llega campo a campo: a={3, 1}
+      if (e.nombre.compare(0, punto, objeto) || objeto.empty()) { cierra(); if (i > args) x += ", "; objeto = e.nombre.substr(0, punto); x += objeto; }
+      con_coma(campos);
+      if (e.suelta && strcmp(e.tipo, "iter") && strcmp(e.tipo, "ptr") && e.fn(v, e.p)) campos += recorta(v); else campos += "…";
+      continue;
+    }
+    cierra();
     if (i > args) x += ", ";
     x += e.nombre;
     if (!e.suelta) continue;
-    v.clear(); quedan = 12;
     if (!strcmp(e.tipo, "iter")) continue;
     if (!strcmp(e.tipo, "ptr")) { const void* q; memcpy(&q, e.p, sizeof q); if (!q) x += "=nullptr"; }
     else if (e.fn(v, e.p)) { x += '='; x += recorta(v); }
   }
+  cierra();
   marcos().back().texto = x + ')';
   const std::string s = llamada("entra", x + ')', -1, nombres.empty() ? "" : ",\"args\":[" + nombres + "]");
   paso(linea, s.c_str());

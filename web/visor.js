@@ -423,7 +423,7 @@ function pintaVariables(p, prev) {
     const b = document.createElement('span');
     b.className = 'badge';
     let h = '<span class="bk">' + esc(k) + '</span><span class="beq">' + (esRef(v) ? ' → ' : typeof v === 'string' && v.startsWith('→ ') && info(k).tipo !== 'str' ? ' ' : ' = ') + '</span><span class="bv">' + esc(esRef(v) ? nombreNodo(v) : valorSuelto(v, info(k).tipo)) + '</span>' + (info(k).bits && esEntero(v) && v >= 0 ? '<span class="bprev"> = ' + v.toString(2).padStart(4, '0') + '₂</span>' : '');
-    if (prev && k in prev.vars && !p.sinCambio.has(k) && !igual(prev.vars[k], v)) {
+    if (prev && k in prev.vars && v !== NADA && !p.sinCambio.has(k) && !igual(prev.vars[k], v)) {
       b.classList.add('bchg');
       if (prev.vars[k] !== NADA && !(prev.vars[k] && typeof prev.vars[k] === 'object')) h += ' <span class="bprev">(antes <s>' + esc(valorSuelto(prev.vars[k])) + '</s>)</span>';
     }

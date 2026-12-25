@@ -35,11 +35,11 @@ function hay(i, {pasos, estados, codigo, py, mira, ve, bits}) {
   }
   const c = q.llamada, linea = codigo[(q.tras || 0) - 1] || '';
   if (c) {
-    const dice = codigo[p.linea - 1] || '';
-    if (c.tipo === 'sale' && c.valor !== undefined && /\breturn\b/.test(dice) && !/\breturn\s*(?:[-\w.]+|'.'|"[^"]*")\s*;?\s*(?:[#/].*)?$/.test(dice)) pon('devuelve', p.linea, respuesta([deTexto(c.valor)]), {que: p.llamada.texto.split(' → ')[0]});
+    const dice = Lupa.sinComentario(codigo[p.linea - 1] || '', py);
+    if (c.tipo === 'sale' && c.valor !== undefined && /\breturn\b/.test(dice) && !/\breturn\s*(?:[-\w.]+|'.'|"[^"]*")\s*;?\s*$/.test(dice)) pon('devuelve', p.linea, respuesta(variosDe(c.valor)), {que: p.llamada.texto.split(' → ')[0]});
     return res;
   }
-  const saca = SACA.exec(linea.replace(py ? /#.*/ : /\/\/.*/, ''));
+  const saca = SACA.exec(Lupa.sinComentario(linea, py));
   if (saca) {
     const a = p.previo >= 0 ? estados[p.previo] : null, de = saca[2] || saca[3], nombres = saca[1].match(/\w+/g), antes = a && a.vars[de];
     if (nombres.some(n => n in (q.cambia || {})) && nombres.every(n => n in p.vars) && !(Array.isArray(antes) && antes.length < 2)) pon('saca', q.tras, respuesta(nombres.map(n => p.vars[n])), {que: de});
@@ -54,6 +54,9 @@ function deTexto(t) {
   if (typeof t !== 'string') return t;
   return /^-?\d{1,15}$/.test(t) ? +t : /^(?:true|True)$/.test(t) ? true : /^(?:false|False)$/.test(t) ? false : t.replace(/^(['"])(.*)\1$/, '$2');
 }
+
+/** Una pareja, una tupla o un struct pequeño, «[3,1]», «(3, 1)» o «{3,1}», son varios números. */
+const variosDe = t => /^[[({]-?\d{1,15}(?:, ?-?\d{1,15}){0,3}[\])}]$/.test(t) ? t.slice(1, -1).split(',').map(Number) : [deTexto(t)];
 
 /** Un examen: lleva la cuenta de lo que se ha preguntado y de lo que ya se sabe. */
 function examen(dime) {

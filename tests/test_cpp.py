@@ -174,6 +174,23 @@ cout << menor(0, 1) << nombre(3) << copia().size() << fija() << *solo(4) << fib(
         sale = [p["llamada"]["texto"] for p in t["pasos"] if (p.get("llamada") or {}).get("tipo") == "sale"]
         self.assertEqual(sale, ["sitio(i=0)", "menor(i=0, j=1) → false", 'nombre(i=3) → "n3"', "copia() → [7,1,2]", "fija() → 5", "solo(i=4)", "fib(n=1) → 1", "fib(n=0) → 0", "fib(n=2) → 1"])
 
+    def test_structs_en_las_llamadas(self):
+        """Uno pequeño se escribe con sus valores, al recibirlo y al devolverlo; de uno grande, solo los números que lleve sueltos."""
+        t = trazar("cpp", H + """struct P { long long x, y; };
+struct Con { P p; int k; };
+struct Grande { vector<int> v; int n; };
+P resta(P a, P b) { return {a.x - b.x, a.y - b.y}; }
+int k(const Con& c, int m) { return c.k + m; }
+Grande crea(int n) { Grande g; g.v.assign(n, 1); g.n = n; return g; }
+int mide(const Grande& g) { return g.v.size(); }
+int main() {
+auto suma = [](P a, P b) { return P{a.x + b.x, a.y + b.y}; };
+cout << resta({5, 1}, {2, 3}).y << k({{1, 2}, 4}, 1) << mide(crea(3)) << suma({1, 2}, {3, 4}).x;
+}""")
+        self.assertEqual((t["error"], t["salida"]), (None, "-2534"))
+        sale = [p["llamada"]["texto"] for p in t["pasos"] if (p.get("llamada") or {}).get("tipo") == "sale"]
+        self.assertEqual(sale, ["resta(a={5,1}, b={2,3}) → {3,-2}", "k(c={1,2,4}, m=1) → 5", "crea(n=3)", "mide(g={…,3}) → 3", "suma(a={1,2}, b={3,4}) → {4,6}"])
+
     def test_declarar_sin_valor_no_es_un_paso(self):
         t = trazar("cpp", H + "int main() {\nint n;\ncin >> n;\nlong long total;\ntotal = 0;\nint a = 1, b;\nvector<int> v;\nfor (int i = 0; i < n; i++) {\nint x;\ncin >> x;\ntotal += x + a;\n}\n}", "1\n4\n")
         self.assertEqual([p["tras"] - 2 for p in t["pasos"][:-1]], [3, 5, 6, 7, 8, 10, 11])

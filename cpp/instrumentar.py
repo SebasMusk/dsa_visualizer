@@ -291,8 +291,16 @@ class Instrumentador:
         """Tipo con el que se puede envolver el return, o None si es mejor no tocarlo."""
         return None if c.kind in (K.CONSTRUCTOR, K.DESTRUCTOR) else self.se_envuelve(c.result_type)
 
-    @staticmethod
-    def se_envuelve(t) -> Optional[str]:
+    def es_poca_cosa(self, t) -> bool:
+        """Un struct del programa que solo lleva unos pocos números: copiarlo es inofensivo y cabe escrito, {3, 1}."""
+        d = t.get_declaration()
+        if d.kind not in STRUCTS or not d.location.file or d.location.file.name != self.ruta or "(" in t.spelling or d.semantic_parent.kind in FUNCIONES:
+            return False
+        campos = list(t.get_fields())
+        return 0 < len(campos) <= 5 and all(c.type.get_canonical().kind in NUMEROS and not c.is_bitfield() for c in campos) and \
+            not any(h.kind == K.CXX_BASE_SPECIFIER or h.kind == K.CONSTRUCTOR and (h.is_copy_constructor() or h.is_move_constructor()) for h in d.get_children())
+
+    def se_envuelve(self, t) -> Optional[str]:
         canon = t.get_canonical()
         if canon.kind in NUMEROS or canon.spelling in ("std::string", "std::basic_string<char>"):
             return canon.spelling if canon.kind != TK.ENUM else t.spelling
@@ -301,6 +309,8 @@ class Instrumentador:
         if re.fullmatch(r"std::pair<[\w ]+, [\w ]+>", canon.spelling):
             return canon.spelling
         if canon.spelling.startswith("std::vector<") and not set(re.findall(r"\w+", canon.spelling)) - LISTAS:
+            return canon.spelling
+        if canon.kind == TK.RECORD and self.es_poca_cosa(canon):
             return canon.spelling
         if canon.kind == TK.UNEXPOSED and re.fullmatch(r"\w+", t.spelling) and t.spelling != "auto":      # T, en una plantilla
             return t.spelling
