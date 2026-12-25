@@ -7,7 +7,7 @@ nivel: 3
 autor: ejemplo
 vistas:
   adj: grafo  # 2d_desigual fila_crece list recorre_fila vecinos
-  padre: lista  # 1d list salta
+  sube: rejilla  # 2d dos_indices list
   hondo: lista  # 1d list
   pasa: lista  # 1d cuenta list
 entrada: |
@@ -28,28 +28,31 @@ salida: |
 #include <bits/stdc++.h>
 using namespace std;
 
-int n, q;
-vector<vector<int>> adj;
-vector<int> padre, hondo, pasa;
+int n, q, LOG;
+vector<vector<int>> adj, sube;              // sube[j][u]: el antepasado de u que está 2^j más arriba
+vector<int> hondo, pasa;
 
 void dfs(int u, int p) {
-    padre[u] = p;
+    sube[0][u] = p;
     hondo[u] = hondo[p] + 1;
+    for (int j = 1; j < LOG; j++) sube[j][u] = sube[j - 1][sube[j - 1][u]];
     for (int v : adj[u])
         if (v != p) dfs(v, u);
 }
 
-int lca(int a, int b) {                     // de uno en uno; con saltos de potencias de 2 sería más rápido
-    while (a != b) {
-        if (hondo[a] < hondo[b]) swap(a, b);
-        a = padre[a];
-    }
-    return a;
+int lca(int a, int b) {
+    if (hondo[a] < hondo[b]) swap(a, b);
+    for (int j = LOG - 1; j >= 0; j--)
+        if (hondo[a] - (1 << j) >= hondo[b]) a = sube[j][a];
+    if (a == b) return a;
+    for (int j = LOG - 1; j >= 0; j--)
+        if (sube[j][a] != sube[j][b]) a = sube[j][a], b = sube[j][b];
+    return sube[0][a];
 }
 
 void acumula(int u) {
     for (int v : adj[u]) {
-        if (v == padre[u]) continue;
+        if (v == sube[0][u]) continue;
         acumula(v);
         pasa[u] += pasa[v];
     }
@@ -57,8 +60,9 @@ void acumula(int u) {
 
 int main() {
     cin >> n >> q;
+    LOG = __lg(n) + 1;                      // más de n niveles no hay
     adj.resize(n + 1);
-    padre.resize(n + 1);
+    sube.assign(LOG, vector<int>(n + 1));
     hondo.resize(n + 1);
     pasa.resize(n + 1);
     for (int i = 1; i < n; i++) {
@@ -75,7 +79,7 @@ int main() {
         pasa[a]++;
         pasa[b]++;
         pasa[c]--;
-        pasa[padre[c]]--;
+        pasa[sube[0][c]]--;
     }
     acumula(1);
     for (int u = 1; u <= n; u++) cout << pasa[u] << " ";
