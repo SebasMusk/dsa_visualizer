@@ -1,6 +1,6 @@
 /* Nodos unidos por punteros (listas enlazadas, árboles, treaps, tries) y tries guardados en una matriz. */
 {
-const {RC, BASE, ARISTA, igual, texto, corta} = Visor.util;
+const {RC, BASE, ARISTA, igual, texto, corta, activos, evalua} = Visor.util;
 const VUELTA = /^(p|pa|par|parent|padre|father|up|prev|ant|anterior|link|fail|suf|suffix|sufl|enlace|back)$/i;     // no marcan la forma del dibujo
 const IZQ = /^(l|lc|left|izq|izquierda|hi)$/i, DER = /^(r|rc|right|der|derecha|hd)$/i;
 const DATO = ['val', 'value', 'valor', 'key', 'clave', 'x', 'v', 'data', 'dato', 'info', 'ch', 'c', 'name', 'nombre', 'id', 'num'];
@@ -19,6 +19,32 @@ function campos(n) {                          // separa los datos de los puntero
   }
   datos.sort((a, b) => (DATO.indexOf(a[0]) + 1 || 99) - (DATO.indexOf(b[0]) + 1 || 99));
   return {datos, hijos, vuelta};
+}
+
+// Una lista de cabezas: cada casilla lleva a una lista enlazada, como en una tabla hash con cadenas o en los vecinos de
+// cada vértice. Se dibuja la tabla de arriba abajo, y cada cadena hacia la derecha.
+const objeto = x => x !== null && typeof x === 'object' && !Array.isArray(x);
+const cabeza = x => esRef(x) ? String(x['@']) : objeto(x) ? cabeza(Object.values(x).find(esRef)) : null;
+const cabe = x => x === null || esRef(x) || objeto(x) && Object.values(x).filter(y => y === null || esRef(y)).length === 1;      // Node* t[N], o struct {Node* cabeza;} t[N]
+const FILAS = 12;
+function conTabla(nodos, vars, hijosDe, ids, W, w, h) {
+  const hay = Object.entries(vars).filter(([, v]) => Array.isArray(v) && v.length > 1 && v.every(cabe) && v.some(x => nodos[cabeza(x)]));
+  if (hay.length !== 1) return null;
+  const [nombre, v] = hay[0], visto = new Set(), pos = new Map(), filas = [], ancho = Math.max(30, 14 + 8 * String(v.length - 1).length), paso = h + 10;
+  let larga = 0;
+  for (let i = 0; i < v.length; i++) {
+    const lleva = cabeza(v[i]), y = 30 + h / 2 + filas.length * paso;
+    if (lleva === null && v.length > FILAS) continue;                  // de una tabla grande, solo las casillas con algo
+    if (visto.has(lleva)) return null;                                 // dos casillas llevan a la misma cadena: no es esto
+    let n = 0;
+    for (let k = lleva; k && nodos[k] && !visto.has(k); k = hijosDe(k)[0]) { visto.add(k); pos.set(k, {x: 74 + ancho + w / 2 + n++ * (w + 34), y}); }
+    larga = Math.max(larga, n);
+    filas.push({i, lleva, x: 44 + ancho / 2, y});
+  }
+  const caben = Math.floor((W - 74 - ancho) / (w + 34)), otros = ids.filter(i => !visto.has(i));
+  otros.forEach((k, j) => pos.set(k, {x: 74 + ancho + w / 2 + j % caben * (w + 34), y: 44 + h / 2 + (filas.length + Math.floor(j / caben)) * paso}));      // los que aún no cuelgan de ninguna
+  const alto = 44 + (filas.length + (otros.length ? Math.ceil(otros.length / caben) : 0)) * paso;
+  return larga > caben || alto > 520 ? null : {nombre, filas, ancho, E: {pos, alto}};
 }
 
 function disposicion(nodos, vars, W) {
@@ -43,6 +69,8 @@ function disposicion(nodos, vars, W) {
     cajas[i] = L; filas = Math.max(filas, L.length); w = Math.max(w, ...L.map((t, j) => 14 + t.length * (j ? 6.8 : 8)));
   }
   const h = 14 * filas + 14, hijosDe = i => C[i].hijos.map(x => x[1]).filter(x => x !== null && nodos[x]);
+  const tabla = enlazada && simples.size ? conTabla(nodos, vars, hijosDe, ids, W, w, h) : null;
+  if (tabla) return {ids, C, ref, cajas, w, h, E: tabla.E, enlazada, binario: false, tabla};
   let raices = ids.filter(i => !entrantes.has(i));
   const bloques = [], visto = new Set();
   const pon = i => {
@@ -61,15 +89,25 @@ function disposicion(nodos, vars, W) {
 
 Visor.dibujo({id: 'nodos', nombre: 'Nodos', entero: true, interno: true, vale: () => false,
   alto(v, W, inf, ctx) { return Object.keys(v).length > 90 ? 90 : Math.max(96, disposicion(v, ctx.vars, W).E.alto); },
-  pinta(L, v, {vars, prev}) {
+  pinta(L, v, {vars, prev, paso, infoDe}) {
     if (Object.keys(v).length > 90) return L.aviso('Son ' + Object.keys(v).length + ' nodos: demasiados para dibujarlos.');
-    const {ids, C, ref, cajas, w, h, E, enlazada, binario} = disposicion(v, vars, L.W), aristas = [], ida = new Set();
+    const {ids, C, ref, cajas, w, h, E, enlazada, binario, tabla} = disposicion(v, vars, L.W), aristas = [], ida = new Set(), celdas = [];
+    if (tabla) {
+      const indices = (infoDe && infoDe(tabla.nombre) || {}).indices, quien = {};
+      for (const n of activos(indices, paso)) { const k = evalua(n, paso); if (Number.isInteger(k)) (quien[k] = quien[k] || []).push(n); }
+      L.texto('tabla', 44 + tabla.ancho / 2, 18, tabla.nombre, RC.frontier, {'font-size': 12, 'font-weight': 700});
+      for (const {i, lleva, x, y} of tabla.filas) {
+        celdas.push({id: 'c' + i, x, y, w: tabla.ancho, h: Math.min(h, 28), texto: i, relleno: '#24242e', borde: quien[i] ? '#fff' : '#4a4a63', etiqueta: (quien[i] || []).join(','), sitio: 'i'});
+        if (lleva !== null && v[lleva]) aristas.push({id: 'c' + i, a: 'c' + i, b: lleva, flecha: true});
+      }
+      for (const k in ref) if (!(ref[k] = ref[k].filter(n => !n.startsWith(tabla.nombre + '['))).length) delete ref[k];
+    }
     for (const i of ids) for (const [k, x, campo] of C[i].hijos) if (x !== null && v[x]) { ida.add(x + '>' + i); aristas.push({id: i + k + x, a: i, b: x, flecha: true, texto: campo && (enlazada || binario) ? '' : k}); }
     for (const i of ids) for (const [k, x] of C[i].vuelta) if (v[x] && !ida.has(i + '>' + x)) aristas.push({id: i + k + x, a: i, b: x, flecha: true, tenue: true, curva: 26});
-    L.red(ids.map(i => {
+    L.red(celdas.concat(ids.map(i => {
       const a = prev && prev.nodos[i], cambia = prev && (!a || a !== v[i] && !igual(a, v[i]));
       return {id: i, ...E.pos.get(i), w, h, lineas: cajas[i], relleno: cambia ? RC.updated : BASE, borde: ref[i] ? RC.frontier : undefined, etiqueta: (ref[i] || []).join(', '), lado: true};
-    }), aristas);
+    })), aristas);
   }});
 
 // ── Trie en una lista: t[nodo][letra] = siguiente nodo ────────────────────────

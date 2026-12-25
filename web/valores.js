@@ -22,7 +22,7 @@ function breve(v, ctx, max = 26, n = 0, par = false) {
   if (v === null) return ctx.py ? 'None' : 'nullptr';
   if (typeof v === 'boolean') return ctx.py ? v ? 'True' : 'False' : String(v);
   if (typeof v === 'number') return ctx.numero(String(v));
-  if (typeof v === 'string') return v === NADA || /^(-?\d{16,}|-?∞|NaN|…)$/.test(v) ? ctx.numero(v) : "'" + corta(v, max - 2) + "'";
+  if (typeof v === 'string') return v === NADA || /^(-?\d{16,}|-?∞|NaN|…)$/.test(v) ? ctx.numero(v) : /^((memoria )?liberada|→ .*)$/.test(v) ? corta(v, max) : "'" + corta(v, max - 2) + "'";
   if (esRef(v)) return nombre(v, ctx);
   if (Array.isArray(v)) {
     if (!v.length) return '[ ]';
@@ -63,8 +63,8 @@ const BOLSAS = ['set', 'heap', 'deque', 'stack'], DE_PARES = [...BOLSAS, 'tuple_
 const esSuelta = v => v === null || typeof v !== 'object' || esRef(v);
 function entera(que, v, inf, ctx, max = 30) {
   if (inf.bits && Number.isInteger(v) && v >= 0) return {que, op: '=', v: v.toString(2) + '₂', de: 'suelta'};
-  const tupla = inf.tipo === 'tuple' || !inf.tipo && plana(v), puntero = v === null || esRef(v) || inf.tipo === 'ptr';
-  return {que, op: puntero ? '→' : '=', v: puntero && typeof v === 'string' ? v : tupla ? dentro(v, ctx, max, true) : breve(v, ctx, max, inf.n, DE_PARES.includes(inf.tipo)), de: esSuelta(v) || tupla ? 'suelta' : 'entera'};
+  const tupla = inf.tipo === 'tuple' || !inf.tipo && plana(v), puntero = v === null || esRef(v) || inf.tipo === 'ptr' || inf.tipo === 'iter';
+  return {que, op: puntero ? '→' : '=', v: puntero && typeof v === 'string' ? v.replace(/^→ /, '') : tupla ? dentro(v, ctx, max, true) : breve(v, ctx, max, inf.n, DE_PARES.includes(inf.tipo)), de: esSuelta(v) || tupla ? 'suelta' : 'entera'};
 }
 function cambios(que, a, b, inf, ctx) {
   const todo = [entera(que, a, inf, ctx)], par = DE_PARES.includes(inf.tipo);
@@ -129,9 +129,9 @@ function apunta(traza, pasos, info, numero) {
   const pon = (l, i, c) => { if (l) { if (!lineas.has(l)) lineas.set(l, []); lineas.get(l).push({i, ...c}); } };
   const comoAhi = (n, l) => llamada(n, traza.codigo[l - 1] || '', info(n).alias || []);
   traza.pasos.forEach((q, i) => {
-    const p = pasos[i], antes = i ? pasos[i - 1] : {vars: {}, nodos: {}, salida: 0}, ctx = {py, nodos: p.nodos, vars: p.vars, numero}, c = q.llamada, args = c && c.args || [], ya = new Set([...args, ...q.vuelven || [], 'self']);
+    const p = pasos[i], antes = i ? pasos[i - 1] : {vars: {}, nodos: {}, salida: 0}, ctx = {py, nodos: p.nodos, vars: p.vars, numero}, c = q.llamada, args = c && c.args || [], ya = new Set([...args, ...q.vuelven || [], 'self', 'this']);
     for (const [l, si] of q.si || []) pon(l, i, {que: '', op: '?', v: si ? '✓' : '✗', de: 'si'});
-    if (c && c.tipo === 'entra') for (const n of args) if (n in p.vars && p.vars[n] !== NADA && n !== 'self') pon(p.linea, i, entera(n, p.vars[n], info(n), ctx, 20));
+    if (c && c.tipo === 'entra') for (const n of args) if (n in p.vars && p.vars[n] !== NADA && n !== 'self' && n !== 'this') pon(p.linea, i, entera(n, p.vars[n], info(n), ctx, 20));
     if (c && c.valor !== undefined) pon(p.linea, i, {que: '', op: '→', v: esRef(c.valor) ? nombre(c.valor, ctx) : c.valor, de: 'da'});
     if (!q.tras) return;
     for (const [n, v] of Object.entries(q.cambia || {})) {

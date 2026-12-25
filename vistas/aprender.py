@@ -203,11 +203,14 @@ def completa(traza: Dict[str, Any], usos: Dict[str, Uso], consejero: Optional[Co
                 valores[n].add(v)
     quietas = {n for n, v in valores.items() if len(v) < 2}
     c = consejero or Consejero()
+    for n, u in propios.items():
+        if n not in ms and variables[n].get("tipo") == "list" and not variables[n].get("suelta"):      # una lista de punteros sale con sus nodos, pero también se recorre
+            variables[n]["indices"] = {k: _junta(r) for k, r in sorted(u.senala(quietas)["indices"].items())}
     for n, m in ms.items():
         d, u = variables[n], propios.get(n)
         s = senales(d, u, m)
         d.update(c.propone(n, d.get("clase", ""), s, u))
-        gemela = n.startswith("self.") and any(k != n and k.split(".")[-1] == n[5:] and variables[k].get("clase") == d.get("clase") for k in ms)
+        gemela = n.startswith(("self.", "this.")) and any(k != n and k.split(".")[-1] == n[5:] and variables[k].get("clase") == d.get("clase") for k in ms)
         if not gemela:                        # self.parent, mientras se construye, es el mismo dsu.parent de después
             d["senales"] = s
         if u:

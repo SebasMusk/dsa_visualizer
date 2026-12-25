@@ -89,15 +89,16 @@ Visor.dibujo({id: 'pila', nombre: 'Pila', indices: true, vale: plana,
 
 // Alturas: histogramas, ordenaciones, ventanas.
 Visor.dibujo({id: 'barras', nombre: 'Barras', indices: true,
-  vale: v => Array.isArray(v) && v.length > 1 && v.length <= 80 && v.every(x => typeof x === 'number'), alto: () => 170,
+  vale: v => Array.isArray(v) && v.length > 1 && v.length <= 80 && v.every(x => typeof x === 'number' || x === '¿?'), alto: () => 170,
   pinta(L, v, ctx) {
-    const {hl, info} = ctx;
+    const {hl, info} = ctx, crudo = v;
+    v = v.map(x => typeof x === 'number' ? x : 0);
     info.tope = Math.max(info.tope || 1, ...v.map(Math.abs));
     const cw = Math.min(56, (L.W - 12) / v.length), x0 = (L.W - cw * v.length) / 2, H = 112;
     v.forEach((y, i) => {
       const r = papel(hl, i), fondo = r && r !== 'current' ? RC[r] : CELDA, h = Math.max(2, Math.abs(y) / info.tope * H), x = x0 + i * cw;
       L.rect('r' + i, x + 1, 18 + H - h, cw - 3, h, y < 0 ? '#c2517a' : fondo, {rx: 2, ...(tienePapel(hl, i, 'current') ? {stroke: RC.frontier, 'stroke-width': 3} : {})});
-      if (cw >= 20) L.texto('v' + i, x + cw / 2 - 1, 13 + H - h, corta(texto(y), Math.floor(cw / 7)), '#d4d4d4');
+      if (cw >= 20) L.texto('v' + i, x + cw / 2 - 1, 13 + H - h, corta(texto(crudo[i]), Math.floor(cw / 7)), '#d4d4d4');
       if (cw >= 16) L.texto('i' + i, x + cw / 2 - 1, H + 33, i, GRIS, {'font-size': 11});
       const e = etiqueta(hl, i);
       if (e) L.texto('e' + i, x + cw / 2 - 1, H + 49, corta(e, sitioRotulo(i, cw, 0, v.length, q => etiqueta(hl, q))), RC.frontier, {'font-weight': 700});

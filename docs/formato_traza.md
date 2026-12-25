@@ -67,7 +67,8 @@ esos cambios y `linea`, la siguiente que va a correr. Se cuentan desde 1. Si una
 | `fin` | `true` en el último paso |
 | `error` | en el último paso, qué ha fallado |
 
-Las variables de una clase o un struct van campo a campo: `dsu.parent`, `dsu.size`. Si se ven a la vez una
+Las variables de una clase o un struct van campo a campo: `dsu.parent`, `dsu.size`. Dentro de sus métodos también,
+y si el objeto no tiene nombre a la vista, se llaman `this.parent` (en Python, `self.parent`). Si se ven a la vez una
 lista `v` y un número `v` (el parámetro de una función, por ejemplo), la lista se llama `v[]`. Y si varias
 llamadas abiertas tienen una lista con el mismo nombre, se ve la de la última.
 
@@ -83,9 +84,14 @@ llamadas abiertas tienen una lista con el mismo nombre, se ve la de la última.
 | `map`, `dict` | objeto. Las claves, siempre como cadena |
 | struct dentro de una lista | objeto con sus campos |
 | puntero u objeto enlazado | `{"@": id}`, con el nodo en `nodos`. Nulo: `null` |
-| iterador de C++ | `{"@": ["v", 2]}`: el elemento 2 de `v`. En un mapa, la clave: `{"@": ["m", "ana"]}`. En `v.end()`, `{"@": ["v", null]}`. Dentro de otra cosa, un texto con lo que hay ahí: `"→ 7"` |
+| iterador de C++, o puntero a un elemento | `{"@": ["v", 2]}`: el elemento 2 de `v`. En un mapa, la clave: `{"@": ["m", "ana"]}`. En `v.end()`, `{"@": ["v", null]}`. Dentro de otra cosa, un texto con lo que hay ahí: `"→ 7"` |
+| puntero al principio de un `new T[n]` o un `malloc` | lista: la memoria pedida, entera |
+| puntero a un objeto que no es un nodo (`Grafo* g = new Grafo(5)`) | sus campos, como si fuera el objeto: `g.n`, `g.ady` |
+| puntero a una variable suelta | un texto con lo que hay ahí: `"→ 7"` |
+| `multimap` | objeto con listas: `{"1": [2, 3]}` |
+| `optional`, `variant` | lo que tengan dentro. Un `optional` vacío, `null` |
 | variable de C++ sin inicializar | `"¿?"` |
-| puntero a memoria ya liberada | `"memoria liberada"` |
+| puntero a memoria ya liberada | `"memoria liberada"`, y dentro de otra cosa, `"liberada"` |
 
 De las listas de más de 300 elementos (64 en las filas de una matriz) viaja solo el principio, y se
 quita la cola repetida: de un `int a[200005]` con 6 valores, viajan esos 6. El tamaño real queda en `n`.
@@ -118,11 +124,11 @@ quita la cola repetida: de un `int a[200005]` con 6 valores, viajan esos 6. El t
 | `simetrica` | `true` si una matriz de adyacencia se rellena en los dos sentidos |
 | `visto` | en un grafo, dónde apunta el programa a qué vértices ha llegado, y qué vale donde aún no: `{"lista": "dist", "vacio": -1}`. `"fuera"` si basta con estar (un `set`), y `null` si es el valor con el que nace |
 | `grupo` | en un grafo, la lista que dice de qué grupo es cada vértice: su componente, su color… |
-| `vivo` | en una pila o una cola hechas a mano dentro de un array, entre qué índices está lo que hay: `{"desde": "ini", "hasta": "fin", "incluido": false}` |
+| `vivo` | en una pila, una cola o un montículo hechos a mano dentro de un array, entre qué índices está lo que hay: `{"desde": "ini", "hasta": "fin", "incluido": false}`. Con `"lineas": [3, 16]`, si esos nombres solo valen ahí (la `n` de una función); fuera, vale lo último que se supo |
 | `pareja` | en un emparejamiento, la lista que dice con quién va cada uno del lado derecho |
 | `tramo` | en una lista de intervalos, dónde están el principio y el final, y la variable con la que se comparan: `{"campos": [[1], [0]], "nombres": ["l", "r"], "raya": "fin"}` |
 
-Los índices son expresiones del programa. Las calcula `web/cuentas.js`, que entiende cuentas con enteros y
+Los índices son expresiones del programa, con las funciones de una línea ya abiertas: de `h[izq(i)]` queda `2*i+1`. Las calcula `web/cuentas.js`, que entiende cuentas con enteros y
 letras, casillas y campos; si hay otra cosa, no marca nada. Al enseñar un paso se calculan las de `tras` con
 lo que valía todo justo antes, y si esa línea no toca la estructura, las de `linea`.
 

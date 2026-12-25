@@ -12,7 +12,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import clang.cindex as ci
 from clang.cindex import CursorKind as K
@@ -46,9 +46,14 @@ NUMEROS = {TK.BOOL, TK.CHAR_S, TK.CHAR_U, TK.SCHAR, TK.UCHAR, TK.SHORT, TK.USHOR
 LISTAS = set("std vector pair basic_string char allocator char_traits bool short int long unsigned float double".split())
 # Una lambda con nombre es una función del usuario; la que se pasa a sort() no.
 LAMBDA_CON_NOMBRE = re.compile(r"\s*[=({]\s*(?:(?:std\s*::\s*)?function\s*<.*>\s*[({]\s*|\w*(?:combinator|fix|rec)\w*\s*(?:<.*>)?\s*[({]\s*)?$", re.S)
-MEMORIA = ("void operator delete(void* p) noexcept { __viz::vz_libera(p); free(p); } "
-           "void operator delete(void* p, std::size_t) noexcept { __viz::vz_libera(p); free(p); } "
-           "void* operator new(std::size_t n) { void* p = malloc(n ? n : 1); if (!p) throw std::bad_alloc(); __viz::vz_reserva(p); return p; } ")
+MEMORIA = " ".join(f"void operator delete{c}(void* p{t}) noexcept {{ __viz::vz_delete(p); }}" for c in ("", "[]") for t in ("", ", std::size_t")) + \
+          " void* operator new(std::size_t n) { return __viz::vz_new(n); } void* operator new[](std::size_t n) { return __viz::vz_new(n, true); } "
+_PIDE_MEMORIA = re.compile(rb"\bnew\b[^;]*\[|\b(?:malloc|calloc|realloc)\b|\bmake_unique\b|\*\s*\w+\s*=\s*new\b")
+
+
+def es_funcion(canonico: str) -> bool:
+    """Una lambda o un std::function: se ve cuando se la llama. Un set con su comparador no lo es."""
+    return re.match(r"(?:const )?(?:\(lambda|std::(?:__\w+::)?function<)", canonico) is not None
 
 
 class ErrorDeCompilacion(Exception):
@@ -123,7 +128,9 @@ class Instrumentador:
         self.ins: List[Tuple[int, int, str]] = []        # (posición, orden, texto)
         self.n = 0
         self.nuevo_propio = False
-        self.nodos = False
+        self.nodos = _PIDE_MEMORIA.search(self.raw) is not None
+        self.enlazados = self.recursivos()
+        self.hay_this = False
         for c in self.propios():
             self.arriba(c)
         trozos, ultimo = [], 0
@@ -197,6 +204,31 @@ class Instrumentador:
             t = t.get_array_element_type()
         return t.is_const_qualified() or "constexpr" in self.texto(c).split("=")[0]
 
+    def recursivos(self) -> set:
+        """Los struct que, siguiendo punteros, llevan a otro como ellos: nodos de una lista o de un árbol. Un Grafo, que tiene listas de nodos, no lo es."""
+        lleva: Dict[str, set] = {}
+        def mira(c):
+            for k in c.get_children():
+                if k.kind in STRUCTS and k.is_definition():
+                    a = lleva.setdefault(k.spelling, set())
+                    for f in k.get_children():
+                        if f.kind in (K.FIELD_DECL, K.CXX_BASE_SPECIFIER):
+                            a.update(re.findall(r"\w+", f.type.spelling + " " + f.type.get_canonical().spelling))
+                    mira(k)
+                elif k.kind in (K.NAMESPACE, K.LINKAGE_SPEC, K.UNEXPOSED_DECL, K.DECL_STMT, K.COMPOUND_STMT) or k.kind in FUNCIONES:
+                    mira(k)
+        for c in self.propios():
+            if c.kind in STRUCTS and c.is_definition() or c.kind in FUNCIONES or c.kind in (K.NAMESPACE, K.LINKAGE_SPEC, K.UNEXPOSED_DECL):
+                mira(type("_", (), {"get_children": lambda _, c=c: [c]})() if c.kind in STRUCTS else c)
+        llega = {n: a & lleva.keys() for n, a in lleva.items()}
+        for _ in lleva:
+            nuevo = {n: a | {y for x in a for y in llega[x]} for n, a in llega.items()}
+            if nuevo == llega:
+                break
+            llega = nuevo
+        ciclo = {n for n, a in llega.items() if n in a}
+        return {n for n in lleva if n and "(" not in n and (n in ciclo)}
+
     def struct(self, c) -> None:
         nombre = "" if "(" in c.spelling else c.spelling
         campos, bases = [], []
@@ -217,7 +249,8 @@ class Instrumentador:
             return                                       # el struct entero sale de una macro
         cuerpo = "".join(f"this->{b}::__viz_fields(__w);" for b in bases)
         cuerpo += "".join(f'__w.vz_field("{f}",{f},"{nombre}");' for f in campos)
-        self.pon(c.extent.end.offset - 1, f' public: void __viz_fields(__viz::W& __w) const {{(void)__w;{cuerpo}}} static const char* __viz_nombre() {{return "{nombre}";}} ')
+        self.pon(c.extent.end.offset - 1, f' public: void __viz_fields(__viz::W& __w) const {{(void)__w;{cuerpo}}} static const char* __viz_nombre() {{return "{nombre}";}} '
+                                             f'static constexpr bool __viz_nodo() {{return {str(nombre in self.enlazados).lower()};}} ')
 
     # ── funciones ────────────────────────────────────────────────────────────
     def devuelve(self, c) -> Optional[str]:
@@ -251,15 +284,26 @@ class Instrumentador:
         if not lambda_ and dueno is not None and dueno.kind in STRUCTS and c.kind != K.CONSTRUCTOR and "(" not in dueno.spelling:
             nombre = f"{dueno.spelling}.{nombre}"
         params = [p for p in c.get_children() if p.kind == K.PARM_DECL and p.spelling and "..." not in self.texto(p)
-                  and "(lambda" not in p.type.get_canonical().spelling and "std::function" not in p.type.get_canonical().spelling
+                  and not es_funcion(p.type.get_canonical().spelling.removesuffix(" &"))
                   and not (lambda_ and re.match(r"\s*(const\s+)?auto\b", self.texto(p)) and re.search(r"\b(self|dfs|f|rec|go)\b", p.spelling))]
         self.n += 1
         marco = f"vzF_{self.n}"
-        cab = f'__viz::vz_frame {marco}("{nombre}");' + "".join(self.var(p.spelling, p.type) for p in params)
+        antes, este = (getattr(self, "ret", None), self.hay_this), self.con_this(c, cuerpo, lambda_)
+        cab = f'__viz::vz_frame {marco}("{nombre}");' + (f"{marco}.vz_este(this);" if este else "") + "".join(self.var(p.spelling, p.type) for p in params)
         cab += f"{marco}.vz_entra({c.extent.start.line});"
-        antes, self.ret = getattr(self, "ret", None), (self.devuelve(c) if not lambda_ else self.devuelve_lambda(c))
-        self.bloque(cuerpo, cab)
-        self.ret = antes
+        fuera, self.marco = getattr(self, "marco", ""), marco
+        self.ret, self.hay_this = (self.devuelve(c) if not lambda_ else self.devuelve_lambda(c)), este
+        self.bloque(cuerpo, cab, sale=f"{marco}.vz_sale();")
+        self.ret, self.hay_this = antes
+        self.marco = fuera
+
+    def con_this(self, c, cuerpo, lambda_: str) -> bool:
+        """¿Se puede decir `this` ahí dentro?"""
+        cabeza = self.raw[c.extent.start.offset:cuerpo.extent.start.offset].decode(errors="replace")
+        if lambda_:
+            return self.hay_this and re.match(r"\s*\[\s*(?:[&=]|[^\]]*\bthis\b)", cabeza) is not None
+        dueno = c.semantic_parent
+        return dueno is not None and dueno.kind in STRUCTS and not re.search(r"\bstatic\b", cabeza.split("(")[0])
 
     def devuelve_lambda(self, c) -> Optional[str]:
         t = c.type.get_canonical().get_result() if c.type.get_canonical().kind == TK.FUNCTIONPROTO else None
@@ -270,7 +314,7 @@ class Instrumentador:
             return m.group(1).strip()
         return t.spelling if t is not None and t.kind in NUMEROS else None
 
-    def bloque(self, b, cab: str = "", solo_pasos: bool = False) -> None:
+    def bloque(self, b, cab: str = "", solo_pasos: bool = False, sale: str = "") -> None:
         """Un { ... }: una sonda delante de cada instrucción."""
         if not self.es_llave(b):
             return
@@ -283,7 +327,7 @@ class Instrumentador:
                 pos = max(pos, self.fin(st))
         # Y otra al cerrar, para que se vea lo que ha hecho la última línea.
         if hijos and hijos[-1].kind not in SALTOS:
-            self.pon(b.extent.end.offset - 1, f"__viz::vz_fin({hijos[-1].extent.end.line});")
+            self.pon(b.extent.end.offset - 1, f"__viz::vz_fin({hijos[-1].extent.end.line});{sale}")
 
     def se_abre(self, b) -> bool:
         """¿Se puede poner algo al principio de este cuerpo?"""
@@ -348,7 +392,7 @@ class Instrumentador:
         for d in hijos:
             canon = d.type.get_canonical().spelling if d.kind == K.VAR_DECL else ""
             if d.kind == K.VAR_DECL and d.spelling and not d.spelling.startswith("["):
-                if "std::function" in canon or "(lambda" in canon or canon == "auto":
+                if es_funcion(canon) or canon == "auto":
                     self.lambdas(d)
                 else:
                     if not (d.type.is_const_qualified() and canon.replace("const ", "") in ("int", "long", "long long", "double")):
@@ -362,6 +406,8 @@ class Instrumentador:
             self.pon(self.fin(st), "".join(self.var(n, t) for n, t in vars_))
 
     def retorno(self, st, hijos) -> None:
+        if not hijos and not self.en_macro(st):
+            self.pon(st.extent.start.offset, f"{self.marco}.vz_sale();")
         if not (self.retornos and self.ret and hijos) or self.en_macro(st):
             return
         e = hijos[0]

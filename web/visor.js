@@ -20,6 +20,7 @@ const igual = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const corta = (s, n) => s.length > n ? s.slice(0, Math.max(1, n - 1)) + '…' : s;
 const listaDeEnteros = v => Array.isArray(v) && v.length > 0 && v.every(esEntero);
+const AVISO = /^(memoria )?liberada$|^→ /;        // lo que hay al otro lado de un puntero, o que ya no hay nada
 const NADA = '¿?';                          // así llega de C++ una variable sin inicializar
 const $ = id => document.getElementById(id);
 
@@ -246,13 +247,15 @@ function esDictArbol(nombre, v) {
   if (!vals.length || !vals.every(x => Array.isArray(x) && x.length === 2 && x.every(c => c === null || esEntero(c) || typeof c === 'string'))) return false;
   return vals.some(x => x.includes(null)) || ARBOLES.has(ultimo(nombre));
 }
+/** Structs que solo guardan un puntero, y alguno lleva a un nodo: la tabla ya sale en el panel de nodos. */
+const soloPunteros = v => v.length > 1 && v.some(x => x && Object.values(x).some(esRef)) && v.every(x => x && Object.values(x).length === 1 && Object.values(x).every(y => y === null || esRef(y)));
 function porForma(nombre, v, inf) {
   const n = ultimo(nombre);
   if (inf.suelta || v === null || v === undefined || typeof v === 'number' || typeof v === 'boolean') return null;
   if (typeof v === 'string') return inf.tipo === 'str' && v.length > 0 && v.length <= 120 ? 'texto' : null;
   if (Array.isArray(v)) {
     if (v.some(esRef) && v.every(x => x === null || esRef(x))) return null;      // punteros: sus nombres van en el panel de nodos
-    if (inf.tipo === 'structs') return 'tabla';
+    if (inf.tipo === 'structs') return soloPunteros(v) ? null : 'tabla';
     const mengua = !inf.indices || (inf.senales || []).includes('mengua');       // si se ha leído el código, llamarse «st» no basta
     if (inf.tipo === 'stack' || PILAS.has(n) && mengua) return 'pila';
     if (inf.tipo === 'deque' || COLAS.has(n) && mengua) return 'cola';
@@ -320,7 +323,7 @@ function valorSuelto(v, tipo) {
   const py = T.lenguaje !== 'cpp';
   if (v === null) return py ? 'None' : 'nullptr';
   if (typeof v === 'boolean') return py ? v ? 'True' : 'False' : String(v);
-  if (typeof v === 'string') return v === NADA && tipo !== 'str' ? 'sin inicializar' : "'" + corta(v, 40) + "'";
+  if (typeof v === 'string') return tipo === 'str' ? "'" + corta(v, 40) + "'" : v === NADA ? 'sin inicializar' : AVISO.test(v) ? v : "'" + corta(v, 40) + "'";
   if (Array.isArray(v)) return tipo && tipo !== 'tuple' ? corta(JSON.stringify(v), 40) : '(' + v.map(x => typeof x === 'string' ? x : valorSuelto(x)).join(', ') + ')';
   if (typeof v === 'object') return '@' in v ? '→ ' + nombreNodo(v) : corta(JSON.stringify(v), 40);
   return String(v);
@@ -341,11 +344,11 @@ function pintaVariables(p, prev) {
   caja.replaceChildren();
   for (const [k, v] of Object.entries(p.vars)) {
     const t = vistaDe(k, v);
-    if (t && t !== 'oculta' || Array.isArray(v) && v.some(esRef)) continue;
+    if (t && t !== 'oculta' || Array.isArray(v) && (v.some(esRef) || soloPunteros(v))) continue;
     if (!t && typeof v === 'object' && v && !('@' in v) && !Object.keys(v).length) continue;
     const b = document.createElement('span');
     b.className = 'badge';
-    let h = '<span class="bk">' + esc(k) + '</span><span class="beq">' + (esRef(v) ? ' → ' : ' = ') + '</span><span class="bv">' + esc(esRef(v) ? nombreNodo(v) : valorSuelto(v, info(k).tipo)) + '</span>' + (info(k).bits && esEntero(v) && v >= 0 ? '<span class="bprev"> = ' + v.toString(2).padStart(4, '0') + '₂</span>' : '');
+    let h = '<span class="bk">' + esc(k) + '</span><span class="beq">' + (esRef(v) ? ' → ' : typeof v === 'string' && v.startsWith('→ ') && info(k).tipo !== 'str' ? ' ' : ' = ') + '</span><span class="bv">' + esc(esRef(v) ? nombreNodo(v) : valorSuelto(v, info(k).tipo)) + '</span>' + (info(k).bits && esEntero(v) && v >= 0 ? '<span class="bprev"> = ' + v.toString(2).padStart(4, '0') + '₂</span>' : '');
     if (prev && k in prev.vars && !p.sinCambio.has(k) && !igual(prev.vars[k], v)) {
       b.classList.add('bchg');
       if (prev.vars[k] !== NADA && !(prev.vars[k] && typeof prev.vars[k] === 'object')) h += ' <span class="bprev">(antes <s>' + esc(valorSuelto(prev.vars[k])) + '</s>)</span>';

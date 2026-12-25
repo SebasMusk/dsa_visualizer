@@ -302,6 +302,7 @@ class Motor:
 def a_traza(codigo: str, entrada: str, crudos: List[Dict[str, Any]], salida: str, stderr: str, rc: int, ms: float) -> Dict[str, Any]:
     """Las líneas JSON que escribe viz.hpp → la traza común."""
     lineas, bruto, info, pasos, error, truncada, alias = codigo.split("\n"), salida.encode(), {}, [], None, False, []
+    van, antes = [], 0                                    # dónde ha ido a parar cada paso, y cuánto se había escrito en el último
     for p in crudos:
         if "error" in p:
             que = p["error"]
@@ -324,6 +325,13 @@ def a_traza(codigo: str, entrada: str, crudos: List[Dict[str, Any]], salida: str
             if tam:
                 d["n"] = max(d.get("n", 0), tam[0])
         alias += p.pop("alias", [])
+        van.append(len(pasos))
+        for viejo, nuevo, desde in p.pop("eran", []):
+            _se_llama(pasos, p, info, viejo, nuevo, van[desde - 1])
+        if p.get("cambia") == {} and not {"quita", "nodos", "llamada", "si", "vueltas"} & p.keys() and p["salida"] == antes:
+            pasos[-1]["linea"] = pasos[-1]["linea"] if "llamada" in pasos[-1] else p["linea"]      # solo traía el nombre
+            continue
+        antes = p["salida"]
         p["salida"] = len(bruto[:p["salida"]].decode(errors="ignore"))
         if not p.get("nivel"):
             p.pop("nivel", None)
@@ -346,6 +354,33 @@ def a_traza(codigo: str, entrada: str, crudos: List[Dict[str, Any]], salida: str
     _rellena_colas(pasos, info)
     return {"formato": 1, "lenguaje": "cpp", "codigo": lineas, "entrada": entrada, "salida": salida, "variables": info,
             "pasos": pasos, "error": error, "truncada": truncada, "ms": round(ms), "alias": alias}
+
+
+def _se_llama(pasos: List[Dict[str, Any]], ahora: Dict[str, Any], info: Dict[str, Dict[str, Any]], viejo: str, nuevo: str, desde: int) -> None:
+    """Mientras se construía, el campo de un objeto era «this.x». Ahora que el objeto tiene nombre, se le pone también en esos pasos."""
+    pone = {viejo + m: nuevo + m for m in ("", "\1")}     # suelto o, con la marca, como estructura: ver traza.nombra
+    valor: Dict[str, Any] = {}
+    for p in pasos[desde:]:
+        for c in ("quita", "vuelven"):
+            if c in p:
+                p[c] = [pone.get(k, k) for k in p[c]]
+        if "cambia" in p:
+            p["cambia"] = {pone.get(k, k): v for k, v in p["cambia"].items()}
+            for v in p["cambia"].values():
+                if isinstance(v, dict) and isinstance(v.get("@"), list):
+                    v["@"][0] = pone.get(v["@"][0], v["@"][0])
+            valor.update({k: v for k, v in p["cambia"].items() if k in pone.values()})
+    for a, b in pone.items():
+        if a in ahora.get("quita", ()):                   # no se va: es el mismo
+            ahora["quita"].remove(a)
+            if b in ahora["cambia"] and ahora["cambia"][b] == valor.get(b):
+                del ahora["cambia"][b]
+        if a in info:
+            info[b] = {**info[a], **info.get(b, {})}
+            if not any(a in p.get("cambia", ()) for p in pasos):
+                del info[a]
+    if not ahora.get("quita", True):
+        del ahora["quita"]
 
 
 def _rellena_colas(pasos: List[Dict[str, Any]], info: Dict[str, Dict[str, Any]]) -> None:

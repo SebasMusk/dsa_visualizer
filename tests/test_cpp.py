@@ -40,6 +40,11 @@ BIEN['pb_ds'] = ('#include <bits/stdc++.h>\n#include <ext/pb_ds/assoc_container.
     '__gnu_pbds::priority_queue<int> q; auto a=q.push(4); q.push(6); q.modify(a,9); cout<<*it<<s.order_of_key(9)<<m.order_of_key(7)<<m.order_of_key(2)<<h[4]<<q.top()<<(s.find_by_order(9)==s.end()); }','','5330391')
 BIEN['archivos con fstream'] = (H + 'ifstream fin("vacas.in"); ofstream fout("vacas.out");\nint main(){ int n; fin>>n; string s; vector<int> v(n); for(int& x:v) fin>>x; getline(fin>>ws,s); fout<<accumulate(v.begin(),v.end(),0)<<s.size()<<"\\n"; fout.close(); }','3\n1 2 3\nhola que tal\n','612')
 BIEN['archivos con freopen'] = (H + 'int main(){ freopen("vacas.in","r",stdin); freopen("vacas.out","w",stdout); ios::sync_with_stdio(false); cin.tie(nullptr); std::ifstream otro; otro.open("nada.txt"); int a,b; cin>>a>>b; cout<<a+b<<endl; FILE* f=fopen("x.txt","w"); fprintf(f,"%d",a*b); }','3 4','7 12')
+BIEN['new de todas clases'] = (H + 'struct P{int x; string s="a"; ~P(){ x=0; }}; struct Vacio{}; int main(){ int n=3; int* a=new int[n]{1,2,3}; int** m=new int*[n]; for(int i=0;i<n;i++) m[i]=new int[2](); m[1][1]=5; list<int>* l=new list<int>[n]; l[2].push_back(4); P* p=new P[2]; p[1].x=7; int (*q)[4]=new int[2][4](); q[1][3]=6; string* s=new string[2]{"x","yz"}; bool* b=new bool[n](); char* c=new char[4]; strcpy(c,"abc"); int* cero=new int[0]; Vacio* e=new Vacio[5]; vector<int>* v=new vector<int>(3,8); auto u=make_unique<int[]>(4); u[2]=9; shared_ptr<int[]> w(new int[2]{1,2}); double* d=new double(2.5); int* fin=a+n; cout<<a[2]<<m[1][1]<<l[2].front()<<p[1].x<<p[0].s<<q[1][3]<<s[1]<<b[1]<<c<<(*v)[2]<<u[2]<<w[1]<<*d<<fin-a; for(int i=0;i<n;i++) delete[] m[i]; delete[] m; delete[] a; delete[] l; delete[] p; delete[] q; delete[] s; delete[] b; delete[] c; delete[] cero; delete[] e; delete v; delete d; int* otra=new int[50]; otra[0]=1; delete[] otra; }','','3547a6yz0abc8922.53')
+BIEN['memoria de C'] = ('#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\nstruct N { int v; struct N* s; };\nint main(void) { int n=3, i; int *a=(int*)malloc(n*sizeof(int)), *b=(int*)calloc(n,sizeof(int)); for(i=0;i<n;i++) a[i]=i; a=(int*)realloc(a,2*n*sizeof(int)); a[5]=9; struct N *p=(struct N*)malloc(sizeof(struct N)), *q=(struct N*)malloc(2*sizeof(struct N)); p->v=1; p->s=q; q[1].v=4; q[0].v=3; q[0].s=NULL; char *t=(char*)malloc(10); strcpy(t,"hola"); int *uno=(int*)malloc(sizeof(int)); *uno=2; void* nada=malloc(8); printf("%d%d%d%d%s%d",a[2],a[5],b[1],p->s->v,t,*uno); free(a); free(b); free(q); free(p); free(t); free(uno); free(nada); int free=3; printf("%d",free); return 0; }','','2903hola23')
+BIEN['punteros raros'] = (H + 'struct Luego; struct T{ Luego* l=nullptr; int k=1; }; struct Luego{ int z=5; T* t; }; int doble(int x){ return 2*x; } struct S{ int a=3,b=4; }; int main(){ T t; t.l=new Luego; int (*f)(int)=doble; int S::*campo=&S::b; S s; void* v=&s; const char* nombres[]={"uno","dos"}; int x=1; int* p=&x; int** pp=&p; **pp=6; const int* const c=&x; volatile int w=2; int m[2][3]={{1,2,3},{4,5,6}}; int (*fila)[3]=m; ++fila; vector<int> z{1,2}; vector<int>* pz=&z; pz->push_back(3); auto* pf=&z.front(); reference_wrapper<int> r(x); r.get()++; int* suelto; cout<<f(2)<<s.*campo<<nombres[1]<<x<<*c<<w<<(*fila)[2]<<z.size()<<*pf<<t.l->z<<(v!=nullptr); (void)suelto; }','','44dos77263151')
+BIEN['this en todas partes'] = (H + 'struct Base{ int b=1; int suma(int x){ b+=x; return b; } }; template<class T> struct Caja:Base{ vector<T> v; T total{}; static int cuantas(int k){ return k+1; } explicit Caja(int n):v(n,T(2)){ for(auto& x:v){ x+=1; total+=x; } } T mas() const { T s{}; for(const T& x:v) s+=x; return s; } int lam(){ int k=0; auto f=[&](int i){ k+=i; total+=i; return k; }; auto g=[this](int i){ total+=i; }; auto h=[k](int i){ int j=i+k; return j; }; g(1); return f(2)+h(1); } bool operator<(const Caja& o) const { return total<o.total; } ~Caja(){ int adios=1; (void)adios; } }; int main(){ Caja<int> c(3); vector<Caja<long long>> w; w.emplace_back(2); w.emplace_back(1); sort(w.begin(),w.end()); Caja<int>* p=new Caja<int>(1); auto q=make_unique<Caja<int>>(2); struct Dentro{ int k=0; void sube(){ k++; } } d; d.sube(); cout<<c.mas()<<c.lam()<<c.total<<c.suma(4)<<Caja<int>::cuantas(1)<<w[0].mas()<<p->mas()<<q->lam()<<Caja<int>(2).mas()<<d.k; delete p; }','','93125233361')
+BIEN['optional, variant y comparadores'] = (H + 'struct P{int a; string n;}; int main(){ optional<int> o; o=4; optional<P> op=P{1,"z"}; optional<vector<int>> ov; variant<int,string,vector<int>> v=3; v="hola"; v=vector<int>{1,2}; any a=5; auto peor=[](int x,int y){ return x>y; }; priority_queue<int,vector<int>,decltype(peor)> q(peor); q.push(3); q.push(1); auto corta=[](const string& x,const string& y){ return x.size()<y.size(); }; set<string,decltype(corta)> s(corta); s.insert("hola"); s.insert("a"); map<int,int,greater<>> m{{1,2},{3,4}}; multimap<string,int> mm{{"a",1},{"a",2},{"b",3}}; unordered_multimap<int,int> um{{1,2},{1,3}}; unordered_multiset<int> us{1,1}; function<bool(int,int)> f=peor; vector<function<int(int)>> vf{[](int x){ return x+1; }}; cout<<*o<<op->n<<ov.has_value()<<get<2>(v).size()<<any_cast<int>(a)<<q.top()<<*s.begin()<<m.begin()->first<<mm.count("a")<<um.size()<<us.size()<<f(2,1)<<vf[0](1); }','','4z0251a322212')
 BIEN['struct local y tuple'] = (H + 'int main(){ struct P{int a; string b;}; vector<P> v{{2,"x"},{1,"y"}}; sort(v.begin(),v.end(),[](const P& p,const P& q){return p.a<q.a;}); tuple<int,char,double> t{1,\'z\',2.5}; auto [i,c,d]=t; cout<<v[0].b<<i<<c<<d; }','','y1z2.5')
 BIEN['try catch'] = (H + 'int main(){ vector<int> v(3); try { v.at(7)=1; } catch(const out_of_range& e){ int k=1; cout<<"mal"<<k; } }','','mal1')
 BIEN['if else encadenado sin llaves'] = (H + 'int main(){ int x; cin>>x; if(x==1) cout<<"uno"; else if(x==2) cout<<"dos"; else if(x==3) { cout<<"tres"; } else cout<<"otro"; if(x>1) if(x>2) cout<<"!"; else cout<<"?"; }','3','tres!')
@@ -162,6 +167,45 @@ class Cpp(unittest.TestCase):
         self.assertEqual(t["variables"]["it"]["tipo"], "iter")
         t = trazar("cpp", H + 'int main(){\nlist<pair<int,string>> l;\nmap<int,list<pair<int,string>>::iterator> d;\nl.push_front({7,"b"});\nd[1]=l.begin();\nd[2]=l.end();\n}')
         self.assertEqual([p["cambia"]["d"] for p in t["pasos"] if "d" in p.get("cambia", {})][-1], {"1": '→ 7,"b"', "2": "→ end()"})
+
+    def ultimos(self, t):
+        """Lo último que se ha visto de cada variable."""
+        v = {}
+        for p in t["pasos"]:
+            v.update(p.get("cambia", {}))
+        return v
+
+    def test_arrays_pedidos_con_new(self):
+        """Un puntero no sabe a cuántos apunta, pero quien pidió la memoria, sí."""
+        t = trazar("cpp", H + "void ordena(int* x, int n) {\nsort(x, x + n);\n}\nint main(){\nint n = 4;\nint* a = new int[n]{4, 1, 3, 2};\nint* p = a + 1;\nordena(a, n);\n"
+                              "int** m = new int*[2];\nfor (int i = 0; i < 2; i++) m[i] = new int[3]();\nm[1][2] = 5;\nvector<int>* g = new vector<int>[3];\ng[1].push_back(2);\nint x = 7;\nint* q = &x;\ndelete[] a;\n}")
+        self.assertIsNone(t["error"])
+        v = self.ultimos(t)
+        self.assertEqual((v["m"], v["g"], v["q"], v["a"]), ([[0, 0, 0], [0, 0, 5]], [[], [2], []], "→ 7", "memoria liberada"))
+        self.assertEqual(t["variables"]["a"]["alias"], ["x"], "en la función es la misma lista con otro nombre")
+        self.assertEqual([p["cambia"]["a"] for p in t["pasos"] if "a" in p.get("cambia", {})][:2], [[4, 1, 3, 2], [1, 2, 3, 4]])
+        self.assertIn({"@": ["a", 1]}, [p["cambia"]["p"] for p in t["pasos"] if "p" in p.get("cambia", {})])
+        self.assertEqual([t["variables"][n]["tipo"] for n in "amgq"], ["list", "list", "list", "iter"])
+
+    def test_objetos(self):
+        """Se ven los campos del objeto en cuyo método se está, y los de uno al que se llega por un puntero. Con el nombre que tendrá, desde el constructor."""
+        t = trazar("cpp", H + "struct Pila {\nint n = 0;\nint* v;\nPila(int k) {\nv = new int[k];\n}\nvoid mete(int x) {\nv[n] = x;\nn++;\n}\n};\n"
+                              "void llena(Pila* s) {\ns->mete(3);\n}\nint main(){\nPila a(2);\na.mete(1);\nPila* b = new Pila(2);\nllena(b);\nint fin = b->n;\n}")
+        self.assertIsNone(t["error"])
+        vistas = {k for p in t["pasos"] for k in p.get("cambia", {})}
+        self.assertEqual(vistas, {"k", "x", "fin", "a.n", "a.v", "b.n", "b.v", "s.n"})      # nada de «this»
+        self.assertEqual({k: v for k, v in self.ultimos(t).items() if k[-2:] in (".n", ".v")}, {"a.n": 1, "a.v": [1, "¿?"], "b.n": 1, "b.v": [3, "¿?"], "s.n": 1})
+        dentro = [p["cambia"] for p in t["pasos"] if p.get("tras") == 11 and "a.n" in p.get("cambia", {})]
+        self.assertEqual(dentro, [{"a.n": 1}], "n++ se ve en su línea")
+        t = trazar("cpp", H + "class Solution {\nvector<int> memo;\npublic:\nint f(int n) {\nmemo.assign(n, 1);\nreturn memo[0];\n}\n};\nint main(){\ncout << Solution().f(2);\n}")
+        self.assertEqual(self.ultimos(t)["this.memo"], [1, 1])
+
+    def test_otros_tipos(self):
+        t = trazar("cpp", H + 'int main(){\nauto peor=[](int x,int y){ return x>y; };\npriority_queue<int,vector<int>,decltype(peor)> q(peor);\nq.push(3);\nq.push(1);\noptional<int> o;\no=4;\nvariant<int,string> v=1;\nv="hola";\n'
+                              'multimap<int,int> m{{1,2},{1,3},{2,4}};\nm.erase(2);\n}')
+        v = self.ultimos(t)
+        self.assertEqual((v["q"], v["o"], v["v"], v["m"]), ([1, 3], 4, "hola", {"1": [2, 3]}))
+        self.assertEqual(t["variables"]["q"]["tipo"], "heap")
 
     def test_memoria_liberada(self):
         t = trazar("cpp", H + "struct N{int v; N* n;};\nint main(){\n N* a=new N{1,nullptr};\n N* b=a;\n delete a;\n int k=0;\n k++;\n cout<<k; }")

@@ -5,7 +5,7 @@ tema: dp
 nivel: 1
 autor: ejemplo
 vistas:
-  largos: lista  # 1d list no_enteros
+  largos: lista  # 1d list
   mejor: lista  # 1d list
 entrada: |
   11 5 3 4

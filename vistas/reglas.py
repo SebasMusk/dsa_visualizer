@@ -18,7 +18,7 @@ DIRECCIONES = {"dx", "dy", "dr", "dc", "di", "dj", "dirs", "dir", "moves", "delt
 def forma(v: Any) -> str:
     """'1d', '2d', 'textos'…: lo que se ve sin leer el código."""
     if isinstance(v, str):
-        return "suelta" if v in ("¿?", "memoria liberada", "…") else "texto"       # avisos de cpp/viz.cpp, no texto
+        return "suelta" if v in ("¿?", "memoria liberada", "liberada", "…") else "texto"       # avisos de cpp/viz.cpp, no texto
     if isinstance(v, dict):
         if "@" in v:
             return "puntero"
@@ -29,7 +29,7 @@ def forma(v: Any) -> str:
     if isinstance(v, list):
         if v and all(isinstance(x, list) for x in v):
             return "2d_desigual" if len({len(x) for x in v}) > 1 else "2d"
-        if v and all(isinstance(x, str) and len(x) > 1 for x in v):
+        if v and all(isinstance(x, str) and len(x) > 1 and x != "¿?" for x in v):
             return "textos"
         if v and all(x is None or isinstance(x, dict) and "@" in x for x in v) and any(v):
             return "punteros"
@@ -65,13 +65,13 @@ def muestras(pasos: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
             t = len(v) if isinstance(v, (list, dict, str)) else 0
             if f != "suelta" and (t >= m["largo"] or m["forma"] == "suelta"):
                 m["forma"], m["largo"] = f, max(t, m["largo"])
-            if isinstance(v, list) and not all(isinstance(x, int) and not isinstance(x, bool) for x in v):
+            if isinstance(v, list) and not all(isinstance(x, int) and not isinstance(x, bool) or x == "¿?" for x in v):
                 m["enteros"] = False
             if f.startswith("2d") and any(not isinstance(x, (list, dict)) and not (isinstance(x, int) and 0 <= x <= len(v)) for fila in v for x in fila):
                 m["no_nodos"] = True
             if f in ("2d", "structs"):
                 m["parejas"] = all((x if isinstance(x, list) else list(x.values())).__len__() == 2 and all(isinstance(y, (int, float)) and not isinstance(y, bool) for y in (x if isinstance(x, list) else x.values())) for x in v)
-            if f == "1d" and t > 2 and m["enteros"]:             # ¿lleva cada posición a otra? (de 1 a n, o de 0 a n-1)
+            if f == "1d" and t > 2 and m["enteros"] and "¿?" not in v:             # ¿lleva cada posición a otra? (de 1 a n, o de 0 a n-1)
                 m["todos"] = all(1 <= x < t for x in v[1:]) and v[1:] != list(range(1, t)) or v[0] > 0 and all(0 <= x < t for x in v)
                 m["padres"] = -1 in v and all(-1 <= x < t for x in v) and sum(x >= 0 for x in v) > 1 and _acaban(v)
             m["cambios"] += 1

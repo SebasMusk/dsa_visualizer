@@ -1,4 +1,5 @@
 // viz.cpp — la parte del trazador que no depende de los tipos del programa. Se compila una vez.
+#define VIZ_CPP
 #include "viz.hpp"
 #include <csignal>
 #include <fcntl.h>
@@ -91,34 +92,51 @@ void cola_repetida(std::string& o, const std::vector<size_t>& marcas, size_t bas
 // Estos registros no se destruyen nunca: el programa aún puede liberar memoria al salir.
 // `clave` es el nombre con el que sale en la traza: el de una estructura lleva detrás un \1, por si una
 // función tiene un entero que se llama igual (traza.nombra lo quita). `huella`: cómo estaba la última vez que se vio.
-struct Viva { std::string nombre, clave; const void* p; Escribe fn; Donde donde; const char *tipo, *clase; int marco; bool suelta; unsigned id; size_t huella = 0; const void* destino = nullptr; };
+// Un puntero al principio de un new T[n] es esa lista: `datos` es entonces dónde está, y no la dirección del puntero.
+enum De { VARIABLE, PARAMETRO, ESTE };   // ESTE: un campo del objeto en cuyo método se está
+struct Viva {
+  std::string nombre, clave; const void* p; Escribe fn; Donde donde; const char *tipo, *clase; int marco; bool suelta; unsigned id; const Puntero* punt; const void* datos;
+  size_t huella = 0; const void* destino = nullptr; De de = VARIABLE; bool objeto = false;
+};
 static std::vector<Viva>& vivas() { static auto& v = *new std::vector<Viva>; return v; }
 // `linea` es la última que ha corrido en esa llamada, `duda` un if del que aún no se sabe si ha entrado, y
 // `vueltas`, por cuál va cada for (x : v) que está abierto: (línea, número).
-struct Marco { const char* nombre; bool sale = false; std::string texto{}; int linea = 0, duda = 0; std::vector<std::pair<int, int>> vueltas{}; };
+// Y, si es un método, `yo` es su objeto, y `campos` o `nodo`, cómo se enseña.
+struct Marco {
+  const char* nombre; bool sale = false; std::string texto{}; int linea = 0, duda = 0; std::vector<std::pair<int, int>> vueltas{};
+  const void* yo = nullptr; void (*campos)(const std::string&, const void*) = nullptr; Escribe nodo = nullptr;
+};
 static std::vector<Marco>& marcos() { static auto& v = *new std::vector<Marco>; return v; }
 static bool es_suelta(const char* t) { return !*t || !strcmp(t, "str") || !strcmp(t, "ptr") || !strcmp(t, "iter"); }
 
-void registra(const std::string& nombre, const void* p, Escribe fn, const char* tipo, const char* clase, Donde donde) {
+void registra(const std::string& nombre, const void* p, Escribe fn, const char* tipo, const char* clase, Donde donde, const Puntero* punt) {
   const bool s = es_suelta(tipo);
   static unsigned cuenta = 0;
-  vivas().push_back({nombre, s ? nombre : nombre + '\1', p, fn, donde, tipo, clase, (int)marcos().size(), s, ++cuenta});
+  vivas().push_back({nombre, s ? nombre : nombre + '\1', p, fn, donde, tipo, clase, (int)marcos().size(), s, ++cuenta, punt, p});
 }
 static const void* destino = nullptr;    // a dónde apuntaba el último iterador que se ha mirado
-bool senala(std::string& o, const void* e, const std::type_info& t, bool dentro) {
+static const Viva* principio = nullptr;  // y si era el principio de una lista, de cuál
+static bool liberada(const void* p);
+static void flecha(std::string& o, const std::string& que) {      // un par, sin corchetes, y un texto, sin comillas
+  esc(o, "→ " + (que.size() > 1 && strchr("[\"", que[0]) ? que.substr(1, que.size() - 2) : que));
+}
+bool senala(std::string& o, const void* e, const std::type_info& t, bool dentro, size_t tam, Escribe lee) {
   const auto& v = vivas();
-  destino = e;
+  destino = e; principio = nullptr;
   std::string cual;
   for (const Que que : {dentro ? VALOR : POS, FIN})      // el final de una puede ser el principio de otra: primero, los elementos
-    for (size_t i = v.size(); i--;) if (v[i].donde && v[i].donde(cual, v[i].p, e, t, que)) {
-      if (dentro) {
-        if (que == FIN) cual = "end()";
-        else if (cual.size() > 1 && strchr("[\"", cual[0])) cual = cual.substr(1, cual.size() - 2);      // un par, sin corchetes, y un texto, sin comillas
-        esc(o, "→ " + cual);
-      } else { o += "{\"@\":["; esc(o, v[i].clave); o += ','; o += cual; o += "]}"; }
+    for (size_t i = v.size(); i--;) if (v[i].donde && !(v[i].punt && v[i].suelta) && v[i].donde(cual, v[i].p, e, t, que)) {
+      if (dentro) { if (que == FIN) o += "\"→ end()\""; else flecha(o, cual); }
+      else { if (cual == "0") principio = &v[i]; o += "{\"@\":["; esc(o, v[i].clave); o += ','; o += cual; o += "]}"; }
       return true;
     }
-  return false;
+  if (!tam) return false;                // lo que hay en un iterador perdido no se mira
+  if (!e) { o += "null"; return true; }
+  if (liberada(e)) { o += dentro ? "\"liberada\"" : "\"memoria liberada\""; return true; }
+  if (sin_iniciar(&e, sizeof e, 'p') || !legible(e, tam)) { o += VZ_NADA; return true; }
+  if (!lee(cual, e)) return false;
+  if (cual == VZ_NADA) o += cual; else flecha(o, cual);
+  return true;
 }
 size_t cuantas() { return vivas().size(); }
 void quita_desde(size_t marca) { vivas().erase(vivas().begin() + marca, vivas().end()); }
@@ -132,6 +150,7 @@ static std::set<const void*>& libres() { static auto& v = *new std::set<const vo
 // Estos registros también piden y liberan memoria: mientras se tocan, no hay que escucharse a uno mismo.
 static bool interno = false;
 struct Interno { const bool antes = interno; Interno() { interno = true; } ~Interno() { interno = antes; } };
+static bool liberada(const void* p) { return libres().count(p); }
 
 bool nodo(std::string& o, const void* p, size_t tam, size_t alinea, void (*fn)(std::string&, const void*), const char* clase) {
   static int sig = 0;
@@ -155,14 +174,50 @@ static void olvida(const void* desde, const void* hasta, bool apunta) {
     if (apunta) libres().insert(it->first);
   }
 }
-void vz_libera(void* p) noexcept {       // operator delete
-  if (p && !interno && !nodos().empty()) olvida(p, (char*)p + cabe(p), true);
+
+// ── La memoria que pide el programa ───────────────────────────────────────────
+struct Bloque { size_t bytes; bool varios; };      // `varios`: con new T[n], aunque n sea 1
+static std::map<const void*, Bloque>& bloques() { static auto& m = *new std::map<const void*, Bloque>; return m; }
+size_t tira(const void* p, size_t tam, bool cuenta) {
+  auto it = bloques().upper_bound(p);
+  if (it == bloques().begin()) return 0;
+  const auto [bytes, varios] = (--it)->second;
+  const size_t antes = (const char*)p - (const char*)it->first;
+  if (cuenta && varios) {                // delante de los elementos va cuántos son
+    size_t n;
+    if (antes < sizeof n || antes >= bytes) return 0;
+    memcpy(&n, (const char*)p - sizeof n, sizeof n);
+    return n <= bytes / tam && antes + n * tam == bytes ? n : 0;
+  }
+  const size_t n = antes ? 0 : bytes / tam;
+  return varios || n > 1 ? n : 0;        // malloc(sizeof(int)) es uno solo
 }
-void vz_reserva(void* p) noexcept {      // operator new
+static void vz_libera(void* p) {
+  if (!p || interno) return;
+  char* const fin = (char*)p + cabe(p);
+  if (!nodos().empty()) olvida(p, fin, true);
+  const Interno _;
+  if (!bloques().empty()) if (auto it = bloques().find(p); it != bloques().end()) {      // una fila de una matriz: también sale en otra lista
+    for (const size_t k : {size_t(0), sizeof(size_t), 2 * sizeof(size_t)}) if (k < it->second.bytes) libres().insert((char*)p + k);
+    bloques().erase(it);
+  }
+  for (const Viva& e : vivas()) if (e.punt) if (const void* q = e.punt->lee(e.p); q >= p && q < fin) libres().insert(q);
+}
+constexpr size_t RELLENA = 4 << 20;
+static void vz_reserva(void* p, size_t n, bool varios, bool apunta) {
   if (interno) return;
   const Interno _;
   if (auto& l = libres(); !l.empty()) l.erase(l.lower_bound(p), l.lower_bound((char*)p + cabe(p)));
+  if (apunta) bloques()[p] = {n, varios};
 }
+void* vz_new(size_t n, bool varios) {
+  void* p = malloc(n ? n : 1);
+  if (!p) throw std::bad_alloc();
+  memset(p, 0xAA, std::min(n, varios ? RELLENA : size_t(4096)));      // malloc no siempre rellena la que ya se había usado
+  vz_reserva(p, n, varios, varios);
+  return p;
+}
+void vz_delete(void* p) noexcept { vz_libera(p); free(p); }
 
 // ── La traza: un objeto JSON por línea ────────────────────────────────────────
 // El búfer es propio para que una señal lo pueda volcar en cualquier momento sin bloquearse.
@@ -173,6 +228,8 @@ struct Traza {
   size_t abierto = 0;                    // cuántas llamadas había en el último paso, si falta decir qué línea le sigue
   struct Visto { std::string valor; unsigned id = 0; };
   std::unordered_map<std::string, Visto> antes; std::unordered_set<std::string> dicha;
+  struct Este { std::string nombre; int desde, hasta; };      // en qué pasos se ha enseñado un campo como «this.x»
+  std::unordered_map<const void*, Este> estes;
   Traza();
   static void alarma(long ms) { itimerval it{}; it.it_value.tv_sec = ms / 1000; it.it_value.tv_usec = ms % 1000 * 1000; setitimer(ITIMER_REAL, &it, nullptr); }
   void a_disco(const char* s, size_t t) { while (t) { ssize_t w = write(fd, s, t); if (w <= 0) return; s += w; t -= w; } }
@@ -250,6 +307,54 @@ Traza::Traza() : buf((char*)malloc(cap)) {
 
 static void con_coma(std::string& o) { if (!o.empty()) o += ','; }
 
+// Lo que se ve a través de los punteros. Uno puede ser el principio de una lista (int* a = new int[n]) o llevar a un objeto suelto
+// (Grafo* g = new Grafo(5)), y entonces se enseñan sus campos. También los del objeto en cuyo método se está.
+// Los campos se añaden al final de vivas(), solo para este paso: el que ya estaba en el anterior sigue siendo el mismo.
+static std::vector<Viva>& previas() { static auto& v = *new std::vector<Viva>; return v; }
+static void amplia() {
+  auto& V = vivas();
+  const int arriba = (int)marcos().size();
+  auto abre = [&](const char* nombre, const void* q, void (*campos)(const std::string&, const void*), int marco, De de) {
+    size_t i = V.size(); campos(nombre, q);
+    for (; i < V.size(); ++i) {
+      Viva& n = V[i]; n.marco = marco; n.de = de;
+      for (const Viva& a : previas()) if (a.p == n.p && a.nombre == n.nombre) { n.id = a.id; n.huella = a.huella; n.destino = a.destino; break; }
+    }
+  };
+  static std::vector<const void*> ya; ya.clear();
+  auto estaba = [&](const void* q) { for (const void* x : ya) if (x == q) return true; ya.push_back(q); return false; };
+  for (int k = arriba; k--;) {
+    Marco& m = marcos()[k];
+    if (!m.yo || (!ya.empty() && ya.back() == m.yo)) continue;
+    if (m.campos) { if (!estaba(m.yo)) abre("this", m.yo, m.campos, k + 1, ESTE); }
+    else if (k + 1 == arriba) { registra("this", &m.yo, m.nodo, "ptr", "", nullptr); V.back().de = ESTE; V.back().id = 0; }
+  }
+  ya.clear();
+  for (size_t i = 0; i < V.size() && V.size() < 100000; ++i) {
+    if (!V[i].punt) continue;
+    const Puntero& t = *V[i].punt;
+    const void* q = t.lee(V[i].p);
+    bool lista = q && tira(q, t.tam, t.cuenta);
+    for (size_t j = i; j-- && lista && V[j].marco == V[i].marco;) if (V[j].punt && !V[j].suelta && V[j].datos == q) lista = false;      // int* p = a: p recorre a
+    Viva& e = V[i];
+    e.objeto = false; e.datos = lista ? q : e.p;
+    if (lista == e.suelta) { e.suelta = !lista; e.tipo = lista ? t.tipo : t.casilla ? "iter" : "ptr"; e.clave = lista ? e.nombre + '\1' : e.nombre; }
+    if (lista || !t.campos || !q || sin_iniciar(&q, sizeof q, 'p') || liberada(q) || nodos().count(q)) continue;
+    bool antes = false;                  // el mismo objeto, visto desde otra función: basta con los de la primera y la de ahora
+    for (const void* x : ya) antes = antes || x == q;
+    if (e.marco < arriba && antes) { e.objeto = true; continue; }
+    if (!legible(q, t.tam)) continue;
+    if (!antes) ya.push_back(q);
+    e.objeto = true;
+    abre(std::string(e.nombre).c_str(), q, t.campos, e.marco, VARIABLE);
+  }
+}
+static void recoge(size_t fijas) {
+  auto& V = vivas();
+  previas().assign(std::make_move_iterator(V.begin() + fijas), std::make_move_iterator(V.end()));
+  V.erase(V.begin() + fijas, V.end());
+}
+
 // En qué línea va cada llamada y qué han dicho los if desde el último paso (los últimos, si son muchos).
 static bool dentro = false;              // copiar un valor puede ejecutar código del usuario, que también lleva sondas
 static std::vector<int>& condiciones() { static auto& v = *new std::vector<int>; return v; }
@@ -285,7 +390,7 @@ void entra() { if (!dentro && !marcos().empty()) decide(marcos().back(), true); 
 void paso(int linea, const char* llamada, bool detras) {
   Traza& t = traza();
   if (dentro) return;
-  struct Guarda { Interno i; Guarda() { dentro = true; } ~Guarda() { dentro = false; } } guarda;
+  struct Guarda { Interno i; size_t fijas = vivas().size(); Guarda() { dentro = true; } ~Guarda() { recoge(fijas); dentro = false; } } guarda;
   t.linea = linea;
   int tras = 0;                          // la línea que ha hecho los cambios que se van a ver
   if (const size_t k = marcos().size(); k) {
@@ -300,24 +405,42 @@ void paso(int linea, const char* llamada, bool detras) {
 
   // Se enseñan las estructuras de todas las funciones abiertas, y las variables sueltas
   // solo de la que está corriendo (más las globales y los punteros de main).
-  static std::string cambia, vuelven, quita, nuevas, red, alias, val, fila;
+  static std::string cambia, vuelven, quita, nuevas, red, alias, eran, val, fila;
   static std::unordered_map<const void*, std::string> vistas; static std::unordered_map<std::string, size_t> cual;
-  for (std::string* s : {&cambia, &vuelven, &quita, &nuevas, &red, &alias}) s->clear();
+  for (std::string* s : {&cambia, &vuelven, &quita, &nuevas, &red, &alias, &eran}) s->clear();
   vistas.clear(); cual.clear();
   const int arriba = (int)marcos().size();
   auto& V = vivas();
-  for (size_t i = 0; i < V.size(); ++i) {
+  amplia();
+  static std::vector<size_t> orden; static std::unordered_set<const void*> mias, suyas;      // `mias`: los campos del objeto en cuyo método se está; `suyas`, los que ya se ven con otro nombre
+  orden.resize(V.size()); std::iota(orden.begin(), orden.end(), size_t(0)); mias.clear(); suyas.clear();
+  if (V.size() > guarda.fijas) {         // de fuera adentro: lo que se ve en main manda sobre lo que recibe una función
+    auto fuera = [&](size_t a, size_t b) { return V[a].marco < V[b].marco; };
+    std::stable_sort(orden.begin() + guarda.fijas, orden.end(), fuera);
+    std::inplace_merge(orden.begin(), orden.begin() + guarda.fijas, orden.end(), fuera);
+    for (size_t i = guarda.fijas; i < V.size(); ++i) if (V[i].de == ESTE && V[i].suelta && V[i].marco == arriba) mias.insert(V[i].p);
+    if (!mias.empty()) for (const Viva& e : V) if (e.de != ESTE && e.suelta && !e.objeto && mias.count(e.p)) suyas.insert(e.p);
+  }
+  auto otro_nombre = [&](const std::string& visible, const Viva& e) {
+    if (e.de != ESTE && visible != e.nombre && t.dicha.insert(visible + "=" + e.nombre).second) { con_coma(alias); alias += '['; esc(alias, visible); alias += ','; esc(alias, e.nombre); alias += ']'; }
+  };
+  for (const size_t i : orden) {
     const Viva& e = V[i];
+    if (e.objeto || (e.de == ESTE && e.suelta && (e.marco != arriba || suyas.count(e.p)))) continue;
     if (e.suelta) {
       const bool ptr = !strcmp(e.tipo, "ptr");
-      bool tapada = !(e.marco == arriba || e.marco == 0 || (ptr && e.marco == 1));
+      bool tapada = !(e.marco == arriba || e.marco == 0 || (ptr && e.marco == 1) || mias.count(e.p));
       for (size_t j = i + 1; j < V.size() && !tapada; ++j)
         tapada = V[j].suelta && (V[j].marco == e.marco || V[j].marco == arriba) && V[j].nombre == e.nombre;
       for (size_t j = 0; j < V.size() && !tapada && !strcmp(e.tipo, "iter"); ++j)
         tapada = !V[j].suelta && V[j].nombre == e.nombre;                    // void f(int* a), con un array a: es el mismo, y ya se ve
       if (tapada) { if (ptr) { val.clear(); quedan = CELDAS; e.fn(val, e.p); } continue; }      // no se enseña, pero sus nodos sí
-    } else if (auto [it, nueva] = vistas.emplace(e.p, e.nombre); !nueva) {                      // la misma, pasada por referencia
-      if (it->second != e.nombre && t.dicha.insert(it->second + "=" + e.nombre).second) { con_coma(alias); alias += '['; esc(alias, it->second); alias += ','; esc(alias, e.nombre); alias += ']'; }
+      if (e.punt && (e.de == PARAMETRO || !e.punt->casilla)) {      // ordena(int* a, int n), y se la llama con ordena(v, n): a es v
+        if (auto it = vistas.find(e.punt->lee(e.p)); it != vistas.end()) { otro_nombre(it->second, e); continue; }
+        if (e.punt->casilla) { val.clear(); quedan = CELDAS; if (e.fn(val, e.p) && principio) { otro_nombre(principio->nombre, e); continue; } }
+      }
+    } else if (auto [it, nueva] = vistas.emplace(e.datos, e.nombre); !nueva) {                      // la misma, pasada por referencia
+      otro_nombre(it->second, e);
       continue;
     }
     cual[e.clave] = i;                   // si varias llamadas tienen una lista con el mismo nombre, la de la última
@@ -333,8 +456,17 @@ void paso(int linea, const char* llamada, bool detras) {
     if (igual && (misma || e.huella)) continue;
     const size_t huella = std::hash<std::string>{}(val) | 1;
     const bool quieto = !strcmp(e.tipo, "iter") && e.destino == destino;       // al meter algo en un set, los iteradores no se mueven, pero su posición sí
-    if (e.huella == huella || quieto) { con_coma(vuelven); esc(vuelven, e.clave); }      // no ha cambiado: es que se vuelve a ver
+    const bool llega = llamada && i >= guarda.fijas;                           // los campos del objeto que recibe una función: ya estaban
+    if (e.huella == huella || quieto || llega) { con_coma(vuelven); esc(vuelven, e.clave); }      // no ha cambiado: es que se vuelve a ver
     V[i].huella = huella; V[i].destino = destino;
+    if (e.de == ESTE || !t.estes.empty()) {      // un objeto recién construido: lo que en el constructor era this.x ahora se sabe que es g.x
+      auto otro = t.estes.find(e.p);
+      if (otro != t.estes.end() && otro->second.nombre != e.nombre) {
+        const auto& [nombre, desde, hasta] = otro->second;
+        if (hasta == t.pasos) { con_coma(eran); eran += '['; esc(eran, nombre); eran += ','; esc(eran, e.nombre); eran += ',' + std::to_string(desde) + ']'; }
+        t.estes.erase(otro);
+      }
+    }
     it->second.valor = val;
     con_coma(cambia); esc(cambia, e.clave); cambia += ':'; cambia += val;
     if (*e.tipo || *e.clase) {
@@ -371,6 +503,10 @@ void paso(int linea, const char* llamada, bool detras) {
     con_coma(quita); esc(quita, it->first); it = t.antes.erase(it);
   }
   const long antes_sal = t.salida; t.salida = sal; ++t.pasos;
+  for (const Viva& e : V) if (e.de == ESTE && *e.clase) if (auto it = cual.find(e.clave); it != cual.end() && &V[it->second] == &e) {
+    auto [este, nuevo] = t.estes.try_emplace(e.p, Traza::Este{e.nombre, t.pasos, t.pasos});
+    if (!nuevo) { if (este->second.hasta < t.pasos - 1 || este->second.nombre != e.nombre) este->second = {e.nombre, t.pasos, t.pasos}; else este->second.hasta = t.pasos; }
+  }
   static std::string l; char b[80];
   snprintf(b, sizeof b, "{\"linea\":%d,\"nivel\":%d,\"salida\":%ld", linea, std::max(0, arriba - 1), sal); l = b;
   if (detras) l += ",\"detras\":1";
@@ -387,6 +523,7 @@ void paso(int linea, const char* llamada, bool detras) {
   }
   if (!nuevas.empty()) l += ",\"nuevas\":{" + nuevas + "}";
   if (!alias.empty()) l += ",\"alias\":[" + alias + "]";
+  if (!eran.empty()) l += ",\"eran\":[" + eran + "]";
   if (!cambia.empty()) l += ",\"cambia\":{" + cambia + "}";
   if (!vuelven.empty()) l += ",\"vuelven\":[" + vuelven + "]";
   if (!quita.empty()) l += ",\"quita\":[" + quita + "]";
@@ -414,6 +551,7 @@ void vz_frame::vz_entra(int linea) {
   if (!dentro_de_funcion()) return;
   std::string x = std::string(marcos().back().nombre) + '(', v, nombres;
   for (size_t i = args; i < vivas().size(); ++i) {
+    vivas()[i].de = PARAMETRO;
     const Viva e = vivas()[i];
     con_coma(nombres); esc(nombres, e.nombre);
     if (x.size() >= 90) continue;
@@ -429,12 +567,24 @@ void vz_frame::vz_entra(int linea) {
   const std::string s = llamada("entra", x + ')', -1, nombres.empty() ? "" : ",\"args\":[" + nombres + "]");
   paso(linea, s.c_str());
 }
+void vz_frame::es_de(const void* yo, void (*campos)(const std::string&, const void*), Escribe nodo) { Marco& m = marcos().back(); m.yo = yo; m.campos = campos; m.nodo = nodo; }
+void vz_frame::vz_sale() {
+  Marco& m = marcos().back();
+  decide(m, false);
+  if (m.sale || m.texto.empty() || !dentro_de_funcion() || std::uncaught_exceptions()) return;
+  m.sale = true;
+  const std::string s = llamada("sale", m.texto);
+  paso(traza().linea, s.c_str());
+}
 vz_frame::~vz_frame() {
-  decide(marcos().back(), false);
-  const Marco m = marcos().back();
-  if (!m.sale && !m.texto.empty() && dentro_de_funcion() && !std::uncaught_exceptions()) { const std::string s = llamada("sale", m.texto); paso(traza().linea, s.c_str()); }
+  vz_sale();
   marcos().pop_back();
   if (!nodos().empty()) olvida(fin - (8 << 20), fin, false);       // nodos que vivían en la pila de lo ya terminado
 }
 
 }  // namespace __viz
+
+void* __viz_malloc(size_t n) noexcept { void* p = malloc(n); if (p) { memset(p, 0xAA, std::min(n, __viz::RELLENA)); __viz::vz_reserva(p, n, false, true); } return p; }
+void* __viz_calloc(size_t n, size_t tam) noexcept { void* p = calloc(n, tam); if (p) __viz::vz_reserva(p, n * tam, false, true); return p; }
+void* __viz_realloc(void* p, size_t n) noexcept { __viz::vz_libera(p); void* q = realloc(p, n); if (q) __viz::vz_reserva(q, n, false, true); return q; }
+void __viz_free(void* p) noexcept { __viz::vz_libera(p); free(p); }
