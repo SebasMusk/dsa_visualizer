@@ -26,7 +26,7 @@ class _Lector:
 
     def texto(self, c) -> str:
         t = re.sub(rb"\s+", b"", self.raw[c.extent.start.offset:c.extent.end.offset]).decode(errors="replace")
-        t = t.replace("this->", "")
+        t = t.replace("this->", "").replace("->", ".")
         while t.startswith("(") and t.endswith(")") and self._cierra(t):
             t = t[1:-1]
         return t

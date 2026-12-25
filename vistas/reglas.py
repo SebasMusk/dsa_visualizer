@@ -117,7 +117,7 @@ def regla(nombre: str, senal: Set[str]) -> Tuple[Optional[str], str]:
             return "funcional", "salta"
         if "padres" in s:
             return "bosque", "salta"
-    if lista and "pila_a_mano" in s:
+    if lista and "pila_a_mano" in s and not s & {"hijos0", "hijos1"}:      # h[1] = h[n--] también es sacar de un montículo
         return "pila", "pila_a_mano"
     if "aristas" in s and s & {"2d", "structs"}:
         return "aristas", "aristas"

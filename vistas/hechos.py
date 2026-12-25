@@ -191,6 +191,88 @@ def _mitad(v: str, op: str, texto: str) -> bool:
     return op in ("/=", "//=") and texto == "2" or op == ">>=" and texto == "1" or op == "=" and bool(re.fullmatch(rf"\(?{n}(/|//)2\)?|\(?{n}>>1\)?", texto))
 
 
+# Las funciones de una línea que solo hacen una cuenta: int izq(int i) { return 2*i + 1; }, #define izq(i) (2*i + 1), izq = lambda i: 2*i + 1
+_ATAJOS = [(re.compile(r"(?<![\w.])(\w+)\(([^(){};=]*)\)\s*(?:const)?\s*\{\s*return\b\s*([^;{}]+);\s*\}"), -1),
+           (re.compile(r"(?<![\w.])(\w+)=\[[^\]]*\]\(([^(){};]*)\)\s*(?:->\s*\w+)?\s*\{\s*return\b\s*([^;{}]+);\s*\}"), -1),
+           (re.compile(r"\bdef (\w+)\((?:self,?)?([^()]*)\)(?:->\w+)?:\s*return (.+)"), 0),
+           (re.compile(r"(?<![\w.])(\w+)=lambda ([\w,]*):(.+)"), 0)]
+_MACRO = re.compile(r"^[ \t]*#[ \t]*define[ \t]+(\w+)(?:\(([\w, \t]*)\))?[ \t]+(.+?)[ \t]*(?://.*)?$", re.M)
+_SOLO_CUENTAS = re.compile(r"(?:\d+|(?<![\w)])[A-Za-z_]\w*(?!\()|<<|>>|[-+*/%&|^~()])+")
+
+
+def _sin_parentesis(t: str) -> str:
+    """'(2*i+1)' → '2*i+1'"""
+    while t.startswith("(") and t.endswith(")"):
+        prof = 0
+        for i, ch in enumerate(t):
+            prof += (ch == "(") - (ch == ")")
+            if prof == 0:
+                break
+        if i < len(t) - 1:
+            break
+        t = t[1:-1]
+    return t
+
+
+def atajos(codigo: str) -> Dict[str, Tuple[Optional[List[str]], str]]:
+    """nombre → (parámetros, cuenta). Los parámetros son None en un «#define izq 2*i»."""
+    res: Dict[str, Tuple[Optional[List[str]], str]] = {}
+    hay = [(m.group(1), m.group(2), m.group(3), cual) for patron, cual in _ATAJOS for m in patron.finditer(_junto(codigo))]
+    hay += [(m.group(1), m.group(2), _junto(m.group(3)), 0) for m in _MACRO.finditer(codigo)]
+    for nombre, params, cuenta, cual in hay:
+        cuenta = re.sub(r"(?<!\w)\((\w+)\)", r"\1", _sin_parentesis(cuenta.strip().replace("->", ".")))      # (i)*2+1
+        quienes = None if params is None else [NOMBRE.findall(q)[cual] for q in params.split(",") if NOMBRE.search(q)]
+        usa = nombres(cuenta)
+        vale = _SOLO_CUENTAS.fullmatch(cuenta) and re.search(r"[-+*/%&|^<>]", cuenta) and usa and (quienes is None or usa & set(quienes))
+        if nombre in res and res[nombre] != (quienes, cuenta) or not vale:
+            res[nombre] = ([], "")                                        # hay dos distintas, o hace algo más
+        else:
+            res[nombre] = (quienes, cuenta)
+    return {n: a for n, a in res.items() if a[1] and n not in ("if", "while", "for", "switch", "return")}
+
+
+def _expande(texto: str, corto: Dict[str, Tuple[Optional[List[str]], str]], patron: "re.Pattern[str]") -> str:
+    """'izq(i)' → '2*i+1'"""
+    desde = 0
+    for _ in range(20):
+        m = patron.search(texto, desde)
+        if not m:
+            break
+        params, cuenta = corto[m.group(1)]
+        fin, args, prof, ini = m.end(), [], 0, m.end() + 1
+        if params is not None:
+            for k in range(m.end(), len(texto)):
+                prof += (texto[k] in "([{") - (texto[k] in ")]}")
+                if prof == 0 or prof == 1 and texto[k] == ",":
+                    args.append(_sin_parentesis(texto[ini:k]))
+                    ini = k + 1
+                if prof == 0:
+                    fin = k + 1
+                    break
+            if len(args) != len(params) or prof:
+                desde = m.end()
+                continue
+        da = dict(zip(params or (), args))
+        nuevo = re.sub(r"(?<![\w.])[A-Za-z_]\w*", lambda x: (lambda a: a if re.fullmatch(r"[\w.]+", a) else f"({a})")(da.get(x.group(), x.group())), cuenta)
+        solo = texto[m.start() - 1:m.start()] in ("", "[", "(", ",") and texto[fin:fin + 1] in ("", "]", ")", ",")
+        texto = texto[:m.start()] + (nuevo if solo else f"({nuevo})") + texto[fin:]
+        desde = m.start() if params is not None else m.start() + len(nuevo)
+    return texto
+
+
+def _desenvuelve(sucesos: List[Suceso], codigo: str) -> None:
+    """X[izq(i)] se mira como X[2*i+1]: así se sabe qué casilla es y a qué estructura se parece."""
+    corto = atajos(codigo)
+    if not corto:
+        return
+    con, sin = [n for n, (q, _) in corto.items() if q is not None], [n for n, (q, _) in corto.items() if q is None]
+    patron = re.compile(r"(?<![\w.])(" + "|".join([rf"{n}(?=\()" for n in con] + [rf"{n}(?!\w)" for n in sin]) + ")")
+    for s in sucesos:
+        s.texto, s.destino = _expande(s.texto, corto, patron), _expande(s.destino, corto, patron)
+        for a in ([s.acceso] if s.acceso else []) + s.dentro:
+            a.indices = [_expande(i, corto, patron) for i in a.indices]
+
+
 def _junto(codigo: str) -> str:
     """Sin espacios, menos los que separan dos palabras."""
     return re.sub(r"(?<!\w)[ \t]+|[ \t]+(?!\w)", "", codigo)
@@ -200,7 +282,7 @@ class _Programa:
     """Los sucesos, ordenados para poder preguntar."""
 
     def __init__(self, sucesos: List[Suceso], codigo: str) -> None:
-        self.sucesos, self.lineas = sucesos, _junto(codigo).split("\n")
+        self.sucesos, self.lineas = sucesos, _junto(codigo).replace("this->", "").replace("->", ".").split("\n")
         self.usos: Dict[str, Uso] = {}
         self.asigna: Dict[str, List[Suceso]] = defaultdict(list)          # por la variable que recibe el valor
         self.accesos: Dict[str, List[Acceso]] = defaultdict(list)
@@ -372,6 +454,14 @@ def _arbol_en_lista(p: _Programa) -> None:
         for w, hs in dobles.items():
             if 1 in hs and (0 in hs or 2 in hs):
                 p.apunta(clave, "hijos0" if 2 in hs and 0 not in hs else "hijos1", hs[1])
+                # Hasta dónde llega, si no ocupa la lista entera: hijo < n, 2*i <= tam
+                for h in hs.values():
+                    hijo = re.escape(h[1:-1] if h[0] == "[" else re.match(r"\w+", h).group())
+                    n, m = next(((n, m) for n, li in enumerate(p.lineas, 1) for m in [re.search(rf"(?<![\w.\[+*-]){hijo}(?:\+1)?(<=?)([A-Za-z_][\w.]*)(?![\w.(\[-])", li)] if m), (0, None))
+                    if m:
+                        suya = next((f for f in sorted({a.funcion for a in accesos}) if f[0] <= n <= f[1] and p.cambios(m.group(2), f)), None)      # la n de amontona(a, n, i) solo vale ahí dentro
+                        p.usos[clave].datos["vivo"] = {"desde": None, "hasta": m.group(2), "incluido": m.group(1) == "<=", **({"lineas": list(suya)} if suya else {})}
+                        break
 
 
 def _trie_de_structs(p: _Programa) -> None:
@@ -746,13 +836,14 @@ def _a_mano(p: _Programa) -> None:
     todo = "\n".join(p.lineas)
     for clave, sobre in p.sobre.items():
         for s in sobre:
-            m = re.fullmatch(r"(\+\+)?(\w+?)(\+\+)?", s.acceso.indices[0]) if s.que == "asigna" and s.op == "=" and len(s.acceso.indices) == 1 else None
+            m = re.fullmatch(r"(\+\+)?([\w.]+?)(\+\+)?", s.acceso.indices[0]) if s.que == "asigna" and s.op == "=" and len(s.acceso.indices) == 1 else None
             if not m or bool(m.group(1)) == bool(m.group(3)):             # X[fin++] = x, o X[++fin] = x
                 continue
             fin, incluido = m.group(2), bool(m.group(1))
-            leidos = {q.strip("+") for a in p.accesos[clave] for q in a.indices[:1] if re.fullmatch(r"\+*\w+\+*", q) and _pisan([a.bucle], [s.acceso.bucle])} - {fin}      # se saca mientras se mete
-            ini = next((q for q in sorted(leidos) if re.search(rf"(?<!\w){q}(<=?|!=){fin}(?!\w)", todo) and re.search(rf"(?<!\w)(\+\+{q}|{q}\+\+|{q}\+=1)(?!\w)", todo)), None)
-            if ini or re.search(rf"(?<!\w)(--{fin}|{fin}--|{fin}-=1)(?!\w)", todo):
+            f = re.escape(fin)
+            leidos = {q.strip("+") for a in p.accesos[clave] for q in a.indices[:1] if re.fullmatch(r"\+*[\w.]+\+*", q) and _pisan([a.bucle], [s.acceso.bucle])} - {fin}      # se saca mientras se mete
+            ini = next((q for q in sorted(leidos) for r in [re.escape(q)] if re.search(rf"(?<!\w){r}(<=?|!=){f}(?!\w)", todo) and re.search(rf"(?<!\w)(\+\+{r}|{r}\+\+|{r}\+=1)(?!\w)", todo)), None)
+            if ini or re.search(rf"(?<!\w)(--{f}|{f}--|{f}-=1)(?!\w)", todo):
                 p.apunta(clave, "cola_a_mano" if ini else "pila_a_mano", f"[{s.acceso.indices[0]}] = {s.texto}")
                 p.usos[clave].datos.setdefault("vivo", {"desde": ini, "hasta": fin, "incluido": incluido})
 
@@ -778,6 +869,7 @@ def _pisan(a: Iterable[Rango], b: Iterable[Rango]) -> bool:
 
 def reunir(sucesos: List[Suceso], codigo: str = "") -> Dict[str, Uso]:
     """Sucesos (y el código, por si hay algo que solo se ve leyéndolo entero) → qué se sabe de cada estructura."""
+    sin_fallar(_desenvuelve, sucesos, codigo)
     p = _Programa(sucesos, codigo)
     for detector in (_indices, _seguidos, _letras, _dsu, _arbol_en_lista, _dos_dimensiones, _trie_de_structs, _otros, _ordena_a_mano, _grafos, _aristas, _intervalos, _matrices, _cubetas, _vistos, _padres, _a_mano):
         sin_fallar(detector, p)

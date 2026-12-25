@@ -62,17 +62,17 @@ Visor.dibujo({id: 'monticulo', nombre: 'Montículo', entero: true, indices: true
   // La raíz está en 0 (heapq, 2i + 1 y 2i + 2) o en 1 (2i y 2i + 1, con la casilla 0 sin usar).
   base: inf => (inf.senales || []).includes('hijos1') ? 1 : 0,
   alto(v, W, inf) { return Math.max(96, (Math.floor(Math.log2(Math.max(1, v.length - this.base(inf)))) + 1) * 54 + 24); },
-  pinta(L, v, {hl, info}) {
-    const base = this.base(info);
+  pinta(L, v, {hl, info, paso, pasos}) {
+    const base = this.base(info), hasta = (Visor.util.tramoVivo(v, info, paso, pasos) || [0, v.length])[1];      // lo que queda detrás ya ha salido
     if (v.length <= base) return L.aviso('[ vacío ]');
     const nodos = [], aristas = [];
     v.forEach((x, j) => {
       const i = j - base;
       if (i < 0) return;
       const d = Math.floor(Math.log2(i + 1)), hueco = L.W / (1 << d), t = corta(texto(x), Math.max(2, Math.min(12, Math.floor((hueco - 10) / 8)))), w = Math.max(28, 14 + 8 * t.length);
-      const f = fondo(hl, j, BASE);
-      nodos.push({id: i, x: (i + 1 - (1 << d) + .5) * hueco, y: 32 + d * 54, w: Math.min(w, hueco - 2), h: 26, texto: t, relleno: f, etiqueta: [i ? '' : 'sale primero', etiqueta(hl, j)].filter(Boolean).join(' ')});
-      if (i) aristas.push({id: i, a: (i - 1) >> 1, b: i, color: ARISTA});
+      const fuera = j >= hasta, f = fondo(hl, j, fuera ? '#24242e' : BASE);
+      nodos.push({id: i, x: (i + 1 - (1 << d) + .5) * hueco, y: 32 + d * 54, w: Math.min(w, hueco - 2), h: 26, texto: t, relleno: f, etiqueta: [i || fuera ? '' : 'sale primero', etiqueta(hl, j)].filter(Boolean).join(' ')});
+      if (i) aristas.push({id: i, a: (i - 1) >> 1, b: i, color: fuera ? '#2e2e3a' : ARISTA});
     });
     L.red(nodos, aristas);
   }});

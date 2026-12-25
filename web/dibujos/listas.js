@@ -14,17 +14,22 @@ function medidas(v, W, inf, extra) {
   return {cw, porFila, filas: Math.max(1, Math.ceil(n / porFila)), n};
 }
 const FILA = 76;
-/** De una pila o una cola hechas a mano en un array, qué tramo tiene algo de verdad: [desde, hasta). null si no lo es. */
-function tramoVivo(v, info, paso) {
+/** De una pila, una cola o un montículo hechos a mano en un array, qué tramo tiene algo de verdad: [desde, hasta). null si no lo es.
+ * `lineas`: dónde se sabe hasta dónde llega. Fuera de ahí vale lo último que se supo. */
+function tramoVivo(v, info, paso, pasos) {
   if (!info.vivo) return null;
-  const {desde, hasta, incluido} = info.vivo, a = desde ? evalua(desde, paso) : 0, b = evalua(hasta, paso);
+  const {desde, hasta, incluido, lineas} = info.vivo;
+  for (; lineas && pasos && !(paso.aqui >= lineas[0] && paso.aqui <= lineas[1]); paso = pasos[paso.i - 1]) if (!paso.i) return null;
+  const cuanto = n => { const x = evalua(n, paso); return x === undefined && n.includes('.') ? evalua(n.split('.').pop(), paso) : x; };      // s.tope, que en main es pila.tope
+  while (cuanto(hasta) === undefined && pasos && paso.i) paso = pasos[paso.i - 1];
+  const a = desde ? cuanto(desde) : 0, b = cuanto(hasta);
   return typeof b === 'number' && typeof a === 'number' ? [Math.max(0, a), Math.max(0, Math.min(v.length, b + (incluido ? 1 : 0)))] : null;
 }
 
 function pintaCeldas(L, v, ctx, o = {}) {
   const {hl, info} = ctx, claves = o.claves, m = medidas(v, L.W, info, claves);
   if (!v.length) return L.aviso(o.vacio || '[ vacía ]');
-  const rotulo = rotulador(info, ctx.infoDe, v.length), vivo = tramoVivo(v, info, ctx.paso);
+  const rotulo = rotulador(info, ctx.infoDe, v.length), vivo = tramoVivo(v, info, ctx.paso, ctx.pasos);
   const libres = m.filas === 1 ? Math.max(4, (L.W - m.n * m.cw) / 2) : 4, y0 = o.y0 || 0;
   for (let i = 0; i < m.n; i++) {
     const f = Math.floor(i / m.porFila), x = libres + (i % m.porFila) * m.cw, y = y0 + f * FILA, k = claves ? claves[i] : i;
@@ -43,7 +48,7 @@ function pintaCeldas(L, v, ctx, o = {}) {
   if (v.length > MAX) L.texto('mas', L.W / 2, L.H - 4, 'y ' + (v.length - MAX) + ' más', GRIS, {'font-size': 11});
 }
 const alto = (v, W, inf) => Math.max(1, medidas(v, W, inf).filas) * FILA + (v.length > MAX ? 16 : 0);
-Visor.util.celdas = {pinta: pintaCeldas, alto};            // para los dibujos que llevan una lista debajo
+Object.assign(Visor.util, {celdas: {pinta: pintaCeldas, alto}, tramoVivo});            // para los dibujos que llevan una lista debajo
 const plana = v => Array.isArray(v) && v.every(x => !Array.isArray(x) || x.every(esSimple));
 
 Visor.dibujo({id: 'lista', nombre: 'Lista', indices: true, vale: plana, alto, pinta: (L, v, ctx) => pintaCeldas(L, v, ctx)});
@@ -66,9 +71,9 @@ Visor.dibujo({id: 'mapa', nombre: 'Mapa', vale: v => v && typeof v === 'object' 
 // La pila crece hacia arriba: el tope, siempre a la vista.
 const HP = 26;
 Visor.dibujo({id: 'pila', nombre: 'Pila', indices: true, vale: plana,
-  alto(v, W, inf, ctx) { const n = (tramoVivo(v, inf, ctx.paso) || [0, v.length])[1]; return 16 + HP * Math.max(3, Math.min(8, n)) + (n > 8 ? 18 : 0); },
-  pinta(L, v, {hl, info, paso}) {
-    v = v.slice(0, (tramoVivo(v, info, paso) || [0, v.length])[1]);
+  alto(v, W, inf, ctx) { const n = (tramoVivo(v, inf, ctx.paso, ctx.pasos) || [0, v.length])[1]; return 16 + HP * Math.max(3, Math.min(8, n)) + (n > 8 ? 18 : 0); },
+  pinta(L, v, {hl, info, paso, pasos}) {
+    v = v.slice(0, (tramoVivo(v, info, paso, pasos) || [0, v.length])[1]);
     if (!v.length) return L.aviso('[ pila vacía ]');
     const n = v.length, ven = Math.min(n, 8), w = Math.min(150, L.W * 0.5), x = (L.W - w) / 2;
     for (let f = 0; f < ven; f++) {
