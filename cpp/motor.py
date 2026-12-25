@@ -9,7 +9,6 @@ import resource
 import shutil
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 from pathlib import Path
@@ -21,13 +20,8 @@ from vistas import usos_cpp
 from vistas.hechos import Uso
 
 from .arreglos import SUFIJO, arregla
-from .instrumentar import AQUI, ErrorDeCompilacion, Instrumentador
-
-# Opciones que ayudan a encontrar fallos. No todos los compiladores las tienen: se prueban una vez.
-_PATRON = ["-ftrivial-auto-var-init=pattern"]            # lo no inicializado sale como «¿?», no como basura
-_COMPRUEBA = "signed-integer-overflow,integer-divide-by-zero,bounds,return,shift-exponent"
-_TRAMPAS_CLANG = [f"-fsanitize={_COMPRUEBA}", f"-fsanitize-trap={_COMPRUEBA}"]
-_TRAMPAS_GCC = [f"-fsanitize={_COMPRUEBA}", "-fsanitize-undefined-trap-on-error"]
+from .cabeceras import AQUI, Compilador, taller
+from .instrumentar import ErrorDeCompilacion, Instrumentador
 
 MAX_SALIDA = 200_000
 PILA = 256 << 20
@@ -155,48 +149,29 @@ class Motor:
                 resource.setrlimit(resource.RLIMIT_STACK, (tope, duro))
         except (ValueError, OSError):
             pass
-        self.dir = Path(tempfile.mkdtemp(prefix="viz_cpp_"))
+        self.dir = taller()
         self.cerrojo = threading.Lock()
         for self.std in [std] if std else ["c++20", "c++17"]:      # C++20 entiende casi todo lo anterior; un compilador viejo puede no tenerlo
-            self.base = [f"-std={self.std}", "-O0", "-g0", "-w", "-Wno-narrowing", "-fno-omit-frame-pointer", "-DONLINE_JUDGE", "-D_GLIBCXX_ASSERTIONS", *self.extra]
             try:
-                self.flags = self._prepara_cabeceras()
+                self.con = Compilador(self.cxx, self.extra, self.std)
                 break
             except RuntimeError:
                 if self.std == "c++17" or std:
                     raise
-        self.inst = Instrumentador(self.std, self.extra)
+        self.inst = Instrumentador(self.std, self.extra, self.dir)
         # En Linux, lld enlaza en la mitad de tiempo; si no está, se usa el enlazador normal.
-        self.enlaza = ["-fuse-ld=lld"] if self.es_clang and sys.platform != "darwin" and shutil.which("ld.lld") else []
-
-    def _prepara_cabeceras(self) -> List[str]:
-        """Precompila viz.hpp (con toda la librería estándar) y viz.cpp, para que cada edición tarde poco."""
-        inc = self.dir / "inc"
-        inc.mkdir(exist_ok=True)
-        for f in ("viz.hpp", "viz.cpp"):
-            (inc / f).write_bytes((AQUI / f).read_bytes())
-        self.es_clang = "clang" in subprocess.run([self.cxx, "--version"], capture_output=True, text=True).stdout.lower()
-        trampas = _TRAMPAS_CLANG if self.es_clang else _TRAMPAS_GCC
-        # Con esto clang resuelve ya aquí las plantillas de la librería: la mitad de tiempo por edición.
-        una_vez = ["-fpch-instantiate-templates"] if self.es_clang else []
-        fallo = ""
-        for opc, mas in ((_PATRON + trampas, una_vez), (trampas, una_vez), (_PATRON, una_vez), (_PATRON + trampas, []), ([], [])):
-            flags = [*self.base, *opc]
-            sale = inc / ("viz.hpp.pch" if self.es_clang else "viz.hpp.gch")
-            r = subprocess.run([self.cxx, *flags, *mas, "-x", "c++-header", str(inc / "viz.hpp"), "-o", str(sale)], capture_output=True, text=True)
-            if r.returncode == 0:
-                self.objeto = inc / "viz.o"
-                r = subprocess.run([self.cxx, *self.base, "-O1", "-c", str(inc / "viz.cpp"), "-o", str(self.objeto)], capture_output=True, text=True)
-            if r.returncode == 0:
-                return [*flags, *(["-include-pch", str(sale)] if self.es_clang else []), "-I", str(inc)]
-            fallo = r.stderr
-        raise RuntimeError("No se han podido compilar las cabeceras de C++:\n" + fallo[-1500:])
+        self.enlaza = ["-fuse-ld=lld"] if self.con.es_clang and sys.platform != "darwin" and shutil.which("ld.lld") else []
 
     # ── pasos sueltos ─────────────────────────────────────────────────────────
     def compilar(self, codigo: str) -> Path:
         src, exe = self.dir / "main.cpp", self.dir / "programa"
         src.write_text(codigo, encoding="utf-8")
-        r = subprocess.run([self.cxx, *self.flags, str(src), str(self.objeto), *self.enlaza, "-o", str(exe)], capture_output=True, text=True, cwd=self.dir)
+        def compila():
+            return subprocess.run([self.cxx, *self.con.flags, str(src), str(self.con.objeto), *self.enlaza, "-o", str(exe)], capture_output=True, text=True, cwd=self.dir)
+        r = compila()
+        if r.returncode and ("main.cpp:" not in r.stderr or not self.con.objeto.exists()):   # no es cosa del programa: han borrado la caché, o el sistema se ha actualizado
+            self.con.prepara()
+            r = compila()
         if r.returncode:
             m = re.search(r"main\.cpp:(\d+):\d+: (?:fatal )?error: (.*)", r.stderr)
             raise ErrorDeCompilacion(int(m.group(1)) if m else 0, m.group(2) if m else r.stderr.strip()[-300:] or "no compila")

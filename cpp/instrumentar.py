@@ -11,13 +11,14 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 from typing import List, Optional, Sequence, Tuple
 
 import clang.cindex as ci
 from clang.cindex import CursorKind as K
 from clang.cindex import TypeKind as TK
+
+from .cabeceras import AQUI, base_de_libclang, taller
 
 
 def _tolera(clase, otro) -> None:
@@ -35,7 +36,6 @@ def _tolera(clase, otro) -> None:
 _tolera(K, K.UNEXPOSED_EXPR)
 _tolera(TK, TK.UNEXPOSED)
 
-AQUI = Path(__file__).resolve().parent
 FUNCIONES = {K.FUNCTION_DECL, K.CXX_METHOD, K.CONSTRUCTOR, K.DESTRUCTOR, K.FUNCTION_TEMPLATE}
 STRUCTS = {K.STRUCT_DECL, K.CLASS_DECL, K.CLASS_TEMPLATE, K.CLASS_TEMPLATE_PARTIAL_SPECIALIZATION}
 BUCLES = {K.FOR_STMT, K.CXX_FOR_RANGE_STMT, K.WHILE_STMT, K.DO_STMT}
@@ -69,26 +69,27 @@ def cabeceras_propias() -> List[str]:
 
 
 class Instrumentador:
-    """Un analizador que se reutiliza: la primera vez lee las cabeceras (~1 s) y luego ~35 ms por edición."""
+    """Un analizador que se reutiliza: ~30 ms por programa. La librería estándar la lee ya digerida (ver cabeceras.py)."""
 
-    def __init__(self, std: str = "c++20", extra: Sequence[str] = ()):
+    def __init__(self, std: str = "c++20", extra: Sequence[str] = (), donde: Optional[Path] = None):
         # Se incluye siempre la librería entera: muchos jueces perdonan que falte un #include, y viz.hpp también la trae.
-        self.args = ["-x", "c++", f"-std={std}", "-DONLINE_JUDGE", "-I", str(AQUI), *cabeceras_propias(), *extra, "-include", "bits/stdc++.h", "-Wno-narrowing"]
+        args = [f"-std={std}", "-DONLINE_JUDGE", "-I", str(AQUI), *cabeceras_propias(), *extra, "-Wno-narrowing"]
         self.index = ci.Index.create()
         self.tu = None
-        # libclang solo reutiliza las cabeceras si el archivo existe en disco.
-        self.ruta = str(Path(tempfile.mkdtemp(prefix="viz_")) / "main.cpp")
+        self.ruta = str((donde or taller()) / "main.cpp")
+        base = base_de_libclang(self.index, args)
+        self.args = ["-x", "c++", *(base or ["-include", "bits/stdc++.h"]), *args]
+        # Sin eso, se le pide que guarde el preámbulo: más lento, y solo le sirve mientras no cambien las primeras líneas.
+        self.opciones = 0 if base else 0x04 | 0x100 | 0x40 | 0x800
 
     # ── análisis ─────────────────────────────────────────────────────────────
     def analizar(self, src: str):
         archivos = [(self.ruta, src)]
-        # preámbulo precompilado desde la 1.ª vez; se saltan los cuerpos, pero solo los de las cabeceras
-        opciones = 0x04 | 0x100 | 0x40 | 0x800
         if self.tu is None:
-            Path(self.ruta).write_text(src, encoding="utf-8")
-            self.tu = self.index.parse(self.ruta, self.args, unsaved_files=archivos, options=opciones)
+            Path(self.ruta).write_text(src, encoding="utf-8")            # libclang solo reutiliza las cabeceras si el archivo existe en disco
+            self.tu = self.index.parse(self.ruta, self.args, unsaved_files=archivos, options=self.opciones)
         else:
-            self.tu.reparse(unsaved_files=archivos, options=opciones)
+            self.tu.reparse(unsaved_files=archivos, options=self.opciones)
         for d in self.tu.diagnostics:
             if d.severity >= ci.Diagnostic.Error:
                 raise ErrorDeCompilacion(d.location.line, d.spelling, d.location.column)
