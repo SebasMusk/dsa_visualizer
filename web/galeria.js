@@ -8,9 +8,11 @@ const lenguaje = s => s.lenguaje === 'cpp' ? 'C++' : 'Python';
 const llano = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const segura = u => /^https:\/\//.test(u) ? esc(u) : '';
 
-function traza(id) {
-  if (!trazas.has(id)) trazas.set(id, fetch('datos/' + encodeURIComponent(id) + '.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }));
-  return trazas.get(id);
+/** Las trazas de un tema van juntas en un archivo. */
+async function traza(id) {
+  const {tema} = I.soluciones.find(s => s.id === id);
+  if (!trazas.has(tema)) trazas.set(tema, fetch('datos/' + encodeURIComponent(tema) + '.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }));
+  return (await trazas.get(tema))[id];
 }
 // Las miniaturas se dibujan cuando están a punto de verse, con el mismo código que la animación.
 const vigia = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { vigia.unobserve(e.target); mini(e.target); } }, {rootMargin: '300px'});
@@ -51,6 +53,9 @@ async function abre() {
   $('indice').hidden = !!s; $('detalle').hidden = !s;
   if (!s) { document.title = 'Galería del visualizador'; document.querySelectorAll('.mini:empty').forEach(m => vigia.observe(m)); return; }
   $('d-titulo').textContent = s.titulo;
+  const sigue = I.soluciones[I.soluciones.indexOf(s) + 1];
+  $('d-sigue').hidden = !sigue;
+  if (sigue) { $('d-sigue').href = '#' + encodeURIComponent(sigue.id); $('d-sigue').title = sigue.titulo; }
   $('d-datos').innerHTML = [s.autor === 'ejemplo' ? 'Ejemplo del proyecto' : 'De <a href="https://github.com/' + encodeURIComponent(s.autor) + '">' + esc(s.autor) + '</a>',
     segura(s.problema) && '<a href="' + segura(s.problema) + '">Enunciado en ' + esc(JUEZ(s.problema)) + '</a>',
     '<a href="https://github.com/' + esc(I.repo) + '/blob/main/corpus/' + encodeURIComponent(s.archivo) + '">Ver o corregir en GitHub</a>'].filter(Boolean).join('. ') + '.';

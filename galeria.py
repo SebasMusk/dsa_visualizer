@@ -41,7 +41,7 @@ def construye(destino: Path = SITIO, artefacto: bool = False) -> int:
     if destino.exists():
         shutil.rmtree(destino)
     (destino / "datos").mkdir(parents=True)
-    indice, consejero, ruta = [], contribuir.consejero(), contribuir.ruta()
+    indice, trazas, consejero, ruta = [], {}, contribuir.consejero(), contribuir.ruta()
     primeros = {archivo: i for i, archivo in enumerate(a for t in ruta.values() for a, _ in t["ejercicios"])}
     for f in sorted(contribuir.todas(), key=lambda f: (f.orden[0], primeros.get(f.archivo, len(primeros)), f.orden)):       # los de docs/ruta.md, delante
         try:
@@ -52,10 +52,12 @@ def construye(destino: Path = SITIO, artefacto: bool = False) -> int:
         for n, v in f.vistas.items():                        # en la galería manda lo que dijo quien la envió
             t["variables"].setdefault(n, {})["vista"] = v.dibujo
         clave = f.archivo.replace(".", "-")
-        (destino / "datos" / f"{clave}.json").write_text(json.dumps(t, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        trazas.setdefault(f.tema, {})[clave] = t
         indice.append({"id": clave, "archivo": f.archivo, "titulo": f.titulo, "autor": f.autor, "problema": f.problema, "tema": f.tema, "nivel": f.nivel, "lenguaje": f.lenguaje, "idea": f.idea,
                        "pasos": len(t["pasos"]), "etiquetas": etiquetas(t, f)})
     datos = {"repo": contribuir.REPO, "nombres": NOMBRES, "temas": list(contribuir.TEMAS.items()), "niveles": contribuir.NIVELES, "saber": {t: r["texto"] for t, r in ruta.items()}, "soluciones": indice}
+    for tema, suyas in trazas.items():                       # un archivo por tema: al ir bajando por la página no hace falta pedir cada miniatura
+        (destino / "datos" / f"{tema}.json").write_text(json.dumps(suyas, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     (destino / "datos" / "indice.json").write_text(json.dumps(datos, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     for f in (*archivos_js(), WEB / "visor.css", WEB / "galeria.css", WEB / "galeria.js", WEB / "logo.svg"):
         shutil.copy(f, destino / f.name)
