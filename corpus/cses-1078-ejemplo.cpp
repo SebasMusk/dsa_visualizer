@@ -1,0 +1,57 @@
+/* ---
+titulo: Caminos en un tablero enorme con pocas trampas
+problema: https://cses.fi/problemset/task/1078
+tema: combinatoria
+nivel: 3
+autor: ejemplo
+vistas:
+  fact: lista  # 1d list
+  inv: lista  # 1d list
+  trampas: lista  # 2d crece parejas tuple_list
+  libres: lista  # 1d list
+entrada: |
+  4 2
+  2 3
+  3 2
+salida: |
+  2
+--- */
+// Sin trampas, los caminos son un número combinatorio. libres[i]: los que llegan a la trampa i sin pisar otra. Son todos los que llegan, menos los que pisan antes alguna: se
+// reparten según cuál es la primera. La meta es una trampa más.
+#include <bits/stdc++.h>
+using namespace std;
+
+const long long MOD = 1e9 + 7;
+const int N = 10;                               // en el juez, 2·10^6
+long long fact[N + 1], inv[N + 1];
+
+long long potencia(long long a, long long b) {
+    long long r = 1;
+    for (; b; b /= 2, a = a * a % MOD) if (b % 2) r = r * a % MOD;
+    return r;
+}
+
+long long caminos(pair<int, int> a, pair<int, int> b) {
+    int baja = b.first - a.first, der = b.second - a.second;
+    if (baja < 0 || der < 0) return 0;
+    return fact[baja + der] * inv[baja] % MOD * inv[der] % MOD;
+}
+
+int main() {
+    fact[0] = 1;
+    for (int i = 1; i <= N; i++) fact[i] = fact[i - 1] * i % MOD;
+    inv[N] = potencia(fact[N], MOD - 2);
+    for (int i = N; i > 0; i--) inv[i - 1] = inv[i] * i % MOD;
+    int n, m;
+    cin >> n >> m;
+    vector<pair<int, int>> trampas(m);
+    for (auto& [y, x] : trampas) cin >> y >> x;
+    trampas.push_back({n, n});
+    sort(trampas.begin(), trampas.end());
+    vector<long long> libres(m + 1);
+    for (int i = 0; i <= m; i++) {
+        libres[i] = caminos({1, 1}, trampas[i]);
+        for (int j = 0; j < i; j++) libres[i] = (libres[i] + MOD - libres[j] * caminos(trampas[j], trampas[i]) % MOD) % MOD;
+    }
+    cout << libres[m] << "\n";
+}
