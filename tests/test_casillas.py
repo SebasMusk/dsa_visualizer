@@ -1,0 +1,105 @@
+"""Qué casillas se marcan en cada paso: las que ha tocado la línea que acaba de correr, aunque el índice sea una cuenta.
+Si no ha tocado ninguna, las que va a tocar la siguiente."""
+import shutil
+import unittest
+
+from cpp import falta
+from tests.test_visor import dibuja
+from traza import trazar
+
+H = "#include <bits/stdc++.h>\nusing namespace std;\n"
+
+
+@unittest.skipUnless(shutil.which("node"), "hace falta node")
+class Casillas(unittest.TestCase):
+    def marcas(self, lenguaje, codigo, linea, nombre, cual="aqui", vez=-1):
+        """(marcadas, casillas, {casilla: rótulo}) de `nombre` en el último paso en que acaba de correr («aqui») o va a correr
+        («linea») la línea que contiene ese texto."""
+        t = {**trazar(lenguaje, codigo, ""), "marcas": True}
+        self.assertIsNone(t["error"])
+        n = next(i for i, c in enumerate(t["codigo"], 1) if linea in c)
+        r = dibuja({"t": t})["t"]
+        self.assertEqual(r["mal"], [])
+        hl = [m[nombre] for m in r["marcas"] if m[cual] == n and nombre in m][vez]
+        return sorted(hl.get("current", [])), sorted(hl.get("casilla", [])), hl.get("labels", {})
+
+    def en_los_dos(self, python, cpp, lineas, nombre, sueltas, casillas, rotulos, **k):
+        """`lineas`: el texto que busca en Python y en C++. Un rótulo {casilla: (en Python, en C++)} puede ser distinto."""
+        for i, (lenguaje, codigo) in enumerate((("python", python), ("cpp", H + "int main() {\n" + cpp + "\n}\n"))):
+            if lenguaje == "cpp" and falta():
+                continue
+            with self.subTest(lenguaje):
+                self.assertEqual(self.marcas(lenguaje, codigo, lineas[i], nombre, **k), (sueltas, casillas, {c: r[i] if isinstance(r, tuple) else r for c, r in rotulos.items()}))
+
+    def test_mochila_en_una_lista(self):
+        self.en_los_dos("p = [2, 3]\ndp = [0] * 6\nfor q in p:\n    for x in range(5, q - 1, -1):\n        dp[x] = max(dp[x], dp[x - q] + 1)\n",
+                        "vector<int> p = {2, 3}, dp(6);\nfor (int q : p)\nfor (int x = 5; x >= q; x--)\ndp[x] = max(dp[x], dp[x - q] + 1);",
+                        ("dp[x] =", "dp[x] ="), "dp", [2, 5], [], {"5": "x", "2": "x-q"})
+
+    def test_tabla(self):
+        self.en_los_dos("a, b = 'sol', 'sal'\ndp = [[0] * 4 for _ in range(4)]\nfor i in range(1, 4):\n    for j in range(1, 4):\n        dp[i][j] = max(dp[i-1][j], dp[i][j-1], dp[i-1][j-1] + (a[i-1] == b[j-1]))\n",
+                        "string a = \"sol\", b = \"sal\"; vector<vector<int>> dp(4, vector<int>(4));\nfor (int i = 1; i < 4; i++)\nfor (int j = 1; j < 4; j++)\ndp[i][j] = max({dp[i-1][j], dp[i][j-1], dp[i-1][j-1] + (a[i-1] == b[j-1])});",
+                        ("dp[i][j] =", "dp[i][j] ="), "dp", [[3, 3]], [[2, 2], [2, 3], [3, 2]], {"f3": "i", "c3": "j", "f2": "i-1", "c2": "j-1"})
+
+    def test_antes_de_comparar(self):
+        """El for no toca la lista: se marca lo que va a mirar el if."""
+        self.en_los_dos("a = [3, 1, 2]\nfor j in range(2):\n    if a[j] > a[j + 1]:\n        a[j], a[j + 1] = a[j + 1], a[j]\n",
+                        "vector<int> a = {3, 1, 2};\nfor (int j = 0; j < 2; j++)\nif (a[j] > a[j + 1])\nswap(a[j], a[j + 1]);",
+                        ("for j", "for (int j"), "a", [1, 2], [], {"1": "j", "2": "j+1"})
+
+    def test_si_solo_se_usa_i_menos_1(self):
+        """El rótulo va en la casilla que se lee, no en la i."""
+        self.en_los_dos("a = [5, 6, 7]\nt = 0\nfor i in range(1, 4):\n    k = i\n    t += a[i - 1]\n", "vector<int> a = {5, 6, 7}; int t = 0;\nfor (int i = 1; i < 4; i++) {\nint k = i;\nt += a[i - 1];\n}",
+                        ("k = i", "k = i;"), "a", [2], [], {"2": "i-1"})
+
+    def test_letras(self):
+        self.en_los_dos("s = 'cab'\nc = [0] * 4\nfor i in range(3):\n    c[ord(s[i]) - 97] += 1\n", "string s = \"cab\"; int c[4] = {};\nfor (int i = 0; i < 3; i++)\nc[s[i] - 'a']++;",
+                        ("c[ord", "c[s[i]"), "c", [1], [], {"1": ("ord(s[i])-97", "s[i]-'a'")})
+
+    def test_mapa(self):
+        self.en_los_dos("a = [3, 5, 4]\nv = {}\nr = -1\nfor x in a:\n    if 9 - x in v:\n        r = v[9 - x]\n    v[x] = 1\n",
+                        "vector<int> a = {3, 5, 4}; map<int, int> v; int r = -1;\nfor (int x : a) {\nif (v.count(9 - x))\nr = v[9 - x];\nv[x] = 1;\n}",
+                        ("r = v[9", "r = v[9"), "v", ["5"], [], {"5": "9-x"})
+
+    def test_un_numero_no_es_un_nombre(self):
+        self.en_los_dos("a = [1, 2]\na[0] = 7\n", "vector<int> a = {1, 2};\na[0] = 7;", ("a[0] =", "a[0] ="), "a", [0], [], {})
+
+    def test_desde_el_final(self):
+        self.assertEqual(self.marcas("python", "a = [1, 2, 3]\na[-1] = 7\n", "a[-1]", "a"), ([2], [], {}))
+
+    def test_el_desplazamiento_no_senala(self):
+        """En m ^ (1 << b), b es un bit: no marca la casilla b."""
+        self.en_los_dos("d = [1] * 8\nfor b in range(3):\n    for m in range(8):\n        if m >> b & 1:\n            d[m] += d[m ^ (1 << b)]\n",
+                        "vector<int> d(8, 1);\nfor (int b = 0; b < 3; b++)\nfor (int m = 0; m < 8; m++)\nif (m >> b & 1)\nd[m] += d[m ^ (1 << b)];",
+                        ("d[m] +=", "d[m] +="), "d", [3, 7], [], {"7": "m", "3": ("m^1<<b", "m^(1<<b)")})
+
+    def test_pila_en_un_array(self):
+        """p[n++] = i toca la casilla que valía n antes de correr; n queda señalando la siguiente."""
+        if not falta():
+            c = H + "int main() {\nint p[5], n = 0;\nfor (int i = 0; i < 3; i++)\np[n++] = i;\nint x = p[--n];\n}\n"
+            self.assertEqual(self.marcas("cpp", c, "p[n++]", "p"), ([2, 3], [], {"2": "n++", "3": "n"}))
+            self.assertEqual(self.marcas("cpp", c, "p[--n]", "p"), ([2], [], {"2": "n,--n"}))
+
+    def test_recursion(self):
+        """Al volver de una llamada, las cuentas se hacen con las variables de esta función, no con las de la otra."""
+        self.en_los_dos("m = [0] * 5\ndef f(n):\n    if n < 2:\n        return n\n    m[n] = f(n - 1) + f(n - 2)\n    return m[n]\nf(4)\n",
+                        "vector<int> m(5);\nfunction<int(int)> f = [&](int n) -> int {\nif (n < 2) return n;\nm[n] = f(n - 1) + f(n - 2);\nreturn m[n];\n};\nf(4);",
+                        ("m[n] =", "m[n] ="), "m", [4], [], {"4": "n"})
+
+    def test_por_que_elemento_va(self):
+        """for x in a: el nombre va en el elemento, aunque haya otros iguales y aunque el bucle se repita."""
+        self.en_los_dos("a = [5, 5, 7]\ns = 0\nfor k in range(2):\n    for x in a:\n        if x == 7:\n            break\n        s += x\n",
+                        "vector<int> a = {5, 5, 7}; int s = 0;\nfor (int k = 0; k < 2; k++)\nfor (int x : a) {\nif (x == 7) break;\ns += x;\n}",
+                        ("s += x", "s += x;"), "a", [1], [], {"1": "x"})
+
+    def test_varias_listas_a_la_vez(self):
+        for n, rotulo in (("a", "x"), ("b", "y")):
+            self.assertEqual(self.marcas("python", "a = [4, 4]\nb = [1, 2]\ns = 0\nfor i, (x, y) in enumerate(zip(a, b)):\n    s += x * y\n", "s +=", n), ([1], [], {"1": rotulo}))
+
+    def test_claves_de_un_mapa(self):
+        self.en_los_dos("m = {'a': 1, 'b': 2}\ns = 0\nfor k, v in m.items():\n    s += v\n", "map<string, int> m = {{\"a\", 1}, {\"b\", 2}}; int s = 0;\nfor (auto [k, v] : m)\ns += v;",
+                        ("s += v", "s += v;"), "m", ["b"], [], {"b": "k,v"})
+
+
+if __name__ == "__main__":
+    unittest.main()

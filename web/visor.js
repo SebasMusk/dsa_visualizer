@@ -15,6 +15,7 @@ const BASE = '#2d2d4e', CELDA = '#00d4d4', GRIS = '#9a9a9a', ARISTA = '#50507c';
 // ── Utilidades que también usan los dibujos ───────────────────────────────────
 const esEntero = x => typeof x === 'number' && Number.isInteger(x);
 const esSimple = x => x === null || typeof x !== 'object';
+const esRef = x => x !== null && typeof x === 'object' && !Array.isArray(x) && '@' in x;
 const igual = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const corta = (s, n) => s.length > n ? s.slice(0, Math.max(1, n - 1)) + '…' : s;
@@ -48,12 +49,22 @@ function papel(hl, clave) {                 // papel que manda en una celda o no
   for (const r of RP) for (const k of hl[r] || []) if (String(k) === String(clave)) return r;
   return null;
 }
+/** ['i-1', 'j'] → ['i', 'j'] */
+const nombresDe = expresiones => [...new Set(expresiones.flatMap(e => e.match(/[A-Za-z_]\w*/g) || []))];
 /** Cómo se rotula la posición k: el número, la letra que representa (cnt[c - 'a']) o sus bits (dp[mask]). `dim`: 0 filas, 1 columnas. */
 function rotulador(inf, infoDe, largo, dim) {
   if (inf.letra && dim !== 0) return k => k < (/\d/.test(inf.letra) ? 10 : 26) ? String.fromCharCode(inf.letra.charCodeAt(0) + k) : String(k);
-  const nombres = dim === undefined ? Object.keys(inf.indices || {}) : (inf.pares || []).map(q => q[dim]);
+  const nombres = nombresDe(dim === undefined ? [...Object.keys(inf.indices || {}), ...(inf.accesos || []).map(q => q[0][0])] : [...(inf.pares || []).map(q => q[dim]), ...(inf.accesos || []).map(q => q[0][dim] || '')]);
   if (largo > 1 && largo <= 64 && !(largo & largo - 1) && infoDe && nombres.some(n => infoDe(n).bits)) { const n = Math.log2(largo); return k => k.toString(2).padStart(n, '0'); }
   return String;
+}
+/** Las letras que caben en el rótulo de la casilla `k` sin pisar al de al lado. `hay(k)`: si esa casilla lleva rótulo. */
+function sitioRotulo(k, ancho, desde, hasta, hay) {
+  const libre = i => i < desde ? i >= desde - 1 : i >= hasta ? i <= hasta : !hay(i);       // por los extremos puede salirse un poco
+  let a = 1, b = 1;
+  while (a < 4 && libre(k - a)) a++;
+  while (b < 4 && libre(k + b)) b++;
+  return Math.max(1, Math.floor((2 * Math.min(a, b) - 1) * ancho / 7.4));
 }
 const tienePapel = (hl, clave, r) => (hl[r] || []).some(k => String(k) === String(clave));
 const etiqueta = (hl, clave) => (hl.labels && hl.labels[String(clave)]) || '';
@@ -190,6 +201,7 @@ let N = 0, FILAS_LLAMADAS = 0, AVISOS = {}, tocando = false, reloj = null, veloc
 function expandir(t) {
   const orden = new Map();
   let vars = {}, nodos = {};
+  const py = t.lenguaje !== 'cpp', previos = [];             // el último paso de cada llamada abierta
   return t.pasos.map((p, i) => {
     if (p.cambia || p.quita) {
       vars = {...vars, ...p.cambia};
@@ -201,7 +213,10 @@ function expandir(t) {
       nodos = {...nodos, ...p.nodos};
       for (const k in nodos) if (nodos[k] === null) delete nodos[k];
     }
-    return {i, linea: p.linea || 0, nivel: p.nivel || 0, salida: p.salida || 0, vars, nodos,
+    const nivel = p.nivel || 0, linea = p.linea || 0, previo = p.llamada && p.llamada.tipo === 'entra' ? -1 : previos[nivel] ?? -1;
+    previos.length = nivel; previos[nivel] = i;
+    // `aqui`: la línea de la que habla el paso, que es la que acaba de correr. `linea`: la siguiente. `previo`: el paso anterior de esta misma llamada.
+    return {i, linea, aqui: p.llamada ? linea : p.tras || linea, previo, py, nivel, salida: p.salida || 0, vars, nodos, vueltas: p.vueltas || [],
             llamada: p.llamada || null, resalta: p.resalta || {}, extra: p.extra || null, tras: p.tras || 0,
             sinCambio: new Set([...p.vuelven || [], ...p.llamada && p.llamada.args || []]),      // se vuelven a ver, o acaban de nacer
             fin: !!p.fin, error: p.error || null};
@@ -236,6 +251,7 @@ function porForma(nombre, v, inf) {
   if (inf.suelta || v === null || v === undefined || typeof v === 'number' || typeof v === 'boolean') return null;
   if (typeof v === 'string') return inf.tipo === 'str' && v.length > 0 && v.length <= 120 ? 'texto' : null;
   if (Array.isArray(v)) {
+    if (v.some(esRef) && v.every(x => x === null || esRef(x))) return null;      // punteros: sus nombres van en el panel de nodos
     if (inf.tipo === 'stack' || PILAS.has(n)) return 'pila';
     if (inf.tipo === 'deque' || COLAS.has(n)) return 'cola';
     if (inf.tipo === 'heap') return 'prioridad';
@@ -289,122 +305,14 @@ function paneles(p) {
   if (Object.keys(p.nodos).length) res.push({nombre: '__nodos', titulo: tituloNodos(p.nodos), tipo: 'nodos', valor: p.nodos, fijo: true});
   return res;
 }
-/** El valor de «e.u», «x.second.first» o «aristas[i][0]» en un paso. */
-function evalua(expresion, vars) {
-  if (expresion in vars) return vars[expresion];
-  let v = vars[/^\w*/.exec(expresion)[0]];
-  for (const m of expresion.matchAll(/\.(\w+)|\[(\w+)\]/g)) {
-    if (v === null || typeof v !== 'object') return undefined;
-    v = v[m[1] === 'first' ? 0 : m[1] === 'second' ? 1 : m[1] || (isNaN(m[2]) ? vars[m[2]] : m[2])];
-  }
-  return v;
-}
+/** El valor de «e.u», «aristas[i][0]» o «i - peso» en un paso. */
+const evalua = (expresion, p) => expresion in p.vars ? p.vars[expresion] : Cuentas.valor(expresion, p, T.lenguaje !== 'cpp');
+// Un nombre solo señala una estructura donde el código lo usa para eso: la `i` de un bucle no tiene por qué ser
+// la `i` del siguiente. Cuentan la línea que acaba de correr y la que viene.
+const dentro = (rangos, l) => rangos.some(([a, b]) => l >= a && l <= b);
+/** De una tabla {nombre: [[desde, hasta], …]}, los nombres que valen en este paso. */
+const activos = (tabla, p) => Object.keys(tabla || {}).filter(n => dentro(tabla[n], p.linea) || dentro(tabla[n], p.aqui));
 const tituloNodos = nodos => [...new Set(Object.values(nodos).map(n => n.t === 'dict' ? 'diccionarios' : n.t))].join(', ');
-
-// ── Resaltados automáticos: cambios, punteros y papeles en los grafos ─────────
-const NOM_NODO = ['u', 'v', 'node', 'cur', 'curr', 'nodo', 'start', 'src'];
-const NOM_VISITADO = ['visited', 'seen', 'vis', 'visitado', 'visitados', 'used', 'done'];
-const NOM_FRONTERA = ['queue', 'q', 'stack', 'st', 'pq', 'frontier', 'heap', 'cola', 'pila'];
-const NOM_DIST = ['dist', 'dis', 'd', 'distance', 'distancia', 'level', 'nivel', 'depth'];
-const NOM_PADRE = ['parent', 'par', 'prev', 'pre', 'padre', 'from', 'p'];
-const PARES = [['r', 'c'], ['nr', 'nc'], ['i', 'j'], ['x', 'y'], ['nx', 'ny'], ['curr_r', 'curr_c']];
-
-const pon = (hl, r, k) => { const a = hl[r] || (hl[r] = []); if (!a.some(x => igual(x, k))) a.push(k); };
-function rotula(hl, k, n) {
-  const L = hl.labels || (hl.labels = {}), c = String(k), ya = L[c] ? L[c].split(',') : [];
-  if (!ya.includes(n)) L[c] = [...ya, n].join(',');
-}
-function nodosEn(v, tipo, cuantos) {          // nodos que nombra un "visited" o una cola
-  if (Array.isArray(v)) {
-    if (tipo !== 'set' && tipo !== 'deque' && tipo !== 'stack' && tipo !== 'heap' && v.length) {
-      if (v.every(x => typeof x === 'boolean') || v.length >= cuantos && v.every(x => x === 0 || x === 1))
-        return v.map((x, i) => x ? String(i) : null).filter(x => x !== null);
-    }
-    return v.map(x => Array.isArray(x) ? x.length ? String(x[x.length - 1]) : null : String(x)).filter(x => x !== null);
-  }
-  return v && typeof v === 'object' ? Object.entries(v).filter(([, x]) => x && x !== -1).map(([k]) => k) : [];
-}
-function nuevos(ahora, antes) {               // posiciones de `ahora` que no estaban (diferencia de multiconjuntos)
-  const cuenta = new Map(), res = [];
-  for (const x of antes) { const k = JSON.stringify(x); cuenta.set(k, (cuenta.get(k) || 0) + 1); }
-  ahora.forEach((x, i) => { const k = JSON.stringify(x), c = cuenta.get(k) || 0; if (c) cuenta.set(k, c - 1); else res.push(i); });
-  return res;
-}
-// Un nombre solo señala una estructura en las líneas donde el código lo usa para indexarla:
-// la `i` de un bucle no tiene por qué ser la `i` del siguiente.
-const vale = (rangos, linea) => rangos.some(([a, b]) => linea >= a && linea <= b);
-const enLinea = (tabla, linea, respaldo) => tabla ? Object.keys(tabla).filter(n => vale(tabla[n], linea)) : respaldo;
-
-function resalta(p, prev, panel) {
-  const {nombre, tipo, valor: v} = panel, vars = p.vars, hl = JSON.parse(JSON.stringify(p.resalta[nombre] || {}));
-  const antes = prev && nombre in prev.vars && !p.sinCambio.has(nombre) && vistaDe(nombre, prev.vars[nombre]) === tipo ? prev.vars[nombre] : undefined;
-  const ent = {};
-  for (const [k, x] of Object.entries(vars)) if (esEntero(x)) ent[k] = x;
-  const d = DIBUJOS.get(tipo);
-  if (d.indices) {                            // todo lo que se dibuja a partir de una lista
-    if (antes !== undefined) {
-      const a = Array.from(v), b = Array.from(antes), t = info(nombre).tipo;
-      if (tipo === 'cola' || tipo === 'prioridad' || t === 'set') for (const i of nuevos(a, b)) pon(hl, 'updated', i);
-      else a.forEach((x, i) => { if (i >= b.length || !igual(x, b[i])) pon(hl, 'updated', i); });
-    }
-    const suyos = enLinea(info(nombre).indices, p.linea, []), primeros = new Set((info(nombre).pares || []).map(q => q[0]));
-    for (const n of tipo === 'trie' ? suyos.filter(x => primeros.has(x)) : suyos) if (n in ent && ent[n] >= 0 && ent[n] < v.length) { pon(hl, 'current', ent[n]); rotula(hl, ent[n], n); }
-  } else if (tipo === 'mapa') {
-    if (antes) for (const [k, x] of Object.entries(v)) if (!(k in antes) || !igual(x, antes[k])) pon(hl, 'updated', k);
-    for (const n of enLinea(info(nombre).indices, p.linea, [])) if (n in vars && esSimple(vars[n]) && String(vars[n]) in v) { pon(hl, 'current', String(vars[n])); rotula(hl, vars[n], n); }
-  } else if (tipo === 'rejilla') {
-    if (antes && antes.length === v.length) v.forEach((f, r) => Array.from(f).forEach((x, c) => { if (!antes[r] || !igual(x, antes[r][c])) pon(hl, 'updated', [r, c]); }));
-    const suyos = info(nombre).pares ? info(nombre).pares.filter(q => vale(q[2], p.linea)).map(q => [q[0], q[1]]) : PARES, pares = [...suyos, ...suyos.map(([a, b]) => ['n' + a, 'n' + b])], hay = new Set(suyos.map(q => q.join()));
-    for (const [a, b] of pares) {
-      const r = ent[a], c = ent[b];
-      if (r === undefined || c === undefined || r < 0 || c < 0 || r >= v.length || c >= v[r].length) continue;
-      const vecino = a[0] === 'n' && b[0] === 'n' && (hay.has(a.slice(1) + ',' + b.slice(1)) || a.slice(1) in ent && b.slice(1) in ent);
-      pon(hl, vecino ? 'frontier' : 'current', [r, c]);
-      if (!vecino) { rotula(hl, 'f' + r, a); rotula(hl, 'c' + c, b); }
-    }
-    const casilla = x => Array.isArray(x) && x.length >= 2 && esEntero(x[0]) && esEntero(x[1]) && x[0] >= 0 && x[0] < v.length && x[1] >= 0 && x[1] < v[x[0]].length;
-    for (const [n, x] of Object.entries(vars)) {            // lo visitado y la frontera también se ven en el mapa
-      const c = ultimo(n), rol = NOM_VISITADO.includes(c) ? 'visited' : NOM_FRONTERA.includes(c) ? 'frontier' : null;
-      if (!rol || !Array.isArray(x) || n === nombre) continue;
-      if (info(n).tipo !== 'list' && x.every(casilla)) for (const k of x) pon(hl, rol, [k[0], k[1]]);
-      else if (rol === 'visited' && x.length === v.length && x.every((f, r) => Array.isArray(f) && f.length === v[r].length)) x.forEach((f, r) => f.forEach((y, c2) => { if (y === true || y === 1) pon(hl, rol, [r, c2]); }));
-    }
-  } else if (tipo === 'bipartito') {          // cada nombre está en su lado: el que indexa, a la izquierda, y el vecino, a la derecha
-    const claves = new Set(d.nodos(v, info(nombre))), {indices = {}, recorre = {}} = info(nombre);
-    for (const n of enLinea(recorre, p.linea, [])) { const k = (n in indices ? 'i' : 'd') + vars[n]; if (esEntero(vars[n]) && claves.has(k)) { pon(hl, 'current', k); rotula(hl, k, n); } }
-  } else if (d.nodos) {
-    const claves = new Set(d.nodos(v, info(nombre)));
-    let visitado = false;
-    for (const [n, x] of Object.entries(vars)) {
-      const c = ultimo(n);
-      if (NOM_VISITADO.includes(c)) { visitado = true; for (const id of nodosEn(x, info(n).tipo, claves.size)) if (claves.has(id)) pon(hl, 'visited', id); }
-      if (NOM_FRONTERA.includes(c) && Array.isArray(x)) for (const id of nodosEn(x, info(n).tipo || 'deque', claves.size)) if (claves.has(id)) pon(hl, 'frontier', id);
-    }
-    if (tipo !== 'arbol') {
-      if (!visitado) for (const [n, x] of Object.entries(vars))       // sin "visited": un nodo con distancia ya está alcanzado
-        if (NOM_DIST.includes(ultimo(n)) && Array.isArray(x) && x.length >= claves.size) {
-          const vacio = x.includes(-1) ? -1 : primerValor(n);      // memset(d, -1, …) en una global que nace a 0
-          x.forEach((y, i) => { if (!igual(y, vacio) && !(typeof y === 'number' && y >= 1e9) && claves.has(String(i))) pon(hl, 'visited', String(i)); });
-          break;
-        }
-      if (Array.isArray(vars.path) && vars.path.length > 1) for (const x of vars.path) pon(hl, 'path', String(x));
-      for (const [n, x] of Object.entries(vars)) if (NOM_PADRE.includes(ultimo(n)) && info(n).vista !== 'bosque' && Array.isArray(x) && x.length >= claves.size && x.every(refNodo)) hl.padre = x;
-    }
-    const porIndices = tipo === 'arbol' || tipo === 'matriz' || tipo === 'funcional', tablas = (panel.de || [nombre]).map(x => info(x).recorre || porIndices && info(x).indices).filter(Boolean);
-    const nombres = tablas.length ? new Set(tablas.flatMap(t => enLinea(t, p.linea))) : [...NOM_NODO, 'x', ...(tipo === 'arbol' ? ['i', 'idx'] : [])];
-    for (const n of tipo === 'aristas' && info(nombre).aristas ? info(nombre).aristas.nombres.filter(n => [...nombres].includes(n)) : nombres) {
-      const x = evalua(n, vars);
-      if (x !== null && x !== undefined && esSimple(x) && typeof x !== 'boolean' && claves.has(String(x))) { pon(hl, 'current', String(x)); rotula(hl, x, /\W(\d|first|second)\]?$/.test(n) ? '·' : n.replace(/^.*\W(?=\w)/, '')); }
-    }
-  }
-  return {hl, antes};
-}
-// Valor con el que nace una lista (el "infinito" de dist, por ejemplo).
-const PRIMEROS = new Map();
-function primerValor(n) {
-  if (!PRIMEROS.has(n)) { const s = PASOS.find(q => Array.isArray(q.vars[n]) && q.vars[n].length); PRIMEROS.set(n, s && s.vars[n][s.vars[n].length - 1]); }
-  return PRIMEROS.get(n);
-}
 
 // ── Variables sueltas ─────────────────────────────────────────────────────────
 function valorSuelto(v, tipo) {
@@ -428,7 +336,7 @@ function pintaVariables(p, prev) {
   caja.replaceChildren();
   for (const [k, v] of Object.entries(p.vars)) {
     const t = vistaDe(k, v);
-    if (t && t !== 'oculta') continue;
+    if (t && t !== 'oculta' || Array.isArray(v) && v.some(esRef)) continue;
     if (!t && typeof v === 'object' && v && !('@' in v) && !Object.keys(v).length) continue;
     const b = document.createElement('span');
     b.className = 'badge';
@@ -465,11 +373,13 @@ function pintaCodigo() {
   caja.innerHTML = T.codigo.map((l, i) => '<div class="cl" id="cl' + (i + 1) + '"><span class="ln">' + (i + 1) + '</span><span class="ls">' + colorea(l, T.lenguaje) + '</span><span class="valores"></span></div>').join('');
   for (const h of T.marcadas || []) { const el = $('cl' + h); if (el) el.classList.add('hot'); }
 }
-function marcaLinea(n) {
+/** Se destaca la línea que acaba de correr, y una flecha señala la que viene. */
+function marcaLinea(p) {
   const caja = $('code-wrap');
   if (!caja) return;
-  caja.querySelectorAll('.cl.act').forEach(e => e.classList.remove('act'));
-  const el = n && $('cl' + n);
+  caja.querySelectorAll('.cl.act,.cl.sig').forEach(e => e.classList.remove('act', 'sig'));
+  const el = p.aqui && $('cl' + p.aqui), otra = !p.fin && p.linea !== p.aqui && $('cl' + p.linea);
+  if (otra) otra.classList.add('sig');
   if (!el) return;
   el.classList.add('act');
   const arriba = el.offsetTop;                             // solo se mueve el panel, nunca la página
@@ -508,7 +418,7 @@ function modoValores(m) { MODO = ['todas', 'linea', 'no'].includes(m) ? m : 'tod
 // Solo si lo/hi no indexan ninguna estructura: si la indexan, ya salen como punteros.
 const RANGOS = [['lo', 'hi'], ['low', 'high'], ['l', 'r'], ['left', 'right']], MEDIOS = ['mid', 'm', 'medio'], RESP = ['ans', 'res', 'result', 'best'];
 function configuraRango() {
-  const idx = new Set(Object.values(INFO).flatMap(x => Object.keys(x.indices || {})));
+  const idx = new Set(Object.values(INFO).flatMap(x => nombresDe([...Object.keys(x.indices || {}), ...(x.pares || []).flatMap(q => [q[0], q[1]]), ...(x.accesos || []).flatMap(q => q[0])])));
   for (const [lo, hi] of RANGOS) {
     if (!PASOS.some(s => esEntero(s.vars[lo]) && esEntero(s.vars[hi]))) continue;
     const mid = MEDIOS.find(m => PASOS.some(s => esEntero(s.vars[m]) && esEntero(s.vars[lo]))) || null;
@@ -639,8 +549,9 @@ function elige(nombre, id) {
 }
 /** Todo lo que un dibujo puede necesitar saber del paso, además del valor que pinta. */
 function contexto(p, q, W) {
-  const prev = p.i ? PASOS[p.i - 1] : null, {hl, antes} = q.interno ? {hl: {}, antes: undefined} : resalta(p, prev, q);
-  return {W, hl, antes, info: info(q.nombre), nombre: q.nombre, vars: p.vars, nodos: p.nodos, prev, paso: p, pasos: PASOS, N, infoDe: info, enLinea: (tabla, linea) => enLinea(tabla, linea, [])};
+  const prev = p.i ? PASOS[p.i - 1] : null, {nombre} = q, seVeia = !q.interno && prev && nombre in prev.vars && !p.sinCambio.has(nombre) && vistaDe(nombre, prev.vars[nombre]) === q.tipo;
+  const antes = seVeia ? prev.vars[nombre] : undefined, hl = q.interno ? {} : Marcas.de(q, p, antes, DIBUJOS.get(q.tipo), PASOS, info);
+  return {W, hl, antes, info: info(q.nombre), nombre: q.nombre, vars: p.vars, nodos: p.nodos, prev, paso: p, pasos: PASOS, N, infoDe: info};
 }
 function pintaPaneles(p, prev, lista) {
   const der = $('right'), clave = lista.map(q => q.nombre + ':' + q.tipo).join('|');
@@ -689,7 +600,7 @@ function pintaRotulo(p) {
   const b = $('badge');
   if (!b) return;
   b.classList.toggle('bfin', p.fin && !p.error); b.classList.toggle('berr', p.fin && !!p.error);
-  const src = (T.codigo[p.linea - 1] || '').trim();
+  const src = (T.codigo[p.aqui - 1] || '').trim();
   b.textContent = p.fin ? 'Fin del programa' + (p.error ? ': ' + p.error : '')
     : p.llamada && p.llamada.tipo === 'sale' ? 'Paso ' + (p.i + 1) + ' ↩ ' + p.llamada.texto
     : p.llamada ? 'Paso ' + (p.i + 1) + ' → llamada ' + p.llamada.texto
@@ -713,7 +624,7 @@ function ir(i, animado) {
   cur = Math.max(0, Math.min(PASOS.length - 1, i));
   ANIMAR = !!animado && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   const p = PASOS[cur], prev = cur ? PASOS[cur - 1] : null, lista = todos(cur, $('right').clientWidth);
-  pintaRotulo(p); pintaSalida(p, prev); marcaLinea(p.linea); pintaVariables(p, prev); pintaPaneles(p, prev, lista); pintaValores(p);
+  pintaRotulo(p); pintaSalida(p, prev); marcaLinea(p); pintaVariables(p, prev); pintaPaneles(p, prev, lista); pintaValores(p);
   const s = $('slider');
   if (s) { s.max = PASOS.length - 1; s.value = cur; $('counter').textContent = (cur + 1) + ' / ' + PASOS.length; $('bout').disabled = p.nivel === 0; }
   ANIMAR = false;
@@ -759,13 +670,13 @@ function montar(avisos) {
 }
 function prepara(traza, elegidas) {
   T = traza; INFO = traza.variables || {}; ELEGIDAS = elegidas || {}; PASOS = expandir(traza);
-  PRIMEROS.clear(); claveAnterior = null; LINEAS = null;
+  Marcas.alCargar(); claveAnterior = null; LINEAS = null;
   N = Math.max(0, ...PASOS.flatMap(p => [p.vars.n, p.vars.N]).filter(esEntero));      // int g[100]: cuánto se usa de verdad
   for (const d of DIBUJOS.values()) if (d.alCargar) d.alCargar(PASOS);
 }
 /** Lo que solo se sabe mirando la traza entera: si hay una búsqueda binaria, recursión o un bucle de números sueltos. */
 function mira() {
-  RANGO = configuraRango(); HAY_LLAMADAS = PASOS.some(p => p.llamada); ARBOL = HAY_LLAMADAS ? arbolDeLlamadas() : null; TABLA = tablaDeVueltas();
+  RANGO = configuraRango(); HAY_LLAMADAS = PASOS.some(p => p.llamada); ARBOL = HAY_LLAMADAS ? arbolDeLlamadas() : null; TABLA = PASOS.some(p => paneles(p).length) ? null : tablaDeVueltas();
   const hondo = Math.max(0, ...PASOS.map(p => p.nivel));
   FILAS_LLAMADAS = Math.min(4, PASOS.filter(p => p.llamada && p.llamada.tipo === 'sale').length) + Math.min(4, hondo) + (hondo > 4 ? 1 : 0);
 }
@@ -806,6 +717,24 @@ function opciones(n) {
   return [...res, 'oculta'];
 }
 
+/** La miniatura de un programa que solo tiene números: su árbol de llamadas o unas vueltas de su bucle. */
+function sinEstructuras(L, svg, W) {
+  const arbol = arbolDeLlamadas(), tabla = tablaDeVueltas(), d = DIBUJOS.get('recursion'), mide = H => { svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); L.empezar(W, H); };
+  if (arbol && d.cabe(arbol, W)) {
+    const v = {nodos: arbol, cur: PASOS.length - 1};
+    mide(Math.ceil(d.alto(v, W, {}, {}))); d.pinta(L, v, {hl: {}, info: {}, W});
+  } else if (tabla) {
+    const cols = tabla.nombres.slice(0, 5), filas = tabla.filas.slice(0, 6), w = Math.min(96, (W - 16) / cols.length), x0 = (W - w * cols.length) / 2;
+    mide(30 + 26 * filas.length);
+    cols.forEach((n, c) => {
+      L.texto('c' + c, x0 + (c + .5) * w, 18, corta(n, Math.floor(w / 8)), GRIS, {'font-size': 14});
+      filas.forEach((p, f) => { const v = p.vars[n], nuevo = f && !igual(filas[f - 1].vars[n], v); L.texto('v' + f + '-' + c, x0 + (c + .5) * w, 44 + 26 * f, v === undefined ? '' : corta(texto(v), Math.floor(w / 9)), nuevo ? RC.updated : '#d4d4d4', {'font-size': 15, 'font-weight': nuevo ? 700 : 400}); });
+    });
+  } else return null;
+  L.terminar();
+  return true;
+}
+
 /** Pinta en `svg` el panel principal de una traza, en su paso más completo. Para la galería. */
 function miniatura(traza, svg, W) {
   const antes = [T, PASOS, INFO, ELEGIDAS, cur, N];
@@ -820,12 +749,12 @@ function miniatura(traza, svg, W) {
     const {i, q} = mejor, d = DIBUJOS.get(q.tipo), p = PASOS[i], inf = info(q.nombre), ctx = contexto(p, q, W), L = new Lienzo(svg), H = Math.ceil(d.alto(q.valor, W, inf, ctx));
     svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
     L.empezar(W, H); d.pinta(L, q.valor, ctx); L.terminar();
-  }
+  } else mejor = sinEstructuras(new Lienzo(svg), svg, W);
   [T, PASOS, INFO, ELEGIDAS, cur, N] = antes;
   return !!mejor;
 }
 
 return {dibujo, montar, prepara, mira, cargar, ir, vistas, opciones, miniatura, parar: para, colorea, examina, valores, modoValores, pasoEn,
         elegidas: () => ({...ELEGIDAS}), cargarElegidas: e => { ELEGIDAS = {...e}; ir(cur); }, paso: () => cur, pasos: () => PASOS, dibujos: () => [...DIBUJOS.values()],
-        util: {RC, BASE, CELDA, GRIS, ARISTA, esEntero, esSimple, igual, esc, corta, listaDeEnteros, tinta, texto, papel, tienePapel, etiqueta, esPonderada, evalua, rotulador}};
+        util: {RC, BASE, CELDA, GRIS, ARISTA, esEntero, esSimple, igual, esc, corta, listaDeEnteros, tinta, texto, papel, tienePapel, etiqueta, esPonderada, evalua, activos, rotulador, sitioRotulo}};
 })();

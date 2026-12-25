@@ -245,6 +245,10 @@ def a_traza(codigo: str, entrada: str, crudos: List[Dict[str, Any]], salida: str
         if "truncada" in p:
             truncada = True
             continue
+        if pasos and pasos[-1].pop("detras", None):       # la línea que sigue a ese paso: la primera a la que se ha llegado, o la que ha hecho lo siguiente
+            pasos[-1]["linea"] = p.get("sigue") or (p.get("tras") if p.get("nivel", 0) == pasos[-1].get("nivel", 0) and "llamada" not in p else 0) or 0
+        if "sigue" in p:
+            continue
         for n, (tipo, clase, *tam) in p.pop("nuevas", {}).items():
             d = info.setdefault(n, {})
             if tipo:
@@ -258,15 +262,18 @@ def a_traza(codigo: str, entrada: str, crudos: List[Dict[str, Any]], salida: str
         if not p.get("nivel"):
             p.pop("nivel", None)
         pasos.append(p)
+    ultima = (pasos[-1].get("tras") or pasos[-1]["linea"]) if pasos else 0
+    if pasos and pasos[-1].pop("detras", None):
+        pasos[-1]["linea"] = 0
     if error is None and rc != 0:
-        linea = pasos[-1]["linea"] if pasos else 0
+        linea = ultima
         if rc == -9:
             error = {"tipo": "timeout", "mensaje": _AL_EJECUTAR["largo" if truncada else "timeout"], "linea": linea}
         elif rc > 0:
             error = {"tipo": "salida", "mensaje": f"main ha devuelto {rc}, y un programa que acaba bien devuelve 0", "linea": linea}
         else:
             error = {"tipo": "senal", "mensaje": _AL_EJECUTAR["segfault"], "linea": linea}
-    fin = {"linea": error["linea"] if error else pasos[-1]["linea"] if pasos else 0, "salida": len(salida), "fin": True}
+    fin = {"linea": error["linea"] if error else ultima, "salida": len(salida), "fin": True}
     if error:
         fin["error"] = error["mensaje"]
     pasos.append(fin)

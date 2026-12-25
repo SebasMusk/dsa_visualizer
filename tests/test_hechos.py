@@ -53,6 +53,7 @@ cpp("kruskal con pares", UF + "int main(){ vector<pair<int,pair<int,int>>> e; fo
 cpp("kruskal por índice", UF + "struct E{int u,v,w;}; E e[99]; int main(){ int m=3; for(int i=0;i<m;i++) if(find(e[i].u)!=find(e[i].v)) une(e[i].u,e[i].v); }", e=[{"aristas": {"campos": [["u"], ["v"]], "nombres": ["e[i].u", "e[i].v"], "dirigida": False}}])
 cpp("kruskal con get", UF + "int main(){ vector<tuple<int,int,int>> e; for(auto& t:e){ int a=get<1>(t),b=get<2>(t); if(find(a)!=find(b)) une(a,b); } }", e=[{"aristas": {"campos": [[1], [2]], "nombres": ["a", "b"], "dirigida": False}}])
 cpp("los intervalos no son aristas", "int main(){ vector<pair<int,int>> v; int fin=0,n=0; for(auto [l,r]:v) if(l>=fin){ n++; fin=r; } }", v=["-aristas"])
+cpp("la i de otro bucle", "int main(){ int n=8; int a[9],bit[9]={}; for(int i=1;i<=n;i++) cin>>a[i]; for(int i=3;i<=n;i+=i&-i) bit[i]++; }", bit=["lowbit1"], a=["-lowbit1"])
 cpp("intervalos ordenados por su final", "int main(){ vector<pair<int,int>> v; int fin=0,n=0; for(auto [r,l]:v) if(l>=fin){ n++; fin=r; } }", v=["intervalos", {"tramo": {"campos": [[1], [0]], "nombres": ["l", "r"], "raya": "fin"}}])
 cpp("juntar intervalos", "struct T{int a,b;}; int main(){ vector<T> v; int fin=0; for(int i=0;i<3;i++){ if(v[i].a<=fin) fin=max(fin,v[i].b); else fin=v[i].b; } }", v=["intervalos", {"tramo": {"campos": [["a"], ["b"]], "nombres": ["v[i].a", "v[i].b"], "raya": "fin"}}])
 cpp("el mayor no es un intervalo", "int main(){ vector<pair<int,int>> v; int m=0; for(auto [a,b]:v) if(b>m) m=b; }", v=["-intervalos"])

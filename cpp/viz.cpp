@@ -93,8 +93,9 @@ void cola_repetida(std::string& o, const std::vector<size_t>& marcas, size_t bas
 // función tiene un entero que se llama igual (traza.nombra lo quita). `huella`: cómo estaba la última vez que se vio.
 struct Viva { std::string nombre, clave; const void* p; Escribe fn; const char *tipo, *clase; int marco; bool suelta; unsigned id; size_t huella = 0; };
 static std::vector<Viva>& vivas() { static auto& v = *new std::vector<Viva>; return v; }
-// `linea` es la última que ha corrido en esa llamada, y `duda` un if del que aún no se sabe si ha entrado.
-struct Marco { const char* nombre; bool sale = false; std::string texto{}; int linea = 0, duda = 0; };
+// `linea` es la última que ha corrido en esa llamada, `duda` un if del que aún no se sabe si ha entrado, y
+// `vueltas`, por cuál va cada for (x : v) que está abierto: (línea, número).
+struct Marco { const char* nombre; bool sale = false; std::string texto{}; int linea = 0, duda = 0; std::vector<std::pair<int, int>> vueltas{}; };
 static std::vector<Marco>& marcos() { static auto& v = *new std::vector<Marco>; return v; }
 static bool es_suelta(const char* t) { return !*t || !strcmp(t, "str") || !strcmp(t, "ptr"); }
 
@@ -153,6 +154,7 @@ struct Traza {
   int fd = -1, pasos = 0, max = 1500, linea = 0;
   size_t total = 0, cap = 1 << 22; volatile size_t n = 0; char* buf;
   volatile sig_atomic_t cortar = 0; bool acabada = false; long salida = 0;
+  size_t abierto = 0;                    // cuántas llamadas había en el último paso, si falta decir qué línea le sigue
   struct Visto { std::string valor; unsigned id = 0; };
   std::unordered_map<std::string, Visto> antes; std::unordered_set<std::string> dicha;
   Traza();
@@ -235,6 +237,7 @@ static void con_coma(std::string& o) { if (!o.empty()) o += ','; }
 // En qué línea va cada llamada y qué han dicho los if desde el último paso (los últimos, si son muchos).
 static bool dentro = false;              // copiar un valor puede ejecutar código del usuario, que también lleva sondas
 static std::vector<int>& condiciones() { static auto& v = *new std::vector<int>; return v; }
+static std::vector<std::pair<int, int>>& vueltas() { static auto& v = *new std::vector<std::pair<int, int>>; return v; }      // las que han empezado desde el último paso
 static void decide(Marco& m, bool entra) {
   if (!m.duda) return;
   const Interno _;
@@ -243,10 +246,27 @@ static void decide(Marco& m, bool entra) {
   c.push_back(entra ? m.duda : -m.duda); m.duda = 0;
 }
 void va_por(int linea) { if (!dentro && !marcos().empty()) { decide(marcos().back(), false); marcos().back().linea = linea; } }
+void vuelta(int linea) {
+  if (dentro || marcos().empty() || traza().acabada) return;
+  const Interno _;
+  auto& suyas = marcos().back().vueltas;
+  size_t i = 0;
+  while (i < suyas.size() && suyas[i].first != linea) ++i;
+  if (i == suyas.size()) suyas.push_back({linea, 0});
+  ++suyas[i].second;
+  for (auto& [l, k] : vueltas()) if (l == linea) { k = suyas[i].second; return; }
+  vueltas().push_back(suyas[i]);
+}
+void acaba(int linea) {
+  if (dentro || marcos().empty()) return;
+  const Interno _;
+  auto& suyas = marcos().back().vueltas;
+  for (size_t i = 0; i < suyas.size(); ++i) if (suyas[i].first == linea) { suyas.erase(suyas.begin() + i); return; }
+}
 void pregunta(int linea) { if (!dentro && !marcos().empty()) marcos().back().duda = linea; }
 void entra() { if (!dentro && !marcos().empty()) decide(marcos().back(), true); }
 
-void paso(int linea, const char* llamada) {
+void paso(int linea, const char* llamada, bool detras) {
   Traza& t = traza();
   if (dentro) return;
   struct Guarda { Interno i; Guarda() { dentro = true; } ~Guarda() { dentro = false; } } guarda;
@@ -308,10 +328,6 @@ void paso(int linea, const char* llamada) {
       }
     }
   }
-  for (auto it = t.antes.begin(); it != t.antes.end();) {
-    if (cual.count(it->first)) { ++it; continue; }
-    con_coma(quita); esc(quita, it->first); it = t.antes.erase(it);
-  }
   // Al escribir un nodo pueden aparecer otros, así que se repite hasta que no haya nuevos.
   if (!nodos().empty() || !borrados().empty()) {
     static std::unordered_set<int> hechos; hechos.clear();
@@ -326,14 +342,28 @@ void paso(int linea, const char* llamada) {
     for (int id : borrados()) { con_coma(red); red += '"' + std::to_string(id) + "\":null"; }
     borrados().clear();
   }
-  if (!llamada && cambia.empty() && quita.empty() && red.empty() && alias.empty() && sal == t.salida) return;    // nada nuevo: no hay paso
+  if (!llamada && cambia.empty() && red.empty() && alias.empty() && sal == t.salida) {          // nada nuevo: no hay paso
+    if (!detras && t.abierto && t.abierto == marcos().size()) { t.abierto = 0; t.escribe("{\"sigue\":" + std::to_string(linea) + "}\n"); }
+    return;
+  }
+  t.abierto = detras ? marcos().size() : 0;
+  for (auto it = t.antes.begin(); it != t.antes.end();) {       // lo que deja de existir se cuenta con el siguiente cambio: solo, no merece un paso
+    if (cual.count(it->first)) { ++it; continue; }
+    con_coma(quita); esc(quita, it->first); it = t.antes.erase(it);
+  }
   const long antes_sal = t.salida; t.salida = sal; ++t.pasos;
   static std::string l; char b[80];
   snprintf(b, sizeof b, "{\"linea\":%d,\"nivel\":%d,\"salida\":%ld", linea, std::max(0, arriba - 1), sal); l = b;
+  if (detras) l += ",\"detras\":1";
   if (tras && (!cambia.empty() || !red.empty() || sal != antes_sal)) l += ",\"tras\":" + std::to_string(tras);
   if (auto& c = condiciones(); !c.empty()) {
     l += ",\"si\":[";
     for (size_t i = 0; i < c.size(); ++i) { if (i) l += ','; l += '[' + std::to_string(std::abs(c[i])) + (c[i] > 0 ? ",true]" : ",false]"); }
+    l += ']'; c.clear();
+  }
+  if (auto& c = vueltas(); !c.empty()) {
+    l += ",\"vueltas\":[";
+    for (size_t i = 0; i < c.size(); ++i) { if (i) l += ','; l += '[' + std::to_string(c[i].first) + ',' + std::to_string(c[i].second) + ']'; }
     l += ']'; c.clear();
   }
   if (!nuevas.empty()) l += ",\"nuevas\":{" + nuevas + "}";

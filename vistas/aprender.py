@@ -211,11 +211,16 @@ def completa(traza: Dict[str, Any], usos: Dict[str, Uso], consejero: Optional[Co
         if not gemela:                        # self.parent, mientras se construye, es el mismo dsu.parent de después
             d["senales"] = s
         if u:
-            d["indices"] = {k: _junta(r) for k, r in sorted(u.indices.items()) if k not in quietas}
+            q = u.senala(quietas)
+            d["indices"] = {k: _junta(r) for k, r in sorted(q["indices"].items())}
             if u.recorre:
                 d["recorre"] = {k: _junta(u.indices.get(k, set()) | u.recorre.get(k, set())) for k in sorted({*u.indices, *u.recorre} - quietas)}
-            if u.pares:
-                d["pares"] = [[a, b, _junta(r)] for (a, b), r in u.pares.items() if not (a in quietas and b in quietas)]
+            if q["pares"]:
+                d["pares"] = [[a, b, _junta(r)] for (a, b), r in q["pares"].items()]
+            if q["accesos"]:
+                d["accesos"] = [[list(e), sorted(r)] for e, r in q["accesos"].items() if r]
+            if u.vueltas:
+                d["vueltas"] = [{"nombres": list(n), "lineas": list(r), **({"fila": list(e)} if e else {})} for n, r, e in sorted(u.vueltas, key=lambda x: x[1])]
             if "lowbit0" in u.hechos or "hijos0" in u.hechos:
                 d["base"] = 0
             d.update(u.datos)

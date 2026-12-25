@@ -31,6 +31,8 @@ def forma(v: Any) -> str:
             return "2d_desigual" if len({len(x) for x in v}) > 1 else "2d"
         if v and all(isinstance(x, str) and len(x) > 1 for x in v):
             return "textos"
+        if v and all(x is None or isinstance(x, dict) and "@" in x for x in v) and any(v):
+            return "punteros"
         if v and all(isinstance(x, dict) for x in v):
             return "structs"
         return "1d"
@@ -56,7 +58,7 @@ def muestras(pasos: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
             if f == "1d" and t > 2 and m["enteros"]:             # ¿lleva cada posición a otra? (de 1 a n, o de 0 a n-1)
                 m["todos"] = all(1 <= x < t for x in v[1:]) and v[1:] != list(range(1, t)) or v[0] > 0 and all(0 <= x < t for x in v)
             m["cambios"] += 1
-    return {n: m for n, m in res.items() if m["forma"] not in ("suelta", "puntero")}
+    return {n: m for n, m in res.items() if m["forma"] not in ("suelta", "puntero", "punteros")}
 
 
 def senales(info: Dict[str, Any], uso: Optional[Uso], muestra: Dict[str, Any]) -> List[str]:

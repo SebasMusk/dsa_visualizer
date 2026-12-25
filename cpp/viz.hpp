@@ -4,7 +4,9 @@
 //   vz_var   una variable que existe a partir de ahí   (deja de verse al salir de su bloque)
 //   vz_frame una llamada a una función
 //   vz_step  antes de cada instrucción: apunta lo que haya cambiado
+//   vz_fin   detrás de la última de un bloque, y al empezar cada vuelta de un for: igual, pero aún no se sabe qué línea sigue
 //   vz_linea al volver al principio de un bucle: lo que cambie ahora es cosa de esa línea
+//   vz_vuelta  al empezar cada vuelta de un for (x : v), para saber por qué elemento va, y vz_acaba al salir
 //   vz_if    antes de un if, y vz_si al entrar en él
 //   vz_ret   alrededor de lo que devuelve un return
 // y en cada struct del usuario un método __viz_fields() que enseña sus campos, también los privados.
@@ -37,8 +39,10 @@ bool nodo(std::string& o, const void* p, size_t tam, size_t alinea, void (*fn)(s
 void registra(const std::string& nombre, const void* p, Escribe fn, const char* tipo, const char* clase);
 size_t cuantas();
 void quita_desde(size_t marca);
-void paso(int linea, const char* llamada = nullptr);
+void paso(int linea, const char* llamada = nullptr, bool detras = false);
 void va_por(int linea);
+void vuelta(int linea);
+void acaba(int linea);
 void pregunta(int linea);
 void entra();
 bool dentro_de_funcion();                // hay una llamada abierta (no solo main) y la traza sigue viva
@@ -247,7 +251,10 @@ struct vz_frame {
   ~vz_frame();
 };
 inline void vz_step(int linea) { paso(linea); }
+inline void vz_fin(int linea) { paso(linea, nullptr, true); }
 inline void vz_linea(int linea) { va_por(linea); }      // un bucle vuelve a mirar su condición
+inline void vz_vuelta(int linea) { va_por(linea); vuelta(linea); }
+inline void vz_acaba(int linea) { va_por(linea); acaba(linea); }
 inline void vz_if(int linea) { paso(linea); pregunta(linea); }
 inline void vz_si() { entra(); }                        // y si no se llama, es que no ha entrado
 

@@ -33,14 +33,15 @@ class _Lector(ast.NodeVisitor):
 
     def acceso(self, n: ast.AST) -> Optional[Acceso]:
         idx: List[str] = []
+        linea = getattr(n, "lineno", 0)
         while isinstance(n, ast.Subscript):
             idx.insert(0, texto(n.slice))
             n = n.value
         k = self.clave(n)
-        return self.en(k, idx) if k and idx else None
+        return self.en(k, idx, linea) if k and idx else None
 
-    def en(self, clave: str, idx: List[str]) -> Acceso:
-        return Acceso(clave, idx, self.bucle or self.funcion, self.funcion)
+    def en(self, clave: str, idx: List[str], linea: int = 0) -> Acceso:
+        return Acceso(clave, idx, self.bucle or self.funcion, self.funcion, linea)
 
     def dentro(self, n: Optional[ast.AST]) -> List[Acceso]:
         res = []
@@ -108,22 +109,35 @@ class _Lector(ast.NodeVisitor):
                         self.anota("compara", acceso=ac, op=_COMPARA[type(op)], texto=texto(y))
         self.generic_visit(n)
 
-    def _recorre(self, destino: ast.AST, donde: ast.AST) -> None:
+    def _recorre(self, destino: ast.AST, donde: ast.AST, hasta: int = 0) -> None:
+        """`hasta`: última línea del bucle; 0 si no es uno de verdad (una comprensión) o si no va en orden."""
         numerado = False
-        while isinstance(donde, ast.Call) and donde.args and isinstance(donde.func, ast.Name) and donde.func.id in ("enumerate", "sorted", "reversed", "list"):
+        while isinstance(donde, ast.Call) and donde.args and isinstance(donde.func, ast.Name) and donde.func.id in ("enumerate", "sorted", "reversed", "list", "zip"):
+            if donde.func.id == "zip":            # for x, y in zip(a, b): cada nombre va por su lista
+                if isinstance(destino, ast.Tuple) and len(destino.elts) == 2 and numerado:
+                    destino = destino.elts[1]
+                if isinstance(destino, ast.Tuple) and len(destino.elts) == len(donde.args):
+                    for d, x in zip(destino.elts, donde.args):
+                        self._recorre(d, x, hasta)
+                return
             numerado |= donde.func.id == "enumerate"
+            hasta = hasta if donde.func.id in ("enumerate", "list") else 0
             donde = donde.args[0]
+        if isinstance(donde, ast.Call) and isinstance(donde.func, ast.Attribute) and donde.func.attr in ("items", "keys") and not donde.args:
+            donde = donde.func.value
+        if isinstance(donde, ast.Subscript) and isinstance(donde.slice, ast.Slice):
+            hasta = 0
         if numerado and isinstance(destino, ast.Tuple) and len(destino.elts) == 2:
             destino = destino.elts[1]
         nombres = [x.id for x in ast.walk(destino) if isinstance(x, ast.Name)]                 # for v, w in adj[u]: el nodo es v
         a = self.acceso(donde) or (self.en(self.clave(donde), []) if self.clave(donde) else None)
         if a:
-            self.anota("recorre", acceso=a, nombre=nombres[0] if nombres else "", nombres=nombres, linea=getattr(destino, "lineno", 0))
+            self.anota("recorre", acceso=a, nombre=nombres[0] if nombres else "", nombres=nombres, linea=getattr(destino, "lineno", 0), hasta=hasta)
 
     def _bucle(self, n: ast.AST) -> None:
         antes, self.bucle = self.bucle, self.bucle or (n.lineno, n.end_lineno)
         if isinstance(n, ast.For):
-            self._recorre(n.target, n.iter)
+            self._recorre(n.target, n.iter, n.end_lineno)
         self.generic_visit(n)
         self.bucle = antes
 

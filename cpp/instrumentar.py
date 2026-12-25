@@ -270,7 +270,7 @@ class Instrumentador:
                 pos = max(pos, self.fin(st))
         # Y otra al cerrar, para que se vea lo que ha hecho la última línea.
         if hijos and hijos[-1].kind not in SALTOS:
-            self.pon(b.extent.end.offset - 1, f"__viz::vz_step({hijos[-1].extent.end.line});")
+            self.pon(b.extent.end.offset - 1, f"__viz::vz_fin({hijos[-1].extent.end.line});")
 
     def se_abre(self, b) -> bool:
         """¿Se puede poner algo al principio de este cuerpo?"""
@@ -283,12 +283,12 @@ class Instrumentador:
         elif st.kind != K.NULL_STMT and not self.en_macro(st):
             self.pon(st.extent.start.offset, "{" + cab)
             self.instruccion(st)
-            self.pon(self.fin(st), "}" if st.kind in SALTOS else f"__viz::vz_step({st.extent.end.line});}}")
+            self.pon(self.fin(st), "}" if st.kind in SALTOS else f"__viz::vz_fin({st.extent.end.line});}}")
         elif st.kind != K.NULL_STMT:
             fin = self.fin(st)
             if self.raw[fin - 1:fin] == b";":            # una macro con su ';': se puede rodear, no abrir
                 self.pon(st.extent.start.offset, "{" + cab + f"__viz::vz_step({st.extent.start.line});")
-                self.pon(fin, f"__viz::vz_step({st.extent.end.line});}}")
+                self.pon(fin, f"__viz::vz_fin({st.extent.end.line});}}")
 
     def instruccion(self, st, solo_pasos: bool = False) -> None:
         k = st.kind
@@ -376,11 +376,12 @@ class Instrumentador:
             return
         # Al empezar cada vuelta y al salir del bucle, lo último que ha corrido es su condición.
         mira = f"__viz::vz_linea({st.extent.end.line if st.kind == K.DO_STMT else linea});"
-        cab = mira + "".join(self.var(n, t) for n, t in propias)
+        por_cada = st.kind == K.CXX_FOR_RANGE_STMT
+        cab = (f"__viz::vz_vuelta({linea});" if por_cada else mira) + "".join(self.var(n, t) for n, t in propias)
         if propias:
-            cab += f"__viz::vz_step({linea});"
+            cab += f"__viz::vz_fin({linea});"
         self.cuerpo(b, cab)
-        self.pon(self.fin(st), mira)
+        self.pon(self.fin(st), f"__viz::vz_acaba({linea});" if por_cada else mira)
 
     @staticmethod
     def es_fila(d, donde) -> bool:

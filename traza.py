@@ -119,7 +119,9 @@ def desde_snapshots(snaps: Sequence[Snapshot], codigo: Sequence[str] = (), salid
             p["nodos"] = {k: v if v is None else {"t": v["t"], "c": seguro(v["c"])} for k, v in m["__nodes__"].items()}
         if m.get("__back__"):
             p["vuelven"] = [k for k in m["__back__"] if k in cambia]
-        if m.get("__ran__") and (cambia or m.get("__nodes__") or pasos and p["salida"] != pasos[-1]["salida"]):
+        if m.get("__turns__"):
+            p["vueltas"] = [list(x) for x in m["__turns__"]]
+        if m.get("__ran__") and (cambia or m.get("__turns__") or m.get("__nodes__") or pasos and p["salida"] != pasos[-1]["salida"]):
             p["tras"] = m["__ran__"]
         if m.get("__tests__"):
             p["si"] = [list(x) for x in m["__tests__"]]

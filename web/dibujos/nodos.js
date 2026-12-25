@@ -33,7 +33,8 @@ function disposicion(nodos, vars, W) {
     }
     if (C[i].hijos.filter(h => h[1] !== null).length > 1) multiple = true;
   }
-  for (const [n, v] of Object.entries(vars)) if (esRef(v) && nodos[v['@']]) (ref[v['@']] = ref[v['@']] || []).push(n);
+  const senala = (x, n) => { if (esRef(x) && nodos[x['@']]) (ref[x['@']] = ref[x['@']] || []).push(n); };
+  for (const [n, v] of Object.entries(vars)) if (Array.isArray(v) && v.length <= 40) v.forEach((x, i) => senala(x, n + '[' + i + ']')); else senala(v, n);
   const enlazada = !multiple && !binario.size && simples.size <= 1;
   const cajas = {};
   let w = 34, filas = 1;

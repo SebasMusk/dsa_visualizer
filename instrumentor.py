@@ -402,6 +402,13 @@ def _tests_of(tree: ast.AST) -> Dict[int, Tuple[int, int, int]]:
     return found
 
 
+def _loops_of(tree: ast.AST) -> Dict[int, Tuple[int, int, bool]]:
+    """Line of every `for x in xs` → (first and last line of its body, is there anything to see in x?)."""
+    counts = lambda it: isinstance(it, ast.Call) and isinstance(it.func, ast.Name) and it.func.id == 'range'      # noqa: E731
+    return {n.lineno: (n.body[0].lineno, n.body[-1].end_lineno, any(isinstance(x, ast.Name) and not x.id.startswith('_') for x in ast.walk(n.target)))
+            for n in ast.walk(tree) if isinstance(n, ast.For) and not counts(n.iter)}
+
+
 def _call_args(frame) -> Tuple[str, List[str]]:
     """('check(x=5, a=list[3], …)', ['x', 'a']) from a frame at its 'call' event."""
     code = frame.f_code
@@ -489,6 +496,9 @@ class CodeInstrumentor:
         self._ran: Dict[int, int] = {}             # id(frame) → last line that frame has run
         self._ifs: Dict[int, Tuple[int, int, int]] = {}      # line of a condition → (line of the if, first and last line of its body)
         self._tests: List[list] = []               # [line of the if, did it enter?] since the last snapshot
+        self._loops: Dict[int, Tuple[int, int, bool]] = {}   # line of a `for x in xs` → its body
+        self._turn: Dict[Tuple[int, int], int] = {}          # (frame, line of the for) → which turn it is on
+        self._turns: List[list] = []               # [line of the for, turn] started since the last snapshot
         self._covered: Dict[Tuple[int, str], Any] = {}       # (frame, name) → value, while an inner function has one called the same
         self._module = 0                           # id() of the module's frame
         self._global_names: Set[str] = set()       # those of the `global x` statements
@@ -561,6 +571,7 @@ class CodeInstrumentor:
         test = self._ifs.get(ran)
         if test and (event == 'return' or self._ifs.get(lineno) is not test or lineno <= ran):
             self._tests = [*self._tests[-127:], [test[0], event == 'line' and test[1] <= lineno <= test[2]]]
+        new_turn = self._loops and self._count_turns(id(frame), ran, lineno, event)
         self._ran[id(frame)] = lineno
         out_len = self._out_len()
         name = frame.f_code.co_name
@@ -585,16 +596,30 @@ class CodeInstrumentor:
                     'kind': 'return', 'name': name, 'ret': ret, 'value': self._node_ref(arg) if value and self._is_node(arg) else value,
                     'text': text if value is None else _clip(f"{text} → {value}", 2 * _CALL_TEXT_MAX)})
             else:
-                self._record(frame, lineno, out_len, ran=ran)
+                self._record(frame, lineno, out_len, force=new_turn, ran=ran)
 
         if event == 'return':
             self._call_text.pop(id(frame), None)
             self._ran.pop(id(frame), None)
+            if self._turn:
+                self._turn = {k: v for k, v in self._turn.items() if k[0] != id(frame)}
             # A finished function's locals no longer exist: stop showing them.
             if name != '<module>':
                 self._release(id(frame))
                 if self._covered:
                     self._covered = {k: v for k, v in self._covered.items() if k[0] != id(frame)}
+
+    def _count_turns(self, fid: int, ran: int, lineno: int, event: str) -> bool:
+        """Which element every `for x in xs` is on. True if a turn has just started and x is worth a step, even with the same value."""
+        loop = self._loops.get(ran)
+        started = bool(loop) and event == 'line' and (lineno == ran if loop[0] == ran else loop[0] <= lineno <= loop[1])
+        if started:
+            turn = self._turn[(fid, ran)] = self._turn.get((fid, ran), 0) + 1
+            self._turns = [t for t in self._turns if t[0] != ran] + [[ran, turn]]
+        here = self._loops.get(lineno)
+        if here and lineno != ran and not here[0] <= ran <= here[1]:        # it comes from outside: from the first element again
+            self._turn[(fid, lineno)] = 0
+        return started and loop[2]
 
     def _out_len(self) -> int:
         return self._out.tell() if self._out is not None else 0
@@ -796,9 +821,10 @@ class CodeInstrumentor:
 
         src = self._src(lineno)
         self.tracker.set_meta(line=lineno, source=src, __kinds__=dict(self._kinds), __sizes__=dict(self._sizes),
-                              __classes__=dict(self._classes), __nodes__=nodes, out_len=out_len, __ran__=ran, __tests__=self._tests, __back__=back, __fresh__=fresh,
+                              __classes__=dict(self._classes), __nodes__=nodes, out_len=out_len, __ran__=ran, __tests__=self._tests, __turns__=self._turns, __back__=back, __fresh__=fresh,
                               depth=self._depth() if depth is None else depth, call=call)
         self._tests = []
+        self._turns = []
         snap = self.tracker.snapshot(f"L{lineno}: {src}")
         # Snapshot copies are never mutated: reuse them instead of copying again.
         self._prev = snap.variables
@@ -843,7 +869,7 @@ class CodeInstrumentor:
         meta: Dict[str, Any] = dict(line=line, source=self._src(line), __kinds__=kinds, __sizes__=sizes,
                                     __classes__=dict(self._classes), __nodes__=self._scan_nodes() if raw and self._nodes else {},
                                     out_len=len(output), final=True, error=bool(error), depth=0, call=None,
-                                    __ran__=0, __tests__=self._tests, __back__=[], __fresh__=[])
+                                    __ran__=0, __tests__=self._tests, __turns__=[], __back__=[], __fresh__=[])
         if error:
             meta['error_msg'] = f"{error['type']}: {error['msg']}"
         self.tracker.set_meta(**meta)
@@ -985,6 +1011,8 @@ class CodeInstrumentor:
         self._calls = 0
         self._call_text = {}
         self._ran = {}
+        self._turn = {}
+        self._turns = []
         self._tests = []
         self._covered = {}
         self.output = self.stderr_output = ""
@@ -1001,6 +1029,7 @@ class CodeInstrumentor:
         tree = ast.parse(code)
         self._node_cls = _node_classes(tree)
         self._ifs = _tests_of(tree)
+        self._loops = _loops_of(tree)
         self._global_names = {k for n in ast.walk(tree) if isinstance(n, ast.Global) for k in n.names}
         self._loop_names = {n.target.id for n in ast.walk(tree) if isinstance(n, ast.For) and isinstance(n.target, ast.Name)}
         self._with_result = {line for f in ast.walk(tree) if isinstance(f, ast.FunctionDef) and any(isinstance(n, ast.Return) and n.value is not None for n in ast.walk(f))

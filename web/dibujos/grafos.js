@@ -1,6 +1,6 @@
 /* Grafos, estén guardados como estén: listas de adyacencia, lista de aristas, matriz, el siguiente de cada uno, o dos lados. */
 {
-const {RC, BASE, ARISTA, igual, esEntero, esSimple, esPonderada, papel, etiqueta, tienePapel, texto, corta, evalua} = Visor.util;
+const {RC, BASE, ARISTA, igual, esEntero, esSimple, esPonderada, papel, etiqueta, tienePapel, texto, corta, evalua, activos} = Visor.util;
 const TOPE = 60;
 
 // ── Cada forma de guardarlo → [[u, v, rótulo, ¿tenue?], …] ────────────────────
@@ -139,8 +139,8 @@ function quedan(ctx) {
     const res = [], raiz = (x, i) => x === i || x < 0;
     let par = null;
     ctx.pasos.forEach((p, i) => {
-      const [x, y] = inf.aristas.nombres.map(n => evalua(n, p.vars)), antes = i && ctx.pasos[i - 1].vars;
-      if (x !== undefined && y !== undefined && ctx.enLinea(inf.recorre, p.linea).length) par = x + '>' + y;
+      const [x, y] = inf.aristas.nombres.map(n => evalua(n, p)), antes = i && ctx.pasos[i - 1].vars;
+      if (x !== undefined && y !== undefined && activos(inf.recorre, p).length) par = x + '>' + y;
       for (const [n, v] of Object.entries(p.vars)) if (par && antes && v !== antes[n] && Array.isArray(v) && Array.isArray(antes[n]) && v.length === antes[n].length && ctx.infoDe(n).vista === 'bosque' && !p.sinCambio.has(n) &&
         v.some((z, j) => esEntero(z) && raiz(antes[n][j], j) && !raiz(z, j))) res.push([i, par]);
     });
@@ -156,7 +156,7 @@ Visor.dibujo({id: 'aristas', nombre: 'Aristas', entero: true, vale: DIBUJO.arist
   pinta(L, v, ctx) {
     const {info: inf, vars, prev, nombre} = ctx, f = enFila(v, inf), abajo = Visor.util.celdas.alto(f, L.W, inf), antes = prev && prev.vars[nombre];
     pinta(L, v, ctx, 'aristas', L.H - abajo - 6, new Set(quedan(ctx)));
-    const hl = {}, [x, y] = ctx.hl.current && inf.aristas ? inf.aristas.nombres.map(n => evalua(n, vars)) : [], [a, b] = extremos(inf);
+    const hl = {}, [x, y] = ctx.hl.current && inf.aristas ? inf.aristas.nombres.map(n => evalua(n, ctx.paso)) : [], [a, b] = extremos(inf);
     if (x !== undefined) hl.current = v.map((e, i) => llega(e, a) === x && llega(e, b) === y ? i : -1).filter(i => i >= 0);
     if (Array.isArray(antes) && antes !== v) hl.updated = v.map((e, i) => i >= antes.length || !igual(e, antes[i]) ? i : -1).filter(i => i >= 0);
     Visor.util.celdas.pinta(L, f, {...ctx, hl}, {y0: L.H - abajo});

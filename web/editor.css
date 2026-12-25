@@ -33,6 +33,7 @@ div.CodeMirror span.CodeMirror-matchingbracket{color:var(--verde);outline:1px so
 .linea-paso .valores.encima{background:linear-gradient(90deg,transparent,#26322c 20px)}.linea-cursor .valores.encima{position:static}
 .CodeMirror.viejo .valores{opacity:.4}.CodeMirror-linenumber{cursor:pointer}
 .linea-paso{background:#26322c}.linea-paso .CodeMirror-gutter-elt{color:var(--verde);font-weight:700}
+.linea-sigue .CodeMirror-linenumber{color:#b9b9b9}.linea-sigue .CodeMirror-linenumber::before{content:'▸';position:absolute;left:1px;color:var(--verde);opacity:.75}
 .linea-mal{background:rgba(255,92,147,.14)}.linea-mal .CodeMirror-gutter-elt{color:var(--rosa);font-weight:700}
 #caja-entrada{background:var(--panel);border-top:1px solid var(--borde);padding:7px 8px 8px;flex-shrink:0}
 #caja-entrada label{display:block}

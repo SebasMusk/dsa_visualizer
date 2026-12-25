@@ -1,6 +1,6 @@
 /* El plano y la recta: puntos (geometría) e intervalos. */
 {
-const {RC, GRIS, papel, tienePapel, etiqueta, corta, igual, evalua} = Visor.util;
+const {RC, GRIS, papel, tienePapel, etiqueta, corta, igual, evalua, activos} = Visor.util;
 const esNum = x => typeof x === 'number' && Number.isFinite(x);
 /** El punto que hay en un valor: un par, una terna que empieza por dos números o un struct {x, y}. */
 function punto(p) {
@@ -62,8 +62,8 @@ const tramo = (x, inf) => { const q = inf.tramo ? inf.tramo.campos.map(c => lleg
 Visor.dibujo({id: 'intervalos', nombre: 'Intervalos', entero: true, indices: true,
   vale: (v, inf) => Array.isArray(v) && v.length > 0 && v.every(x => { const q = x && typeof x === 'object' && tramo(x, inf); return q && q[0] <= q[1]; }),
   alto: v => 30 + FI * Math.min(MAXI, v.length),
-  pinta(L, v, {hl, info, vars, paso: p, enLinea}) {
-    const de = info.tramo, aqui = de && enLinea(info.recorre, p.linea).includes(de.nombres[0]) ? de.nombres.map(n => evalua(n, vars)) : null;
+  pinta(L, v, {hl, info, vars, paso: p}) {
+    const de = info.tramo, aqui = de && activos(info.recorre, p).includes(de.nombres[0]) ? de.nombres.map(n => evalua(n, p)) : null;
     const t = v.map(x => tramo(x, info));
     info.min = Math.min(info.min ?? Infinity, ...t.map(q => q[0])); info.max = Math.max(info.max ?? -Infinity, ...t.map(q => q[1]));
     const izq = 46, der = 18, X = x => izq + (x - info.min) / (info.max - info.min || 1) * (L.W - izq - der), s = Math.max(1, paso(info.max - info.min, 10)), H = 8 + FI * Math.min(MAXI, v.length);

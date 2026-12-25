@@ -1,0 +1,203 @@
+/* marcas.js — qué se resalta en cada dibujo en un paso, y con qué nombre.
+ *
+ * Un paso cuenta lo que acaba de hacer la línea `aqui` y cuál es la siguiente, `linea`. De cada estructura se marca:
+ *
+ *   · lo que ha cambiado;
+ *   · dónde están los nombres que la recorren: la i de X[i], mientras dura el bucle;
+ *   · las casillas que ha tocado esa línea, aunque el índice sea una cuenta (dp[i-1][j-peso]). Si no ha
+ *     tocado ninguna, las que va a tocar la siguiente;
+ *   · por qué elemento va cada «for x in X»;
+ *   · en un grafo, además, lo visitado, la frontera y el camino.
+ *
+ * Sale de lo que la traza sabe de cada variable: `indices`, `pares`, `accesos`, `vueltas` y `recorre`
+ * (docs/formato_traza.md). Los nombres de abajo solo cuentan donde el código no puede decirlo.
+ *
+ * El resultado es {papel: [claves], casilla: [[fila, columna]], labels: {clave: rótulo}, padre}.
+ */
+const Marcas = (() => {
+'use strict';
+const {esEntero, esSimple, igual, evalua, activos} = Visor.util;
+const NOM_NODO = ['u', 'v', 'node', 'cur', 'curr', 'nodo', 'start', 'src'];
+const NOM_VISITADO = ['visited', 'seen', 'vis', 'visitado', 'visitados', 'used', 'done'];
+const NOM_FRONTERA = ['queue', 'q', 'stack', 'st', 'pq', 'frontier', 'heap', 'cola', 'pila'];
+const NOM_DIST = ['dist', 'dis', 'd', 'distance', 'distancia', 'level', 'nivel', 'depth'];
+const NOM_PADRE = ['parent', 'par', 'prev', 'pre', 'padre', 'from', 'p'];
+const PARES = [['r', 'c'], ['nr', 'nc'], ['i', 'j'], ['x', 'y'], ['nx', 'ny'], ['curr_r', 'curr_c']];
+const ultimo = n => n.split('.').pop().replace(/_*(\[\])?$/, '');
+
+const pon = (hl, r, k) => { const a = hl[r] || (hl[r] = []); if (!a.some(x => igual(x, k))) a.push(k); };
+/** Un «0» o una 'a' señalan una casilla, pero no la bautizan. */
+const tieneNombre = e => /(^|[^'\w])[A-Za-z_]/.test(e);
+function rotula(hl, k, n) {
+  if (!tieneNombre(n)) return;
+  const L = hl.labels || (hl.labels = {}), c = String(k), ya = L[c] ? L[c].split(',') : [];
+  if (!ya.includes(n)) L[c] = [...ya, n].join(',');
+}
+/** La casilla que señala una expresión en algo de `largo` casillas, o -1. En Python se puede contar desde el final. */
+function posicion(expresion, p, largo) {
+  let k = evalua(expresion, p);
+  if (typeof k === 'boolean') k = +k;
+  if (esEntero(k) && k < 0 && p.py) k += largo;
+  return esEntero(k) && k >= 0 && k < largo ? k : -1;
+}
+
+/** [[índices de cada casilla que toca la línea], paso en el que hay que hacer las cuentas]: justo antes de que corra. */
+function tocadas(inf, p, ha_cambiado, pasos) {
+  const de = l => (inf.accesos || []).filter(q => q[1].includes(l)).map(q => q[0]);
+  if (p.tras && !p.llamada && (p.tras !== p.linea || ha_cambiado)) {
+    const es = de(p.tras);
+    if (es.length) return [es, p.previo < 0 ? p : pasos[p.previo]];
+  }
+  return [p.fin ? [] : de(p.linea), p];
+}
+/** Los «for x in X» que están corriendo: [{k: por qué elemento va, n: cómo lo llama, valor, fila}]. */
+function vueltas(inf, p, pasos) {
+  const res = [];
+  for (const {nombres, lineas: [a, b], fila} of inf.vueltas || []) {
+    for (let q = p; q && q.aqui >= a && q.aqui <= b; q = pasos[q.previo]) {
+      const v = q.vueltas.find(x => x[0] === a);
+      if (v) { res.push({k: v[1] - 1, n: nombres.join(','), valor: evalua(nombres[0], p), solo: nombres.length === 1, fila: fila ? posicion(fila[0], q, Infinity) : -1}); break; }
+    }
+  }
+  return res;
+}
+
+// ── Lo que se dibuja a partir de una lista o de una lista de listas ───────────
+function enLista(hl, v, inf, p, cambio, pasos) {
+  const filas = Array.isArray(v[0]) && v.every(Array.isArray), suyas = inf.pares || [], [es, q] = tocadas(inf, p, cambio, pasos);
+  const segundos = new Set(suyas.map(x => x[1]).filter(n => !suyas.some(x => x[0] === n)));       // de X[i][j], el que elige la fila es i
+  const punteros = activos(inf.indices, p).filter(n => !segundos.has(n));
+  const marca = (n, paso) => { const k = posicion(n, paso, v.length); if (k >= 0) { pon(hl, 'current', k); rotula(hl, k, n); } };
+  for (const n of punteros) marca(n, p);
+  for (const e of es) if (!punteros.includes(e[0])) marca(e[0], q);
+  if (filas) {
+    const casilla = (a, b, paso) => { const f = posicion(a, paso, v.length), c = f < 0 ? -1 : posicion(b, paso, v[f].length); if (c >= 0) pon(hl, 'casilla', [f, c]); };
+    for (const [a, b, rangos] of suyas) if (activos({x: rangos}, p).length) casilla(a, b, p);
+    for (const e of es) if (e.length > 1) casilla(e[0], e[1], q);
+  }
+  for (const w of vueltas(inf, p, pasos)) {
+    if (w.fila >= 0) { if (filas && w.fila < v.length && w.k < v[w.fila].length) pon(hl, 'casilla', [w.fila, w.k]); continue; }
+    const k = inf.tipo === 'set' && w.solo ? v.findIndex(x => igual(x, w.valor)) : w.k;           // un set de Python no se recorre en el orden en que se enseña
+    if (k >= 0 && k < v.length) { pon(hl, 'current', k); rotula(hl, k, w.n); }
+  }
+}
+function enMapa(hl, v, inf, p, cambio, pasos) {
+  const marca = (k, n) => {
+    const c = Array.isArray(k) ? k.join(', ') : k === undefined || !esSimple(k) ? null : String(k), clave = [c, '(' + c + ')'].find(x => c !== null && x in v);
+    if (clave !== undefined) { pon(hl, 'current', clave); rotula(hl, clave, n); }
+  };
+  const [es, q] = tocadas(inf, p, cambio, pasos), punteros = activos(inf.indices, p);
+  for (const n of punteros) marca(evalua(n, p), n);
+  for (const e of es) if (!punteros.includes(e[0])) marca(evalua(e[0], q), e[0]);
+  for (const w of vueltas(inf, p, pasos)) if (w.fila < 0) marca(Array.isArray(w.valor) && w.solo ? w.valor[0] : w.valor, w.n);
+}
+function enRejilla(hl, v, nombre, inf, p, cambio, pasos, infoDe) {
+  const {vars} = p, accesos = inf.accesos || [], [es, q] = tocadas(inf, p, cambio, pasos), ent = n => esEntero(vars[n]);
+  const suyos = inf.pares ? inf.pares.filter(x => activos({x: x[2]}, p).length).map(x => [x[0], x[1]]) : accesos.length ? [] : PARES;
+  const hay = new Set(suyos.map(x => x.join())), casilla = (a, b, paso) => { const f = posicion(a, paso, v.length), c = f < 0 ? -1 : posicion(b, paso, v[f].length); return c < 0 ? null : [f, c]; };
+  const bautiza = ([f, c], a, b) => { rotula(hl, 'f' + f, a); rotula(hl, 'c' + c, b); };
+  for (const [a, b] of [...suyos, ...suyos.map(([a, b]) => ['n' + a, 'n' + b])]) {
+    const x = casilla(a, b, p);
+    if (!x) continue;
+    const vecino = a[0] === 'n' && b[0] === 'n' && (hay.has(a.slice(1) + ',' + b.slice(1)) || ent(a.slice(1)) && ent(b.slice(1)));
+    pon(hl, vecino ? 'frontier' : 'current', x);
+    if (!vecino) bautiza(x, a, b);
+  }
+  for (const e of es) {                       // de dónde sale cada valor: dp[i-1][j-peso]
+    if (hay.has(e.slice(0, 2).join())) continue;
+    const x = e.length < 2 ? null : casilla(e[0], e[1], q), f = e.length < 2 ? posicion(e[0], q, v.length) : -1;
+    if (f >= 0) rotula(hl, 'f' + f, e[0]);
+    if (x) { pon(hl, 'casilla', x); bautiza(x, e[0], e[1]); }
+  }
+  if (!inf.pares) for (const n of activos(inf.indices, p)) { const f = posicion(n, p, v.length); if (f >= 0) rotula(hl, 'f' + f, n); }
+  for (const w of vueltas(inf, p, pasos)) if (w.fila < 0) { if (w.k < v.length) rotula(hl, 'f' + w.k, w.n); } else if (w.fila < v.length && w.k < v[w.fila].length) pon(hl, 'casilla', [w.fila, w.k]);
+  // Lo visitado y la frontera también se ven en el mapa.
+  const esCasilla = x => Array.isArray(x) && x.length >= 2 && esEntero(x[0]) && esEntero(x[1]) && x[0] >= 0 && x[0] < v.length && x[1] >= 0 && x[1] < v[x[0]].length;
+  for (const [n, x] of Object.entries(vars)) {
+    const c = ultimo(n), rol = NOM_VISITADO.includes(c) ? 'visited' : NOM_FRONTERA.includes(c) ? 'frontier' : null;
+    if (!rol || !Array.isArray(x) || n === nombre) continue;
+    if (infoDe(n).tipo !== 'list' && x.every(esCasilla)) for (const k of x) pon(hl, rol, [k[0], k[1]]);
+    else if (rol === 'visited' && x.length === v.length && x.every((f, r) => Array.isArray(f) && f.length === v[r].length)) x.forEach((f, r) => f.forEach((y, k) => { if (y === true || y === 1) pon(hl, rol, [r, k]); }));
+  }
+}
+
+// ── Grafos y árboles ──────────────────────────────────────────────────────────
+function nodosEn(v, tipo, cuantos) {          // nodos que nombra un «visited» o una cola
+  if (Array.isArray(v)) {
+    if (!['set', 'deque', 'stack', 'heap'].includes(tipo) && v.length) {
+      if (v.every(x => typeof x === 'boolean') || v.length >= cuantos && v.every(x => x === 0 || x === 1))
+        return v.map((x, i) => x ? String(i) : null).filter(x => x !== null);
+    }
+    return v.map(x => Array.isArray(x) ? x.length ? String(x[x.length - 1]) : null : String(x)).filter(x => x !== null);
+  }
+  return v && typeof v === 'object' ? Object.entries(v).filter(([, x]) => x && x !== -1).map(([k]) => k) : [];
+}
+let PRIMEROS = new Map();
+/** Con qué nace una lista: el «infinito» de dist, por ejemplo. */
+function primerValor(n, pasos) {
+  if (!PRIMEROS.has(n)) { const s = pasos.find(q => Array.isArray(q.vars[n]) && q.vars[n].length); PRIMEROS.set(n, s && s.vars[n][s.vars[n].length - 1]); }
+  return PRIMEROS.get(n);
+}
+function enGrafo(hl, claves, panel, p, pasos, infoDe) {
+  const {nombre, tipo} = panel, {vars} = p, inf = infoDe(nombre), listas = Object.entries(vars).filter(([, x]) => Array.isArray(x));
+  let visitado = false;
+  for (const [n, x] of Object.entries(vars)) {
+    const c = ultimo(n), marca = (rol, t) => { for (const id of nodosEn(x, t, claves.size)) if (claves.has(id)) pon(hl, rol, id); };
+    if (NOM_VISITADO.includes(c)) { visitado = true; marca('visited', infoDe(n).tipo); }
+    if (NOM_FRONTERA.includes(c) && Array.isArray(x)) marca('frontier', infoDe(n).tipo || 'deque');
+  }
+  if (tipo !== 'arbol') {
+    const dist = !visitado && listas.find(([n, x]) => NOM_DIST.includes(ultimo(n)) && x.length >= claves.size);      // sin «visited»: un nodo con distancia ya está alcanzado
+    if (dist) {
+      const vacio = dist[1].includes(-1) ? -1 : primerValor(dist[0], pasos);             // memset(d, -1, …) en una global que nace a 0
+      dist[1].forEach((y, i) => { if (!igual(y, vacio) && !(typeof y === 'number' && y >= 1e9) && claves.has(String(i))) pon(hl, 'visited', String(i)); });
+    }
+    if (Array.isArray(vars.path) && vars.path.length > 1) for (const x of vars.path) pon(hl, 'path', String(x));
+    for (const [n, x] of listas) if (NOM_PADRE.includes(ultimo(n)) && infoDe(n).vista !== 'bosque' && x.length >= claves.size && x.every(y => y === null || esEntero(y))) hl.padre = x;
+  }
+  const porIndices = ['arbol', 'matriz', 'funcional'].includes(tipo), tablas = (panel.de || [nombre]).map(x => infoDe(x).recorre || porIndices && infoDe(x).indices).filter(Boolean);
+  const nombres = tablas.length ? new Set(tablas.flatMap(t => activos(t, p))) : [...NOM_NODO, 'x', ...(tipo === 'arbol' ? ['i', 'idx'] : [])];
+  for (const n of tipo === 'aristas' && inf.aristas ? inf.aristas.nombres.filter(n => [...nombres].includes(n)) : nombres) {
+    const x = evalua(n, p);
+    if (x !== null && x !== undefined && esSimple(x) && typeof x !== 'boolean' && claves.has(String(x))) { pon(hl, 'current', String(x)); rotula(hl, x, /\W(\d|first|second)\]?$/.test(n) ? '·' : n.replace(/^.*\W(?=\w)/, '')); }
+  }
+}
+/** En un emparejamiento cada nombre está en su lado: el que indexa, a la izquierda, y el vecino, a la derecha. */
+function enParejas(hl, claves, inf, p) {
+  for (const n of activos(inf.recorre, p)) {
+    const x = p.vars[n], k = (n in (inf.indices || {}) ? 'i' : 'd') + x;
+    if (esEntero(x) && claves.has(k)) { pon(hl, 'current', k); rotula(hl, k, n); }
+  }
+}
+
+// ── Lo que ha cambiado ────────────────────────────────────────────────────────
+function nuevos(ahora, antes) {               // posiciones de `ahora` que no estaban (diferencia de multiconjuntos)
+  const cuenta = new Map(), res = [];
+  for (const x of antes) { const k = JSON.stringify(x); cuenta.set(k, (cuenta.get(k) || 0) + 1); }
+  ahora.forEach((x, i) => { const k = JSON.stringify(x), c = cuenta.get(k) || 0; if (c) cuenta.set(k, c - 1); else res.push(i); });
+  return res;
+}
+function cambios(hl, panel, v, antes, inf, dibujo) {
+  if (dibujo.indices) {
+    const a = Array.from(v), b = Array.from(antes);
+    if (panel.tipo === 'cola' || panel.tipo === 'prioridad' || inf.tipo === 'set') for (const i of nuevos(a, b)) pon(hl, 'updated', i);
+    else a.forEach((x, i) => { if (i >= b.length || !igual(x, b[i])) pon(hl, 'updated', i); });
+  } else if (panel.tipo === 'mapa') { for (const [k, x] of Object.entries(v)) if (!(k in antes) || !igual(x, antes[k])) pon(hl, 'updated', k); }
+  else if (panel.tipo === 'rejilla' && antes.length === v.length) v.forEach((f, r) => Array.from(f).forEach((x, c) => { if (!antes[r] || !igual(x, antes[r][c])) pon(hl, 'updated', [r, c]); }));
+}
+
+/** Los resaltados de un panel. `antes`: su valor en el paso anterior, si se veía igual. */
+function de(panel, p, antes, dibujo, pasos, infoDe) {
+  const {nombre, tipo, valor: v} = panel, inf = infoDe(nombre), hl = JSON.parse(JSON.stringify(p.resalta[nombre] || {})), cambio = antes !== undefined && antes !== v;
+  if (cambio) cambios(hl, panel, v, antes, inf, dibujo);
+  if (dibujo.indices) enLista(hl, v, inf, p, cambio, pasos);
+  else if (tipo === 'mapa') enMapa(hl, v, inf, p, cambio, pasos);
+  else if (tipo === 'rejilla') enRejilla(hl, v, nombre, inf, p, cambio, pasos, infoDe);
+  else if (dibujo.nodos) {
+    const claves = new Set(dibujo.nodos(v, inf));
+    if (tipo === 'bipartito') enParejas(hl, claves, inf, p); else enGrafo(hl, claves, panel, p, pasos, infoDe);
+  }
+  return hl;
+}
+return {de, alCargar() { PRIMEROS = new Map(); }};
+})();

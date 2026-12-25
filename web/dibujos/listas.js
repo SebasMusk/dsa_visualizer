@@ -1,6 +1,6 @@
 /* Celdas en fila: lista, texto, cola, pila, mapa y barras. */
 {
-const {RC, CELDA, GRIS, tinta, texto, corta, papel, tienePapel, etiqueta, esSimple, rotulador} = Visor.util;
+const {RC, CELDA, GRIS, tinta, texto, corta, papel, tienePapel, etiqueta, esSimple, rotulador, sitioRotulo} = Visor.util;
 const MAX = 120;
 const celda = v => corta(texto(v), 9);
 
@@ -31,7 +31,7 @@ function pintaCeldas(L, v, ctx, o = {}) {
     L.texto('i' + i, x + m.cw / 2 - 2, y + 12, cab, color, {'font-size': 11});
     L.texto('v' + i, x + m.cw / 2 - 2, y + 41, celda(val), tinta(fondo), {'font-size': 13, 'font-weight': 700});
     const e = etiqueta(hl, k);
-    if (e) L.texto('e' + i, x + m.cw / 2 - 2, y + 69, e, RC.frontier, {'font-size': 12, 'font-weight': 700});
+    if (e) L.texto('e' + i, x + m.cw / 2 - 2, y + 69, corta(e, sitioRotulo(i, m.cw, f * m.porFila, Math.min(m.n, (f + 1) * m.porFila), q => etiqueta(hl, claves ? claves[q] : q))), RC.frontier, {'font-size': 12, 'font-weight': 700});
   }
   if (v.length > MAX) L.texto('mas', L.W / 2, L.H - 4, 'y ' + (v.length - MAX) + ' más', GRIS, {'font-size': 11});
 }
@@ -87,7 +87,7 @@ Visor.dibujo({id: 'barras', nombre: 'Barras', indices: true,
       if (cw >= 20) L.texto('v' + i, x + cw / 2 - 1, 13 + H - h, corta(texto(y), Math.floor(cw / 7)), '#d4d4d4');
       if (cw >= 16) L.texto('i' + i, x + cw / 2 - 1, H + 33, i, GRIS, {'font-size': 11});
       const e = etiqueta(hl, i);
-      if (e) L.texto('e' + i, x + cw / 2 - 1, H + 49, e, RC.frontier, {'font-weight': 700});
+      if (e) L.texto('e' + i, x + cw / 2 - 1, H + 49, corta(e, sitioRotulo(i, cw, 0, v.length, q => etiqueta(hl, q))), RC.frontier, {'font-weight': 700});
     });
   }});
 }

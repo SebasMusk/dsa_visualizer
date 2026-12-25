@@ -26,7 +26,7 @@ print(a)
   "entrada": "",
   "salida": "[4, 2]\n",
   "variables": {
-    "a": {"tipo": "list", "senales": ["1d", "cuenta", "list"], "indices": {"i": [[2, 3]]}}
+    "a": {"tipo": "list", "senales": ["1d", "cuenta", "list"], "indices": {"i": [[2, 3]]}, "accesos": [[["i"], [3]]]}
   },
   "pasos": [
     {"linea": 2, "salida": 0, "tras": 1, "cambia": {"a": [3, 1]}},
@@ -45,17 +45,19 @@ print(a)
 
 ## Los pasos
 
-Cada paso guarda **solo lo que cambia** respecto al anterior. `linea` es la que se va a ejecutar,
-contando desde 1, y los cambios son los que ya han ocurrido al llegar a ella.
+Cada paso guarda **solo lo que cambia** respecto al anterior. `tras` es la línea que acaba de hacer
+esos cambios y `linea`, la siguiente que va a correr. Se cuentan desde 1. Si una línea no cambia nada
+(un `if`, por ejemplo), no hay paso.
 
 | Campo | |
 |---|---|
-| `linea` | línea del código. 0 si no hay |
+| `linea` | la línea que va a correr ahora. 0 si no se sabe. En una llamada, la de la función |
 | `salida` | cuántos caracteres de `salida` se han escrito ya |
 | `cambia` | `{variable: valor nuevo}` |
 | `tras` | la línea que ha hecho esos cambios. Es la que ha corrido antes *en esa misma función*: al volver de una llamada, la línea que llamó |
 | `vuelven` | de las que hay en `cambia`, las que en realidad no han cambiado: se vuelven a ver al terminar una función que tenía otra con el mismo nombre |
 | `si` | qué han decidido los `if` desde el paso anterior: `[[línea, true o false], …]` |
+| `vueltas` | qué vueltas han empezado desde el paso anterior en los bucles que recorren algo, `for x in X`: `[[línea del bucle, número de vuelta], …]`. La primera es la 1 |
 | `quita` | variables que dejan de existir |
 | `nivel` | profundidad de la llamada. No está si es 0 |
 | `llamada` | `{"tipo": "entra", "texto": "find(x=3)", "args": ["x"]}` o `{"tipo": "sale", "texto": "find(x=3) → 1", "valor": "1"}`. Si devuelve un booleano, además `"ret": true` o `false`; si devuelve un nodo, `valor` es su referencia |
@@ -101,7 +103,9 @@ quita la cola repetida: de un `int a[200005]` con 6 valores, viajan esos 6. El t
 | `vista` | dibujo que se propone: uno de `DIBUJOS`, en `vistas/reglas.py`. Si no está, decide el visor por la forma del valor |
 | `por`, `motivo` | quién lo propone (`regla`, `memoria` o `modelo`) y por qué |
 | `senales` | lo que hace el código con ella. Es lo que se guarda en el corpus |
-| `indices` | nombres que la indexan, con las líneas en las que lo hacen: `{"i": [[4, 6]]}` |
+| `indices` | qué nombres la recorren, y en qué líneas: `{"i": [[4, 6]]}`. Si el código solo usa `X[i - 1]`, lo que señala es `"i-1"` |
+| `accesos` | qué casillas toca cada línea: `[[["i-1", "j-peso"], [14]], …]`, los índices y las líneas |
+| `vueltas` | los bucles que van elemento a elemento: `[{"nombres": ["x"], "lineas": [4, 6]}]`. Con `"fila": ["i"]`, los que recorren `X[i]` |
 | `recorre` | en un grafo, nombres que toman vértices |
 | `pares` | en una matriz, qué dos nombres la indexan juntos: `[["i", "j", [[4, 6]]]]` |
 | `base` | `0` si el Fenwick o el árbol de segmentos empieza en 0. Si no está, en 1 |
@@ -112,6 +116,10 @@ quita la cola repetida: de un `int a[200005]` con 6 valores, viajan esos 6. El t
 | `simetrica` | `true` si una matriz de adyacencia se rellena en los dos sentidos |
 | `pareja` | en un emparejamiento, la lista que dice con quién va cada uno del lado derecho |
 | `tramo` | en una lista de intervalos, dónde están el principio y el final, y la variable con la que se comparan: `{"campos": [[1], [0]], "nombres": ["l", "r"], "raya": "fin"}` |
+
+Los índices son expresiones del programa. Las calcula `web/cuentas.js`, que entiende cuentas con enteros y
+letras, casillas y campos; si hay otra cosa, no marca nada. Al enseñar un paso se calculan las de `tras` con
+lo que valía todo justo antes, y si esa línea no toca la estructura, las de `linea`.
 
 Los «campos» son caminos dentro del elemento: `[1, 0]` es el primero del segundo, y `["u"]`, el campo `u`.
 

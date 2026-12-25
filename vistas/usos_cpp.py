@@ -21,8 +21,8 @@ class _Lector:
         self.bucle = None
         self.funcion = (0, 10**9)
 
-    def en(self, clave: str, idx: List[str]) -> Acceso:
-        return Acceso(clave, idx, self.bucle or self.funcion, self.funcion)
+    def en(self, clave: str, idx: List[str], linea: int = 0) -> Acceso:
+        return Acceso(clave, idx, self.bucle or self.funcion, self.funcion, linea)
 
     def texto(self, c) -> str:
         t = re.sub(rb"\s+", b"", self.raw[c.extent.start.offset:c.extent.end.offset]).decode(errors="replace")
@@ -67,6 +67,7 @@ class _Lector:
     def acceso(self, c) -> Optional[Acceso]:
         idx: List[str] = []
         c = self.pela(c)
+        linea = c.extent.start.line
         while self.es_corchete(c):
             h = list(c.get_children())
             if len(h) < 2:
@@ -74,7 +75,7 @@ class _Lector:
             idx.insert(0, self.texto(h[-1]))
             c = self.pela(h[0])
         k = self.clave(c)
-        return self.en(k, idx) if k and idx else None
+        return self.en(k, idx, linea) if k and idx else None
 
     def dentro(self, c) -> List[Acceso]:
         res = []
@@ -134,7 +135,7 @@ class _Lector:
             for x in h[1:-1] or h[:-1]:
                 a = self.acceso(x) or (self.en(self.clave(x), []) if self.clave(x) else None)
                 if a:
-                    self.sucesos.append(Suceso("recorre", acceso=a, nombre=quien[0] if quien else "", nombres=quien, linea=linea))
+                    self.sucesos.append(Suceso("recorre", acceso=a, nombre=quien[0] if quien else "", nombres=quien, linea=linea, hasta=c.extent.end.line))
                     break
         elif k == K.CALL_EXPR:
             self.llamada(c)

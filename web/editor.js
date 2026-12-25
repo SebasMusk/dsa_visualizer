@@ -14,7 +14,7 @@ const guarda = (k, v) => { try { localStorage.setItem('viz.' + k, v); } catch (e
 const recuerda = (k, d) => { try { return localStorage.getItem('viz.' + k) ?? d; } catch (e) { return d; } };
 
 let lenguaje = recuerda('lenguaje', 'cpp') === 'python' ? 'python' : 'cpp';
-let elegidas = {}, enVuelo = false, pendiente = null, reloj = 0, ajeno = null, cargando = false, poniendo = false, lineaPaso = null, lineaMal = null, lineaCursor = null;
+let elegidas = {}, enVuelo = false, pendiente = null, reloj = 0, ajeno = null, cargando = false, poniendo = false, lineaPaso = null, lineaSigue = null, lineaMal = null, lineaCursor = null;
 
 const cm = CodeMirror.fromTextArea($('codigo'), {
   lineNumbers: true, indentUnit: 4, tabSize: 4, matchBrackets: true, autoCloseBrackets: true, theme: 'caus', lineWrapping: false,
@@ -207,8 +207,9 @@ Visor.montar({
   vacio: 'Todavía no hay nada que dibujar: sigue escribiendo.',
   hueco, alValorar: anota,
   alPintar(p) {
-    lineaPaso = marca(p.linea, 'linea-paso', lineaPaso);
-    if (!cargando && p.linea) cm.scrollIntoView({line: p.linea - 1, ch: 0}, 60);      // al recargar en vivo no se mueve el texto
+    lineaPaso = marca(p.aqui, 'linea-paso', lineaPaso);
+    lineaSigue = marca(p.fin || p.linea === p.aqui ? 0 : p.linea, 'linea-sigue', lineaSigue);
+    if (!cargando && p.aqui) cm.scrollIntoView({line: p.aqui - 1, ch: 0}, 60);      // al recargar en vivo no se mueve el texto
   },
   alElegir(n, id) { elegidas = Visor.elegidas(); },
 });

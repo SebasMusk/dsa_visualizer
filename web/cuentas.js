@@ -1,0 +1,122 @@
+/* cuentas.js — cuánto vale una expresión del programa en un paso: «i - 1», «x - monedas[i]», «c - 'a'».
+ *
+ * Sirve para marcar la casilla exacta que toca una línea. Entiende cuentas con enteros y letras, casillas,
+ * campos y unas pocas funciones (len, min, max…). Si hay algo más, no adivina: devuelve undefined.
+ */
+const Cuentas = (() => {
+'use strict';
+const PIEZA = /\s*(?:(\d+)[uUlL]*(?![\w.])|'(\\?.)'|"([^"]*)"|([A-Za-z_]\w*)|(\+\+|--|<<|>>|\/\/|->|[-+*\/%&|^~()[\].,]))/y;
+const MOLDES = new Set(['int', 'long', 'char', 'size_t', 'll', 'unsigned', 'short']);
+const FUNCIONES = {len: v => typeof v === 'string' || Array.isArray(v) ? v.length : undefined, ord: v => v, int: Math.trunc, abs: Math.abs, min: Math.min, max: Math.max};
+const FUERZA = {'|': 1, '^': 2, '&': 3, '<<': 4, '>>': 4, '+': 5, '-': 5, '*': 6, '/': 6, '//': 6, '%': 6};
+const enCorto = x => Math.abs(x) < 2 ** 31;                // con más bits, JavaScript no opera bien
+const CUENTA = {
+  '+': (a, b) => a + b, '-': (a, b) => a - b, '*': (a, b) => a * b,
+  '/': (a, b) => b ? Math.trunc(a / b) : undefined, '//': (a, b) => b ? Math.floor(a / b) : undefined,
+  '%': (a, b, py) => b ? py ? a - b * Math.floor(a / b) : a % b : undefined,
+  '<<': (a, b) => a * 2 ** b, '>>': (a, b) => Math.floor(a / 2 ** b),
+  '&': (a, b) => enCorto(a) && enCorto(b) ? a & b : undefined, '|': (a, b) => enCorto(a) && enCorto(b) ? a | b : undefined, '^': (a, b) => enCorto(a) && enCorto(b) ? a ^ b : undefined,
+};
+/** En una cuenta, una letra vale su código y un booleano, 0 o 1. */
+const num = v => typeof v === 'number' ? v : typeof v === 'boolean' ? +v : typeof v === 'string' && v.length === 1 ? v.charCodeAt(0) : undefined;
+const esObjeto = v => v !== null && typeof v === 'object';
+
+/** `n` puede ser el campo de un objeto que solo se ve por fuera: dentro del método se llama `n`, y en la traza `arbol.n`. */
+function busca(vars, n) {
+  if (n in vars) return vars[n];
+  const k = Object.keys(vars).filter(x => x.endsWith('.' + n));
+  return k.length === 1 ? vars[k[0]] : undefined;
+}
+function campo(v, k, p) {
+  if (esObjeto(v) && '@' in v) v = p.nodos && p.nodos[v['@']] && p.nodos[v['@']].c;
+  if (!esObjeto(v)) return undefined;
+  return Array.isArray(v) ? v[{first: 0, second: 1}[k]] : v[k];
+}
+
+/** El texto → una función (paso, ¿es Python?) → valor; null si hay algo que no entiende. */
+function lee(texto) {
+  const P = [];
+  PIEZA.lastIndex = 0;
+  while (PIEZA.lastIndex < texto.length) {
+    const m = PIEZA.exec(texto);
+    if (!m) return null;
+    P.push(m[1] !== undefined ? {vale: +m[1]} : m[2] !== undefined ? {vale: m[2]} : m[3] !== undefined ? {vale: m[3]} : m[4] !== undefined ? {id: m[4]} : {t: m[5]});
+  }
+  let i = 0;
+  const hay = t => i < P.length && P[i].t === t, pide = t => { if (!hay(t)) throw SyntaxError(texto); i++; };
+  function pieza() {
+    const q = P[i++];
+    if (!q) throw SyntaxError(texto);
+    if ('vale' in q) return () => q.vale;
+    if (q.t === '(') {
+      if (P[i] && MOLDES.has(P[i].id) && P[i + 1] && P[i + 1].t === ')') { i += 2; const f = una(); return (p, py) => num(f(p, py)); }       // (int)x
+      const f = cuenta(1);
+      pide(')');
+      return sigue(f, '');
+    }
+    if (!q.id) throw SyntaxError(texto);
+    if (hay('(')) {
+      const f = FUNCIONES[q.id], args = [];
+      if (!f) throw SyntaxError(texto);
+      do { i++; args.push(cuenta(1)); } while (hay(','));
+      pide(')');
+      return (p, py) => { const v = args.map(a => a(p, py)); return f(...q.id === 'len' ? v : v.map(num)); };
+    }
+    return sigue(p => busca(p.vars, q.id), q.id);
+  }
+  function sigue(f, ruta) {                  // lo que cuelga de un nombre: [k], .campo, ->campo, .size()
+    for (;;) {
+      const g = f;
+      if (hay('[')) {
+        i++;
+        const k = cuenta(1);
+        pide(']');
+        f = (p, py) => { const v = g(p, py), j = k(p, py); return v === undefined || v === null || j === undefined ? undefined : v[py && j < 0 ? v.length + j : j]; };
+        ruta = '';
+      } else if (hay('.') || hay('->')) {
+        i++;
+        const c = P[i++];
+        if (!c || !c.id) throw SyntaxError(texto);
+        if (hay('(')) {
+          i++; pide(')');
+          if (c.id !== 'size' && c.id !== 'length') throw SyntaxError(texto);
+          f = (p, py) => { const v = g(p, py); return v && v.length; };
+        } else {
+          const larga = ruta && ruta + '.' + c.id;
+          f = (p, py) => larga && larga in p.vars ? p.vars[larga] : campo(g(p, py), c.id, p);
+          ruta = larga;
+          continue;
+        }
+        ruta = '';
+      } else if (hay('++') || hay('--')) { i++; ruta = ''; }              // x++ vale lo que valía x
+      else return f;
+    }
+  }
+  function una() {
+    for (const [t, op] of [['-', x => -x], ['+', x => x], ['~', x => ~x], ['++', x => x + 1], ['--', x => x - 1]]) if (hay(t)) {
+      i++;
+      const f = una();
+      return (p, py) => { const v = num(f(p, py)); return v === undefined ? undefined : op(v); };
+    }
+    return pieza();
+  }
+  function cuenta(minimo) {
+    let a = una();
+    while (i < P.length && FUERZA[P[i].t] >= minimo) {
+      const op = CUENTA[P[i].t], izq = a, der = (i++, cuenta(FUERZA[P[i - 1].t] + 1));
+      a = (p, py) => { const x = num(izq(p, py)), y = num(der(p, py)); return x === undefined || y === undefined ? undefined : op(x, y, py); };
+    }
+    return a;
+  }
+  try { const f = cuenta(1); return i === P.length ? f : null; } catch (e) { return null; }
+}
+
+const LEIDAS = new Map();
+/** Lo que vale `texto` en el paso `p` ({vars, nodos}), o undefined. */
+function valor(texto, p, py) {
+  if (!LEIDAS.has(texto)) LEIDAS.set(texto, lee(texto));
+  const f = LEIDAS.get(texto), v = f ? f(p, py) : undefined;
+  return typeof v === 'number' && isNaN(v) ? undefined : v;
+}
+return {valor};
+})();

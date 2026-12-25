@@ -1,6 +1,6 @@
 /* Dos dimensiones: rejilla (matrices, laberintos, tablas de DP) y tabla (listas de struct). */
 {
-const {RC, GRIS, tinta, texto, corta, esc, igual, papel, esSimple, rotulador} = Visor.util;
+const {RC, GRIS, tinta, texto, corta, esc, igual, papel, esSimple, rotulador, sitioRotulo} = Visor.util;
 const filaDe = f => typeof f === 'string' ? Array.from(f) : f;
 const MAXF = 60, MAXC = 80;
 
@@ -18,21 +18,21 @@ Visor.dibujo({id: 'rejilla', nombre: 'Rejilla', entero: true,
   pinta(L, v, {hl, info, infoDe}) {
     const {f, c, cs, arriba} = this.medida(v, L.W, info), x0 = Math.max(30, (L.W - c * cs) / 2), rol = {}, fila_ = rotulador(info, infoDe, v.length, 0), col_ = rotulador(info, infoDe, c, 1);
     for (const r of ['path', 'visited', 'frontier', 'updated', 'current']) for (const k of hl[r] || []) if (Array.isArray(k) && !rol[k]) rol[k] = r;
-    const E = hl.labels || {};
+    const E = hl.labels || {}, toca = new Set((hl.casilla || []).map(String));
     for (let r = 0; r < f; r++) {
       const fila = filaDe(v[r]);
-      if (cs >= 16) L.texto('f' + r, x0 - 8, arriba + r * cs + cs / 2 + 4, (E['f' + r] ? E['f' + r] + ' ' : '') + fila_(r), E['f' + r] ? RC.frontier : GRIS, {'text-anchor': 'end', 'font-size': 11, 'font-weight': E['f' + r] ? 700 : 400});
+      if (cs >= 16) L.texto('f' + r, x0 - 8, arriba + r * cs + cs / 2 + 4, (E['f' + r] ? corta(E['f' + r], Math.max(2, Math.floor((x0 - 24) / 7))) + ' ' : '') + fila_(r), E['f' + r] ? RC.frontier : GRIS, {'text-anchor': 'end', 'font-size': 11, 'font-weight': E['f' + r] ? 700 : 400});
       for (let k = 0; k < Math.min(c, fila.length); k++) {
         const val = fila[k], p = rol[[r, k]], muro = val === '#';
         const fondo = p ? RC[p] : muro ? '#5a5a6e' : val === '.' || val === false || val === '¿?' ? '#1b2436' : val === true ? '#00a857' : '#1e3a5f';
-        L.rect('r' + r + '-' + k, x0 + k * cs, arriba + r * cs, cs - 1.5, cs - 1.5, fondo, {rx: 2});
+        L.rect('r' + r + '-' + k, x0 + k * cs, arriba + r * cs, cs - 1.5, cs - 1.5, fondo, toca.has(r + ',' + k) ? {rx: 2, stroke: RC.frontier, 'stroke-width': 2.5} : {rx: 2});
         if (cs >= 15 && !muro) L.texto('v' + r + '-' + k, x0 + k * cs + cs / 2 - .75, arriba + r * cs + cs / 2 + 4, corta(texto(val), Math.max(2, Math.floor(cs / 7))), tinta(fondo), {'font-size': Math.min(13, cs * .55 + 2)});
       }
     }
     if (cs >= 16) for (let k = 0; k < c; k++) {
       const x = x0 + k * cs + cs / 2, e = E['c' + k];
       L.texto('c' + k, x, arriba - 7, col_(k).length * 7 > cs ? k : col_(k), e ? RC.frontier : GRIS, {'font-size': 11, 'font-weight': e ? 700 : 400});
-      if (e) L.texto('n' + k, x, arriba - 20, e, RC.frontier, {'font-size': 12, 'font-weight': 700});
+      if (e) L.texto('n' + k, x, arriba - 20, corta(e, sitioRotulo(k, cs, 0, c, q => E['c' + q])), RC.frontier, {'font-size': 12, 'font-weight': 700});
     }
   }});
 
@@ -42,7 +42,7 @@ Visor.dibujo({id: 'cubetas', nombre: 'Filas', entero: true, indices: true,
   vale: v => Array.isArray(v) && v.length > 0 && v.every(f => Array.isArray(f) && f.every(x => esSimple(x) || Array.isArray(x) && x.every(esSimple))),
   alto: v => 10 + HF * Math.min(MAXF, v.length) + (v.length > MAXF ? 18 : 0),
   pinta(L, v, {hl, antes}) {
-    const claro = x => Array.isArray(x) ? x.map(texto).join(': ') : texto(x);
+    const claro = x => Array.isArray(x) ? x.map(texto).join(': ') : texto(x), toca = new Set((hl.casilla || []).map(String));
     v.slice(0, MAXF).forEach((f, i) => {
       const y = 6 + i * HF, act = (hl.current || []).includes(i), e = hl.labels && hl.labels[i], a = Array.isArray(antes) && antes[i];
       L.rect('c' + i, 40, y, 30, HF - 6, act ? '#5a3300' : '#26263f', act ? {stroke: RC.frontier, 'stroke-width': 2} : {});
@@ -54,7 +54,7 @@ Visor.dibujo({id: 'cubetas', nombre: 'Filas', entero: true, indices: true,
         if (x + 14 + w > L.W - 34 && k < f.length - 1) { L.texto('m' + i, x + 12, y + 16, '… y ' + (f.length - k) + ' más', GRIS, {'text-anchor': 'start', 'font-size': 11}); break; }
         const nuevo = a && (k >= a.length || !igual(a[k], f[k])), fondo = nuevo ? RC.updated : '#00a5a5';
         L.linea('l' + i + '-' + k, x, y + 12, x + 12, y + 12, '#50507c');
-        L.rect('r' + i + '-' + k, x + 14, y, w, HF - 6, fondo);
+        L.rect('r' + i + '-' + k, x + 14, y, w, HF - 6, fondo, toca.has(i + ',' + k) ? {stroke: RC.frontier, 'stroke-width': 3} : {});
         L.texto('v' + i + '-' + k, x + 14 + w / 2, y + 16, t, tinta(fondo), {'font-size': 12.5, 'font-weight': 700});
         x += 14 + w;
       }

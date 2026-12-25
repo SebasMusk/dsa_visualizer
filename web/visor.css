@@ -24,6 +24,7 @@ button,select,input,textarea{font:inherit;color:inherit}
 .cl.act{background:#2a2a2a;border-left-color:var(--verde)}
 .ln{color:#7b7b7b;user-select:none;min-width:30px;text-align:right;padding-right:10px;flex-shrink:0;font-size:12px}
 .cl.act .ln{color:var(--verde);font-weight:700}
+.cl.sig .ln{position:relative;color:#b9b9b9}.cl.sig .ln::before{content:'▸';position:absolute;left:-1px;color:var(--verde);opacity:.75}
 .ls{white-space:pre;font-size:13px}.cl.act .ls{font-weight:700}
 .valores{white-space:pre;font:12.5px/1.5 var(--mono);color:#8b949e;padding-left:22px;user-select:none;pointer-events:none}
 .valores b{font-weight:400;color:#a8a06a}.valores .vult{color:#e6db74}.valores i{font-style:normal}.vg+.vg{margin-left:16px}
