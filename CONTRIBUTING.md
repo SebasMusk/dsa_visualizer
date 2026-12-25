@@ -32,6 +32,13 @@ python3 contribuir.py --arregla corpus/cf-1167c-tu-usuario.cpp
 los que más falta hacen. Dos soluciones distintas al mismo problema son bienvenidas. También corregir una que ya está: edita
 su archivo en GitHub y cambia el dibujo en `vistas`.
 
+## Mejorar las explicaciones
+
+Lo que se cuenta de cada tema, y los ejercicios por los que conviene empezar, está en
+[docs/ruta.md](docs/ruta.md). Es un texto normal: se puede cambiar desde la misma página de GitHub, con el lápiz.
+Cada línea lleva un ejercicio y qué se aprende con él. La explicación de un ejercicio es el comentario con el que
+empieza su archivo.
+
 ## Añadir un dibujo
 
 Un dibujo es un archivo en `web/dibujos/`, y se apunta solo. El mínimo es este:

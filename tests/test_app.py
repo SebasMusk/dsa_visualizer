@@ -62,6 +62,7 @@ class Servidor(unittest.TestCase):
         self.assertEqual((r["casos"][0]["error"], r["casos"][1]["error"]["linea"]), (None, 2))
 
     def test_problema(self):
+        recibidor.BUZON.espera(0)                            # si otra prueba ha dejado una página esperando, que no se lo lleve ella
         recibidor.BUZON.mete({"titulo": "Suma", "casos": []})
         self.assertEqual(json.loads(self.pide("GET", "/api/problema")[1])["problema"]["titulo"], "Suma")
 

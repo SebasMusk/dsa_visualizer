@@ -204,6 +204,28 @@ class Navegador(unittest.TestCase):
         self.codigo(p, "# Lo mío\nprint(1)\n")
         self.assertEqual(self.errores, [])
 
+    def test_ir_por_la_ruta(self):
+        """En cada tema, primero lo que hay que saber y los ejercicios de docs/ruta.md, en orden. «Siguiente» pasa de uno a otro."""
+        self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])
+        p = self.pagina(self.sirve(app.servidor(18900)))
+        p.click("#b-ejemplos")
+        p.click("#temas [data-t=numeros]")
+        titulos = p.locator("#lista [data-a] b").all_text_contents()
+        self.assertEqual(titulos[:2], ["Máximo común divisor: Euclides", "Descomponer en factores primos"])
+        self.assertIn("El algoritmo de Euclides.", p.text_content("#lista [data-a]"))
+        self.assertIn("Divisores, primos y restos", p.text_content("#lista .saber"))
+        p.click("#lista [data-a]")
+        self.espera(p, "#e-titulo", titulos[0])
+        self.assertIn("mcd(a, b) = mcd(b, a % b)", p.text_content("#e-idea"))
+        self.assertTrue(p.is_visible("#e-idea"))
+        p.click("#e-sigue")
+        self.espera(p, "#e-titulo", titulos[1])
+        p.click("#e-cambia")                                 # si los va resolviendo, el siguiente también lo empieza en blanco y con la pista tapada
+        p.click("#e-sigue")
+        self.espera(p, "#e-titulo", titulos[2])
+        self.assertEqual((p.text_content("#e-cambia"), p.is_visible("#e-idea"), p.input_value("#esperada") != ""), ("Ver la solución", False, True))
+        self.assertEqual(self.errores, [])
+
     def test_recuerda_los_dibujos(self):
         """Un dibujo cambiado a mano vale también para la próxima vez que esa variable se use igual."""
         self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])

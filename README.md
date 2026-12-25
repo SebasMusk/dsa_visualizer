@@ -11,8 +11,9 @@ de Sevilla (CAUS).
 - **Tu código, tal cual.** Con tu plantilla, tus macros y tus nombres. No hay que añadir nada.
 - **Los errores, explicados.** «v[i+1]: i+1 vale 5, y v tiene 5». Índices, desbordamientos,
   punteros nulos o variables sin inicializar, en su línea y en castellano.
-- **Para aprender.** Más de 260 ejercicios resueltos, de CSES, de Codeforces y de los de siempre, por
-  temas y por nivel. Cada uno se puede intentar sin mirar, con una pista y sus casos de prueba.
+- **Para aprender.** Más de 440 ejercicios resueltos: casi todas las listas de CSES, más algunos de
+  Codeforces y los de siempre. Cada tema empieza por lo que hay que saber y unos pocos ejercicios en
+  orden ([la ruta](docs/ruta.md)). Cada uno se puede intentar sin mirar, con una pista y sus casos.
 - **Sin IA ni internet.** El programa se ejecuta en tu ordenador y se dibuja lo que pasa de verdad.
 
 Para ver soluciones ya dibujadas sin instalar nada, está la
@@ -56,8 +57,9 @@ próxima vez se acordará. El botón **?** explica los colores.
 Las clases que se entregan en LeetCode también valen, sin `main`: pega tu `class Solution` y pon la
 entrada como sale en el enunciado, `nums = [2,7,11,15], target = 9`.
 
-En **Ejercicios** están las soluciones del club. Ábrelas para ver cómo funcionan, o pulsa
-**Resolverlo yo** y escribe la tuya. Lo que escribes se guarda solo, en *Mis programas*.
+En **Ejercicios** están las soluciones del club, por temas. Ábrelas para ver cómo funcionan, o pulsa
+**Resolverlo yo** y escribe la tuya; **Siguiente** lleva al que toca después. Lo que escribes se
+guarda solo, en *Mis programas*.
 
 Con la extensión [Competitive Companion](https://github.com/jmerle/competitive-companion) para
 Chrome o Firefox, un clic en la página de un problema trae aquí su nombre y sus ejemplos.
@@ -106,6 +108,7 @@ otras personas, y te lo recuerda al abrirlas.
 | `vistas/` | qué dibujo le toca a cada variable |
 | `web/` | el editor, el visor y los dibujos, sin dependencias ni compilación |
 | `corpus/` | las soluciones, una por archivo |
+| `docs/ruta.md` | por qué ejercicios empezar en cada tema |
 | `galeria.py` | la web con todas las soluciones dibujadas |
 
 Lo que une las piezas es [el formato de la traza](docs/formato_traza.md): con él se puede añadir

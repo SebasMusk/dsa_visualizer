@@ -40,6 +40,7 @@ from vistas.reglas import DIBUJOS
 
 REPO = "SebasMusk/dsa_visualizer"
 CORPUS = Path(__file__).resolve().parent / "corpus"
+RUTA = Path(__file__).resolve().parent / "docs" / "ruta.md"
 MARCAS = {"cpp": ("/* ---", "--- */"), "python": ('"""---', '---"""')}
 CLAVES = ("titulo", "problema", "tema", "nivel", "autor", "vistas", "entrada", "salida")
 # El temario, en el orden en que se suele aprender. Es el del libro de CSES, con algunos capítulos juntos.
@@ -90,10 +91,28 @@ class Ficha:
         base = next((f.format(*(g.lower() for g in m.groups())) for p, f in JUECES for m in [re.search(p, self.problema)] if m), "") or _llano(self.titulo) or "solucion"
         return f"{base}-{_llano(self.autor) or 'anonimo'}{LENGUAJES[self.lenguaje]}"
 
+    @property
+    def idea(self) -> str:
+        """Cómo se resuelve: lo que dice el comentario con el que empieza el programa."""
+        m = re.match(r"\s*(/\*.*?\*/|(?:[ \t]*//.*\n)+)" if self.lenguaje == "cpp" else r"\s*((?:[ \t]*#.*\n)+)", self.codigo, re.S if self.codigo.lstrip().startswith("/*") else 0)
+        return " ".join(" ".join(re.sub(r"^\s*(//+|#+|/?\*+/?)|\*/$", "", x) for x in m.group(1).split("\n")).split()) if m else ""
+
 
 def _llano(s: str) -> str:
     s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().lower()
     return re.sub(r"[^a-z0-9]+", "-", s).strip("-")[:60]
+
+
+def ruta() -> Dict[str, Dict[str, Any]]:
+    """docs/ruta.md, por temas: lo que hay que saber, los capítulos del libro y por qué ejercicios empezar, cada uno con lo que enseña."""
+    clave, res = {nombre: tema for tema, nombre in TEMAS.items()}, {}
+    for trozo in RUTA.read_text(encoding="utf-8").split("\n## ")[1:] if RUTA.exists() else []:
+        nombre, _, resto = trozo.partition("\n")
+        texto, _, pasos = resto.partition("\nEn el libro: ")
+        if nombre.strip() in clave:
+            res[clave[nombre.strip()]] = {"texto": [" ".join(p.split()) for p in texto.split("\n\n") if p.strip()], "libro": pasos.split("\n")[0].rstrip("."),
+                                          "ejercicios": re.findall(r"^\d+\. \[[^\]]*\]\(\.\./corpus/([^)]+)\)\. (.+)$", pasos, re.M)}
+    return res
 
 
 # ── Leer y escribir ───────────────────────────────────────────────────────────

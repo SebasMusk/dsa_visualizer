@@ -1,7 +1,7 @@
 """El formato de las contribuciones."""
 import unittest
 
-from contribuir import MARCAS, Ficha, FichaMal, Vista, archivos, comprueba, ejecuta, enlace, escribe, lee, rellena, repasa
+from contribuir import MARCAS, RUTA, TEMAS, Ficha, FichaMal, Vista, archivos, comprueba, ejecuta, enlace, escribe, lee, rellena, repasa, ruta
 
 
 def una(**k):
@@ -64,6 +64,26 @@ class Formato(unittest.TestCase):
                 f = lee(p.read_text(encoding="utf-8"), p.name)
                 self.assertEqual(repasa(f), [])
                 self.assertEqual(escribe(f), p.read_text(encoding="utf-8"))
+                if f.autor == "ejemplo":
+                    self.assertTrue(f.idea, "un ejemplo empieza con un comentario que diga cómo se resuelve: es la pista")
+
+    def test_idea(self):
+        for codigo, idea in (("// Se ordena\n//  y ya\n#include <map>\n// esto no\n", "Se ordena y ya"), ("/* Se ordena\n * y ya */\nint x;\n", "Se ordena y ya"), ("#pragma GCC optimize\n// no\n", ""), ("int x;\n", "")):
+            self.assertEqual(Ficha("cpp", codigo).idea, idea)
+        self.assertEqual(Ficha("python", "# Se ordena\n# y ya\n\n# esto no\nx = 1\n").idea, "Se ordena y ya")
+
+    def test_ruta(self):
+        """docs/ruta.md se escribe a mano: todos los temas, con ejercicios que existen, de ese tema y con su título."""
+        fichas, r, vistos = {p.name: lee(p.read_text(encoding="utf-8"), p.name) for p in archivos()}, ruta(), set()
+        self.assertEqual(list(r), list(TEMAS))
+        for tema, t in r.items():
+            self.assertTrue(t["texto"] and t["libro"] and t["ejercicios"], tema)
+            for archivo, nota in t["ejercicios"]:
+                with self.subTest(archivo):
+                    self.assertEqual((fichas[archivo].tema, archivo in vistos), (tema, False))
+                    self.assertIn(f"[{fichas[archivo].titulo}](../corpus/{archivo}). {nota}\n", RUTA.read_text(encoding="utf-8"))
+                vistos.add(archivo)
+        self.assertEqual(sum(len(t["ejercicios"]) for t in r.values()), RUTA.read_text(encoding="utf-8").count("](../corpus/"), "hay una línea mal escrita")
 
 
 if __name__ == "__main__":

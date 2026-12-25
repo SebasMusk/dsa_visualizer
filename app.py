@@ -140,9 +140,9 @@ def guardar(d: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def corpus() -> Dict[str, Any]:
-    return {"temas": list(contribuir.TEMAS.items()),
+    return {"temas": list(contribuir.TEMAS.items()), "ruta": contribuir.ruta(),
             "fichas": [{"archivo": f.archivo, "titulo": f.titulo, "autor": f.autor, "problema": f.problema, "tema": f.tema, "nivel": f.nivel, "lenguaje": f.lenguaje,
-                        "codigo": f.codigo, "entrada": f.entrada, "salida": f.salida, "vistas": {n: v.dibujo for n, v in f.vistas.items()}} for f in sorted(contribuir.todas(), key=lambda f: f.orden)]}
+                        "codigo": f.codigo, "idea": f.idea, "entrada": f.entrada, "salida": f.salida, "vistas": {n: v.dibujo for n, v in f.vistas.items()}} for f in sorted(contribuir.todas(), key=lambda f: f.orden)]}
 
 
 def _pagina(llave: str) -> str:
