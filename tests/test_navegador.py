@@ -291,6 +291,18 @@ class Navegador(unittest.TestCase):
         self.espera(p, "#estado", "No compila")
         self.assertFalse(p.is_visible("#d-mide"))
 
+        p.click("#b-ejemplos")                               # en un ejercicio, también cuánto tarda su solución con lo mismo
+        p.fill("#busca", "distinct numbers")
+        p.click("#lista [data-a]")
+        self.espera(p, "#estado", "La salida coincide")
+        p.click("#e-cambia")
+        p.click("#l-python")
+        self.escribe(p, "input()\nv = []\nfor x in input().split():\n    if x not in v:\n        v.append(x)\nprint(len(v))\n")
+        self.espera(p, "#veredicto", "Coincide")
+        p.click("#caso-mide")
+        self.assertRegex(titulo(), "^En un segundo da tiempo hasta n = ")
+        self.espera(p, "#m-otra", "La solución del ejercicio, con n = ")
+
     def test_buscar_un_fallo(self):
         """Del ejemplo saca cómo son las entradas; con otro programa encuentra la más pequeña que falla, y la deja como un caso más."""
         self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])

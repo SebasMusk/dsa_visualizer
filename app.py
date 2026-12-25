@@ -164,14 +164,19 @@ def _que_le_pasa(r: Dict[str, Any]) -> str:
     return (f"Línea {e['linea']}: " if e["linea"] else "") + e["mensaje"] if e else r.get("fallo") or r.get("falta") or ""
 
 
+def _solucion(archivo: str) -> Optional[Dict[str, Any]]:
+    """La de un ejercicio. La de otra persona no se ejecuta sola."""
+    f = next((f for f in contribuir.todas() if f.archivo == archivo and f.autor == "ejemplo"), None)
+    return {"lenguaje": f.lenguaje, "codigo": f.codigo} if f else None
+
+
 def buscar(d: Dict[str, Any]) -> Dict[str, Any]:
     """El programa con LOTE entradas al azar: {"probadas": cuántas, "falla": la más pequeña con la que va mal, o null}. Se compara con lo que
     escribe otro programa, que puede ser la solución de un ejercicio; sin él, solo se mira que no se rompa. Si lo que está mal es el que hace
     las entradas, o el otro: {"mal": qué le pasa, "de": "genera" u "otro"}."""
     len_, otro = d.get("lenguaje"), d.get("otro")
     if isinstance(otro, dict) and otro.get("archivo"):
-        f = next((f for f in contribuir.todas() if f.archivo == otro["archivo"] and f.autor == "ejemplo"), None)      # la de otra persona no se ejecuta sola
-        otro = {"lenguaje": f.lenguaje, "codigo": f.codigo} if f else None
+        otro = _solucion(otro["archivo"])
     if len_ not in OBREROS or otro and otro.get("lenguaje") not in OBREROS:
         return {"fallo": "No conozco ese lenguaje."}
     r, t0 = _tanda(d, otro, str(d.get("semilla")), LOTE), time.monotonic()
@@ -200,9 +205,12 @@ def _tanda(d: Dict[str, Any], otro: Optional[Dict[str, Any]], semilla: str, cuan
 
 def medir(d: Dict[str, Any]) -> Dict[str, Any]:
     """Cuánto tarda el programa con una entrada de tamaño n: {"ms"}, o {"error"} si se rompe o tarda demasiado. {"mal"}: no se puede hacer
-    una entrada así de grande. Si no se sabe agrandar la del ejemplo, se mide con esa: {"fija": true}."""
-    len_, codigo, entrada = d.get("lenguaje"), str(d.get("codigo", "")), str(d.get("entrada", ""))
+    una entrada así de grande. Si no se sabe agrandar la del ejemplo, se mide con esa: {"fija": true}. Con "solucion": archivo, se mide la de ese
+    ejercicio con la misma entrada."""
     genera, n = str(d.get("genera") or "") or deducir(d)["genera"], min(max(int(d.get("n") or 0), 1), MAX_N)
+    if d.get("solucion"):
+        d = {**d, **(_solucion(str(d["solucion"])) or {"lenguaje": ""})}
+    len_, codigo, entrada = d.get("lenguaje"), str(d.get("codigo", "")), str(d.get("entrada", ""))
     if len_ not in OBREROS:
         return {"fallo": "No conozco ese lenguaje."}
     grande = agranda(genera, n)

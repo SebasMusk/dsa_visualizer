@@ -31,7 +31,7 @@ function crece(p) {
   return {que: e < .3 ? '' : e < .75 ? '√n' : e < 1.32 ? 'n, o como n log n' : e < 1.72 ? 'n√n' : e < 2.6 ? 'n²' : e < 3.5 ? 'n³' : 'n' + '⁰¹²³⁴⁵⁶⁷⁸⁹'[Math.min(9, Math.round(e))], veces, e};
 }
 const numero = x => { const s = String(Math.round(x)); return s.length < 5 ? s : s.replace(/\B(?=(\d{3})+$)/g, '\u202f'); };      // 16 384, con un espacio fino
-const redondo = x => { const p = Math.pow(10, Math.floor(Math.log10(x))); return Math.floor(x / p) * p; };
+const redondo = x => { const p = Math.pow(10, Math.floor(Math.log10(x / 3))); return Math.floor(x / p) * p; };      // 143 210 → 140 000; 71 300 → 70 000
 const veces = x => x < 3 ? x.toFixed(1).replace('.', ',').replace(',0', '') : String(Math.round(x));
 const tiempo = ms => ms < 1.5 ? 'casi nada' : ms < 950 ? Math.round(ms) + ' ms' : (ms / 1000).toFixed(1).replace('.', ',') + ' s';
 /** Lo mismo, contado: [lo importante, por qué]. */
@@ -53,10 +53,11 @@ function pinta(p, sigue, [titulo, porque] = sigue || !p.length ? ['Midiendo…',
 const razon = e => e.linea ? 'Línea ' + e.linea + ': ' + e.mensaje.charAt(0).toLowerCase() + e.mensaje.slice(1) : e.mensaje.charAt(0).toUpperCase() + e.mensaje.slice(1);
 async function abre() {
   const d = de.actual(), mio = ++turno, p = [], enOrden = () => p.slice().sort((a, b) => a.n - b.n);
-  pinta(p, true);
+  const con = (n, mas) => de.pide('/api/medir', {lenguaje: d.lenguaje, codigo: d.codigo, entrada: d.entrada, genera: (d.busca || {}).genera, n, ...mas}).catch(() => ({fallo: FALLO}));
+  $('m-otra').textContent = ''; pinta(p, true);
   $('d-mide').showModal();
   for (let n = siguiente(p); n; n = siguiente(p)) {
-    const r = await de.pide('/api/medir', {lenguaje: d.lenguaje, codigo: d.codigo, entrada: d.entrada, genera: (d.busca || {}).genera, n}).catch(() => ({fallo: FALLO}));
+    const r = await con(n);
     if (mio !== turno) return;                                                // se ha cerrado
     if (r.no_compila || r.fallo || r.falta) { $('d-mide').close(); return de.falla(r); }
     if (r.fija) return pinta(p, false, ['Con la entrada que hay ' + (r.error ? 'no acaba bien' : 'tarda ' + tiempo(r.ms)), r.error ? razon(r.error) : 'No sé hacer otras más grandes. Se puede escribir cómo son, y medir otra vez.']);
@@ -66,6 +67,10 @@ async function abre() {
     if (p[p.length - 1].roto) break;
   }
   pinta(enOrden(), false);
+  const u = enOrden().filter(x => x.ms !== null).pop();
+  if (!d.conSolucion || !u) return;
+  const {ms} = await con(u.n, {solucion: d.conSolucion});                       // para saber si se puede hacer mejor, sin contar cómo
+  if (mio === turno && ms) $('m-otra').textContent = 'La solución del ejercicio, con n = ' + numero(u.n) + ', tarda ' + tiempo(ms) + '. La tuya, ' + tiempo(u.ms) + '.';
 }
 /** `con`: lo mismo que Busca.montar. */
 function montar(con) {
