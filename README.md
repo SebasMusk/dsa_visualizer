@@ -20,9 +20,10 @@ de Sevilla (CAUS).
 - **Dice si entra en tiempo.** «¿Cuánto tarda?» lo mide con entradas cada vez más grandes: «Al doblar n,
   tarda 4 veces más: crece como n². En un segundo da tiempo hasta n = 70 000». Y con las que ponen los
   jueces para pillarte: los datos ya ordenados, todos iguales, un árbol en fila.
-- **Para aprender.** Más de 530 ejercicios resueltos: todos los de
-  [CSES](https://cses.fi/problemset/) menos los seis interactivos, tema a tema, más algunos de
-  Codeforces y los de siempre. Cada tema empieza por lo que hay que saber y unos pocos ejercicios en
+- **También los interactivos.** Si tu programa pregunta y un juez le contesta, aquí también: se ve la
+  conversación entera, y si te falta vaciar la salida, te lo dice.
+- **Para aprender.** Más de 540 ejercicios resueltos: todos los de
+  [CSES](https://cses.fi/problemset/), tema a tema, más algunos de Codeforces y los de siempre. Cada tema empieza por lo que hay que saber y unos pocos ejercicios en
   orden ([la ruta](docs/ruta.md)). Cada uno se puede intentar sin mirar, con una pista. **Comprobar**
   prueba la tuya con decenas de casos y, si falla con alguno, te lo enseña dibujado.
 - **Sin IA ni internet.** El programa se ejecuta en tu ordenador y se dibuja lo que pasa de verdad.
@@ -72,6 +73,11 @@ Y si dice que tarda demasiado, **¿Cuánto tarda?**. Hace las entradas igual, pe
 programa sin dibujar nada, como en un juez. Si con alguna se rompe (un array de 1000 y una `n` de
 200 000), dice en qué línea. Al final repite con los datos ordenados, al revés, todos iguales o unidos en
 fila: ahí se ven el quicksort que elige mal el pivote y la recursión que se pasa de honda.
+
+Si el problema es **interactivo**, pulsa «¿Es interactivo?» encima de la salida esperada. En vez de
+una salida se escribe el juez: unas líneas de Python que leen con `input()` lo que dice tu programa y
+le contestan con `print()`. Ya viene uno puesto, el de adivinar un número, para cambiarle lo que haga
+falta. Y donde iba la entrada va lo que solo sabe él: el número escondido, por ejemplo.
 
 Para enseñárselo a alguien, el botón **⤓** descarga la animación en un archivo que se abre en
 cualquier navegador, sin instalar nada.

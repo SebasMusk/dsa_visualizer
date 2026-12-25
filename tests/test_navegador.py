@@ -386,6 +386,75 @@ class Navegador(unittest.TestCase):
         self.cabe(p)
         self.assertEqual(self.errores, [])
 
+    def test_interactivo(self):
+        """El programa pregunta y un juez le contesta: se escribe, se ve la conversación, y los hay entre los ejercicios."""
+        self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])
+        p = self.pagina(self.sirve(app.servidor(18970)))
+        juez = lambda texto=None: p.evaluate("t => { const c = document.querySelector('#juez .CodeMirror').CodeMirror; if (t !== null) c.setValue(t); return c.getValue(); }", texto)      # noqa: E731
+        adivina = "lo, hi = 1, 1000\nwhile lo < hi:\n    m = (lo + hi) // 2\n    print('?', m)\n    if input() == 'YES':\n        lo = m + 1\n    else:\n        hi = m\nprint('!', lo)\n"
+        p.click("#l-python")
+        self.escribe(p, "# Adivina\n" + adivina)
+        self.espera(p, "#estado", "se ha acabado la entrada")
+        p.click("#juez-pon")
+        self.assertEqual((p.is_visible("#esperada"), p.is_visible("#caso-mide"), p.text_content("#r-entrada")), (False, False, "Lo que solo sabe el juez"))
+        p.fill("#entrada", "437")
+        self.espera(p, "#v-juez", "Lo da por bueno")
+        p.keyboard.press("Escape")
+        p.evaluate("Visor.ir(Visor.pasos().length - 1)")
+        self.assertTrue(p.text_content("#outtext").startswith("? 500\n← NO\n? 250\n← YES\n"))
+        self.assertTrue(p.text_content("#outtext").endswith("! 437\n"))
+        p.click("#caso-mas")                                 # otro número escondido
+        p.fill("#entrada", "501")
+        self.espera(p, "#pestanas", "1 ✓2 ✓")
+        self.escribe(p, "# Adivina\n" + adivina.replace("m + 1", "m + 2"))
+        self.espera(p, "#v-juez", "No era ese número")
+        self.espera(p, "#estado", "casos")
+        p.evaluate("Visor.ir(Visor.pasos().length - 1)")
+        self.assertIn("✖ Al juez no le vale: no era ese número", p.text_content("#outtext"))
+        suyo = juez()
+        p.evaluate("() => { const c = document.querySelector('#juez .CodeMirror').CodeMirror; c.replaceRange('print(', {line: 1, ch: 0}); }")      # como si se escribiera
+        self.espera(p, "#estado", "El juez no se puede ejecutar. Línea ")
+        roto = juez()
+        self.assertNotEqual(roto, suyo)
+        p.reload()
+        self.espera(p, "#estado", "El juez no se puede ejecutar")      # también se guarda
+        self.assertEqual(juez(), roto)
+        p.click("#juez-quita")
+        self.assertTrue(p.is_visible("#esperada"))
+
+        p.click("#b-ejemplos")
+        p.fill("#busca", "colored chairs")
+        p.click("#lista [data-a]")
+        self.espera(p, "#v-juez", "Lo da por bueno")
+        self.assertIn("más de 20 preguntas", juez())
+        p.click("#e-cambia")                                 # «Resolverlo yo»: el juez sigue
+        self.assertIn("más de 20 preguntas", juez())
+        self.assertFalse(p.is_visible("#e-calcula"))
+        p.click("#l-python")
+        self.escribe(p, "n = int(input())\na = ''\nfor i in range(1, n + 1):\n    print('?', i)\n    c = input()\n    if c == a:\n        print('!', i - 1)\n        break\n    a = c\nelse:\n    print('!', n)\n")
+        self.espera(p, "#v-juez", "Lo da por bueno")
+        p.click("#e-prueba")                                 # con las del ejemplo le da, y con más no
+        self.espera(p, "#estado", "Con este caso no sale")
+        self.assertEqual(p.text_content("#v-juez"), "Más de 20 preguntas")
+        p.click("#caso-busca")
+        self.espera(p, "#b-muestra", "\n")
+        self.assertIn("es el juez quien dice si está bien", p.text_content("#b-solucion"))
+        p.click("#d-busca .dcab button")
+        p.click("#b-ejemplos")
+        p.fill("#busca", "missing number")
+        p.click("#lista [data-a]")
+        self.espera(p, "#veredicto", "Coincide")
+        self.assertFalse(p.is_visible("#caja-juez"))
+
+        recibidor.BUZON.mete({"titulo": "Adivina", "juez": "Codeforces", "url": "https://codeforces.com/problemset/problem/1/Z", "casos": [{"entrada": "5\n", "esperada": ""}], "interactivo": True})
+        self.espera(p, "#llega-titulo", "Adivina")
+        p.click("#llega-nuevo")
+        self.assertTrue(p.is_visible("#caja-juez"))
+        self.assertIn("escondido = ", juez())
+        p.set_viewport_size({"width": 390, "height": 800})
+        self.cabe(p)
+        self.assertEqual(self.errores, [])
+
     def test_varias_respuestas(self):
         """Si valen varias, no hace falta que salga la del ejemplo; y si la suya no vale, se dice por qué."""
         self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])

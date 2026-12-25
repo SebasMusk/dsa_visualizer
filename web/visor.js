@@ -731,10 +731,14 @@ function enTexto(q, z) {
 function pintaSalida(p, prev) {
   const caja = $('outwrap'), pre = $('outtext');
   if (!pre) return;
-  const S = T.salida || '', n = Math.min(S.length, p.salida), a = prev ? Math.min(n, prev.salida) : 0, mal = p.fin && p.error;
+  const S = T.salida || '', n = Math.min(S.length, p.salida), a = prev ? Math.min(n, prev.salida) : 0, juez = T.juez, mal = p.fin && (p.error || juez && juez.mal && 'Al juez no le vale: ' + juez.mal);
   caja.classList.toggle('fin', p.fin && !mal); caja.classList.toggle('finerr', !!mal);
-  let h = n > 0 ? '<span class="oold">' + esc(S.slice(0, a)) + '</span><span class="onew">' + esc(S.slice(a, n)) + '</span>' : mal ? '' : '<span class="oph">' + (p.fin ? '(el programa no ha escrito nada)' : '(sin salida todavía)') + '</span>';
-  if (mal) h += (n > 0 && !S.slice(0, n).endsWith('\n') ? '\n' : '') + '<span class="oerr">✖ ' + esc(p.error) + (pista() ? '. ' + esc(pista()) : '') + '</span>';
+  let h = '', i = 0;
+  const suyo = hasta => { h += i < a ? '<span class="oold">' + esc(S.slice(i, Math.min(a, hasta))) + '</span>' : ''; h += hasta > a ? '<span class="onew">' + esc(S.slice(Math.max(i, a), hasta)) + '</span>' : ''; i = hasta; };
+  for (const [o, dice] of (juez && juez.dice) || []) if (o <= n) { suyo(o); h += '<span class="ojuez">' + esc(dice.replace(/^(?=.)/gm, '← ')) + '</span>'; }      // un problema interactivo: lo que le contestan
+  suyo(n);
+  if (!n && !h.includes('ojuez')) h = mal ? '' : '<span class="oph">' + (p.fin ? '(el programa no ha escrito nada)' : '(sin salida todavía)') + '</span>';
+  if (mal) h += (n > 0 && !S.slice(0, n).endsWith('\n') ? '\n' : '') + '<span class="oerr">✖ ' + esc(mal) + (pista() ? '. ' + esc(pista()) : '') + '</span>';
   pre.innerHTML = h; pre.scrollTop = pre.scrollHeight;
 }
 /** Cómo se llama en la traza lo que el código llama `n` en el paso `p`. `antes`: cómo estaba todo. */

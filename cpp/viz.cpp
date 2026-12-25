@@ -253,6 +253,7 @@ struct Traza {
   int fd = -1, pasos = 0, max = 1500, linea = 0;
   size_t total = 0, cap = 1 << 22; volatile size_t n = 0; char* buf;
   volatile sig_atomic_t cortar = 0; bool acabada = false; long salida = 0;
+  bool charla = false; timespec empezo{};      // un problema interactivo: alguien le contesta
   size_t abierto = 0;                    // cuántas llamadas había en el último paso, si falta decir qué línea le sigue
   struct Visto { std::string valor; unsigned id = 0; };
   std::unordered_map<std::string, Visto> antes; std::unordered_set<std::string> dicha;
@@ -309,7 +310,13 @@ static const char* motivo(const void* pc) {
 #endif
   }
 }
-static const char* sin_tiempo() { return marcos().size() > 20000 ? "honda" : "timeout"; }      // una recursión sin fin tarda en llenar la pila
+static const char* sin_tiempo() {
+  if (marcos().size() > 20000) return "honda";                    // una recursión sin fin tarda en llenar la pila
+  if (!traza().charla) return "timeout";
+  timespec a, t; clock_gettime(CLOCK_MONOTONIC, &a); clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t);
+  const double van = (a.tv_sec - traza().empezo.tv_sec) + (a.tv_nsec - traza().empezo.tv_nsec) * 1e-9;
+  return (t.tv_sec + t.tv_nsec * 1e-9) * 2 < van ? "espera" : "timeout";      // casi todo el rato ha estado parado
+}
 static void senal(int s, siginfo_t* si, void* ctx) {
   static volatile sig_atomic_t veces = 0; (void)ctx;
   if (s == SIGALRM && !veces) { veces = 1; traza().cortar = 1; Traza::alarma(60); return; }     // primero, por las buenas
@@ -336,6 +343,7 @@ Traza::Traza() : buf((char*)malloc(cap)) {
   struct sigaction sa{}; sa.sa_sigaction = senal; sa.sa_flags = SA_ONSTACK | SA_NODEFER | SA_SIGINFO;
   for (int s : {SIGSEGV, SIGABRT, SIGFPE, SIGALRM, SIGBUS, SIGXFSZ, SIGILL, SIGTRAP}) sigaction(s, &sa, nullptr);
   struct rlimit rl{64u << 20, 64u << 20}; setrlimit(RLIMIT_FSIZE, &rl);            // imprimir sin parar
+  charla = getenv("VIZ_CHARLA"); clock_gettime(CLOCK_MONOTONIC, &empezo);
   if (const char* t = getenv("VIZ_TIMEOUT_MS")) alarma(atol(t));
 }
 
@@ -439,7 +447,7 @@ void paso(int linea, const char* llamada, bool detras) {
   if (t.cortar) t.muere(sin_tiempo());
   if (t.acabada) return;
   if (t.pasos >= t.max || t.total > (32u << 20)) { t.acabada = true; t.escribe("{\"truncada\":true}\n"); t.vuelca(); return; }
-  std::cout.flush(); fflush(stdout);
+  if (!t.charla) { std::cout.flush(); fflush(stdout); }           // si alguien le contesta, vaciarla es cosa suya
   const long sal = std::max(0L, (long)lseek(1, 0, SEEK_CUR));
 
   // Se enseñan las estructuras de todas las funciones abiertas, y las variables sueltas

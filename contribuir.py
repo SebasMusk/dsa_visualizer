@@ -19,6 +19,7 @@ Cada archivo es el programa tal cual, con una ficha en un comentario al principi
     --- */
 
 `original` es cómo se llama el problema en su página, si el título es otro: también se busca por ahí.
+Si es interactivo lleva también `juez: |`, el programa de Python que le contesta (ver charla.py), y `entrada` es lo que solo sabe él.
 `vistas` es lo que enseña al visualizador: qué dibujo tiene cada variable (lo revisa quien
 contribuye) y, detrás de la almohadilla, las señales que había en el código (lo escribe la app).
 
@@ -38,6 +39,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 from urllib.parse import quote
 
 import arranque
+from charla import JuezMal
 from traza import LENGUAJES, FaltaEntrada, NoCompila, primer_fallo, trazar
 from vistas.aprender import Consejero, Ejemplo
 from vistas.reglas import DIBUJOS
@@ -47,7 +49,7 @@ CORPUS = Path(__file__).resolve().parent / "corpus"
 RUTA = Path(__file__).resolve().parent / "docs" / "ruta.md"
 CASOS = Path(__file__).resolve().parent / "casos"
 MARCAS = {"cpp": ("/* ---", "--- */"), "python": ('"""---', '---"""')}
-CLAVES = ("titulo", "problema", "original", "tema", "nivel", "autor", "vistas", "entrada", "salida")
+CLAVES = ("titulo", "problema", "original", "tema", "nivel", "autor", "vistas", "juez", "entrada", "salida")
 # El temario, en el orden en que se suele aprender. Es el del libro de CSES, con algunos capítulos juntos.
 TEMAS = {"pasos": "Primeros pasos", "ordenar": "Ordenar y buscar", "estructuras": "Estructuras de datos", "completa": "Búsqueda completa y vuelta atrás", "voraces": "Voraces",
          "dp": "Programación dinámica", "rangos": "Consultas por rangos", "bits": "Bits", "grafos": "Recorrer grafos", "caminos": "Caminos mínimos",
@@ -85,6 +87,7 @@ class Ficha:
     tema: str = ""
     nivel: int = 2
     original: str = ""               # cómo se llama el problema donde está, si no es como el título
+    juez: str = ""                   # el que contesta al programa, si es interactivo
 
     @property
     def orden(self) -> Tuple[int, int, str]:
@@ -138,6 +141,8 @@ def escribe(f: Ficha) -> str:
     for n, v in f.vistas.items():
         nota = " ".join(([f"clase:{v.clase}"] if v.clase else []) + list(v.senales))
         s += f"  {n}: {v.dibujo}" + (f"  # {nota}" if nota else "") + "\n"
+    if f.juez.strip():
+        s += f"juez: |\n{bloque(f.juez)}"
     s += f"entrada: |\n{bloque(f.entrada)}salida: |\n{bloque(f.salida)}{fin}\n"
     return s + f.codigo.strip("\n") + "\n"
 
@@ -171,7 +176,7 @@ def lee(texto: str, archivo: str = "") -> Ficha:
                     raise FichaMal(f"vista mal escrita: «{x.strip()}». Es «variable: dibujo»")
                 nota = (v.group(3) or "").split()
                 f.vistas[v.group(1)] = Vista(v.group(2), tuple(s for s in nota if not s.startswith("clase:")), next((s[6:] for s in nota if s.startswith("clase:")), ""))
-        elif clave in ("entrada", "salida"):
+        elif clave in ("entrada", "salida", "juez"):
             setattr(f, clave, "\n".join(dentro).rstrip("\n") + "\n" if valor == "|" else valor + "\n")
         elif clave == "nivel":
             f.nivel = int(valor) if valor.strip().isdigit() else 0
@@ -198,9 +203,9 @@ def repasa(f: Ficha) -> List[str]:
         mal.append(f"el código pasa de {MAX_CODIGO // 1000} KB")
     if len(f.entrada) > MAX_ENTRADA:
         mal.append(f"la entrada pasa de {MAX_ENTRADA // 1000} KB: pon un caso pequeño, que se vea bien")
-    fin = MARCAS[f.lenguaje][1][-2:]
-    if any(fin in x for x in (f.titulo, f.original, f.entrada, f.salida)):
-        mal.append(f"el título, la entrada y la salida no pueden contener {fin}")
+    fin = MARCAS[f.lenguaje][1].strip("- ")
+    if any(fin in x for x in (f.titulo, f.original, f.juez, f.entrada, f.salida)):
+        mal.append(f"el título, el juez, la entrada y la salida no pueden contener {fin}")
     for n, v in f.vistas.items():
         if v.dibujo not in DIBUJOS:
             mal.append(f"no hay ningún dibujo que se llame «{v.dibujo}» ({n})")
@@ -208,7 +213,7 @@ def repasa(f: Ficha) -> List[str]:
 
 
 def ejecuta(f: Ficha, consejero: Optional[Consejero] = None) -> Dict[str, Any]:
-    return trazar(f.lenguaje, f.codigo, f.entrada, consejero=consejero)
+    return trazar(f.lenguaje, f.codigo, f.entrada, juez=f.juez, consejero=consejero)
 
 
 def comprueba(f: Ficha, traza: Optional[Dict[str, Any]] = None, casos: Sequence[Sequence[str]] = ()) -> List[str]:
@@ -220,12 +225,14 @@ def comprueba(f: Ficha, traza: Optional[Dict[str, Any]] = None, casos: Sequence[
         t = traza or ejecuta(f)
     except NoCompila as e:
         return [f"no compila: {e}"]
-    except FaltaEntrada as e:
+    except (FaltaEntrada, JuezMal) as e:
         return [str(e)]
     if t["error"]:
         return [f"falla al ejecutarse, línea {t['error']['linea']}: {t['error']['mensaje']}"]
     if t["truncada"]:
         mal.append("da demasiados pasos: pon una entrada más pequeña")
+    if t.get("juez", {}).get("mal"):
+        mal.append(f"al juez no le vale: {t['juez']['mal']}")
     if t["salida"].split() != f.salida.split():
         mal.append(f"la salida no coincide: la ficha dice «{' '.join(f.salida.split())[:60]}» y el programa da «{' '.join(t['salida'].split())[:60]}»")
     vistas = {n: d for n, d in t["variables"].items() if d.get("senales") and not (_aparte(d) and n not in f.vistas)}
@@ -239,12 +246,14 @@ def comprueba(f: Ficha, traza: Optional[Dict[str, Any]] = None, casos: Sequence[
             mal.append(f"las señales de «{n}» no están al día")
     if any(x.startswith(("falta decir", "las señales")) for x in mal):
         mal.append(f"se arregla solo con: python3 contribuir.py --arregla {f.archivo or 'archivo'}")
-    falla = primer_fallo(f.lenguaje, f.codigo, casos, 3.0, f.base) if casos else None
+    falla = primer_fallo(f.lenguaje, f.codigo, casos, 3.0, f.base, f.juez) if casos else None
     return [*mal, *([cuenta_fallo(falla)] if falla else [])]
 
 
 def cuenta_fallo(r: Dict[str, Any]) -> str:
     corto = lambda s: " ".join(s.split())[:80] or "nada"      # noqa: E731
+    if r.get("juez") and not r["error"]:
+        return f"con la entrada «{corto(r['entrada'])}», el juez dice: {r['juez']['mal']}"
     return f"con la entrada «{corto(r['entrada'])}» " + (f"falla: {r['error']['mensaje']}" if r["error"] else f"da «{corto(r['salida'])}», " + (f"y no vale: {r['pega']}" if r.get("pega") else f"y se espera «{corto(r['esperada'])}»"))
 
 

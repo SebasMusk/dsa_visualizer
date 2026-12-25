@@ -163,6 +163,7 @@ def _make_input(fake_sys: FakeSys) -> Callable[..., str]:
     def _input(prompt: Any = "") -> str:
         if prompt:
             fake_sys.stdout.write(str(prompt))
+        fake_sys.stdout.flush()                 # como el de verdad
         line = fake_sys.stdin.readline()
         if line == "":
             raise EOFError("EOF when reading a line")
@@ -177,6 +178,8 @@ def _make_print(fake_sys: FakeSys) -> Callable[..., None]:
         sep = " " if sep is None else sep
         end = "\n" if end is None else end
         target.write(sep.join(str(a) for a in args) + end)
+        if flush:
+            target.flush()
     return _print
 
 
@@ -1024,12 +1027,16 @@ class CodeInstrumentor:
             threading.stack_size(old)   # never leak the setting to other threads
         return thread, used
 
-    def _exec_once(self, compiled, stdin_text: str, traced: bool, cap: int = _MAX_OUTPUT_CHARS) -> Dict[str, Any]:
-        """Run compiled code once in a fresh sandbox, in a daemon thread."""
+    def _exec_once(self, compiled, stdin_text: str, traced: bool, cap: int = _MAX_OUTPUT_CHARS, streams: Optional[Tuple[Any, Any]] = None,
+                   names: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """Run compiled code once in a fresh sandbox, in a daemon thread. `streams`: what it reads from and writes to, when somebody
+        answers it (see charla.py). `names`: variables that are already there when it starts."""
         fake_sys = FakeSys(stdin_text, cap)
+        if streams:
+            fake_sys.stdin, fake_sys.stdout = streams
         result: Dict[str, Any] = {'error': None, 'elapsed': None, 'done': False}
 
-        sandbox_globals = _make_safe_globals(fake_sys)
+        sandbox_globals = {**_make_safe_globals(fake_sys), **(names or {})}
         if traced:
             self._out = fake_sys.stdout
             self._globals = sandbox_globals
@@ -1096,12 +1103,12 @@ class CodeInstrumentor:
 
     # ── Public API ────────────────────────────────────────────────────────────
 
-    def run_plain(self, code: str, stdin_text: str = "", cap: int = _MAX_OUTPUT_CHARS, judge: Optional[Callable[[Dict[str, Any]], str]] = None) -> Dict[str, Any]:
+    def run_plain(self, code: str, stdin_text: str = "", cap: int = _MAX_OUTPUT_CHARS, judge: Optional[Callable[[Dict[str, Any]], str]] = None, **k: Any) -> Dict[str, Any]:
         """Just run it, untraced and 10–100× faster: {'stdout', 'overflowed', 'error', 'elapsed' in ms}. No snapshots. May raise SyntaxError."""
         self._src_lines, self._last_line, self._judge = code.splitlines(), 0, judge
-        return self._exec_once(compile(code, self._FILENAME, 'exec'), stdin_text, traced=False, cap=cap)
+        return self._exec_once(compile(code, self._FILENAME, 'exec'), stdin_text, traced=False, cap=cap, **k)
 
-    def run(self, code: str, stdin_text: str = "", measure: bool = True, judge: Optional[Callable[[Dict[str, Any]], str]] = None) -> Optional[str]:
+    def run(self, code: str, stdin_text: str = "", measure: bool = True, judge: Optional[Callable[[Dict[str, Any]], str]] = None, streams: Optional[Tuple[Any, Any]] = None) -> Optional[str]:
         """
         Instrument and execute code string with `stdin_text` as standard input.
         Returns None on success, or an error message string on failure/timeout.
@@ -1157,7 +1164,7 @@ class CodeInstrumentor:
                              for line in (f.lineno, *(d.lineno for d in f.decorator_list))}
 
         # 1) Traced run → snapshots + program output (consistent with the trace).
-        traced = self._exec_once(compiled, stdin_text, traced=True)
+        traced = self._exec_once(compiled, stdin_text, traced=True, streams=streams)
         self.output = traced['stdout']
         self.stderr_output = traced['stderr']
         self._final_snapshot(self.output, traced['error'])

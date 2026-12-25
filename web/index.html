@@ -52,8 +52,9 @@
           <button type="button" id="caso-mas" title="Añadir otro caso" aria-label="Añadir otro caso">+</button><button type="button" id="caso-menos" hidden>Quitar este</button>
           <button type="button" id="caso-busca" title="Prueba el programa con muchas entradas pequeñas al azar y, si falla con alguna, te la enseña">Buscar un fallo</button><button type="button" id="caso-mide" title="Mide el programa con entradas cada vez más grandes, para ver si entra en tiempo">¿Cuánto tarda?</button></div>
         <div id="cajas">
-          <label><span class="sec-title">Entrada</span><textarea id="entrada" spellcheck="false" placeholder="Pega aquí el ejemplo del enunciado"></textarea></label>
-          <label><span class="sec-title">Salida esperada <span id="veredicto" role="status"></span><button type="button" id="e-calcula" title="Ejecuta la solución de este ejercicio con tu entrada" hidden>Sacarla de la solución</button></span><textarea id="esperada" spellcheck="false" placeholder="Si la pones, se comprueba"></textarea></label>
+          <label><span class="sec-title" id="r-entrada">Entrada</span><textarea id="entrada" spellcheck="false" placeholder="Pega aquí el ejemplo del enunciado"></textarea></label>
+          <label id="caja-espera"><span class="sec-title">Salida esperada <span id="veredicto" role="status"></span><button type="button" id="e-calcula" title="Ejecuta la solución de este ejercicio con tu entrada" hidden>Sacarla de la solución</button><button type="button" class="enlace" id="juez-pon" title="Tu programa pregunta y un juez le va contestando">¿Es interactivo?</button></span><textarea id="esperada" spellcheck="false" placeholder="Si la pones, se comprueba"></textarea></label>
+          <div id="caja-juez" hidden><span class="sec-title">Juez <span id="v-juez" role="status"></span><button type="button" class="enlace" id="juez-quita">Quitarlo</button></span><div id="juez"></div></div>
         </div>
       </div>
       <div id="meta-wrap">
@@ -111,6 +112,8 @@
   <p>Cuando un juez dice que está mal y no dice con qué: prueba el programa con mil entradas pequeñas al azar y se queda con la más corta que falle. Para saber qué tendría que salir, se compara con la solución del ejercicio o con otro programa tuyo, más lento pero más sencillo.</p>
   <h3>¿Cuánto tarda?</h3>
   <p>Cuando se pasa de tiempo, o para saberlo antes de enviarlo: lo mide con entradas cada vez más grandes, sin dibujar nada, y de cuánto tarda más al doblar <code>n</code> saca cómo crece y hasta qué <code>n</code> da tiempo en un segundo. Al final prueba con los datos que suelen dar problemas: ya ordenados, todos iguales, un árbol en fila…</p>
+  <h3>Problemas interactivos</h3>
+  <p>En algunos problemas tu programa pregunta y un juez le va contestando. Pulsa <b>¿Es interactivo?</b> y escribe ese juez, que son unas líneas de Python: con <code>input()</code> lee lo que escribe tu programa, con <code>print()</code> le contesta y con <code>assert</code> dice qué está mal. En <code>entrada</code> tiene lo que solo sabe él. La conversación se ve en <b>Salida</b>.</p>
   <h3>Con el teclado</h3>
   <dl class="leyenda">
     <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Un paso atrás o adelante, si no estás escribiendo.</dd>

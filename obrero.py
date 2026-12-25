@@ -11,6 +11,7 @@ Con "prueba": [["entrada", "salida que se espera"], …] no se dibuja nada: {"fa
 si admite varias respuestas.
 Con "salidas": ["entrada", …], tampoco: {"salidas": [{"salida": …, "error": …}, …]}, aunque pueden no estar todas (ver traza.salidas). "semilla"
 es la de los números al azar: con la misma salen los mismos.
+Con "juez": "código", el programa es interactivo y ese le contesta (ver charla.py). Si no se puede ejecutar: {"juez_mal": "…"}.
 Con "corre": "entrada", lo que escribe un programa de Python sin mirar lo que hace, que es mucho más rápido. Y con "mide": "entrada", solo cuánto tarda.
 """
 from __future__ import annotations
@@ -30,6 +31,7 @@ def main(lenguaje: str) -> None:
         resource.setrlimit(resource.RLIMIT_AS, (3 << 30, 3 << 30))
     except (ImportError, ValueError, OSError):               # macOS no lo admite: queda el límite de tiempo
         pass
+    from charla import JuezMal
     from contribuir import CORPUS, consejero
     from leetcode import FaltaEntrada
     from traza import NoCompila, corre, mide, primer_fallo, prueba, salidas, trazar
@@ -57,9 +59,9 @@ def main(lenguaje: str) -> None:
         try:
             if version() != visto:                           # alguien ha contribuido: se vuelve a aprender
                 visto, consejos = version(), consejero()
-            limite, casos = t.get("limite", 3.0), t.get("casos") or []
+            limite, casos, juez = t.get("limite", 3.0), t.get("casos") or [], t.get("juez") or ""
             if "prueba" in t:
-                di({"falla": primer_fallo(lenguaje, t["codigo"], t["prueba"], limite, t.get("problema", ""))})
+                di({"falla": primer_fallo(lenguaje, t["codigo"], t["prueba"], limite, t.get("problema", ""), juez)})
                 continue
             if "mide" in t:
                 di({"mide": mide(lenguaje, t["codigo"], t["mide"], limite)})
@@ -70,16 +72,18 @@ def main(lenguaje: str) -> None:
                 continue
             if "salidas" in t:
                 random.seed(t.get("semilla", 0))
-                di({"salidas": salidas(lenguaje, t["codigo"], t["salidas"], limite, fallos=t.get("fallos", 0))})
+                di({"salidas": salidas(lenguaje, t["codigo"], t["salidas"], limite, fallos=t.get("fallos", 0), juez=juez)})
                 continue
-            r: dict = {"traza": trazar(lenguaje, t["codigo"], t.get("entrada", ""), limite=limite, a_medias=bool(t.get("vivo")), consejero=consejos)}
+            r: dict = {"traza": trazar(lenguaje, t["codigo"], t.get("entrada", ""), limite=limite, a_medias=bool(t.get("vivo")), juez=juez, consejero=consejos)}
             if casos:
-                r["casos"] = prueba(lenguaje, t["codigo"], casos, limite)
+                r["casos"] = prueba(lenguaje, t["codigo"], casos, limite, juez)
             di(r)
         except NoCompila as e:
             di({"no_compila": {"linea": e.linea, "mensaje": e.mensaje, "original": e.original}})
         except FaltaEntrada as e:
             di({"falta": str(e)})
+        except JuezMal as e:
+            di({"juez_mal": str(e)})
         except Exception:
             di({"fallo": traceback.format_exc()[-1500:]})
 

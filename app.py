@@ -74,10 +74,10 @@ class Obrero:
             self.p.stdout.close()
             self.p = None
 
-    def traza(self, codigo: str, entrada: str, vivo: bool, casos: Sequence[str] = ()) -> Dict[str, Any]:
+    def traza(self, codigo: str, entrada: str, vivo: bool, casos: Sequence[str] = (), juez: str = "") -> Dict[str, Any]:
         """La traza con `entrada` y, si hay más casos, lo que escribe el programa con cada uno."""
         limite = LIMITE[self.lenguaje][0 if vivo else 1]
-        return self.pide({"codigo": codigo, "entrada": entrada, "limite": limite, "vivo": vivo, "casos": casos}, limite * (1 + len(casos)))
+        return self.pide({"codigo": codigo, "entrada": entrada, "limite": limite, "vivo": vivo, "casos": casos, "juez": juez}, limite * (1 + len(casos)) + 2 * bool(juez))
 
     def pide(self, trabajo: Dict[str, Any], segundos: float) -> Dict[str, Any]:
         """Un trabajo para el proceso (ver obrero.py). `segundos`: lo que puede tardar en ejecutar, además de compilar."""
@@ -109,8 +109,8 @@ def trazar(d: Dict[str, Any]) -> Dict[str, Any]:
         return {"fallo": "No conozco ese lenguaje."}
     entrada, casos = str(d.get("entrada", "")), d.get("casos") or []
     casos = [str(c) for c in casos[:MAX_CASOS]] if isinstance(casos, list) else []
-    r = OBREROS[len_].traza(str(d.get("codigo", "")), entrada, bool(d.get("vivo")), casos)
-    if d.get("ejercicio") and "traza" in r:
+    r = OBREROS[len_].traza(str(d.get("codigo", "")), entrada, bool(d.get("vivo")), casos, str(d.get("juez") or ""))
+    if d.get("ejercicio") and "traza" in r and not d.get("juez"):
         juzga(d["ejercicio"], d.get("esperadas"), [entrada, *casos], [r["traza"], *r.get("casos", [])], r)
     return r
 
@@ -136,7 +136,7 @@ def probar(d: Dict[str, Any]) -> Dict[str, Any]:
         return {"fallo": "No conozco ese lenguaje."}
     if not f or not casos:
         return {"fallo": "Este ejercicio no tiene más casos."}
-    return {"probados": len(casos), **OBREROS[len_].pide({"codigo": str(d.get("codigo", "")), "prueba": casos, "problema": f.base, "limite": 1.0}, 20.0)}
+    return {"probados": len(casos), **OBREROS[len_].pide({"codigo": str(d.get("codigo", "")), "prueba": casos, "problema": f.base, "juez": f.juez, "limite": 1.0}, 20.0)}
 
 
 # ── Buscar un fallo: el programa, con muchas entradas al azar ─────────────────
@@ -194,12 +194,13 @@ def _tanda(d: Dict[str, Any], otro: Optional[Dict[str, Any]], semilla: str, cuan
         return {"mal": mal, "de": "genera"}
     entradas = sorted({e for e in entradas if len(e) < menos_de}, key=lambda e: (len(e), e))
     casos: List[Tuple[str, Optional[str]]] = [(e, None) for e in entradas]
-    if otro and entradas:
+    juez = str(d.get("juez") or "")                           # si es interactivo, ya hay quien diga si está bien
+    if otro and entradas and not juez:
         r = OBREROS[otro["lenguaje"]].pide({"codigo": str(otro.get("codigo", "")), "salidas": entradas, "limite": 2.0}, 14.0)
         casos = [(e, s["salida"]) for e, s in zip(entradas, r.get("salidas", [])) if not s["error"]]      # si el que lo hace bien se rompe, esa entrada no vale
         if not casos:
             return {"mal": _que_le_pasa(r), "de": "otro", "entrada": entradas[0]}
-    r = OBREROS[d["lenguaje"]].pide({"codigo": str(d.get("codigo", "")), "prueba": casos, "problema": _base(d.get("ejercicio")), "limite": 1.0}, 1.0 * len(casos)) if casos else {"falla": None}
+    r = OBREROS[d["lenguaje"]].pide({"codigo": str(d.get("codigo", "")), "prueba": casos, "problema": _base(d.get("ejercicio")), "juez": juez, "limite": 1.0}, 1.0 * len(casos)) if casos else {"falla": None}
     return {"probadas": len(casos), **r}
 
 
@@ -246,7 +247,7 @@ def ficha(d: Dict[str, Any]) -> Dict[str, Any]:
     f = contribuir.Ficha(d.get("lenguaje", ""), str(d.get("codigo", "")), *(" ".join(str(d.get(k, "")).split()) for k in ("titulo", "problema", "autor")), str(d.get("entrada", "")))
     if f.lenguaje not in OBREROS:
         return {"mal": ["No conozco ese lenguaje."]}
-    f.tema, f.nivel = str(d.get("tema", "")), int(d["nivel"]) if str(d.get("nivel", "")).isdigit() else 2
+    f.juez, f.tema, f.nivel = str(d.get("juez") or ""), str(d.get("tema", "")), int(d["nivel"]) if str(d.get("nivel", "")).isdigit() else 2
     f.original = next((x.original for x in contribuir.todas() if f.problema and x.problema == f.problema and x.original != f.titulo), "")
     f.vistas = {str(n): contribuir.Vista(str(v)) for n, v in (d.get("vistas") or {}).items()}
     mal = contribuir.repasa(f)
@@ -255,12 +256,12 @@ def ficha(d: Dict[str, Any]) -> Dict[str, Any]:
     r = trazar({**d, "vivo": False})
     if "traza" not in r:
         n = r.get("no_compila")
-        return {"mal": [f"No compila. Línea {n['linea']}: {n['mensaje']}" if n else r.get("fallo", "No se ha podido ejecutar.")]}
+        return {"mal": [f"No compila. Línea {n['linea']}: {n['mensaje']}" if n else r.get("fallo") or r.get("juez_mal") or "No se ha podido ejecutar."]}
     contribuir.rellena(f, r["traza"])
     mal = contribuir.comprueba(f, r["traza"])
     casos = contribuir.casos().get(f.problema) if f.problema and not mal else None
     if casos:                                                    # hay más casos de ese problema: también tienen que salir
-        falla = OBREROS[f.lenguaje].pide({"codigo": f.codigo, "prueba": casos, "problema": f.base, "limite": 1.0}, 20.0).get("falla")
+        falla = OBREROS[f.lenguaje].pide({"codigo": f.codigo, "prueba": casos, "problema": f.base, "juez": f.juez, "limite": 1.0}, 20.0).get("falla")
         mal = [contribuir.cuenta_fallo(falla)] if falla else []
     if mal:
         return {"mal": mal}
@@ -289,7 +290,7 @@ def corpus() -> Dict[str, Any]:
     casos = contribuir.casos(fichas)
     return {"temas": list(contribuir.TEMAS.items()), "ruta": contribuir.ruta(),
             "fichas": [{"archivo": f.archivo, "titulo": f.titulo, "original": f.original, "autor": f.autor, "problema": f.problema, "tema": f.tema, "nivel": f.nivel, "lenguaje": f.lenguaje,
-                        "codigo": f.codigo, "idea": f.idea, "entrada": f.entrada, "salida": f.salida, "casos": len(casos.get(f.archivo, ())), "vistas": {n: v.dibujo for n, v in f.vistas.items()}} for f in sorted(fichas, key=lambda f: f.orden)]}
+                        "codigo": f.codigo, "idea": f.idea, "juez": f.juez, "entrada": f.entrada, "salida": f.salida, "casos": len(casos.get(f.archivo, ())), "vistas": {n: v.dibujo for n, v in f.vistas.items()}} for f in sorted(fichas, key=lambda f: f.orden)]}
 
 
 def _pagina(llave: str) -> str:

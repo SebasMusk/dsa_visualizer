@@ -20,6 +20,7 @@ function veredicto(i) {
   const c = lista[i], r = dio[i];
   if (!r) return {bien: null, texto: ''};
   if (r.error) return {bien: false, texto: r.error.linea ? 'Falla en la línea ' + r.error.linea : 'No se puede ejecutar'};
+  if (r.juez) return r.juez.mal ? {bien: false, texto: r.juez.mal[0].toUpperCase() + r.juez.mal.slice(1)} : {bien: true, texto: 'Lo da por bueno'};
   if (!c.esperada.trim()) return {bien: null, texto: ''};
   if (!r.salida.trim()) return {bien: null, texto: 'Aún no escribe nada'};
   if (typeof r.pega === 'string') return r.pega ? {bien: false, texto: r.pega[0].toUpperCase() + r.pega.slice(1)} : {bien: true, texto: compara(r.salida, c.esperada) ? 'Vale: hay más de una respuesta' : 'Coincide'};
@@ -33,7 +34,7 @@ function pinta() {
     return '<button type="button" role="tab" data-i="' + i + '" aria-selected="' + (i === cual) + '" class="' + (b === null ? '' : b ? 'bien' : 'falla') + '" title="' + esc('Caso ' + (i + 1) + dice) + '">' + (i + 1) + (b === null ? '' : b ? ' ✓' : ' ✗') + '</button>';
   }).join('');
   $('caso-menos').hidden = lista.length < 2; $('caso-mas').hidden = lista.length >= MAXIMO;
-  $('veredicto').textContent = v.texto; $('veredicto').className = v.bien === null ? '' : v.bien ? 'bien' : 'falla';
+  for (const id of ['veredicto', 'v-juez']) { $(id).textContent = $(id).title = v.texto; $(id).className = v.bien === null ? '' : v.bien ? 'bien' : 'falla'; }      // si es interactivo, lo dice su juez
   return vs;
 }
 function ve(i) { cual = i; $('entrada').value = lista[i].entrada; $('esperada').value = lista[i].esperada; pinta(); }

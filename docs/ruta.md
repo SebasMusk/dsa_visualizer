@@ -43,6 +43,7 @@ En el libro: capítulos 3 y 8.
 8. [Tramos que suman x](../corpus/cses-1661-ejemplo.cpp). Lo mismo cuando hay negativos: sumas acumuladas y un `map`.
 9. [Clientes a la vez en un restaurante](../corpus/cses-1619-ejemplo.cpp). Convertirlo todo en sucesos y recorrerlos en orden.
 10. [Máquinas de una fábrica: buscar la respuesta](../corpus/cses-1620-ejemplo.cpp). Buscar por mitades la propia respuesta.
+11. [Adivinar un número con 30 preguntas](../corpus/cses-3112-ejemplo.cpp). Un problema interactivo: preguntar, leer la respuesta y vaciar la salida.
 
 ## Estructuras de datos
 

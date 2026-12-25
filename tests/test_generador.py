@@ -214,8 +214,8 @@ class Generador(unittest.TestCase):
         suyas = random.sample(suyas, min(45, len(suyas)))
         bien = 0
         for f in suyas:
-            es = [x["salida"] for x in prueba("python", deduce(f.entrada, f.codigo), [""] * 4, 1.0)]
-            bien += not any(x["error"] for x in prueba("python", f.codigo, es, .5))
+            es = [x["salida"] for x in prueba("python", deduce(f.entrada, f.juez or f.codigo), [""] * 4, 1.0)]
+            bien += not any(x["error"] or f.juez and x["juez"]["mal"] for x in prueba("python", f.codigo, es, .5, f.juez))
         self.assertGreater(bien / len(suyas), .8)
 
     def test_encuentra_el_fallo(self):

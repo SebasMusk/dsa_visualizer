@@ -68,6 +68,11 @@ esos cambios y `linea`, la siguiente que va a correr. Se cuentan desde 1. Si una
 | `fin` | `true` en el último paso |
 | `error` | en el último paso, qué ha fallado |
 
+Si el problema es interactivo, la traza lleva además `juez`: lo que le ha ido contestando al programa y qué le ha parecido
+([charla.py](../charla.py)). `{"dice": [[6, "NO\n"], [12, "YES\n"]], "mal": null}`: el número es cuánto había escrito el
+programa cuando le contestó, en caracteres de `salida`. En `mal`, qué está mal, como `"demasiadas preguntas"`. Y si los
+dos se quedan esperando a que hable el otro, hay un `error` con `"tipo": "espera"`.
+
 La traza lleva además `letras` si en algún campo de los nodos cada posición es una letra: con `u->hijo[c - 'a']`,
 `{"hijo": "a"}`.
 

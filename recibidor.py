@@ -57,7 +57,7 @@ def limpia(d: Any) -> Optional[Dict[str, Any]]:
     texto = lambda x, n=MAX_TEXTO: x[:n] if isinstance(x, str) else ""      # noqa: E731
     url = texto(d.get("url"), 500)
     casos = [{"entrada": texto(t.get("input")), "esperada": texto(t.get("output"))} for t in d["tests"][:MAX_CASOS] if isinstance(t, dict)]
-    return {"titulo": " ".join(texto(d["name"], 200).split()), "juez": " ".join(texto(d.get("group"), 100).split()), "url": url if url.startswith("https://") else "", "casos": casos}
+    return {"titulo": " ".join(texto(d["name"], 200).split()), "juez": " ".join(texto(d.get("group"), 100).split()), "url": url if url.startswith("https://") else "", "casos": casos, "interactivo": d.get("interactive") is True}
 
 
 class _Manejador(BaseHTTPRequestHandler):

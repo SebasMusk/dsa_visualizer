@@ -43,6 +43,10 @@ cuanto más pequeño, mejor.
 En algunos problemas valen varias respuestas, como cualquier camino que sea el más corto. Ahí no se compara: decide una
 función de `jueces.py`, que además dice qué le pasa a la que no vale. Son cortas; para escribir otra, mira las que hay.
 
+Un problema interactivo lleva su juez en la ficha, en `juez: |`: el programa de Python que contesta (lo cuenta
+[charla.py](charla.py)). En `entrada` va lo que solo sabe él, y en sus casos también; la salida que se espera sobra. Que cuente
+las preguntas: si se pasa del límite del enunciado, no vale.
+
 ## Mejorar las explicaciones
 
 Lo que se cuenta de cada tema, y los ejercicios por los que conviene empezar, está en

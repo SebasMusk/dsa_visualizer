@@ -15,6 +15,7 @@ import time
 from collections import deque
 from typing import Any, Dict, List, Optional, Sequence
 
+from charla import Charla
 from errores_python import explica
 from instrumentor import CodeInstrumentor, tipo_de
 from jueces import pega
@@ -242,12 +243,12 @@ def _recorta_colas(traza: Dict[str, Any], minimo: int = 64) -> None:
 
 
 def trazar_python(codigo: str, entrada: str = "", max_pasos: int = 1500, limite: float = 8.0, consejero: Optional[Consejero] = None,
-                  medir: bool = False) -> Dict[str, Any]:
+                  medir: bool = False, charla: Optional[Charla] = None) -> Dict[str, Any]:
     t0 = time.perf_counter()
     tracker = StateTracker()
     ins = CodeInstrumentor(tracker, max_snapshots=max_pasos, timeout_seconds=limite)
     juez = juez_python(codigo, entrada) if de_python(codigo) else None
-    ins.run(codigo, entrada, measure=medir, judge=juez)
+    ins.run(codigo, entrada, measure=medir, judge=juez, streams=charla.con_python() if charla else None)
     e = ins.error_info
     if e and e["type"] == "SyntaxError":
         raise NoCompila(e["line"] or 0, explica("SyntaxError", e["msg"]), e["msg"])
@@ -266,10 +267,10 @@ def trazar_python(codigo: str, entrada: str = "", max_pasos: int = 1500, limite:
 
 
 def trazar_cpp(codigo: str, entrada: str = "", max_pasos: int = 1500, limite: float = 3.0, consejero: Optional[Consejero] = None,
-               a_medias: bool = False) -> Dict[str, Any]:
+               a_medias: bool = False, charla: Optional[Charla] = None) -> Dict[str, Any]:
     from cpp import ErrorDeCompilacion, en_castellano, motor
     try:
-        t, usos = motor().trazar(codigo, entrada, max_pasos, limite, a_medias)
+        t, usos = motor().trazar(codigo, entrada, max_pasos, limite, a_medias, charla)
     except ErrorDeCompilacion as e:
         n = min(e.linea, codigo.count("\n") + 1)
         raise NoCompila(n, en_castellano(e.mensaje, e.libreria, codigo.split("\n")[n - 1] if n else ""), e.mensaje) from None
@@ -281,34 +282,42 @@ def trazar_cpp(codigo: str, entrada: str = "", max_pasos: int = 1500, limite: fl
     return t
 
 
-def trazar(lenguaje: str, codigo: str, entrada: str = "", a_medias: bool = False, **k) -> Dict[str, Any]:
-    """`a_medias`: el código se está escribiendo, y se perdona lo que aún falta por cerrar."""
+def trazar(lenguaje: str, codigo: str, entrada: str = "", a_medias: bool = False, juez: str = "", **k) -> Dict[str, Any]:
+    """`a_medias`: el código se está escribiendo, y se perdona lo que aún falta por cerrar. `juez`: el que le contesta, si es interactivo (ver
+    charla.py); entonces la `entrada` es suya, y el programa no la ve."""
     if lenguaje not in LENGUAJES:
         raise ValueError(f"No sé trazar «{lenguaje}»: solo {', '.join(LENGUAJES)}")
     codigo, entrada = codigo.replace("\r\n", "\n"), entrada.replace("\r\n", "\n")
-    t = trazar_cpp(codigo, entrada, a_medias=a_medias, **k) if lenguaje == "cpp" else trazar_python(codigo, entrada, **k)
+    charla = Charla(juez, entrada, k.get("limite", 3.0)) if juez.strip() else None
+    t = trazar_cpp(codigo, entrada, a_medias=a_medias, charla=charla, **k) if lenguaje == "cpp" else trazar_python(codigo, entrada, charla=charla, **k)
+    if charla:
+        charla.apunta(t, lenguaje)
     for n in mascaras(codigo) & {n for p in t["pasos"] for n, v in p.get("cambia", {}).items() if isinstance(v, int)}:
         t["variables"].setdefault(n, {})["bits"] = True
     return t
 
 
-def prueba(lenguaje: str, codigo: str, entradas: Sequence[str], limite: float = 3.0) -> List[Dict[str, Any]]:
-    """Lo que escribe el programa con otras entradas, sin dibujarlo: [{"salida", "error"}, …]. Se pide después de trazar()."""
+def prueba(lenguaje: str, codigo: str, entradas: Sequence[str], limite: float = 3.0, juez: str = "") -> List[Dict[str, Any]]:
+    """Lo que escribe el programa con otras entradas, sin dibujarlo: [{"salida", "error"}, …]. Se pide después de trazar(). Con un `juez`, también
+    qué le parece: "juez"."""
     codigo, res = codigo.replace("\r\n", "\n"), []
     for e in entradas:
+        charla = Charla(juez, e.replace("\r\n", "\n"), limite) if juez.strip() else None
         if lenguaje == "cpp":
             from cpp import motor
-            t = motor().repite(codigo, e.replace("\r\n", "\n"), limite)
+            t = motor().repite(codigo, e.replace("\r\n", "\n"), limite, charla)
             res.append({"salida": t["salida"], "error": t["error"]})
         else:
             ins = CodeInstrumentor(StateTracker(), max_snapshots=2, timeout_seconds=limite)
             try:
-                ins.run(codigo, e, measure=False, judge=juez_python(codigo, e) if de_python(codigo) else None)
+                ins.run(codigo, e, measure=False, judge=juez_python(codigo, e) if de_python(codigo) else None, streams=charla.con_python() if charla else None)
             except FaltaEntrada as falta:
                 res.append({"salida": "", "error": {"tipo": "entrada", "mensaje": str(falta), "linea": 0}})
                 continue
             err = ins.error_info
             res.append({"salida": ins.output, "error": {"tipo": err["type"], "mensaje": explica(err["type"], err["msg"], _nombres(codigo)), "linea": err["line"] or 0} if err else None})
+        if charla:
+            charla.apunta(res[-1], lenguaje)
     return res
 
 
@@ -317,24 +326,24 @@ def _nombres(codigo: str) -> set:
     return set(re.findall(r"[^\W\d]\w*", codigo)) - set(keyword.kwlist)
 
 
-def _prepara(lenguaje: str, codigo: str, entrada: str, limite: float) -> None:
+def _prepara(lenguaje: str, codigo: str, entrada: str, limite: float, juez: str = "") -> None:
     """Deja el programa listo para prueba(), compilado si hace falta, o dice por qué no se puede."""
     if lenguaje == "cpp":
         from cpp import motor
         if motor().de != codigo:
-            trazar_cpp(codigo, entrada, 1, limite)
+            trazar(lenguaje, codigo, entrada, juez=juez, max_pasos=1, limite=limite)
     else:
-        trazar_python(codigo, entrada, 2, limite)
+        trazar(lenguaje, codigo, entrada, juez=juez, max_pasos=2, limite=limite)
 
 
-def salidas(lenguaje: str, codigo: str, entradas: Sequence[str], limite: float = 1.0, hasta: float = 10.0, fallos: int = 0) -> List[Dict[str, Any]]:
+def salidas(lenguaje: str, codigo: str, entradas: Sequence[str], limite: float = 1.0, hasta: float = 10.0, fallos: int = 0, juez: str = "") -> List[Dict[str, Any]]:
     """Lo que escribe con cada entrada, como prueba(). Lo deja a los `hasta` segundos, o cuando no ha acabado a tiempo con dos.
     `fallos`: si no es 0, también al fallar con tantas."""
     codigo, res, mal, escrito, t0 = codigo.replace("\r\n", "\n"), [], [], 0, time.perf_counter()
     if entradas:
-        _prepara(lenguaje, codigo, entradas[0], limite)
+        _prepara(lenguaje, codigo, entradas[0], limite, juez)
     for e in entradas:
-        res += prueba(lenguaje, codigo, [e], limite)
+        res += prueba(lenguaje, codigo, [e], limite, juez)
         mal += [res[-1]["error"]["tipo"]] if res[-1]["error"] else []
         escrito += len(res[-1]["salida"])
         if time.perf_counter() - t0 > hasta or escrito > MUCHO or fallos and len(mal) >= fallos or sum(t in ("timeout", "TimeoutError") for t in mal) > 1:
@@ -380,15 +389,19 @@ def coincide(da: str, espera: str) -> bool:
     return len(a) == len(b) and all(x == y or "." in y and numero(x) and numero(y) and abs(float(x) - float(y)) <= 1e-6 * max(1, abs(float(y))) for x, y in zip(a, b))
 
 
-def primer_fallo(lenguaje: str, codigo: str, casos: Sequence[Sequence[Optional[str]]], limite: float = 1.0, problema: str = "") -> Optional[Dict[str, Any]]:
+def primer_fallo(lenguaje: str, codigo: str, casos: Sequence[Sequence[Optional[str]]], limite: float = 1.0, problema: str = "", juez: str = "") -> Optional[Dict[str, Any]]:
     """El primero de los casos (entrada, salida que se espera) con el que el programa falla o da otra cosa. None si van bien todos.
     Si no se sabe qué se espera (None), solo se mira que no falle. Si el `problema` admite varias respuestas, decide su juez (ver
-    jueces.py), y en `pega` va qué tiene de malo la que ha dado."""
+    jueces.py), y en `pega` va qué tiene de malo la que ha dado. Si es interactivo, decide su `juez`."""
     codigo = codigo.replace("\r\n", "\n")
     if casos:
-        _prepara(lenguaje, codigo, casos[0][0], limite)
+        _prepara(lenguaje, codigo, casos[0][0], limite, juez)
     for entrada, espera in casos:
-        r = prueba(lenguaje, codigo, [entrada], limite)[0]
+        r = prueba(lenguaje, codigo, [entrada], limite, juez)[0]
+        if juez:
+            if r["error"] or r["juez"]["mal"]:
+                return {"entrada": entrada, "esperada": None, **r}
+            continue
         if espera is None and not r["error"]:
             continue
         mal = None if r["error"] else pega(problema, entrada, r["salida"], espera)

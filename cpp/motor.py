@@ -10,6 +10,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -18,6 +19,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import clang.cindex as ci
 
 import leetcode
+from charla import Charla
 from traza import se_llama
 from vistas import usos_cpp
 from vistas.hechos import Uso, sin_fallar
@@ -138,6 +140,7 @@ _AL_EJECUTAR = {
     "output": "Imprime sin parar: ¿bucle infinito?",
     "nulo": "Has usado un puntero nulo",
     "pila": "Se ha llenado la pila: ¿recursión sin fin?",
+    "espera": "El programa espera más datos",
     "honda": "No ha terminado a tiempo, con miles de llamadas abiertas: ¿recursión sin fin?",
     "segfault": "Acceso a memoria que no es tuya: ¿índice fuera de rango o puntero suelto?",
     "fpe": "División entre cero",
@@ -249,17 +252,28 @@ class Motor:
             raise primer_error(r.stderr) or ErrorDeCompilacion(0, "el compilador no puede con él: " + (r.stderr.strip()[-200:] or "no dice por qué"))
         return exe
 
-    def ejecutar(self, exe: Path, entrada: str, max_pasos: int, limite: float) -> Tuple[List[Dict[str, Any]], str, str, int]:
+    def ejecutar(self, exe: Path, entrada: str, max_pasos: int, limite: float, charla: Optional[Charla] = None) -> Tuple[List[Dict[str, Any]], str, str, int]:
         traza, sale = self.dir / "traza.jsonl", self.dir / "salida.txt"
         traza.write_bytes(b"")
         env = {"PATH": os.environ.get("PATH", ""), "VIZ_OUT": str(traza), "VIZ_MAX": str(max_pasos), "VIZ_TIMEOUT_MS": str(int(limite * 1000)),
-               "MALLOC_PERTURB_": "85", "MallocPreScribble": "1", "MallocScribble": "1"}      # memoria nueva con 0xAA, liberada con 0x55
-        with open(sale, "wb") as fo:
+               "MALLOC_PERTURB_": "85", "MallocPreScribble": "1", "MallocScribble": "1",      # memoria nueva con 0xAA, liberada con 0x55
+               **({"VIZ_CHARLA": "1"} if charla else {})}
+        with open(sale, "wb") as fo, tempfile.TemporaryFile() as fe:
+            p = subprocess.Popen([str(exe)], stdin=subprocess.PIPE, stdout=fo, stderr=fe, env=env, cwd=self.dir)
             try:
-                p = subprocess.run([str(exe)], input=entrada.encode(), stdout=fo, stderr=subprocess.PIPE, env=env, cwd=self.dir, timeout=limite + 3)
-                stderr, rc = p.stderr.decode(errors="replace"), p.returncode
+                if charla:
+                    charla.con_proceso(p, sale)
+                    p.wait(limite + 3)
+                else:
+                    p.communicate(entrada.encode(), limite + 3)
+                fe.seek(0)
+                stderr, rc = fe.read().decode(errors="replace"), p.returncode
             except subprocess.TimeoutExpired:
+                p.kill()
+                p.wait()
                 stderr, rc = "", -9
+            if charla:
+                charla.acaba()
         pasos = []
         with open(traza, encoding="utf-8", errors="replace") as f:
             for linea in f:
@@ -286,7 +300,7 @@ class Motor:
         raise AssertionError
 
     # ── todo junto ────────────────────────────────────────────────────────────
-    def trazar(self, codigo: str, entrada: str = "", max_pasos: int = 1500, limite: float = 3.0, a_medias: bool = False) -> Tuple[Dict[str, Any], Dict[str, Uso]]:
+    def trazar(self, codigo: str, entrada: str = "", max_pasos: int = 1500, limite: float = 3.0, a_medias: bool = False, charla: Optional[Charla] = None) -> Tuple[Dict[str, Any], Dict[str, Uso]]:
         """(traza en el formato de docs/formato_traza.md, qué hace el código con cada estructura).
         Lanza ErrorDeCompilacion si no compila. `a_medias`: aún se está escribiendo (ver arreglos.py)."""
         with self.cerrojo:
@@ -311,7 +325,7 @@ class Motor:
                     raise leetcode.FaltaEntrada("No sé leer de la entrada, o escribir, algún tipo de los que usa ese método.") from None
                 exe = self.compilar(inst.instrumentar(codigo_c, retornos=False, previo=previo) + juez)
             self.ultimo, self.de = exe, codigo if codigo_c == codigo else ""
-            crudos, salida, stderr, rc = self.ejecutar(exe, entrada, max_pasos, limite)
+            crudos, salida, stderr, rc = self.ejecutar(exe, entrada, max_pasos, limite, charla)
             if rc == 77 and "LEETCODE falta" in stderr:
                 raise leetcode.FaltaEntrada(self.falta)
             ms = (time.perf_counter() - t0) * 1000
@@ -353,10 +367,10 @@ class Motor:
             return {"ms": None, "error": {"tipo": "roto", "mensaje": _POR_QUE.get(-p.returncode, "El programa no llega al final."), "linea": 0}}
         return {"ms": round((ahora.ru_utime + ahora.ru_stime - antes.ru_utime - antes.ru_stime) * 1000, 2), "error": None}
 
-    def repite(self, codigo: str, entrada: str, limite: float = 3.0) -> Dict[str, Any]:
+    def repite(self, codigo: str, entrada: str, limite: float = 3.0, charla: Optional[Charla] = None) -> Dict[str, Any]:
         """El último programa trazado, con otra entrada y sin dibujar nada: solo interesa qué escribe y si falla."""
         with self.cerrojo:
-            crudos, salida, stderr, rc = self.ejecutar(self.ultimo, entrada, 0, limite)
+            crudos, salida, stderr, rc = self.ejecutar(self.ultimo, entrada, 0, limite, charla)
         if rc == 77 and "LEETCODE falta" in stderr:
             return {"salida": "", "error": {"tipo": "entrada", "mensaje": self.falta, "linea": 0}}
         return a_traza(codigo, entrada, crudos, salida, stderr, rc, 0)

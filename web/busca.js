@@ -51,7 +51,8 @@ function ensena() { $('b-muestra').className = ''; $('b-muestra').textContent = 
 
 async function abre() {
   const d = de.actual();
-  $('b-otro').hidden = d.conSolucion; $('b-solucion').hidden = !d.conSolucion;
+  $('b-otro').hidden = !!(d.juez || d.conSolucion); $('b-solucion').hidden = $('b-otro').hidden === false;
+  $('b-solucion').textContent = d.juez ? 'Con nada: es el juez quien dice si está bien.' : 'Con lo que escribe la solución de este ejercicio.';
   $('d-busca').showModal();
   if (!genera) {
     const como = {tabSize: 4, indentUnit: 4, matchBrackets: true, autoCloseBrackets: true, theme: 'caus', extraKeys: {'Ctrl-Enter': busca, 'Cmd-Enter': busca, Tab: c => c.somethingSelected() ? c.execCommand('indentMore') : c.replaceSelection('    ')}};
@@ -62,7 +63,7 @@ async function abre() {
   const suyo = d.busca || {};
   elige(suyo.lenguaje || d.lenguaje); pon(otro, suyo.otro || '');
   pon(genera, suyo.genera || ''); $('b-muestra').textContent = ''; di('');
-  sacado = (await de.pide('/api/deducir', {entrada: d.entrada, codigo: d.codigo}).catch(() => ({}))).genera || '';
+  sacado = (await de.pide('/api/deducir', {entrada: d.entrada, codigo: d.juez || d.codigo}).catch(() => ({}))).genera || '';
   if (!suyo.genera) pon(genera, sacado);
   $('b-vuelve').hidden = genera.getValue() === sacado;
   genera.refresh(); otro.refresh();
@@ -71,22 +72,22 @@ async function abre() {
 /** Tanda a tanda, hasta que falle con alguna o se acaben. */
 async function busca() {
   if (buscando) { buscando = false; return; }
-  const d = de.actual(), con = d.conSolucion ? {archivo: d.conSolucion} : otro.getValue().trim() ? {lenguaje, codigo: otro.getValue()} : null;
+  const d = de.actual(), con = d.juez ? null : d.conSolucion ? {archivo: d.conSolucion} : otro.getValue().trim() ? {lenguaje, codigo: otro.getValue()} : null;
   let probadas = 0;
   buscando = true; $('b-busca').textContent = 'Parar'; di('Buscando…');
   for (let i = 1; i <= TANDAS && buscando; i++) {
-    const r = await de.pide('/api/buscar', {lenguaje: d.lenguaje, codigo: d.codigo, ejercicio: d.ejercicio, genera: genera.getValue(), otro: con, semilla: 'tanda ' + i + ' ' + ++vez}).catch(() => MUDO);
+    const r = await de.pide('/api/buscar', {lenguaje: d.lenguaje, codigo: d.codigo, ejercicio: d.ejercicio, genera: genera.getValue(), juez: d.juez, otro: con, semilla: 'tanda ' + i + ' ' + ++vez}).catch(() => MUDO);
     if (!buscando) break;
     if (r.falla || r.no_compila || r.falta || r.fallo) { acaba(''); $('d-busca').close(); return de.falla(r); }
     if (r.mal) return acaba(r.de === 'genera' ? 'Para hacer las entradas. ' + r.mal : (d.conSolucion ? 'La solución falla con todas estas entradas: ¿son como dice el enunciado? ' : 'El otro programa también falla. ') + r.mal, 'mal');
     probadas += r.probadas;
     di(probadas + ' entradas, bien…');
   }
-  acaba(probadas ? probadas + ' entradas, y ' + (con ? 'no ha fallado con ninguna' : 'no se ha roto con ninguna') : '', probadas ? 'bien' : '');
+  acaba(probadas ? probadas + ' entradas, y ' + (con || d.juez ? 'no ha fallado con ninguna' : 'no se ha roto con ninguna') : '', probadas ? 'bien' : '');
 }
 function acaba(texto, clase) { buscando = false; $('b-busca').textContent = 'Buscar'; di(texto, clase); }
 
-/** `con`: {pide(ruta, datos), actual() → {lenguaje, codigo, entrada, ejercicio, conSolucion: archivo o nada, busca}, guarda(busca), falla(respuesta)} */
+/** `con`: {pide(ruta, datos), actual() → {lenguaje, codigo, entrada, ejercicio, conSolucion: archivo o nada, busca, juez}, guarda(busca), falla(respuesta)} */
 function montar(con) {
   de = con;
   $('caso-busca').onclick = abre; $('b-busca').onclick = busca;

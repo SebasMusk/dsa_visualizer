@@ -29,7 +29,7 @@ class Recibidor(unittest.TestCase):
     def test_llega(self):
         self.assertEqual(self.manda(BUENO, Origin="chrome-extension://abcdef"), 200)
         self.assertEqual(recibidor.BUZON.espera(0)["problema"], {"titulo": "A. Watermelon", "juez": "Codeforces - Round 4", "url": BUENO["url"],
-                                                                 "casos": [{"entrada": "8\n", "esperada": "YES\n"}, {"entrada": "5\n", "esperada": "NO\n"}]})
+                                                                 "casos": [{"entrada": "8\n", "esperada": "YES\n"}, {"entrada": "5\n", "esperada": "NO\n"}], "interactivo": False})
         self.assertIsNone(recibidor.BUZON.espera(0)["problema"], "cada problema se entrega una vez")
 
     def test_espera_a_que_llegue(self):

@@ -15,6 +15,7 @@ from typing import Any, Dict, List
 
 import arranque
 import contribuir
+from charla import JuezMal
 from js_renderer import WEB, archivos_js
 from traza import FaltaEntrada, NoCompila
 
@@ -47,7 +48,7 @@ def construye(destino: Path = SITIO, artefacto: bool = False) -> int:
     for f in sorted(contribuir.todas(), key=lambda f: (f.orden[0], primeros.get(f.archivo, len(primeros)), f.orden)):       # los de docs/ruta.md, delante
         try:
             t = contribuir.ejecuta(f, consejero)
-        except (NoCompila, FaltaEntrada) as e:
+        except (NoCompila, FaltaEntrada, JuezMal) as e:
             print(f"  se salta {f.archivo}: {e}", file=sys.stderr)
             continue
         for n, v in f.vistas.items():                        # en la galería manda lo que dijo quien la envió

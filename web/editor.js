@@ -15,7 +15,7 @@ const guarda = (k, v) => { try { localStorage.setItem('viz.' + k, v); } catch (e
 const recuerda = (k, d) => { try { return localStorage.getItem('viz.' + k) ?? d; } catch (e) { return d; } };
 
 let lenguaje = recuerda('lenguaje', 'cpp') === 'python' ? 'python' : 'cpp';
-let doc = {id: null, base: '', ejercicio: null, busca: null};              // lo que hay abierto (ver abre)
+let doc = {id: null, base: '', ejercicio: null, busca: null, juez: ''};    // lo que hay abierto (ver abre)
 let elegidas = {}, avisa = '', enVuelo = false, pendiente = null, reloj = 0, ajeno = null, cargando = false, poniendo = false, lineaPaso = null, lineaSigue = null, lineaMal = null, lineaCursor = null;
 
 const cm = CodeMirror.fromTextArea($('codigo'), {
@@ -83,7 +83,7 @@ async function lanza(vivo) {
   enVuelo = true;
   const tarda = setTimeout(() => di('Calculando…'), 700), codigo = cm.getValue(), suyas = lineas(), e = doc.ejercicio;
   let r;
-  try { r = await pide('/api/trazar', {lenguaje, codigo, entrada: Casos.entrada(), casos: Casos.otras(), vivo, ...(e ? {ejercicio: {titulo: e.titulo, problema: e.problema}, esperadas: Casos.esperadas()} : {})}); }
+  try { r = await pide('/api/trazar', {lenguaje, codigo, entrada: Casos.entrada(), casos: Casos.otras(), vivo, juez: doc.juez, ...(e ? {ejercicio: {titulo: e.titulo, problema: e.problema}, esperadas: Casos.esperadas()} : {})}); }
   catch (e) { r = {fallo: 'El visualizador no responde. ¿Sigue abierto en la terminal?'}; }
   clearTimeout(tarda);
   enVuelo = false;
@@ -95,6 +95,7 @@ function recibe(r, vivo, suyas) {            // `suyas`: las líneas del program
   const viejo = si => $('app').classList.toggle('viejo', si);                  // lo que se ve es de la última versión que corrió
   if (r.fallo) { viejo(true); return di(r.fallo, 'mal'); }
   if (r.falta) { viejo(true); $('entrada').classList.add('pide'); return di(r.falta, 'ojo'); }      // una clase de LeetCode sin nada que darle
+  if (r.juez_mal) { viejo(true); return di(r.juez_mal, 'mal'); }
   if (r.no_compila) {
     const {mensaje, original} = r.no_compila, linea = ahora(r.no_compila.linea, suyas), aMedias = vivo && cm.hasFocus() && Math.abs(linea - 1 - cm.getCursor().line) <= 1;
     viejo(true);
@@ -111,18 +112,18 @@ function recibe(r, vivo, suyas) {            // `suyas`: las líneas del program
   cargando = true;
   Visor.cargar(t, vivo ? 'final' : 'inicio', elegidas);
   cargando = false;
-  const cuenta = Casos.recibe({salida: t.salida, error: t.error}, r.casos, r.pegas), van = cuenta.bien + cuenta.mal;
+  const cuenta = Casos.recibe({salida: t.salida, error: t.error, juez: t.juez}, r.casos, r.pegas), van = cuenta.bien + cuenta.mal;
   if (t.error) {
     lineaMal = marca(ahora(t.error.linea), 'linea-mal', lineaMal);
     di((t.error.linea ? 'Línea ' + t.error.linea + ': ' : '') + t.error.mensaje + (Visor.pista() ? '. ' + Visor.pista() : ''), ['timeout', 'TimeoutError', 'entrada'].includes(t.error.tipo) ? 'ojo' : 'mal');
     if (t.error.original) $('estado').title += '\n' + t.error.original;
   } else if (t.truncada) di('Se ven los ' + t.pasos.length + ' primeros pasos: prueba con una entrada más pequeña', 'ojo');
-  else if (cuenta.mal) di(dice || (van === 1 ? 'La salida no es la esperada' : cuenta.bien + ' de ' + van + ' casos bien'), 'mal');
+  else if (cuenta.mal) di(dice || (van === 1 ? (t.juez ? 'Al juez no le vale: ' + t.juez.mal : 'La salida no es la esperada') : cuenta.bien + ' de ' + van + ' casos bien'), 'mal');
   else if (doc.ejercicio && doc.ejercicio.intento && doc.ejercicio.archivo && van) {
-    if (!$('e-prueba').hidden) return di((van > 1 ? 'Los ' + van + ' casos, bien' : 'La salida coincide') + '. Pulsa «Comprobar» para probarla con más', 'bien');
-    haSalido(doc.ejercicio); di(van > 1 ? 'Resuelto: los ' + van + ' casos, bien' : 'Resuelto: la salida coincide', 'bien');
+    if (!$('e-prueba').hidden) return di((van > 1 ? 'Los ' + van + ' casos, bien' : t.juez ? 'El juez lo da por bueno' : 'La salida coincide') + '. Pulsa «Comprobar» para probarla con más', 'bien');
+    haSalido(doc.ejercicio); di(van > 1 ? 'Resuelto: los ' + van + ' casos, bien' : t.juez ? 'Resuelto: el juez lo da por bueno' : 'Resuelto: la salida coincide', 'bien');
   }
-  else di('Listo en ' + t.ms + ' ms' + (van > 1 ? '. Los ' + van + ' casos, bien' : van ? '. La salida coincide' : ''));
+  else di('Listo en ' + t.ms + ' ms' + (van > 1 ? '. Los ' + van + ' casos, bien' : !van ? '' : t.juez ? '. El juez lo da por bueno' : '. La salida coincide'));
 }
 // Un dibujo cambiado a mano se recuerda para la próxima vez que una variable se llame igual y se use de la misma manera.
 let huellas = {};
@@ -148,11 +149,11 @@ function empieza() { if ($('vivo').checked) lanza(true); else di('Pulsa Ejecutar
 
 // ── Lenguaje, ejemplos y tamaño ───────────────────────────────────────────────
 /** Abre un programa en el editor: {lenguaje, codigo, casos, ejercicio, id si es uno de los guardados, base: cómo venía, busca: lo que ha escrito
- * para buscar un fallo (ver busca.js)}. */
+ * para buscar un fallo (ver busca.js), juez: el que le contesta, si es interactivo}. */
 function abre(d) {
   lenguaje = d.lenguaje === 'python' ? 'python' : 'cpp'; guarda('lenguaje', lenguaje); elegidas = {}; ajeno = null;
   const codigo = String(d.codigo);
-  doc = {id: d.id || null, base: typeof d.base === 'string' ? d.base : codigo, ejercicio: d.ejercicio || null, busca: d.busca || null};
+  doc = {id: d.id || null, base: typeof d.base === 'string' ? d.base : codigo, ejercicio: d.ejercicio || null, busca: d.busca || null, juez: typeof d.juez === 'string' ? d.juez : ''};
   for (const l of ['cpp', 'python']) $('l-' + l).setAttribute('aria-pressed', l === lenguaje);
   cm.setOption('mode', lenguaje === 'cpp' ? 'text/x-c++src' : 'python');
   Casos.pon(d.casos);
@@ -160,7 +161,7 @@ function abre(d) {
   cm.clearHistory();
   const hueco = d.id ? -1 : codigo.split('\n').findIndex(l => /^ +$/.test(l));      // donde hay que escribir
   if (hueco >= 0) cm.setCursor(hueco, 99);
-  apunta(); pintaEjercicio();
+  pintaJuez(); apunta(); pintaEjercicio();
 }
 /** Lo último que se tuvo abierto en un lenguaje o, si no hay nada, lo del principio. */
 function ultimo(len) {
@@ -173,18 +174,19 @@ function apunta() {
   const codigo = cm.getValue(), casos = Casos.todos();
   if (codigo.trim() && codigo !== doc.base) {
     doc.id = doc.id || Mios.nuevo();
-    Mios.guarda({id: doc.id, lenguaje, codigo, casos, ejercicio: doc.ejercicio, busca: doc.busca});
+    Mios.guarda({id: doc.id, lenguaje, codigo, casos, ejercicio: doc.ejercicio, busca: doc.busca, juez: doc.juez});
   }
   guarda(lenguaje + '.doc', JSON.stringify({...doc, codigo, casos}));
 }
 for (const l of ['cpp', 'python']) $('l-' + l).onclick = () => {
   if (l === lenguaje) return;
   const e = doc.ejercicio, igual = e && e.intento && !doc.id && cm.getValue() === doc.base;      // sin empezar: el mismo ejercicio, en el otro lenguaje
-  abre(igual ? {lenguaje: l, codigo: VACIO[l], casos: Casos.todos(), ejercicio: e} : ultimo(l)); empieza();
+  abre(igual ? {lenguaje: l, codigo: VACIO[l], casos: Casos.todos(), ejercicio: e, juez: doc.juez} : ultimo(l)); empieza();
 };
 
 // ── El ejercicio que se tiene abierto ─────────────────────────────────────────
 // {archivo del corpus, titulo, problema: su enlace, idea: lo que explica el principio de la solución, intento: ¿lo está resolviendo él?}
+const deEjemplo = f => [{entrada: f.entrada, esperada: f.juez ? '' : f.salida}];      // si es interactivo no se espera una salida: vale cualquier conversación que le guste al juez
 const deFicha = f => ({archivo: f.archivo, titulo: f.titulo, problema: f.problema, original: f.original, tema: f.tema, nivel: f.nivel, idea: f.idea});
 const intentado = e => Mios.todos().find(m => m.ejercicio && m.ejercicio.intento && m.ejercicio.archivo && m.ejercicio.archivo === e.archivo && m.id !== doc.id);
 function pintaEjercicio() {
@@ -216,7 +218,7 @@ function enBlanco(f) {
 /** Para resolverlo uno: por donde lo dejó o, si no lo ha empezado, en blanco y con sus casos. */
 function intenta(f) {
   const mia = intentado(f), codigo = enBlanco(f);
-  abre(mia || {lenguaje, codigo, casos: [{entrada: f.entrada, esperada: f.salida}], ejercicio: {...deFicha(f), intento: true}});
+  abre(mia || {lenguaje, codigo, casos: deEjemplo(f), juez: f.juez, ejercicio: {...deFicha(f), intento: true}});
   if (mia || codigo === VACIO[lenguaje]) empieza();
   else {                                       // un método sin hacer no devuelve nada: todavía no hay qué ejecutar
     Visor.cargar({formato: 1, lenguaje, codigo: codigo.split('\n'), entrada: '', salida: '', variables: {}, pasos: [{linea: 0, salida: 0, fin: true}], error: null});
@@ -231,7 +233,7 @@ $('e-prueba').onclick = async () => {
   const r = await pide('/api/probar', {lenguaje, codigo, archivo: e.archivo}).catch(() => ({fallo: 'El visualizador no responde. ¿Sigue abierto en la terminal?'}));
   $('e-prueba').disabled = false;
   if (doc.ejercicio !== e || cm.getValue() !== codigo) return;                  // ha seguido escribiendo, o ha abierto otra cosa
-  if (r.fallo || r.no_compila || r.falta) return recibe(r, false, lineas());
+  if (r.fallo || r.no_compila || r.falta || r.juez_mal) return recibe(r, false, lineas());
   if (!r.falla) { haSalido(e); return di('Resuelto: ' + r.probados + ' casos, todos bien', 'bien'); }
   Casos.mete(r.falla); apunta();
   avisa = 'Con este caso no sale';
@@ -241,7 +243,7 @@ const conLoAbierto = {
   pide,
   actual() {
     const e = doc.ejercicio, f = e && e.archivo && fichas.find(x => x.archivo === e.archivo);
-    return {lenguaje, codigo: cm.getValue(), entrada: Casos.entrada(), ejercicio: e && {titulo: e.titulo, problema: e.problema}, conSolucion: f && f.autor === 'ejemplo' ? f.archivo : null, busca: doc.busca};
+    return {lenguaje, codigo: cm.getValue(), entrada: Casos.entrada(), ejercicio: e && {titulo: e.titulo, problema: e.problema}, conSolucion: f && f.autor === 'ejemplo' ? f.archivo : null, busca: doc.busca, juez: doc.juez};
   },
   guarda(busca) { doc.busca = busca; apunta(); },
   falla(r) {
@@ -252,10 +254,30 @@ const conLoAbierto = {
   },
 };
 Busca.montar(conLoAbierto); Mide.montar(conLoAbierto);
+
+// ── Problemas interactivos ────────────────────────────────────────────────────
+// El juez es otro programa, de Python: ver charla.py. Aquí solo se escribe, y se manda con el código.
+const JUEZ = '# Lee con input() lo que escribe tu programa. Lo que pone con print() es lo que él lee.\nescondido = int(entrada.split()[0])\nfor _ in range(35):\n    que, x = input().split()\n    if que == "!":\n        assert int(x) == escondido, "no era ese número"\n        break\n    print("YES" if escondido > int(x) else "NO")\nelse:\n    assert False, "demasiadas preguntas"\n';
+let cmJuez = null;
+function pintaJuez() {
+  const si = !!doc.juez;
+  $('caja-espera').hidden = $('caso-mide').hidden = si; $('caja-juez').hidden = !si;
+  $('r-entrada').textContent = si ? 'Lo que solo sabe el juez' : 'Entrada';
+  $('entrada').placeholder = si ? 'El número escondido, por ejemplo' : 'Pega aquí el ejemplo del enunciado';
+  if (!si) return;
+  if (!cmJuez) {
+    cmJuez = CodeMirror($('juez'), {mode: 'python', theme: 'caus', indentUnit: 4, matchBrackets: true, autoCloseBrackets: true, extraKeys: cm.getOption('extraKeys')});
+    cmJuez.on('change', (_, c) => { if (c.origin !== 'setValue') { doc.juez = cmJuez.getValue() || ' '; cambia(); } });
+  }
+  if (cmJuez.getValue() !== doc.juez) cmJuez.setValue(doc.juez);
+  cmJuez.refresh();
+}
+$('juez-pon').onclick = ev => { ev.preventDefault(); doc.juez = JUEZ; pintaJuez(); cambia(); };
+$('juez-quita').onclick = () => { doc.juez = ''; pintaJuez(); cambia(); };
 /** Con la solución delante, se puede saber qué debería salir con cualquier entrada. */
 function pintaCalcula() {
   const e = doc.ejercicio, c = Casos.actual();
-  $('e-calcula').hidden = !(e && e.archivo && c.entrada.trim() && !c.esperada.trim());
+  $('e-calcula').hidden = !(e && e.archivo && !doc.juez && c.entrada.trim() && !c.esperada.trim()); $('juez-pon').hidden = !!(e && e.archivo);
 }
 $('e-calcula').onclick = async ev => {
   ev.preventDefault();
@@ -343,7 +365,7 @@ $('lista').onclick = e => {
   pintaLista();
 };
 function abreFicha(f) {
-  abre({lenguaje: f.lenguaje, codigo: f.codigo, casos: [{entrada: f.entrada, esperada: f.salida}], ejercicio: deFicha(f)});
+  abre({lenguaje: f.lenguaje, codigo: f.codigo, casos: deEjemplo(f), juez: f.juez, ejercicio: deFicha(f)});
   ajeno = f.autor === 'ejemplo' ? null : f.autor;                              // el código de otra persona no se ejecuta solo
   if (!ajeno) return lanza(false);
   di('Sin ejecutar');
@@ -376,8 +398,9 @@ function acepta(deCero) {
   $('llega').hidden = true;
   if (!p) return;
   const f = p.url && fichas.find(x => x.problema === p.url), ejercicio = {...(f ? deFicha(f) : {}), titulo: p.titulo, problema: p.url, intento: true};
-  if (deCero) { abre({lenguaje, codigo: VACIO[lenguaje], casos: p.casos, ejercicio}); cm.focus(); }
-  else { doc.ejercicio = ejercicio; Casos.pon(p.casos); pintaEjercicio(); }
+  const juez = !p.interactivo ? '' : (f && f.juez) || JUEZ, casos = juez && f && f.juez ? deEjemplo(f) : p.casos;
+  if (deCero) { abre({lenguaje, codigo: VACIO[lenguaje], casos, juez, ejercicio}); cm.focus(); }
+  else { doc.ejercicio = ejercicio; doc.juez = juez; Casos.pon(casos); pintaJuez(); pintaEjercicio(); }
   cambia();
 }
 $('llega-nuevo').onclick = () => acepta(true);
@@ -396,7 +419,7 @@ $('sep').onkeydown = e => { const d = {ArrowLeft: -3, ArrowRight: 3}[e.key]; if 
 // ── Contribuir ────────────────────────────────────────────────────────────────
 let preparada = null;
 function datos() {
-  return {lenguaje, codigo: cm.getValue(), entrada: Casos.entrada(), titulo: $('f-titulo').value, problema: $('f-problema').value.trim(), tema: $('f-tema').value, nivel: $('f-nivel').value, autor: $('f-autor').value.trim(),
+  return {lenguaje, codigo: cm.getValue(), juez: doc.juez, entrada: Casos.entrada(), titulo: $('f-titulo').value, problema: $('f-problema').value.trim(), tema: $('f-tema').value, nivel: $('f-nivel').value, autor: $('f-autor').value.trim(),
     vistas: Object.fromEntries([...$('f-vistas').querySelectorAll('select')].map(s => [s.dataset.v, s.value]))};
 }
 $('b-contribuye').onclick = () => {
@@ -432,7 +455,7 @@ $('b-baja').onclick = async () => {
   if (!Visor.pasos().length) return di('Primero, que funcione: escribe el programa y ejecútalo', 'ojo');
   const titulo = doc.ejercicio ? doc.ejercicio.titulo : Mios.titulo({codigo: cm.getValue()}) || 'Mi programa';
   $('b-baja').disabled = true;
-  const r = await pide('/api/pagina', {lenguaje, codigo: cm.getValue(), entrada: Casos.entrada(), titulo, vistas: Visor.elegidas()}).catch(() => ({fallo: 'El visualizador no responde. ¿Sigue abierto en la terminal?'}));
+  const r = await pide('/api/pagina', {lenguaje, codigo: cm.getValue(), juez: doc.juez, entrada: Casos.entrada(), titulo, vistas: Visor.elegidas()}).catch(() => ({fallo: 'El visualizador no responde. ¿Sigue abierto en la terminal?'}));
   $('b-baja').disabled = false;
   if (!r.html) return di(r.fallo, 'mal');
   const a = document.createElement('a');
