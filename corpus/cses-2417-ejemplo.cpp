@@ -6,6 +6,7 @@ tema: numeros
 nivel: 3
 autor: ejemplo
 vistas:
+  a: lista  # 1d list
   veces: lista  # 1d cuenta list
   mu: lista  # 1d list
 entrada: |
@@ -19,25 +20,22 @@ salida: |
 #include <bits/stdc++.h>
 using namespace std;
 
-const int MAX = 20;                             // en el juez, 10^6
-
 int main() {
     int n;
     cin >> n;
-    vector<int> veces(MAX + 1), mu(MAX + 1);
-    for (int i = 0; i < n; i++) {
-        int x;
-        cin >> x;
-        veces[x]++;
-    }
+    vector<int> a(n);
+    for (int& x : a) cin >> x;
+    int mayor = *max_element(a.begin(), a.end());
+    vector<int> veces(mayor + 1), mu(mayor + 1);
+    for (int x : a) veces[x]++;
     mu[1] = 1;
-    for (int i = 1; i <= MAX; i++)
-        for (int j = 2 * i; j <= MAX; j += i) mu[j] -= mu[i];
+    for (int i = 1; i <= mayor; i++)
+        for (int j = 2 * i; j <= mayor; j += i) mu[j] -= mu[i];
     long long total = 0;
-    for (int d = 1; d <= MAX; d++) {
+    for (int d = 1; d <= mayor; d++) {
         if (!mu[d]) continue;
         long long c = 0;                        // cuántos son múltiplos de d
-        for (int j = d; j <= MAX; j += d) c += veces[j];
+        for (int j = d; j <= mayor; j += d) c += veces[j];
         total += mu[d] * c * (c - 1) / 2;
     }
     cout << total << "\n";

@@ -6,6 +6,7 @@ tema: bits
 nivel: 3
 autor: ejemplo
 vistas:
+  v: lista  # 1d list
   hay: lista  # 1d cuenta list
   res: lista  # 1d crece list
 entrada: |
@@ -20,11 +21,10 @@ salida: |
 #include <bits/stdc++.h>
 using namespace std;
 
-const int TAM = 16;                             // en el juez, 2^20
-
 void walsh(vector<long long>& a) {
-    for (int p = 1; p < TAM; p *= 2)
-        for (int i = 0; i < TAM; i++) {
+    int tam = a.size();
+    for (int p = 1; p < tam; p *= 2)
+        for (int i = 0; i < tam; i++) {
             if (i & p) continue;
             long long x = a[i], y = a[i + p];
             a[i] = x + y;
@@ -35,12 +35,13 @@ void walsh(vector<long long>& a) {
 int main() {
     int n;
     cin >> n;
-    vector<long long> hay(TAM);
+    vector<int> v(n);
+    for (int& x : v) cin >> x;
+    int tam = 2 << __lg(*max_element(v.begin(), v.end()) | 1);      // la primera potencia de dos que pasa de todos
+    vector<long long> hay(tam);
     int prefijo = 0;
     hay[0] = 1;
-    for (int i = 0; i < n; i++) {
-        int x;
-        cin >> x;
+    for (int x : v) {
         prefijo ^= x;
         hay[prefijo]++;
     }
@@ -48,8 +49,8 @@ int main() {
     for (auto& x : hay) x *= x;
     walsh(hay);
     vector<int> res;
-    for (int i = 0; i < TAM; i++) {
-        long long parejas = hay[i] / TAM - (i ? 0 : n + 1);     // con i = 0 no vale cada prefijo consigo mismo
+    for (int i = 0; i < tam; i++) {
+        long long parejas = hay[i] / tam - (i ? 0 : n + 1);     // con i = 0 no vale cada prefijo consigo mismo
         if (parejas) res.push_back(i);
     }
     cout << res.size() << "\n";

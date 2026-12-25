@@ -26,8 +26,7 @@ struct Recta {
     long long en(long long s) const { return f * s + b; }
 };
 
-const int MAX = 15;                             // en el juez, 10^6
-vector<Recta> t(4 * (MAX + 1));
+vector<Recta> t;
 
 void pon(Recta r, int p, int izq, int der) {
     int medio = (izq + der) / 2;
@@ -44,18 +43,20 @@ int main() {
     vector<int> s(n), f(n);
     for (int& v : s) cin >> v;
     for (int& v : f) cin >> v;
-    pon({x, 0}, 1, 0, MAX);
+    int mayor = *max_element(s.begin(), s.end());
+    t.resize(4 * (mayor + 1));
+    pon({x, 0}, 1, 0, mayor);
     long long tiempo = 0;
     for (int i = 0; i < n; i++) {
         tiempo = 4e18;
-        for (int p = 1, izq = 0, der = MAX; izq <= der;) {
+        for (int p = 1, izq = 0, der = mayor; izq <= der;) {
             tiempo = min(tiempo, t[p].en(s[i]));
             int medio = (izq + der) / 2;
             if (izq == der) break;
             if (s[i] <= medio) p = 2 * p, der = medio;
             else p = 2 * p + 1, izq = medio + 1;
         }
-        pon({f[i], tiempo}, 1, 0, MAX);
+        pon({f[i], tiempo}, 1, 0, mayor);
     }
     cout << tiempo << "\n";
 }

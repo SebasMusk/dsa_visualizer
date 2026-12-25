@@ -53,7 +53,9 @@ void rama(int u, int p, int d, bool suma) {
 }
 
 void parte(int u) {
-    int c = centroide(u, 0, mide(u, 0));
+    int todos = mide(u, 0);
+    if (todos <= k) return;                 // un camino de k aristas pasa por k + 1 nodos: aquí no cabe
+    int c = centroide(u, 0, todos);
     fuera[c] = true;
     cuantos.assign(k + 1, 0);
     cuantos[0] = 1;

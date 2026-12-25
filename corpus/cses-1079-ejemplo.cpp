@@ -6,6 +6,7 @@ tema: combinatoria
 nivel: 2
 autor: ejemplo
 vistas:
+  piden: lista  # 2d parejas tuple_list
   fact: lista  # 1d list
   inv: lista  # 1d list
 entrada: |
@@ -23,8 +24,6 @@ salida: |
 using namespace std;
 
 const long long MOD = 1e9 + 7;
-const int N = 20;                           // en el juez, 10^6
-long long fact[N + 1], inv[N + 1];
 
 long long potencia(long long a, long long b) {
     long long r = 1;
@@ -34,15 +33,17 @@ long long potencia(long long a, long long b) {
 }
 
 int main() {
-    fact[0] = 1;
+    int q, N = 0;
+    cin >> q;
+    vector<pair<int, int>> piden(q);
+    for (auto& [n, k] : piden) {
+        cin >> n >> k;
+        N = max(N, n);                      // hasta qué factorial hace falta
+    }
+    vector<long long> fact(N + 1, 1), inv(N + 1);
     for (int i = 1; i <= N; i++) fact[i] = fact[i - 1] * i % MOD;
     inv[N] = potencia(fact[N], MOD - 2);
     for (int i = N; i > 0; i--) inv[i - 1] = inv[i] * i % MOD;
-    int q;
-    cin >> q;
-    while (q--) {
-        int n, k;
-        cin >> n >> k;
+    for (auto [n, k] : piden)
         cout << fact[n] * inv[k] % MOD * inv[n - k] % MOD << "\n";
-    }
 }

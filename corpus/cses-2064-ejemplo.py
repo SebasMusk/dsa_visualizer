@@ -6,20 +6,21 @@ tema: combinatoria
 nivel: 2
 autor: ejemplo
 vistas:
-  c: lista  # 1d cuenta list
+  fact: lista  # 1d list seguidos
 entrada: |
   10
 salida: |
   42
 ---"""
-# c[n]: el primer paréntesis se cierra dejando i parejas dentro y n - 1 - i detrás. Se prueban todos los i.
+# De todas las maneras de colocar m «(» y m «)», vale una de cada m + 1: los números de Catalan, (2m)! / (m! · (m + 1)!).
+# Dividir con módulo es multiplicar por el inverso, que sale con una potencia.
+MOD = 10 ** 9 + 7
 n = int(input())
+fact = [1] * (n + 2)
+for i in range(2, n + 2):
+    fact[i] = fact[i - 1] * i % MOD
+m = n // 2
 if n % 2:
     print(0)
 else:
-    m = n // 2
-    c = [1] + [0] * m
-    for k in range(1, m + 1):
-        for i in range(k):
-            c[k] += c[i] * c[k - 1 - i]
-    print(c[m] % (10 ** 9 + 7))
+    print(fact[n] * pow(fact[m] * fact[m + 1], MOD - 2, MOD) % MOD)

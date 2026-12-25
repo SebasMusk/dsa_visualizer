@@ -37,7 +37,7 @@ int main() {
     cin >> n >> t;
     k.resize(n);
     for (ll& x : k) cin >> x;
-    ll lo = 0, hi = 100, ans = -1;              // en el juez, hasta 10^18
+    ll lo = 0, hi = t * *min_element(k.begin(), k.end()), ans = -1;      // como mucho, lo que tarda la más rápida ella sola
     while (lo <= hi) {
         ll mid = (lo + hi) / 2;
         if (llega(mid)) {

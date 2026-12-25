@@ -27,7 +27,7 @@ using namespace std;
 int main() {
     int n, q;
     cin >> n >> q;
-    const int LOG = 4;                          // en el juez, 18
+    int LOG = __lg(n) + 1;                      // más de n niveles no hay
     vector<vector<int>> arriba(LOG, vector<int>(n + 1));
     for (int u = 2; u <= n; u++) cin >> arriba[0][u];
     for (int j = 1; j < LOG; j++)

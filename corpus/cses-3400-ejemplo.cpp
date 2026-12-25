@@ -6,6 +6,7 @@ tema: combinatoria
 nivel: 3
 autor: ejemplo
 vistas:
+  piden: rejilla  # 2d list
   dp: rejilla  # 2d dos_indices list
   c: rejilla  # 2d dos_indices list
 entrada: |
@@ -23,24 +24,24 @@ salida: |
 #include <bits/stdc++.h>
 using namespace std;
 
-const int MOD = 1e9 + 7, N = 8;                 // en el juez, 5000
-long long dp[N + 1][N + 1], c[N + 1][N + 1];
+const long long MOD = 1e9 + 7;
 
 int main() {
+    int t, N = 1;
+    cin >> t;
+    vector<array<int, 3>> piden(t);
+    for (auto& [n, a, b] : piden) cin >> n >> a >> b, N = max(N, n);
+    vector<vector<int>> dp(N + 1, vector<int>(N + 1)), c = dp;      // c: el triángulo de Pascal
     dp[0][0] = 1;
     for (int m = 2; m <= N; m++)
         for (int a = 1; a < m; a++)
-            dp[m][a] = (a * dp[m - 1][a] + (m - a) * dp[m - 1][a - 1] + (m - 1) * dp[m - 2][a - 1]) % MOD;
+            dp[m][a] = (1LL * a * dp[m - 1][a] + 1LL * (m - a) * dp[m - 1][a - 1] + (m - 1LL) * dp[m - 2][a - 1]) % MOD;
     for (int i = 0; i <= N; i++) {
         c[i][0] = 1;
         for (int j = 1; j <= i; j++) c[i][j] = (c[i - 1][j - 1] + c[i - 1][j]) % MOD;
     }
-    int t;
-    cin >> t;
-    while (t--) {
-        int n, a, b;
-        cin >> n >> a >> b;
-        long long res = a + b <= n ? c[n][a + b] * dp[a + b][a] % MOD : 0;
+    for (auto [n, a, b] : piden) {
+        long long res = a + b <= n ? 1LL * c[n][a + b] * dp[a + b][a] % MOD : 0;
         for (int i = 1; i <= n; i++) res = res * i % MOD;
         cout << res << "\n";
     }

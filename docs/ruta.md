@@ -262,14 +262,15 @@ En el libro: capítulos 21 y 23.
 1. [Máximo común divisor: Euclides](../corpus/maximo-comun-divisor-euclides-ejemplo.cpp). El algoritmo de Euclides.
 2. [Descomponer en factores primos](../corpus/descomponer-en-factores-primos-ejemplo.cpp). Basta con probar hasta la raíz.
 3. [La criba de Eratóstenes](../corpus/la-criba-de-eratostenes-ejemplo.py). Todos los primos hasta n de una vez.
-4. [Cuántos divisores tiene](../corpus/cses-1713-ejemplo.py). Los divisores van por parejas.
-5. [Potencia rápida](../corpus/cses-1095-ejemplo.cpp). Elevar a un número enorme en pocos pasos.
-6. [Inversos: dividir con módulo](../corpus/inversos-dividir-con-modulo-ejemplo.cpp). Dividir con restos.
-7. [Euclides extendido](../corpus/euclides-extendido-ejemplo.py). De dónde sale un inverso.
-8. [Teorema chino del resto](../corpus/teorema-chino-del-resto-ejemplo.py). Un número a partir de sus restos.
-9. [Fibonacci gigante: potencias de matrices](../corpus/cses-1722-ejemplo.cpp). Potencias de una matriz.
-10. [¿Es primo? Miller-Rabin](../corpus/es-primo-miller-rabin-ejemplo.py). Saber si un número enorme es primo.
-11. [Multiplicar polinomios: NTT](../corpus/cses-2111-ejemplo.cpp). Multiplicar polinomios deprisa.
+4. [Los divisores de un número, por parejas](../corpus/los-divisores-de-un-numero-por-parejas-ejemplo.py). Basta con mirar hasta la raíz.
+5. [Cuántos divisores tiene](../corpus/cses-1713-ejemplo.cpp). Los de muchos números a la vez, como en la criba.
+6. [Potencia rápida](../corpus/cses-1095-ejemplo.cpp). Elevar a un número enorme en pocos pasos.
+7. [Inversos: dividir con módulo](../corpus/inversos-dividir-con-modulo-ejemplo.cpp). Dividir con restos.
+8. [Euclides extendido](../corpus/euclides-extendido-ejemplo.py). De dónde sale un inverso.
+9. [Teorema chino del resto](../corpus/teorema-chino-del-resto-ejemplo.py). Un número a partir de sus restos.
+10. [Fibonacci gigante: potencias de matrices](../corpus/cses-1722-ejemplo.cpp). Potencias de una matriz.
+11. [¿Es primo? Miller-Rabin](../corpus/es-primo-miller-rabin-ejemplo.py). Saber si un número enorme es primo.
+12. [Multiplicar polinomios: NTT](../corpus/cses-2111-ejemplo.cpp). Multiplicar polinomios deprisa.
 
 ## Combinatoria, probabilidad y juegos
 
@@ -282,13 +283,14 @@ En el libro: capítulos 22, 24 y 25.
 1. [El triángulo de Pascal](../corpus/el-triangulo-de-pascal-ejemplo.py). De cuántas maneras se eligen k entre n.
 2. [Números combinatorios con factoriales](../corpus/cses-1079-ejemplo.cpp). Lo mismo con números grandes.
 3. [Repartir manzanas: estrellas y barras](../corpus/cses-1716-ejemplo.cpp). Repartir cosas iguales.
-4. [Cuántos paréntesis correctos: Catalan](../corpus/cses-2064-ejemplo.py). Paréntesis, árboles y muchas otras cosas que se cuentan igual.
-5. [Nadie se lleva su regalo: desarreglos](../corpus/cses-1717-ejemplo.py). Contar a partir de casos más pequeños.
-6. [Probabilidad de que n dados sumen entre a y b](../corpus/cses-1725-ejemplo.py). Probabilidades con una tabla.
-7. [Quién gana con estos movimientos](../corpus/cses-1729-ejemplo.cpp). Qué posiciones se ganan y cuáles se pierden.
-8. [El juego del Nim](../corpus/cses-1730-ejemplo.cpp). El Nim y el XOR.
-9. [El juego de Grundy: partir montones](../corpus/cses-2207-ejemplo.cpp). Ponerle un número a cada juego.
-10. [Collares distintos: Burnside](../corpus/cses-2209-ejemplo.py). Contar lo que es igual si se gira.
+4. [De cuántas formas se parte un polígono en triángulos](../corpus/de-cuantas-formas-se-parte-un-poligono-en-triangulos-ejemplo.py). Los números de Catalan, uno a partir de los anteriores.
+5. [Cuántos paréntesis correctos: Catalan](../corpus/cses-2064-ejemplo.py). Paréntesis, árboles y muchas otras cosas que se cuentan igual.
+6. [Nadie se lleva su regalo: desarreglos](../corpus/cses-1717-ejemplo.py). Contar a partir de casos más pequeños.
+7. [Probabilidad de que n dados sumen entre a y b](../corpus/cses-1725-ejemplo.py). Probabilidades con una tabla.
+8. [Quién gana con estos movimientos](../corpus/cses-1729-ejemplo.cpp). Qué posiciones se ganan y cuáles se pierden.
+9. [El juego del Nim](../corpus/cses-1730-ejemplo.cpp). El Nim y el XOR.
+10. [El juego de Grundy: partir montones](../corpus/cses-2207-ejemplo.cpp). Ponerle un número a cada juego.
+11. [Collares distintos: Burnside](../corpus/cses-2209-ejemplo.py). Contar lo que es igual si se gira.
 
 ## Cadenas
 

@@ -6,6 +6,8 @@ tema: rangos
 nivel: 2
 autor: ejemplo
 vistas:
+  pelis: lista  # 2d parejas tuple_list
+  ratos: lista  # 2d parejas tuple_list
   salto: rejilla  # 2d dos_indices list
 entrada: |
   5 3
@@ -27,24 +29,20 @@ salida: |
 #include <bits/stdc++.h>
 using namespace std;
 
-const int MAX = 16, LOG = 4;                    // en el juez, 10^6 y 18
-int salto[LOG][MAX + 2];
-
 int main() {
-    int n, q;
+    int n, q, fin = 0;
     cin >> n >> q;
-    for (int t = 0; t <= MAX + 1; t++) salto[0][t] = MAX + 1;
-    while (n--) {
-        int a, b;
-        cin >> a >> b;
-        salto[0][a] = min(salto[0][a], b);
-    }
-    for (int t = MAX; t >= 0; t--) salto[0][t] = min(salto[0][t], salto[0][t + 1]);
+    vector<pair<int, int>> pelis(n), ratos(q);
+    for (auto& [a, b] : pelis) cin >> a >> b, fin = max(fin, b);
+    for (auto& [a, b] : ratos) cin >> a >> b, fin = max(fin, b);
+    int LOG = __lg(n) + 1;
+    vector<vector<int>> salto(LOG, vector<int>(fin + 2, fin + 1));      // fin + 1: ya no hay más
+    for (auto [a, b] : pelis) salto[0][a] = min(salto[0][a], b);
+    for (int t = fin; t >= 0; t--) salto[0][t] = min(salto[0][t], salto[0][t + 1]);
     for (int k = 1; k < LOG; k++)
-        for (int t = 0; t <= MAX + 1; t++) salto[k][t] = salto[k - 1][salto[k - 1][t]];
-    while (q--) {
-        int a, b, vistas = 0;
-        cin >> a >> b;
+        for (int t = 0; t <= fin + 1; t++) salto[k][t] = salto[k - 1][salto[k - 1][t]];
+    for (auto [a, b] : ratos) {
+        int vistas = 0;
         for (int k = LOG - 1; k >= 0; k--)
             if (salto[k][a] <= b) {
                 a = salto[k][a];

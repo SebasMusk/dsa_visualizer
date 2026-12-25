@@ -7,6 +7,7 @@ nivel: 3
 autor: ejemplo
 vistas:
   trie: trie  # crea_nodo crece salta2 structs
+  pide: lista  # 2d tuple_list
 entrada: |
   6
   + 9
@@ -25,7 +26,7 @@ salida: |
 #include <bits/stdc++.h>
 using namespace std;
 
-const int BITS = 4;                             // en el juez, 30
+int bits = 1;                                   // los del número más grande
 
 struct Nodo {
     int hijo[2] = {0, 0}, cuantos = 0;
@@ -34,7 +35,7 @@ vector<Nodo> trie(1);
 
 void cambia(int x, int suma) {
     int u = 0;
-    for (int b = BITS - 1; b >= 0; b--) {
+    for (int b = bits - 1; b >= 0; b--) {
         int i = x >> b & 1;
         if (!trie[u].hijo[i]) {
             trie[u].hijo[i] = trie.size();
@@ -47,7 +48,7 @@ void cambia(int x, int suma) {
 
 int mayor(int x) {
     int u = 0, res = 0;
-    for (int b = BITS - 1; b >= 0; b--) {
+    for (int b = bits - 1; b >= 0; b--) {
         int i = x >> b & 1, otro = trie[u].hijo[!i];
         if (otro && trie[otro].cuantos > 0) {
             res += 1 << b;
@@ -62,11 +63,13 @@ int mayor(int x) {
 int main() {
     int q;
     cin >> q;
-    cambia(0, 1);                               // el 0 está siempre
-    while (q--) {
-        char que;
-        int x;
+    vector<pair<char, int>> pide(q);
+    for (auto& [que, x] : pide) {
         cin >> que >> x;
+        while (x >> bits) bits++;
+    }
+    cambia(0, 1);                               // el 0 está siempre
+    for (auto [que, x] : pide) {
         if (que == '+') cambia(x, 1);
         if (que == '-') cambia(x, -1);
         if (que == '?') cout << mayor(x) << "\n";

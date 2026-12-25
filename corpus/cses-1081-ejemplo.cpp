@@ -6,6 +6,7 @@ tema: numeros
 nivel: 2
 autor: ejemplo
 vistas:
+  a: lista  # 1d list
   veces: lista  # 1d cuenta list
 entrada: |
   5
@@ -21,15 +22,14 @@ using namespace std;
 int main() {
     int n;
     cin >> n;
-    vector<int> veces(21);                  // números hasta 20; en el juez, hasta 10^6
-    for (int i = 0; i < n; i++) {
-        int x;
-        cin >> x;
-        veces[x]++;
-    }
-    for (int d = 20; d >= 1; d--) {
+    vector<int> a(n);
+    for (int& x : a) cin >> x;
+    int mayor = *max_element(a.begin(), a.end());
+    vector<int> veces(mayor + 1);
+    for (int x : a) veces[x]++;
+    for (int d = mayor; d >= 1; d--) {
         int multiplos = 0;
-        for (int m = d; m <= 20; m += d) multiplos += veces[m];
+        for (int m = d; m <= mayor; m += d) multiplos += veces[m];
         if (multiplos >= 2) {
             cout << d << "\n";
             break;

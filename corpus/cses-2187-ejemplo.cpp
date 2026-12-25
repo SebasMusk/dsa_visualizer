@@ -6,8 +6,8 @@ tema: combinatoria
 nivel: 3
 autor: ejemplo
 vistas:
-  c: rejilla  # 2d dos_indices list
   s: texto  # str texto
+  fact: lista  # 1d list
 entrada: |
   8
   (()(
@@ -20,17 +20,21 @@ salida: |
 using namespace std;
 
 const long long MOD = 1e9 + 7;
-const int N = 20;                               // en el juez, 10^6
-long long c[N + 1][N + 1];                      // allí, con factoriales e inversos
+
+long long potencia(long long a, long long b) {
+    long long r = 1;
+    for (; b > 0; b /= 2, a = a * a % MOD)
+        if (b % 2) r = r * a % MOD;
+    return r;
+}
 
 int main() {
-    for (int i = 0; i <= N; i++) {
-        c[i][0] = 1;
-        for (int j = 1; j <= i; j++) c[i][j] = (c[i - 1][j - 1] + c[i - 1][j]) % MOD;
-    }
     int n;
     string s;
     cin >> n >> s;
+    vector<long long> fact(n + 1, 1);
+    for (int i = 1; i <= n; i++) fact[i] = fact[i - 1] * i % MOD;
+    auto c = [&](int a, int b) { return b < 0 ? 0 : fact[a] * potencia(fact[b] * fact[a - b] % MOD, MOD - 2) % MOD; };
     int abre = 0;
     for (char x : s) {
         abre += x == '(' ? 1 : -1;
@@ -38,5 +42,5 @@ int main() {
     }
     int k = n - s.size(), faltan = (k - abre) / 2;      // cuántos hay que abrir todavía
     if (n % 2 || abre < 0 || k < abre) cout << 0 << "\n";
-    else cout << (c[k][faltan] - (faltan ? c[k][faltan - 1] : 0) + MOD) % MOD << "\n";
+    else cout << (c(k, faltan) - c(k, faltan - 1) + MOD) % MOD << "\n";
 }

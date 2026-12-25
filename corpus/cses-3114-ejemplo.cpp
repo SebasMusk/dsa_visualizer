@@ -33,12 +33,10 @@ salida: |
 #include <bits/stdc++.h>
 using namespace std;
 
-const int LOG = 4;                              // en el juez, 18
-
-int n, q;
+int n, q, LOG;
 vector<vector<int>> ady;
 vector<int> hondo, cerca;
-int sube[LOG][16], minimo[LOG][16];             // allí, 200001 nodos. minimo[k][u]: de u a su antepasado 2^k, sin contarlo a él
+vector<vector<int>> sube, minimo;               // minimo[k][u]: de u a su antepasado 2^k, sin contarlo a él
 
 void dfs(int u, int padre) {
     sube[0][u] = padre;
@@ -57,9 +55,12 @@ void dfs(int u, int padre) {
 
 int main() {
     cin >> n >> q;
+    LOG = __lg(n) + 1;
     ady.resize(n + 1);
     hondo.resize(n + 1);
     cerca.assign(n + 1, -1);
+    sube.assign(LOG, vector<int>(n + 1));
+    minimo.assign(LOG, vector<int>(n + 1, INT_MAX));
     queue<int> cola;
     for (int u = 1; u <= n; u++) {
         int c;
@@ -77,7 +78,6 @@ int main() {
         cola.pop();
         for (int v : ady[u]) if (cerca[v] < 0) cerca[v] = cerca[u] + 1, cola.push(v);
     }
-    for (int k = 0; k < LOG; k++) minimo[k][0] = INT_MAX;
     dfs(1, 0);
     while (q--) {
         int a, b, mejor = INT_MAX;

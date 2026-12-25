@@ -24,12 +24,12 @@ salida: |
 #include <bits/stdc++.h>
 using namespace std;
 
-const int LOG = 4;                              // en el juez, 18: 2^18 pasa de 200000
-int up[200005][LOG], prof[200005];
-
 int main() {
     int n, q;
     cin >> n >> q;
+    int LOG = __lg(n) + 1;                      // más de n niveles no hay
+    vector<vector<int>> up(n + 1, vector<int>(LOG));
+    vector<int> prof(n + 1);
     up[1][0] = 1;
     for (int v = 2; v <= n; v++) {
         cin >> up[v][0];

@@ -23,8 +23,7 @@ salida: |
 using namespace std;
 
 const long long MOD = 1e9 + 7;
-const int N = 10;                               // en el juez, 2·10^6
-long long fact[N + 1], inv[N + 1];
+vector<long long> fact, inv;                    // los factoriales y sus inversos
 
 long long potencia(long long a, long long b) {
     long long r = 1;
@@ -39,12 +38,13 @@ long long caminos(pair<int, int> a, pair<int, int> b) {
 }
 
 int main() {
-    fact[0] = 1;
-    for (int i = 1; i <= N; i++) fact[i] = fact[i - 1] * i % MOD;
-    inv[N] = potencia(fact[N], MOD - 2);
-    for (int i = N; i > 0; i--) inv[i - 1] = inv[i] * i % MOD;
     int n, m;
     cin >> n >> m;
+    fact.assign(2 * n, 1);
+    inv.resize(2 * n);
+    for (int i = 1; i < 2 * n; i++) fact[i] = fact[i - 1] * i % MOD;
+    inv[2 * n - 1] = potencia(fact[2 * n - 1], MOD - 2);
+    for (int i = 2 * n - 1; i > 0; i--) inv[i - 1] = inv[i] * i % MOD;
     vector<pair<int, int>> trampas(m);
     for (auto& [y, x] : trampas) cin >> y >> x;
     trampas.push_back({n, n});

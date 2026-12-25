@@ -25,11 +25,11 @@ int main() {
     for (auto& p : primo) cin >> p;
     long long total = 0;
     for (int grupo = 1; grupo < (1 << k); grupo++) {
-        long long producto = 1;
+        long long quedan = n;                               // n / (el producto de los del grupo), dividiendo por uno cada vez: así no se desborda
         for (int i = 0; i < k; i++)
-            if (grupo >> i & 1) producto *= primo[i];       // en el juez hay que parar si pasa de n
-        if (__builtin_popcount(grupo) % 2) total += n / producto;
-        else total -= n / producto;
+            if (grupo >> i & 1) quedan /= primo[i];
+        if (__builtin_popcount(grupo) % 2) total += quedan;
+        else total -= quedan;
     }
     cout << total << "\n";
 }

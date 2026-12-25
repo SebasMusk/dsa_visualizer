@@ -6,6 +6,7 @@ tema: geometria
 nivel: 3
 autor: ejemplo
 vistas:
+  pide: rejilla  # 2d list
 entrada: |
   6
   1 1 0 0 7
@@ -34,8 +35,6 @@ struct Nodo {
     Nodo *izq = nullptr, *der = nullptr;
 };
 
-const int MAX = 15;                             // en el juez, 10^5
-
 void pon(Nodo*& t, Recta r, int a, int b, int l, int d) {
     if (b < l || d < a) return;
     if (!t) t = new Nodo;
@@ -53,28 +52,28 @@ void pon(Nodo*& t, Recta r, int a, int b, int l, int d) {
 
 int main() {
     Nodo* raiz = nullptr;
-    int n;
+    int n, fin = 0;                             // fin: la x más grande por la que se pregunta
     cin >> n;
-    while (n--) {
-        int que;
-        cin >> que;
+    vector<array<int, 5>> pide(n);
+    for (auto& [que, a, b, l, d] : pide) {
+        cin >> que >> a;
+        if (que == 1) cin >> b >> l >> d;
+        else fin = max(fin, a);
+    }
+    for (auto [que, a, b, l, d] : pide) {
         if (que == 1) {
-            Recta r;
-            int a, b;
-            cin >> r.a >> r.b >> a >> b;
-            pon(raiz, r, a, b, 0, MAX);
-        } else {
-            int x, l = 0, d = MAX;
-            cin >> x;
-            long long mejor = LLONG_MIN;
-            for (Nodo* t = raiz; t;) {
-                mejor = max(mejor, t->r.en(x));
-                int m = (l + d) / 2;
-                if (x <= m) t = t->izq, d = m;
-                else t = t->der, l = m + 1;
-            }
-            if (mejor == LLONG_MIN) cout << "NO\n";
-            else cout << mejor << "\n";
+            pon(raiz, {a, b}, l, d, 0, fin);
+            continue;
         }
+        long long mejor = LLONG_MIN;
+        int izq = 0, der = fin;
+        for (Nodo* t = raiz; t;) {
+            mejor = max(mejor, t->r.en(a));
+            int m = (izq + der) / 2;
+            if (a <= m) t = t->izq, der = m;
+            else t = t->der, izq = m + 1;
+        }
+        if (mejor == LLONG_MIN) cout << "NO\n";
+        else cout << mejor << "\n";
     }
 }

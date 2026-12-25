@@ -6,7 +6,9 @@ tema: rangos
 nivel: 3
 autor: ejemplo
 vistas:
-  raiz: lista  # 1d list
+  x[]: lista  # 1d list
+  raiz: lista  # 1d list seguidos
+  orden: lista  # 1d list
 entrada: |
   5 3
   2 9 1 2 7
@@ -29,47 +31,50 @@ struct Nodo {
     long long suma = 0;
 };
 
-const int MAX = 16;                             // en el juez, 10^9
 vector<Nodo> t(1);
 
-int pon(int antes, int l, int r, int x) {       // una copia del camino hasta x
+int pon(int antes, int l, int r, int i, int x) {      // una copia del camino hasta la hoja i
     int p = t.size();
     t.push_back(t[antes]);
     t[p].suma += x;
     if (l == r) return p;
     int m = (l + r) / 2;
-    if (x <= m) {
-        int h = pon(t[antes].izq, l, m, x);
+    if (i <= m) {
+        int h = pon(t[antes].izq, l, m, i, x);
         t[p].izq = h;
     } else {
-        int h = pon(t[antes].der, m + 1, r, x);
+        int h = pon(t[antes].der, m + 1, r, i, x);
         t[p].der = h;
     }
     return p;
 }
 
-long long hasta(int a, int b, int l, int r, long long x) {      // lo que suman los de hasta x en la versión b y no en la a
-    if (x < l) return 0;
-    if (r <= x) return t[b].suma - t[a].suma;
+long long hasta(int a, int b, int l, int r, int i) {      // lo que suman los i valores más pequeños en la versión b y no en la a
+    if (i < l) return 0;
+    if (r <= i) return t[b].suma - t[a].suma;
     int m = (l + r) / 2;
-    return hasta(t[a].izq, t[b].izq, l, m, x) + hasta(t[a].der, t[b].der, m + 1, r, x);
+    return hasta(t[a].izq, t[b].izq, l, m, i) + hasta(t[a].der, t[b].der, m + 1, r, i);
 }
 
 int main() {
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
     int n, q;
     cin >> n >> q;
-    vector<int> raiz(n + 1);
-    for (int i = 1; i <= n; i++) {
-        int x;
-        cin >> x;
-        raiz[i] = pon(raiz[i - 1], 1, MAX, x);
-    }
+    vector<int> x(n), raiz(n + 1);
+    for (int& v : x) cin >> v;
+    vector<int> orden = x;                      // los valores, numerados de menor a mayor
+    sort(orden.begin(), orden.end());
+    orden.erase(unique(orden.begin(), orden.end()), orden.end());
+    int N = orden.size();
+    auto numero = [&](long long v) { return int(upper_bound(orden.begin(), orden.end(), v) - orden.begin()); };
+    for (int i = 0; i < n; i++) raiz[i + 1] = pon(raiz[i], 1, N, numero(x[i]), x[i]);
     while (q--) {
         int a, b;
         cin >> a >> b;
         long long s = 0;
         while (true) {
-            long long nueva = hasta(raiz[a - 1], raiz[b], 1, MAX, s + 1);
+            long long nueva = hasta(raiz[a - 1], raiz[b], 1, N, numero(s + 1));
             if (nueva == s) break;
             s = nueva;
         }

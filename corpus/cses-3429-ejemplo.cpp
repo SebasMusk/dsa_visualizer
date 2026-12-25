@@ -7,6 +7,7 @@ nivel: 3
 autor: ejemplo
 vistas:
   t: segmentos  # hijos1 intercambia rectas structs
+  pide: rejilla  # 2d list
 entrada: |
   6
   1 1 0
@@ -30,8 +31,7 @@ struct Recta {
     long long en(long long x) const { return a * x + b; }
 };
 
-const int MAX = 15;                             // en el juez, 10^5
-vector<Recta> t(4 * (MAX + 1));
+vector<Recta> t;
 
 void pon(Recta r, int p, int izq, int der) {
     int medio = (izq + der) / 2;
@@ -51,17 +51,15 @@ long long mayor(int x, int p, int izq, int der) {
 int main() {
     int n;
     cin >> n;
-    while (n--) {
-        int que;
-        cin >> que;
-        if (que == 1) {
-            Recta r;
-            cin >> r.a >> r.b;
-            pon(r, 1, 0, MAX);
-        } else {
-            int x;
-            cin >> x;
-            cout << mayor(x, 1, 0, MAX) << "\n";
-        }
+    vector<array<long long, 3>> pide(n);
+    long long fin = 0;                          // la x más grande por la que se pregunta
+    for (auto& [que, a, b] : pide) {
+        cin >> que >> a;
+        if (que == 1) cin >> b;
+        else fin = max(fin, a);
     }
+    t.resize(4 * (fin + 1));
+    for (auto [que, a, b] : pide)
+        if (que == 1) pon({a, b}, 1, 0, fin);
+        else cout << mayor(a, 1, 0, fin) << "\n";
 }

@@ -24,12 +24,13 @@ salida: |
 using namespace std;
 
 int main() {
-    const int B = 4;                        // números de 0 a 15; en el juez, 20
     int n;
     cin >> n;
-    vector<int> a(n), dentro(1 << B), contiene(1 << B);
-    for (int& x : a) {
-        cin >> x;
+    vector<int> a(n);
+    for (int& x : a) cin >> x;
+    int B = __lg(*max_element(a.begin(), a.end())) + 1;      // cuántos bits hacen falta
+    vector<int> dentro(1 << B), contiene(1 << B);
+    for (int x : a) {
         dentro[x]++;
         contiene[x]++;
     }
