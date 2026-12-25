@@ -91,6 +91,12 @@ def guardado(clave: Sequence[object], hace: Callable[[Path], None], vale: Callab
 
 
 # ── Para compilar ─────────────────────────────────────────────────────────────
+# Con C++20, clang intenta hacer ya al compilar un «vector<int> g[200005];» global, casilla a casilla: más de un segundo para nada. Con esto se
+# rinde antes. A los programas que de verdad calculan mucho al compilar, con constexpr, hay que quitárselo.
+POCAS_CUENTAS = "-fconstexpr-steps=20000"
+SE_RINDE = "maximum step limit"                           # lo que dice cuando no le basta
+
+
 class Compilador:
     """clang++ o g++, con las cabeceras ya compiladas: `flags` y `objeto` son lo que hay que pasarle."""
 

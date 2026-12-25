@@ -19,7 +19,7 @@ from clang.cindex import CursorKind as K
 from clang.cindex import TypeKind as TK
 
 from .arreglos import _TEXTO
-from .cabeceras import AQUI, base_de_libclang, taller
+from .cabeceras import AQUI, POCAS_CUENTAS, SE_RINDE, base_de_libclang, taller
 
 
 def _tolera(clase, otro) -> None:
@@ -106,6 +106,7 @@ class Instrumentador:
         self.index = ci.Index.create()
         self.tu = None
         self.mios: Optional[List[Any]] = None            # ver propios
+        self.a_fondo: List[str] = []                     # las líneas de lo que se calcula al compilar, si es mucho (ver POCAS_CUENTAS)
         self.ruta = str((donde or taller()) / "main.cpp")
         base = base_de_libclang(self.index, args)
         self.args = ["-x", "c++", *(base or ["-include", "viejo.hpp"]), *args, *previo]
@@ -116,14 +117,19 @@ class Instrumentador:
     def analizar(self, src: str):
         archivos = [(self.ruta, src)]
         self.mios = None
+        if self.a_fondo and self.a_fondo != re.findall(r".*\bconst(?:expr|eval|init)\b.*", src):
+            self.a_fondo, self.tu = [], None
         if self.tu is None:
             Path(self.ruta).write_text(src, encoding="utf-8")            # libclang solo reutiliza las cabeceras si el archivo existe en disco
-            self.tu = self.index.parse(self.ruta, self.args, unsaved_files=archivos, options=self.opciones)
+            self.tu = self.index.parse(self.ruta, self.args if self.a_fondo else [*self.args, POCAS_CUENTAS], unsaved_files=archivos, options=self.opciones)
         else:
             self.tu.reparse(unsaved_files=archivos, options=self.opciones)
         errores = [d for d in self.tu.diagnostics if d.severity >= ci.Diagnostic.Error]
         if not errores:
             return self.tu
+        if not self.a_fondo and any(SE_RINDE in n.spelling for d in errores for n in d.children):
+            self.a_fondo, self.tu = re.findall(r".*\bconst(?:expr|eval|init)\b.*", src) or [""], None
+            return self.analizar(src)
         e = self._error(errores)
         if any(d.severity == ci.Diagnostic.Fatal for d in errores):      # libclang no se recupera: el programa siguiente saldría mal también
             self.tu = None

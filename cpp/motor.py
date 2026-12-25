@@ -14,7 +14,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import clang.cindex as ci
 
@@ -27,7 +27,7 @@ from vistas.hechos import Uso, sin_fallar
 from vistas.recorte import CABEN, Lista
 
 from .arreglos import SUFIJO, arregla
-from .cabeceras import AQUI, Compilador, taller
+from .cabeceras import AQUI, POCAS_CUENTAS, SE_RINDE, Compilador, taller
 from .instrumentar import ErrorDeCompilacion, Instrumentador
 
 MAX_SALIDA = 200_000
@@ -247,8 +247,7 @@ class Motor:
         src, exe = self.dir / "main.cpp", self.dir / "programa"
         src.write_text(codigo, encoding="utf-8")
         def compila():
-            return subprocess.run([self.cxx, *self.con.flags, str(src), str(self.con.objeto), *self.enlaza, "-o", str(exe)], capture_output=True, text=True, cwd=self.dir,
-                                  env={**os.environ, "LC_ALL": "C"})                       # g++ traduce sus mensajes al idioma del sistema
+            return self._compilador([*self.con.flags, str(src), str(self.con.objeto), *self.enlaza, "-o", str(exe)])
         r = compila()
         if r.returncode and ("main.cpp:" not in r.stderr or not self.con.objeto.exists()):   # no es cosa del programa: han borrado la caché, o el sistema se ha actualizado
             self.con.prepara()
@@ -256,6 +255,13 @@ class Motor:
         if r.returncode:
             raise primer_error(r.stderr) or _falta_escribir(r.stderr, codigo) or ErrorDeCompilacion(0, "el compilador no puede con él: " + (r.stderr.strip()[-200:] or "no dice por qué"))
         return exe
+
+    def _compilador(self, opciones: Sequence[str]) -> "subprocess.CompletedProcess[str]":
+        for deprisa in ([POCAS_CUENTAS], []) if self.con.es_clang else ([],):
+            r = subprocess.run([self.cxx, *deprisa, *opciones], capture_output=True, text=True, cwd=self.dir, env={**os.environ, "LC_ALL": "C"})      # g++ traduce sus mensajes al idioma del sistema
+            if not r.returncode or SE_RINDE not in r.stderr:
+                break
+        return r
 
     def ejecutar(self, exe: Path, entrada: str, max_pasos: int, limite: float, charla: Optional[Charla] = None, corta: Optional[Dict[str, str]] = None) -> Tuple[List[Dict[str, Any]], str, str, int]:
         traza, sale = self.dir / "traza.jsonl", self.dir / "salida.txt"
@@ -387,7 +393,7 @@ class Motor:
                 self.rapido = ""
                 src.write_text(entero, encoding="utf-8")
                 opciones = [x for x in self.extra if "HARDENING" not in x]
-                r = subprocess.run([self.cxx, "-O2", "-w", f"-std={self.std}", *opciones, str(src), *self.enlaza, "-o", str(exe)], capture_output=True, text=True, cwd=self.dir, env={**os.environ, "LC_ALL": "C"})
+                r = self._compilador(["-O2", "-w", f"-std={self.std}", *opciones, str(src), *self.enlaza, "-o", str(exe)])
                 if r.returncode:
                     raise primer_error(r.stderr.replace("rapido.cpp", "main.cpp")) or ErrorDeCompilacion(0, r.stderr.strip()[-200:] or "el compilador no puede con él")
                 self.rapido = entero
