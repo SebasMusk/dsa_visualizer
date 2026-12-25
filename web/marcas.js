@@ -215,13 +215,14 @@ function nuevos(ahora, antes) {               // posiciones de `ahora` que no es
   ahora.forEach((x, i) => { const k = JSON.stringify(x), c = cuenta.get(k) || 0; if (c) cuenta.set(k, c - 1); else res.push(i); });
   return res;
 }
+const deClaves = ({tipo, valor}) => tipo === 'mapa' || tipo === 'cubetas' && !Array.isArray(valor);      // lo que se señala son claves, no posiciones
 function cambios(hl, panel, v, antes, inf, dibujo) {
-  if (dibujo.indices) {
+  if (dibujo.indices && !deClaves(panel)) {
     const a = Array.from(v), b = Array.from(antes);
     const corto = Math.min(a.length, b.length), seguidas = a.length !== b.length && Array.from({length: corto}, (_, i) => i).some(i => !igual(a[i], b[i]));      // ha entrado o salido algo que no está al final
     if (panel.tipo === 'cola' || panel.tipo === 'prioridad' || inf.tipo === 'set' || seguidas) for (const i of nuevos(a, b)) pon(hl, 'updated', i);
     else a.forEach((x, i) => { if (i >= b.length || !igual(x, b[i])) pon(hl, 'updated', i); });
-  } else if (panel.tipo === 'mapa') { for (const [k, x] of Object.entries(v)) if (!(k in antes) || !igual(x, antes[k])) pon(hl, 'updated', k); }
+  } else if (deClaves(panel)) { for (const [k, x] of Object.entries(v)) if (!(k in antes) || !igual(x, antes[k])) pon(hl, 'updated', k); }
   else if (panel.tipo === 'rejilla' && antes.length === v.length) v.forEach((f, r) => Array.from(f).forEach((x, c) => { if (!antes[r] || !igual(x, antes[r][c])) pon(hl, 'updated', [r, c]); }));
 }
 
@@ -229,8 +230,8 @@ function cambios(hl, panel, v, antes, inf, dibujo) {
 function de(panel, p, antes, dibujo, pasos, infoDe) {
   const {nombre, tipo, valor: v} = panel, inf = infoDe(nombre), hl = JSON.parse(JSON.stringify(p.resalta[nombre] || {})), cambio = antes !== undefined && antes !== v;
   if (cambio) cambios(hl, panel, v, antes, inf, dibujo);
-  if (dibujo.indices) enLista(hl, v, inf, p, cambio, pasos);
-  else if (tipo === 'mapa') enMapa(hl, v, inf, p, cambio, pasos);
+  if (deClaves(panel)) enMapa(hl, v, inf, p, cambio, pasos);
+  else if (dibujo.indices) enLista(hl, v, inf, p, cambio, pasos);
   else if (tipo === 'rejilla') enRejilla(hl, v, nombre, inf, p, cambio, pasos, infoDe);
   else if (dibujo.nodos) {
     const claves = new Set(dibujo.nodos(v, inf, p.vars));

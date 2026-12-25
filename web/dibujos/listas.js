@@ -69,7 +69,7 @@ Visor.dibujo({id: 'cola', nombre: 'Cola', indices: true, vale: plana, alto,
 Visor.dibujo({id: 'prioridad', nombre: 'Cola de prioridad', indices: true, vale: (v, inf) => inf.tipo === 'heap' && plana(v), alto,
   pinta: (L, v, ctx) => pintaCeldas(L, v, {...ctx, hl: {...ctx.hl, current: [], labels: {}}}, {vacio: '[ vacía ]', cabeza: i => i ? ['', GRIS] : ['sale ya', RC.frontier]})});
 
-Visor.dibujo({id: 'mapa', nombre: 'Mapa', vale: v => v && typeof v === 'object' && !Array.isArray(v) && !('@' in v) && Object.values(v).every(esSimple),
+Visor.dibujo({id: 'mapa', nombre: 'Mapa', vale: v => v && typeof v === 'object' && !Array.isArray(v) && !('@' in v) && Object.values(v).every(x => esSimple(x) || Array.isArray(x) && x.length < 5 && x.every(esSimple)),
   alto: (v, W, inf) => { const k = Object.keys(v); return medidas(Object.values(v), W, inf, k.map(x => corta(x, 9))).filas * FILA; },
   pinta: (L, v, ctx) => pintaCeldas(L, Object.values(v), ctx, {claves: Object.keys(v), vacio: '{ vacío }', fondo: '#3b6ea5'})});
 

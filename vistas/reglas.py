@@ -60,7 +60,7 @@ def muestras(pasos: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
     res: Dict[str, Dict[str, Any]] = {}
     for p in pasos:
         for n, v in p.get("cambia", {}).items():
-            m = res.setdefault(n, {"forma": "suelta", "cambios": 0, "largo": 0, "enteros": True, "no_nodos": False, "parejas": False, "todos": False, "padres": False})
+            m = res.setdefault(n, {"forma": "suelta", "cambios": 0, "largo": 0, "enteros": True, "no_nodos": False, "parejas": False, "todos": False, "padres": False, "claves": False})
             f = forma(v)
             t = len(v) if isinstance(v, (list, dict, str)) else 0
             if f != "suelta" and (t >= m["largo"] or m["forma"] == "suelta"):
@@ -71,6 +71,8 @@ def muestras(pasos: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
                 m["no_nodos"] = True
             if f in ("2d", "structs"):
                 m["parejas"] = all((x if isinstance(x, list) else list(x.values())).__len__() == 2 and all(isinstance(y, (int, float)) and not isinstance(y, bool) for y in (x if isinstance(x, list) else x.values())) for x in v)
+            if f in ("mapa_listas", "mapa_hijos"):         # {1: [2, 3], 2: [1], 3: []}: lo que hay en las filas son otras claves
+                m["claves"] = all(str(y).lower() in v or str(y) in v for fila in v.values() for x in fila if x is not None for y in [x[0] if isinstance(x, list) and x else x])
             if f == "1d" and t > 2 and m["enteros"] and "¿?" not in v:             # ¿lleva cada posición a otra? (de 1 a n, o de 0 a n-1)
                 m["todos"] = all(1 <= x < t for x in v[1:]) and v[1:] != list(range(1, t)) or v[0] > 0 and all(0 <= x < t for x in v)
                 m["padres"] = -1 in v and all(-1 <= x < t for x in v) and sum(x >= 0 for x in v) > 1 and _acaban(v)
@@ -89,6 +91,8 @@ def senales(info: Dict[str, Any], uso: Optional[Uso], muestra: Dict[str, Any]) -
         s.add("no_enteros")
     if muestra["forma"] == "2d_desigual" and (muestra["no_nodos"] or "intercambia" in s and "vecinos" not in s or uso and not s & {"vecinos", "fila_crece", "recorre_fila", "bipartito", "matriz"}):
         s.add("no_nodos")                                 # lo que hay en sus filas no puede ser un vértice, o nadie lo usa como tal
+    if muestra["forma"] in ("mapa_listas", "mapa_hijos") and uso and not muestra["claves"] and not s & {"vecinos", "bipartito", "matriz"}:
+        s.add("grupos")                                   # nadie va de una clave a otra: cada una tiene sus datos, y ya está
     if muestra["parejas"]:
         s.add("parejas")                                  # cada elemento son dos números: puede ser un punto
     if muestra["todos"] and "salta" in s:
@@ -131,6 +135,8 @@ def regla(nombre: str, senal: Set[str]) -> Tuple[Optional[str], str]:
         for h in ("hijos1", "hijos0"):
             if h in s:
                 return ("monticulo" if "1d" in s and s & {"intercambia", "por_niveles"} else "segmentos"), h
+    if "grupos" in s:
+        return ("cubetas" if s & {"fila_crece", "recorre_fila", "crece"} else "mapa"), "grupos"
     if lista and "ordena_a_mano" in s and "no_enteros" not in s:
         return "barras", "ordena_a_mano"
     if s & {"2d", "2d_desigual"}:

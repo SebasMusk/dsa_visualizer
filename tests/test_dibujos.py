@@ -97,6 +97,20 @@ caso('flujo con números de arista', 'cpp',
      'int dfs(int u){ int r=1;\n for(int i:ady[u]) if(es[i].cap>0&&!niv[es[i].v]){\n niv[es[i].v]=1; es[i].cap--; es[i^1].cap++; r+=dfs(es[i].v); }\n return r; }\n'
      'int main(){ une(1,2,3); une(2,3,1); une(1,3,2); niv[1]=1; cout<<dfs(1); }',
      '', ady='grafo', es='tabla')
+caso('un mapa de listas no siempre es un grafo', 'python',
+     'grupos, donde, dist = {}, {}, {"a": (0, None)}\n'
+     'for i, s in enumerate(["eat", "tan", "tea"]):\n'
+     '    k = "".join(sorted(s))\n'
+     '    if k not in grupos:\n'
+     '        grupos[k] = []\n'
+     '        donde[k] = [i, i]\n'
+     '    grupos[k].append(s)\n'
+     '    donde[k][1] = i\n'
+     'for x, y, w in [("a", "b", 3), ("b", "c", 1)]:\n'
+     '    dist[y] = (dist[x][0] + w, x)\n'
+     'ady = {1: [2, 3], 2: [1], 3: [1]}\n'
+     'print(len(ady[1]))\n',
+     '', grupos='cubetas', donde='mapa', dist='mapa', ady='grafo')
 caso('vértices más allá de las filas usadas', 'cpp',
      'vector<int> g[50]; int h[50];\nvoid dfs(int u){ for(int v:g[u]){ h[v]=h[u]+1; dfs(v); } }\n'
      'int main(){ for(int i=2;i<=9;i++) g[i/2].push_back(i); dfs(1); cout<<h[9]; }',
@@ -188,6 +202,18 @@ class Dibujos(unittest.TestCase):
                 self.assertEqual((r["mal"], r["vistas"]["st"], r["choques"]), ([], "trie", 0))
                 self.assertEqual({e for e in r["redes"]["st"] if "…" not in e}, letras)
                 self.assertEqual({e for e in r["redes"]["st"] if "…" in e}, {"1>0 …", "2>0 …", "3>1 …", "4>1 …"}, "los enlaces")
+
+    def test_vuelta_a_vuelta(self):
+        """Con números sueltos, la tabla que se haría a mano: una fila por vuelta, con lo que vale todo al acabarla."""
+        trazas = {"collatz": trazar("python", "n = int(input())\nwhile n != 1:\n    print(n)\n    if n % 2 == 0:\n        n //= 2\n    else:\n        n = 3 * n + 1\n", "3")}
+        if not falta():
+            trazas["potencia"] = trazar("cpp", H + "int main() {\nlong long a, b, r = 1;\ncin >> a >> b;\nwhile (b) {\nif (b & 1) r = r * a;\na = a * a;\nb >>= 1;\n}\ncout << r;\n}", "3 6")
+            trazas["suma"] = trazar("cpp", H + "int main() {\nint n, suma = 0;\ncin >> n;\nfor (int i = 1; i <= n; i++) {\nint x;\ncin >> x;\nsuma += x;\n}\ncout << suma;\n}", "3 5 2 9")
+        espera = {"collatz": [["n"], [3], [10], [5], [16], [8], [4], [2], [1]], "suma": [["suma", "i", "x"], [5, 1, 5], [7, 2, 2], [16, 3, 9]],
+                  "potencia": [["a", "b", "r"], [3, 6, 1], [9, 3, 1], [81, 1, 9], [6561, 0, 729]]}
+        for k, r in dibuja(trazas).items():
+            with self.subTest(k):
+                self.assertEqual((r["tabla"], r["mal"]), (espera[k], []))
 
     def test_a_que_nodo_lleva(self):
         """En las llamadas, de un puntero se dice qué hay en su nodo, y las letras de un trie se leen."""

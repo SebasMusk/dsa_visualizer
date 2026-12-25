@@ -64,6 +64,8 @@ for (const [nombre, traza] of process.argv[2] === '--dibujos' ? [] : Object.entr
     if (r.mal.length > 6) break;
   }
   if (traza.marcas) r.marcas = pasos.map((p, i) => ({linea: p.linea, aqui: p.fin ? 0 : p.aqui, ...Object.fromEntries(Visor.examina(i, 760).map(q => [q.nombre, q.ctx.hl]))}));
+  const vv = Visor.examina(pasos.length - 1, 760).find(q => q.tipo === 'vueltas');      // la tabla de un bucle, cuando solo hay números
+  if (vv) r.tabla = [vv.valor.nombres, ...vv.valor.filas.map(p => vv.valor.nombres.map(n => p.vars[n]))];
   r.llamadas = pasos.filter(p => p.llamada).map(p => p.llamada.texto);
   r.vistas = Visor.vistas();
   r.pista = Visor.pista();

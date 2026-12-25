@@ -40,16 +40,18 @@ Visor.dibujo({id: 'rejilla', nombre: 'Rejilla', entero: true,
 // Tabla hash (y cualquier lista de listas): cada fila, con lo que tiene dentro.
 const HF = 30;
 Visor.dibujo({id: 'cubetas', nombre: 'Filas', entero: true, indices: true,
-  vale: v => Array.isArray(v) && v.length > 0 && v.every(f => Array.isArray(f) && f.every(x => esSimple(x) || Array.isArray(x) && x.every(esSimple))),
-  alto: v => 10 + HF * Math.min(MAXF, v.length) + (v.length > MAXF ? 18 : 0),
+  vale: v => v !== null && typeof v === 'object' && !('@' in v) && Object.keys(v).length > 0 && Object.values(v).every(f => Array.isArray(f) && f.every(x => esSimple(x) || Array.isArray(x) && x.every(esSimple))),
+  alto: v => { const n = Object.keys(v).length; return 10 + HF * Math.min(MAXF, n) + (n > MAXF ? 18 : 0); },
   pinta(L, v, {hl, antes}) {
     const claro = x => Array.isArray(x) ? x.map(texto).join(': ') : texto(x), toca = new Set((hl.casilla || []).map(String));
+    const claves = Array.isArray(v) ? null : Object.keys(v), W0 = claves ? Math.max(30, Math.min(100, 14 + 7.5 * Math.max(...claves.map(k => k.length)))) : 30;      // un map de listas: a la izquierda, la clave
+    if (claves) { antes = antes && claves.map(k => antes[k]); v = Object.values(v); }
     v.slice(0, MAXF).forEach((f, i) => {
-      const y = 6 + i * HF, act = (hl.current || []).includes(i), e = hl.labels && hl.labels[i], a = Array.isArray(antes) && antes[i];
-      L.rect('c' + i, 40, y, 30, HF - 6, act ? '#5a3300' : '#26263f', act ? {stroke: RC.frontier, 'stroke-width': 2} : {});
-      L.texto('i' + i, 55, y + 16, i, act ? '#ffd9a8' : GRIS, {'font-size': 12});
+      const y = 6 + i * HF, k0 = claves ? claves[i] : i, act = (hl.current || []).some(q => String(q) === String(k0)), e = hl.labels && hl.labels[k0], a = Array.isArray(antes) && antes[i];
+      L.rect('c' + i, 40, y, W0, HF - 6, act ? '#5a3300' : '#26263f', act ? {stroke: RC.frontier, 'stroke-width': 2} : {});
+      L.texto('i' + i, 40 + W0 / 2, y + 16, claves ? corta(claves[i], Math.floor((W0 - 10) / 7)) : i, act ? '#ffd9a8' : GRIS, {'font-size': 12});
       if (e) L.texto('e' + i, 34, y + 16, corta(e, 5), RC.frontier, {'text-anchor': 'end', 'font-weight': 700});
-      let x = 70;
+      let x = 40 + W0;
       for (let k = 0; k < f.length; k++) {
         const t = corta(claro(f[k]), 14), w = 16 + 8 * t.length;
         if (x + 14 + w > L.W - 34 && k < f.length - 1) { L.texto('m' + i, x + 12, y + 16, '… y ' + (f.length - k) + ' más', GRIS, {'text-anchor': 'start', 'font-size': 11}); break; }

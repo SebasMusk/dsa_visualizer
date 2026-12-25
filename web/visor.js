@@ -545,14 +545,32 @@ function argumentos(t) {
 let TABLA = null;
 function tablaDeVueltas() {
   const veces = new Map(), suelta = v => v !== NADA && (esSimple(v) || Array.isArray(v) && v.length < 5 && v.every(esSimple));
-  T.pasos.forEach(p => { if (p.tras && Object.entries(p.cambia || {}).some(([n, v]) => suelta(v) && !(p.vuelven || []).includes(n))) veces.set(p.tras, (veces.get(p.tras) || 0) + 1); });
-  const linea = [...veces].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0];
+  // La línea que corre en todas las vueltas: la primera de las que más se repiten, aunque sea un if o solo escriba.
+  T.pasos.forEach((p, i) => {
+    const hace = p.tras && (p.salida > (i ? T.pasos[i - 1].salida : 0) || Object.entries(p.cambia || {}).some(([n, v]) => suelta(v) && !(p.vuelven || []).includes(n)));
+    for (const l of new Set([...hace ? [p.tras] : [], ...(p.si || []).map(x => x[0])])) veces.set(l, (veces.get(l) || 0) + 1);
+  });
+  const linea = [...veces].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
   if (!linea || linea[1] < 2) return null;
-  const filas = PASOS.filter(p => p.tras === linea[0]), nombres = [];
+  const empieza = p => p.tras === linea[0] || (T.pasos[p.i].si || []).some(x => x[0] === linea[0]);
+  // De cada vuelta, el último momento en que se ven todas sus variables: las que nacen dentro del bucle desaparecen al acabar.
+  const filas = [], cuantas = p => Object.values(p.vars).filter(suelta).length, nombres = [];
+  for (const p of PASOS) {
+    const u = filas.length - 1;
+    if (empieza(p)) filas.push(p);
+    else if (u >= 0 && p.nivel === filas[u].nivel && !p.fin && cuantas(p) >= cuantas(filas[u])) filas[u] = p;
+  }
+  if (filas.length > 2 && cuantas(filas[filas.length - 1]) < Math.min(...filas.slice(0, -1).map(cuantas))) filas.pop();      // la última vez que se mira el while, y ya no se entra
   for (const p of filas) for (const [n, v] of Object.entries(p.vars)) if (suelta(v) && !nombres.includes(n)) nombres.push(n);
-  const cambian = nombres.filter(n => new Set(filas.map(p => JSON.stringify(p.vars[n]))).size > 1), antes = PASOS[filas[0].i - 1];
-  if (antes && cambian.every(n => n in antes.vars && suelta(antes.vars[n]))) filas.unshift(antes);      // cómo estaba todo al empezar
-  return cambian.length ? {filas, nombres: cambian} : null;
+  const cambian = nombres.filter(n => new Set(filas.map(p => JSON.stringify(p.vars[n]))).size > 1), antes = PASOS[PASOS.find(empieza).i - 1];
+  const antesDe = antes && cambian.every(n => n in antes.vars && suelta(antes.vars[n]));      // cómo estaba todo al empezar
+  if (antesDe) filas.unshift(antes);
+  return cambian.length ? {filas, nombres: cambian, desde: antesDe ? 0 : 1, empieza} : null;
+}
+/** La vuelta en la que está el paso i, si aún no ha acabado. */
+function vueltaEnCurso(i) {
+  const {filas, empieza} = TABLA, ya = filas.filter(p => p.i <= i).length;
+  return ya < filas.length && PASOS.slice(ya ? filas[ya - 1].i + 1 : 0, i + 1).some(empieza) ? PASOS[i] : null;
 }
 
 // ── Panel derecho ─────────────────────────────────────────────────────────────
@@ -682,7 +700,7 @@ function pista() {
 /** Los paneles de un paso: los de las variables y, delante, los que no salen de ninguna. */
 function todos(i, W) {
   const lista = paneles(PASOS[i]), r = estadoRango(i), propio = {fijo: true, interno: true};
-  if (!lista.length && !HAY_LLAMADAS && TABLA) lista.push({nombre: '__vueltas', titulo: 'Vuelta a vuelta', tipo: 'vueltas', valor: {...TABLA, cur: i}, ...propio});
+  if (!lista.length && !HAY_LLAMADAS && TABLA) lista.push({nombre: '__vueltas', titulo: 'Vuelta a vuelta', tipo: 'vueltas', valor: {...TABLA, cur: i, ahora: vueltaEnCurso(i)}, ...propio});
   if (HAY_LLAMADAS) {
     const tipo = ARBOL && ELEGIDAS.__llamadas !== 'llamadas' && DIBUJOS.get('recursion').cabe(ARBOL, W) ? 'recursion' : 'llamadas';
     const tras = lista.findIndex(q => DIBUJOS.get(q.tipo).entero) + 1;            // detrás del grafo, el árbol o el tablero que recorren
@@ -748,7 +766,11 @@ function prepara(traza, elegidas) {
 }
 /** Lo que solo se sabe mirando la traza entera: si hay una búsqueda binaria, recursión o un bucle de números sueltos. */
 function mira() {
-  RANGO = configuraRango(); HAY_LLAMADAS = PASOS.some(p => p.llamada); if (HAY_LLAMADAS) nombraNodos(); ARBOL = HAY_LLAMADAS ? arbolDeLlamadas() : null; HAY_PANELES = PASOS.some(p => paneles(p).length); TABLA = HAY_PANELES ? null : tablaDeVueltas();
+  const nada = () => null;                  // si algo de esto falla, se sigue sin ello
+  HAY_LLAMADAS = PASOS.some(p => p.llamada);
+  if (HAY_LLAMADAS) intenta(nombraNodos, nada);
+  RANGO = intenta(configuraRango, nada); ARBOL = HAY_LLAMADAS ? intenta(arbolDeLlamadas, nada) : null;
+  HAY_PANELES = PASOS.some(p => paneles(p).length); TABLA = HAY_PANELES ? null : intenta(tablaDeVueltas, nada);
   const hondo = Math.max(0, ...PASOS.map(p => p.nivel));
   FILAS_LLAMADAS = Math.min(4, PASOS.filter(p => p.llamada && p.llamada.tipo === 'sale').length) + Math.min(4, hondo) + (hondo > 4 ? 1 : 0);
 }
