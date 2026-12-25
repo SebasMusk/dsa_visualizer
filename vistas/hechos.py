@@ -814,7 +814,7 @@ def _intervalos(p: _Programa) -> None:
                 fin = next((t for s in ss if s.que == "asigna" and s.op == "=" and bucle[0] <= s.linea <= bucle[1] and not s.acceso
                             for t in [re.sub(rf"^max\({n},(.+)\)$|^max\((.+),{n}\)$", r"\1\2", s.texto)] if camino(t)), None)
                 acaba = fin and camino(fin)
-                for m in re.finditer(rf"([\w.\[\]]+)[<>]=?{n}(?![\w.\[(])|(?<![\w.]){n}[<>]=?([\w.\[\]]+)", codigo) if acaba else ():
+                for m in re.finditer(rf"(?<![\w.\[\]*/%+-])([\w.\[\]]+)[<>]=?{n}(?![\w.\[(*/%+-])|(?<![\w.*/%+-]){n}[<>]=?([\w.\[\]]+)(?![\w.\[(*/%+-])", codigo) if acaba else ():      # de «x - h > fin», h no es donde empieza nada
                     ini = m.group(1) or m.group(2)
                     empieza = camino(ini)
                     if empieza and empieza != acaba:
