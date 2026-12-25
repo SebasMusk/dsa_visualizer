@@ -414,10 +414,10 @@ def _key(name: str, value: Any) -> str:
 
 
 def _tests_of(tree: ast.AST) -> Dict[int, Tuple[int, int, int]]:
-    """Every line of an `if` condition → (line of the if, first and last line of its body)."""
+    """Every line of an `if` or `while` condition → (its first line, first and last line of the body)."""
     found = {}
     for n in ast.walk(tree):
-        if isinstance(n, ast.If) and n.body[0].lineno > n.test.end_lineno:      # `if x: y` on one line gives no clue
+        if isinstance(n, (ast.If, ast.While)) and not isinstance(n.test, ast.Constant) and n.body[0].lineno > n.test.end_lineno:      # `if x: y` on one line gives no clue
             info = (n.lineno, n.body[0].lineno, n.body[-1].end_lineno)
             found.update({line: info for line in range(n.lineno, n.test.end_lineno + 1)})
     return found
@@ -522,7 +522,7 @@ class CodeInstrumentor:
         self._call_text: Dict[int, str] = {}       # id(frame) → 'f(x=1)' captured at call time
         self._ran: Dict[int, int] = {}             # id(frame) → last line that frame has run
         self._ifs: Dict[int, Tuple[int, int, int]] = {}      # line of a condition → (line of the if, first and last line of its body)
-        self._tests: List[list] = []               # [line of the if, did it enter?] since the last snapshot
+        self._tests: List[list] = []               # [line of the if or while, did it enter?] since the last snapshot
         self._loops: Dict[int, Tuple[int, int, bool]] = {}   # line of a `for x in xs` → its body
         self._turn: Dict[Tuple[int, int], int] = {}          # (frame, line of the for) → which turn it is on
         self._turns: List[list] = []               # [line of the for, turn] started since the last snapshot

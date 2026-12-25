@@ -234,10 +234,12 @@ function expandir(t) {
       for (const k in nodos) if (nodos[k] === null) delete nodos[k];
     }
     const nivel = p.nivel || 0, linea = p.linea || 0, previo = p.llamada && p.llamada.tipo === 'entra' ? -1 : previos[nivel] ?? -1;
+    const llama = p.llamada && p.llamada.tipo === 'entra' && previos[nivel - 1] === i - 1 ? i - 1 : -1;
     previos.length = nivel; previos[nivel] = i;
     const son = sones[i] = p.son || (previo < 0 ? null : sones[previo]);
     // `aqui`: la línea de la que habla el paso, que es la que acaba de correr. `linea`: la siguiente. `previo`: el paso anterior de esta misma llamada.
-    return {i, linea, aqui: p.llamada ? linea : p.tras || linea, previo, py, nivel, son, salida: p.salida || 0, vars, nodos, vueltas: p.vueltas || [], tipoDe: n => info(n).tipo,
+    // `llama`: si acaba de entrar en una función, el último de la que la llama.
+    return {i, linea, aqui: p.llamada ? linea : p.tras || linea, previo, llama, py, nivel, son, salida: p.salida || 0, vars, nodos, vueltas: p.vueltas || [], tipoDe: n => info(n).tipo,
             llamada: p.llamada ? {...p.llamada, texto: conNombres(legible(p.llamada.texto), son), ...typeof p.llamada.valor === 'string' ? {valor: legible(p.llamada.valor)} : {}} : null, resalta: p.resalta || {}, extra: p.extra || null, tras: p.tras || 0,
             sinCambio: new Set([...p.vuelven || [], ...p.llamada && p.llamada.args || []]),      // se vuelven a ver, o acaban de nacer
             fin: !!p.fin, error: p.error || null};
@@ -591,16 +593,17 @@ function tablaDeVueltas() {                  // si hay funciones, la del bucle q
   return tablas.reduce((a, b) => !a || b.nombres.length > a.nombres.length || b.nombres.length === a.nombres.length && b.filas.length > a.filas.length ? b : a, null);
 }
 function tablaDelNivel(nivel) {
+  const sigue = ([l, si]) => si || !/^\s*(?:\}\s*)?while\b/.test(T.codigo[l - 1] || '');      // cuando la condición del while ya no se cumple, no empieza otra vuelta
   const veces = new Map(), suelta = v => v !== NADA && (esSimple(v) || Array.isArray(v) && v.length < 5 && v.every(esSimple));
   // La línea que corre en todas las vueltas: la primera de las que más se repiten, aunque sea un if o solo escriba.
   T.pasos.forEach((p, i) => {
     if ((p.nivel || 0) !== nivel) return;
     const hace = p.tras && (p.salida > (i ? T.pasos[i - 1].salida : 0) || Object.entries(p.cambia || {}).some(([n, v]) => suelta(v) && !(p.vuelven || []).includes(n)));
-    for (const l of new Set([...hace ? [p.tras] : [], ...(p.si || []).map(x => x[0])])) veces.set(l, (veces.get(l) || 0) + 1);
+    for (const l of new Set([...hace ? [p.tras] : [], ...(p.si || []).filter(sigue).map(x => x[0])])) veces.set(l, (veces.get(l) || 0) + 1);
   });
   const linea = [...veces].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
   if (!linea || linea[1] < 2 || linea[1] <= PASOS.filter(p => p.nivel === nivel && p.llamada && p.llamada.tipo === 'entra').length) return null;      // se repite porque se la llama muchas veces, no por un bucle
-  const empieza = p => p.nivel === nivel && (p.tras === linea[0] || (T.pasos[p.i].si || []).some(x => x[0] === linea[0]));
+  const empieza = p => p.nivel === nivel && (p.tras === linea[0] || (T.pasos[p.i].si || []).some(x => x[0] === linea[0] && sigue(x)));
   // De cada vuelta, el último momento en que se ven todas sus variables: las que nacen dentro del bucle desaparecen al acabar.
   const filas = [], cuantas = p => Object.values(p.vars).filter(suelta).length, nombres = [];
   for (const p of PASOS) {
@@ -713,37 +716,51 @@ function pintaSalida(p, prev) {
   if (mal) h += (n > 0 && !S.slice(0, n).endsWith('\n') ? '\n' : '') + '<span class="oerr">✖ ' + esc(p.error) + (pista() ? '. ' + esc(pista()) : '') + '</span>';
   pre.innerHTML = h; pre.scrollTop = pre.scrollHeight;
 }
+/** Cómo se llama en la traza lo que el código llama `n` en el paso `p`. `antes`: cómo estaba todo. */
+function enTraza(n, p, antes) {
+  if (p.son && n in p.son) return p.son[n];
+  if (n in antes.vars) return n;
+  const van = Object.keys(antes.vars).filter(x => (info(x).alias || []).includes(n));
+  return van.length === 1 ? van[0] : n;
+}
+/** Cómo estaba todo cuando corrió lo que cuenta el paso `p`, y cómo se llama ahí cada cosa: [antes, alias]. Al entrar en una función, lo último que corrió fue de la que llama. */
+function alCorrer(p) {
+  const antes = p.llama >= 0 ? PASOS[p.llama] : p.previo >= 0 ? justoAntes(p) : null;
+  return antes ? [antes, n => enTraza(n, p.llama >= 0 ? antes : p, antes)] : null;
+}
 /** La línea `l`, con lo que valía cada cosa antes del paso `p` (ver lupa.js). null si no hay cuentas que enseñar. `si`: lo que decidió, si es un if. */
 function miraLinea(p, l, si) {
-  if (p.fin || !l || p.previo < 0) return null;
-  const antes = justoAntes(p);
-  const alias = n => { if (p.son && n in p.son) return p.son[n]; if (n in antes.vars) return n; const van = Object.keys(antes.vars).filter(x => (info(x).alias || []).includes(n)); return van.length === 1 ? van[0] : n; };
+  const [antes, alias] = l && alCorrer(p) || [];
+  if (!antes) return null;
   const cambian = Object.keys(T.pasos[p.i].cambia || {}), cambia = n => !!T.pasos[p.i].nodos || cambian.some(k => [n, alias(n)].includes(k.replace(/\[\]$/, '')) || k.endsWith('.' + n) || k.startsWith(n + '.'));
   let enBits = false;                          // lo que queda se escribe en binario si en la cuenta había algo así
   const breve = (v, t, queda) => {
     if (info(alias(t)).bits && Number.isInteger(v) && v >= 0 && (enBits || !queda)) { enBits = true; return v.toString(2) + '₂'; }
     return Valores.breve(v, {py: p.py, nodos: antes.nodos, vars: antes.vars, numero}, 14);
   };
-  return Lupa.mira(T.codigo[l - 1] || '', antes, p, {py: p.py, alias, breve, cambia, si});
+  return Lupa.mira(T.codigo[l - 1] || '', antes, p, {py: p.py, alias, breve, cambia, si, empieza: (T.pasos[p.i].vueltas || []).some(v => v[0] === l)});
 }
 /** La que acaba de correr. Si en ella hay varios if, lo que se sabe es del primero. */
-const lupa = p => p.llamada ? null : miraLinea(p, p.tras, ((T.pasos[p.i].si || []).find(x => x[0] === p.tras) || [])[1]);
+const lupa = p => p.llamada || p.fin ? null : miraLinea(p, p.tras, ((T.pasos[p.i].si || []).find(x => x[0] === p.tras) || [])[1]);
 /** Con qué números ha decidido la línea `l` en el paso `i`: «5 + 2 < 9». */
 function decision(l, i) {
-  const q = /\b(?:for|while)\b.*\bif\b/.test(T.codigo[l - 1] || '') ? null : miraLinea(PASOS[i], l);      // for (…) if (…): el if ha corrido a mitad de paso
+  const q = miraLinea(PASOS[i], l, null);
   return q ? Lupa.seguido(q.trozos) : '';
+}
+/** Una línea del programa y, si `l` trae sus cuentas, lo que valía cada cosa justo debajo. `delante`: lo que va antes del código. */
+function conCuentas(delante, linea, l) {
+  const codigo = T.codigo[linea - 1] || '';
+  return '<div><span class="delante">' + esc(delante) + '</span>' + esc(codigo.trim() || '—') + '</div>' + (l ? '<div class="lupa"><span>' + ' '.repeat(delante.length) + Lupa.escribe(l.trozos, codigo.length - codigo.trimStart().length, esc, (t, c) => '<b class="' + c + '">' + t + '</b>') + '</span>' +
+    (l.fin ? '<b>' + esc(l.fin) + '</b>' : '') + '</div>' : '');
 }
 function pintaRotulo(p) {
   const b = $('badge');
   if (!b) return;
-  b.classList.toggle('bfin', p.fin && !p.error); b.classList.toggle('berr', p.fin && !!p.error);
-  const codigo = T.codigo[p.aqui - 1] || '', src = codigo.trim(), paso = 'Paso ' + (p.i + 1) + ' → ', l = intenta(() => lupa(p));
-  const titulo = p.fin ? 'Fin del programa' + (p.error ? ': ' + p.error : '')
-    : p.llamada && p.llamada.tipo === 'sale' ? 'Paso ' + (p.i + 1) + ' ↩ ' + p.llamada.texto
-    : p.llamada ? paso + 'llamada ' + p.llamada.texto
-    : paso + (src || '—');
-  b.innerHTML = '<div>' + esc(titulo) + '</div>' + (l ? '<div class="lupa"><span>' + ' '.repeat(paso.length) + Lupa.escribe(l.trozos, codigo.length - codigo.trimStart().length, esc, (t, c) => '<b class="' + c + '">' + t + '</b>') + '</span>' +
-    (l.fin ? '<b>' + esc(l.fin) + '</b>' : '') + '</div>' : '');
+  b.className = p.fin ? p.error ? 'berr' : 'bfin' : '';
+  const paso = 'Paso ' + (p.i + 1);
+  b.innerHTML = p.fin ? '<div>' + esc('Fin del programa' + (p.error ? ': ' + p.error : '')) + '</div>'
+    : p.llamada ? '<div>' + esc(paso + (p.llamada.tipo === 'sale' ? ' ↩ ' : ' → llamada ') + p.llamada.texto) + '</div>'
+    : conCuentas(paso + ' → ', p.aqui, intenta(() => lupa(p)));
 }
 
 // ── Moverse por la traza ──────────────────────────────────────────────────────

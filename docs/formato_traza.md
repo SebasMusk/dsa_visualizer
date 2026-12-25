@@ -56,7 +56,7 @@ esos cambios y `linea`, la siguiente que va a correr. Se cuentan desde 1. Si una
 | `cambia` | `{variable: valor nuevo}` |
 | `tras` | la línea que ha hecho esos cambios. Es la que ha corrido antes *en esa misma función*: al volver de una llamada, la línea que llamó |
 | `vuelven` | de las que hay en `cambia`, las que en realidad no han cambiado: se vuelven a ver al terminar una función que tenía otra con el mismo nombre |
-| `si` | qué han decidido los `if` desde el paso anterior: `[[línea, true o false], …]` |
+| `si` | qué han decidido los `if` y los `while` desde el paso anterior: `[[línea, true o false], …]` |
 | `vueltas` | qué vueltas han empezado desde el paso anterior en los bucles que recorren algo, `for x in X`: `[[línea del bucle, número de vuelta], …]`. La primera es la 1 |
 | `quita` | variables que dejan de existir |
 | `nivel` | profundidad de la llamada. No está si es 0 |

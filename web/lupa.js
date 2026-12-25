@@ -29,20 +29,27 @@ function sinComentario(s, py) {
 }
 
 /** Qué se mira de la línea desde `d`: {a, b: la cuenta, izq: lo que recibe el valor, op}. Si es un if o un while, izq es null y `sigue` es
- * donde empieza lo que hace si se cumple. null si no hay nada que mirar. */
+ * donde empieza lo que hace si se cumple. `dentro`: va detrás de un for, en su misma línea, y son los nombres que mueve ese for. null si no hay
+ * nada que mirar. */
 function parte(s, py, d = 0) {
   const fin = s.trimEnd().length, t = s.slice(d);
+  const detras = (i, cabeza) => { const q = parte(s, py, i); return q && !q.vuelta ? {...q, dentro: [...(q.dentro || []), ...cabeza.matchAll(/([A-Za-z_]\w*)\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--)|(?:\+\+|--)([A-Za-z_]\w*)/g)].map(m => m[1] || m[2] || m)} : null; };
   if (py) {
     const m = /^\s*(?:if|elif|while)\b/.exec(t);
     if (m) { const p = suelto(s, d + m[0].length, fin).find(x => x[1] === ':'); return p ? {a: d + m[0].length, b: p[0], izq: null, sigue: p[0] + 1} : null; }
     if (s[fin - 1] === ':' || /^\s*(?:return|for|def|class|assert|print|import|from|global|del|yield)\b/.test(t)) return null;
   } else {
     const m = /^\s*(?:\}\s*)?(?:else\s+)?(?:if|while)\s*\(/.exec(t);
-    if (m) { const a = d + m[0].length, b = salta(s, a - 1) - 1; return s[b] === ')' && !suelto(s, a, b).some(x => x[1] === ';') ? {a, b, izq: null, sigue: b + 1} : null; }
+    if (m) {
+      const a = d + m[0].length, b = salta(s, a - 1) - 1;
+      if (/while/.test(m[0]) && /^\s*if\b/.test(s.slice(b + 1))) return detras(b + 1, '');      // while (…) if (…): lo que se sabe es del if
+      return s[b] === ')' && !suelto(s, a, b).some(x => x[1] === ';') ? {a, b, izq: null, sigue: b + 1} : null;
+    }
     const f = /^\s*for\s*\(/.exec(t);
     if (f) {                                            // for (…; d * d <= n; …) {, con lo que vale todo en esta vuelta. «i < n» no dice nada nuevo
       const a = d + f[0].length, b = salta(s, a - 1) - 1, pc = suelto(s, a, b).filter(x => x[1] === ';');
-      return pc.length === 2 && /[-+*/%[(]/.test(s.slice(pc[0][0], pc[1][0])) && /^\s*\{?\s*$/.test(s.slice(b + 1)) ? {a: pc[0][0] + 1, b: pc[1][0], izq: null, vuelta: true} : null;
+      if (/[^\s{]/.test(s.slice(b + 1))) return detras(b + 1, s.slice(a, b));                                 // for (int x : v) suma += x;
+      return pc.length === 2 && /[-+*/%[(]/.test(s.slice(pc[0][0], pc[1][0])) ? {a: pc[0][0] + 1, b: pc[1][0], izq: null, vuelta: true} : null;
     }
     if (/^\s*(?:return|do|case|default|switch|struct|class|using|typedef|template|goto|#|cout|cin)/.test(t)) return null;
   }
@@ -53,6 +60,8 @@ function parte(s, py, d = 0) {
     b--;
   }
   const van = suelto(s, a, b), iguales = van.filter(([i, c]) => c === '=' && s[i + 1] !== '=' && !/[=!]/.test(s[i - 1] || '') && (!/[<>]/.test(s[i - 1] || '') || s[i - 2] === s[i - 1]));
+  const uno = !py && !iguales.length && /^(\s*)(\+\+|--)?(\s*[A-Za-z_][^;,]*?\]\s*)(\+\+|--)?\s*$/.exec(s.slice(a, b));             // cuenta[x]++, --grado[v]
+  if (uno && !uno[2] !== !uno[4]) { const i = a + uno[1].length + (uno[2] || '').length; return ruta(s, i + /^\s*/.exec(uno[3])[0].length).fin === i + uno[3].trimEnd().length ? {a: b, b, izq: [i, i + uno[3].length], op: uno[2] || uno[4], delante: uno[2] && a + uno[1].length} : null; }
   if (iguales.length !== 1 || van.some(x => x[1] === ';' || x[1] === '{' && !py)) return null;
   const i = iguales[0][0], op = /(?:<<|>>|\/\/|\*\*|[-+*/%&|^:])?$/.exec(s.slice(0, i))[0];
   if (op === ':' || !py && van.some(([k, c]) => k > i && c === ',')) return null;           // int a = 1, b = 2: son dos cuentas
@@ -78,12 +87,14 @@ const LEE = /\b(?:cin|scanf|getline|input)\b/, LAMBDA = /(?:^|[=(,{&|!]\s*)\[[&=
 /**
  * codigo: la línea. antes, ahora: el paso anterior de la misma llamada y este.
  * dime: {py, breve(valor, expresión, ¿es lo que queda?): cómo se escribe, alias(nombre): cómo se llama en la traza,
- *        cambia(nombre): ¿ha cambiado en este paso?, si: qué decidió el if}.
- * → {trozos: [[columna, texto, clase ('' si es del código), letras que ocupa en el código], …], fin: cuánto ha quedado}, o null si no hay nada que enseñar.
+ *        cambia(nombre): ¿ha cambiado en este paso?, empieza: ¿ha empezado otra vuelta del for de esa línea?, si: qué decidió el if o el while (null: algo, pero no se dice qué)}.
+ * → {trozos: [[columna, texto, clase ('' si es del código), letras que ocupa en el código], …], fin: cuánto ha quedado, escrito,
+ *    queda: [[dónde se guarda, cuánto vale], …]}, o null si no hay nada que enseñar.
  */
-function mira(codigo, antes, ahora, {py, breve, alias = n => n, cambia = () => true, si}) {
+function mira(codigo, antes, ahora, {py, breve, alias = n => n, cambia = () => true, empieza = false, si}) {
   const s = sinComentario(codigo, py), q = antes ? parte(s, py) : null, trozos = [];
   if (!q || LEE.test(s) || !py && LAMBDA.test(s.slice(q.a))) return null;
+  if (q.dentro && q.izq && (empieza || q.dentro.some(cambia))) return null;               // en este paso solo ha corrido el for
   const propios = new Set([...s.matchAll(/\bfor\s+([\w\s,()]+?)\s+in\b|\blambda\s+([\w\s,]+):/g)].flatMap(m => (m[1] || m[2]).match(/\w+/g)));      // los nombres de una lista por comprensión son solo suyos
   let valores = 0;
   const vale = (t, p = q.vuelta ? ahora : antes) => {
@@ -116,7 +127,7 @@ function mira(codigo, antes, ahora, {py, breve, alias = n => n, cambia = () => t
     const [a, b] = bordes(q), x = a + /^(?:!\s*|not\s+)?/.exec(s.slice(a))[0].length;
     if (/[^=!<>]=(?!=)/.test(s.slice(a, b))) return;    // while ((x = saca()) != 0)
     copia(a, b, unico(x, b) ? [x] : []);                // if (visto[v]): lo que dice ya lo dice el ✓; falta saber qué v
-    if (si !== undefined && !q.vuelta && !(/\bwhile\b/.test(s.slice(0, q.a)) && /\bif\b/.test(s.slice(q.sigue)))) trozos.push([q.b, si ? '✓' : '✗', si ? 'vsi' : 'vno', 1]);      // while (…) if (…): lo que se sabe es del segundo
+    if (typeof si === 'boolean' && !q.vuelta) trozos.push([q.b, si ? '✓' : '✗', si ? 'vsi' : 'vno', 1]);
   }
   /** Una cuenta que se guarda en algún sitio. Devuelve cuánto queda ahí. */
   function guarda(q) {
@@ -126,25 +137,25 @@ function mira(codigo, antes, ahora, {py, breve, alias = n => n, cambia = () => t
     const varios = py && suelto(s, ...q.izq).some(x => x[1] === ','), destinos = varios ? van : van.filter(d => d[1] === hasta);
     if (!destinos.length || !py && /[*&]$/.test(s.slice(0, destinos[0][0]).trimEnd())) return '';
     if (!destinos.some(([i]) => cambia(casa(NOMBRE, s, i)))) return '';        // v = [x * x for x in a]: todavía está con las x
+    const suma = q.op === '++' || q.op === '--';
+    if (suma && q.delante !== undefined) trozos.push([q.delante, q.op, '', 2]);
     copia(destinos[0][0], hasta, destinos.map(d => d[0]));       // de lo que recibe el valor, solo los índices
     const indices = valores;
-    trozos.push([q.a - 1 - q.op.length, q.op + '=', '', q.op.length + 1]);
-    copia(a, b);
-    if (valores === indices) { trozos.length = n; valores = llevaba; return ''; }
-    const queda = destinos.map(([i, fin]) => {
-      const v = vale(s.slice(i, fin).replace(/\[([^\[\]]*)\]/g, (t, k) => { const x = vale(k); return typeof x === 'number' ? '[' + x + ']' : t; }), ahora);      // con el índice de antes: a[k++] = x
-      return v === undefined ? null : breve(v, s.slice(i, fin), true);
-    });
-    return queda.every(x => x !== null) ? '→ ' + queda.join(', ') : '';
+    if (suma) { if (q.delante === undefined) trozos.push([hasta, q.op, '', 2]); }
+    else { trozos.push([q.a - 1 - q.op.length, q.op + '=', '', q.op.length + 1]); copia(a, b); }
+    if (valores === (q.op ? llevaba : indices)) { trozos.length = n; valores = llevaba; return ''; }                 // «x = 0» y «x += 1» no necesitan explicación; «cuenta[c] += 1», cuál es
+    queda = destinos.map(([i, fin]) => [s.slice(i, fin), vale(s.slice(i, fin).replace(/\[([^\[\]]*)\]/g, (t, k) => { const x = vale(k); return typeof x === 'number' ? '[' + x + ']' : t; }), ahora)]);      // con el índice de antes: a[k++] = x
+    if (queda.some(x => x[1] === undefined)) queda = [];
+    return queda.length ? '→ ' + queda.map(([que, v]) => breve(v, que, true)).join(', ') : '';
   }
-  let fin = '';
+  let fin = '', queda = [];
   if (q.izq) fin = guarda(q);
-  else {
+  else if (!q.dentro || si !== undefined) {              // for (…) if (…): al empezar cada vuelta, el if todavía no ha corrido
     pregunta(q);
     const r = si && !q.vuelta && parte(s, py, q.sigue);              // if (x > mejor) mejor = x + 1;
     if (r && r.izq) fin = guarda(r);
   }
-  return valores ? {trozos, fin} : null;
+  return valores ? {trozos, fin, queda} : null;
 }
 
 /** Los trozos, en columnas: cada uno debajo de su sitio o, si el de antes no deja, a continuación. `marca(texto, clase)`: cómo se escribe un valor. */
@@ -163,5 +174,7 @@ function seguido(trozos) {
   for (const [col, t, , largo] of trozos) { h += (col > previo ? ' ' : '') + t; previo = col + largo; }
   return h;
 }
-return {mira, escribe, seguido};
+/** La condición del if o del while de una línea, como está escrita. '' si no hay. */
+function condicion(codigo, py) { const s = sinComentario(codigo, py), q = parte(s, py); return q && !q.izq && !q.vuelta && !LEE.test(s) ? s.slice(q.a, q.b).trim() : ''; }
+return {mira, escribe, seguido, condicion};
 })();

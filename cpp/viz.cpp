@@ -126,11 +126,11 @@ struct Viva {
   size_t huella = 0; const void* destino = nullptr; De de = VARIABLE; bool objeto = false; char letras = 0;
 };
 static std::vector<Viva>& vivas() { static auto& v = *new std::vector<Viva>; return v; }
-// `linea` es la última que ha corrido en esa llamada, `duda` un if del que aún no se sabe si ha entrado, y
+// `linea` es la última que ha corrido en esa llamada, `duda` un if del que aún no se sabe si ha entrado, `roto` si lo último es un break, y
 // `vueltas`, por cuál va cada for (x : v) que está abierto: (línea, número).
 // Y, si es un método, `yo` es su objeto, y `campos` o `nodo`, cómo se enseña.
 struct Marco {
-  const char* nombre; bool sale = false; std::string texto{}; int linea = 0, duda = 0; std::vector<std::pair<int, int>> vueltas{};
+  const char* nombre; bool sale = false, roto = false; std::string texto{}; int linea = 0, duda = 0; std::vector<std::pair<int, int>> vueltas{};
   const void* yo = nullptr; void (*campos)(const std::string&, const void*) = nullptr; Escribe nodo = nullptr;
 };
 static std::vector<Marco>& marcos() { static auto& v = *new std::vector<Marco>; return v; }
@@ -388,7 +388,7 @@ static void recoge(size_t fijas) {
   V.erase(V.begin() + fijas, V.end());
 }
 
-// En qué línea va cada llamada y qué han dicho los if desde el último paso (los últimos, si son muchos).
+// En qué línea va cada llamada y qué han dicho los if y los while desde el último paso (los últimos, si son muchos).
 static bool dentro = false;              // copiar un valor puede ejecutar código del usuario, que también lleva sondas
 static std::vector<int>& condiciones() { static auto& v = *new std::vector<int>; return v; }
 static std::vector<std::pair<int, int>>& vueltas() { static auto& v = *new std::vector<std::pair<int, int>>; return v; }      // las que han empezado desde el último paso
@@ -399,7 +399,11 @@ static void decide(Marco& m, bool entra) {
   if (c.size() >= 128) c.erase(c.begin(), c.begin() + 64);
   c.push_back(entra ? m.duda : -m.duda); m.duda = 0;
 }
-void va_por(int linea) { if (!dentro && !marcos().empty()) { decide(marcos().back(), false); marcos().back().linea = linea; } }
+void va_por(int linea) { if (!dentro && !marcos().empty()) { Marco& m = marcos().back(); decide(m, false); m.linea = linea; m.roto = false; } }
+static void decide_ya(int linea, bool entra) { Marco& m = marcos().back(); m.duda = linea; decide(m, entra); }
+void sigue(int linea) { if (!dentro && !marcos().empty()) { va_por(linea); decide_ya(linea, true); } }
+void deja(int linea) { if (!dentro && !marcos().empty()) { const bool roto = marcos().back().roto; va_por(linea); if (!roto) decide_ya(linea, false); } }
+void rompe() { if (!dentro && !marcos().empty()) marcos().back().roto = true; }
 void vuelta(int linea) {
   if (dentro || marcos().empty() || traza().acabada) return;
   const Interno _;
@@ -428,7 +432,7 @@ void paso(int linea, const char* llamada, bool detras) {
   int tras = 0;                          // la línea que ha hecho los cambios que se van a ver
   if (const size_t k = marcos().size(); k) {
     Marco& m = marcos().back();
-    decide(m, false); tras = m.linea ? m.linea : k > 1 ? marcos()[k - 2].linea : 0; m.linea = linea;      // al entrar en una función, la que la llama
+    decide(m, false); tras = m.linea ? m.linea : k > 1 ? marcos()[k - 2].linea : 0; m.linea = linea; m.roto = false;      // al entrar en una función, la que la llama
   }
   if (t.cortar) t.muere(sin_tiempo());
   if (t.acabada) return;

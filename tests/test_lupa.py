@@ -70,8 +70,8 @@ int main() {
     while (nodo && nodo->val != 8) nodo = nodo->sig;
     cout << suma(1) + k + cuenta(a, 4) + m + q;
 }""", {"dp[i][j]": "dp[1][2] = max(0 , 4 + 3 ) → 7", "if (a[j] > a[i])": "8 > 3 ✓", "if (a[j] < a[i])": "3 < 8 ✓ r = 8 * 10 → 80", "r += a[0]": "r += 5 → 85", "r = (r * w": "r = (85 * 1 + 'o' - 'a') % MOD → 99",
-              "j = i": None, "int m": None, "int k = doble": "k = doble(8 ) + 1 → 17", "int p": None, "a[p++]": "a[p++] = 5 + 1 → 6", "for (int d = 2": "2 * 2 <= 10", "for (int d = 0": None, "auto suma": None,
-              "nodo->val": "nodo->val = 4 * 2 → 8", "n = n + lista": "n = 2 + 5 → 7", "for (int x : lista)": None},
+              "j = i": None, "int m": None, "int k = doble": "k = doble(8 ) + 1 → 17", "int p": None, "a[p++]": "a[p++] = 5 + 1 → 6", "for (int d = 2": "2 * 2 <= 10", "for (int d = 0": "k -= 1 → 11", "auto suma": None,
+              "nodo->val": "nodo->val = 4 * 2 → 8", "n = n + lista": "n = 2 + 5 → 7", "for (int x : lista)": "5 > 4 ✓"},
              {"if (a[j] > a[i])": "8 > 3 ✓", "if (mask": "101₂ >> 1 & 1 ✗", "if (!veces": "!veces['h' - 'a'] ✓", "if (cola": "4 <= 4 - 1 ✗", "if (lista[n - n]": "5 < 0 || 4 == 4 ✓"})
 
     def test_python(self):
@@ -108,6 +108,68 @@ Caja(3)
 """, {"t = a[k]": "t = 8 + (-4) → 4", "n, m = m": "n, m = 12, 18 % 12 → 12, 6", "n = n * 2": "n = 12 * 2 → 24", "a[i] = a[i] if": "a[1] = 3 if 1 > 5 else -5 → -5", "v = sum": "v = sum(x for x in a if x > 1) → 13",
       "a[i], a[i + 1]": "a[1], a[1 + 1] = 8 , -5 + 1 → 8, -4", "c =": None, "r = int": "r = int('2') + min(-4, INF) → -2", "d['x']": "d['x'] += 3 → 5", "b =": None, "r = suma": "r = suma(a, 1) → 4", "mejor": None, "INF": None, "self.v[0]": "self.v[0] = 3 + 3 → 6"},
                 {"if a[i]": "3 < 8 and not 2 == 3 ✓", "if i < len": "1 < 3 - 1 ✓", "if any": "any(self.v[i] > 3 for i in range(3)) ✓"})
+
+    def decide(self, lenguaje, codigo):
+        """{principio de la línea: lo que se ha puesto junto a ella cada vez}"""
+        t, res = {**trazar(lenguaje, codigo), "lupa": 1}, {}
+        self.assertIsNone(t["error"])
+        for linea, con, que in dibuja({"t": t})["t"]["decide"]:
+            res.setdefault(" ".join(t["codigo"][linea - 1].split()[:3]), []).append(f"{con} {que}".strip())
+        return res
+
+    @unittest.skipIf(falta(), "hace falta g++ y libclang")
+    def test_bucles_cpp(self):
+        codigo = H + """
+int main() {
+    int l = 0, r = 3, x = 7, s = 0, t = 3, suma = 0;
+    vector<int> a = {1, 5, 7, 9}, veces(10);
+    while (l < r) {
+        int m = (l + r) / 2;
+        if (a[m] < x) l = m + 1;
+        else r = m;
+    }
+    while (a[s] < 7) s++;
+    while (s < 4) {
+        if (a[s] == 9) break;
+        s++;
+    }
+    while (t--) x += t;
+    for (int y : a) veces[y]++;
+    for (int y : a) suma += y * 2;
+    for (int i = 3; i >= 0; i--) if (a[i] % 3 == 0) x = a[i] - i;
+    for (int& y : a) y = y - 1;
+    for (t = 2; t > 0; t--) for (int i = 0; i < 2; i++) suma -= a[i] * t;
+    while (r > 0) if (a[--r] > 3) x = 0;
+    cout << l << x;
+}"""
+        self.en("cpp", codigo, {"while (a[s] < 7)": "1 < 7 ✓", "while (t--)": None, "for (int y : a) veces": "veces[1]++ → 1", "for (int y : a) suma": "suma += 1 * 2 → 2",
+                                "for (int i = 3": "9 % 3 == 0 ✓ x = 9 - 3 → 6", "for (int& y": "y = 1 - 1 → 0", "for (t = 2": "suma -= 4 * 2 → 36", "while (r > 0)": "4 > 3 ✓"}, {})
+        d = self.decide("cpp", codigo)
+        self.assertEqual({k: d.get(k) for k in ("while (l <", "while (a[s] <", "while (s <", "while (t--) x", "for (int i", "while (r >")},
+                         {"while (l <": ["0 < 3 ✓", "2 < 3 ✓", "2 < 2 ✗"], "while (a[s] <": ["1 < 7 ✓", "5 < 7 ✓", "7 < 7 ✗"], "while (s <": ["2 < 4 ✓", "3 < 4 ✓"],       # de este sale con el break
+                          "while (t--) x": None, "for (int i": ["9 % 3 == 0 ✓", "7 % 3 == 0 ✗", "5 % 3 == 0 ✗", "1 % 3 == 0 ✗"], "while (r >": ["4 > 3 ✓", "0 > 3 ✗"]})
+
+    def test_bucles_python(self):
+        self.assertEqual(self.decide("python", """
+a = [1, 5, 7, 9]
+l, r, x = 0, 3, 7
+while l < r:
+    m = (l + r) // 2
+    if a[m] < x:
+        l = m + 1
+    else:
+        r = m
+while True:
+    x -= 3
+    if x < 0: break
+while (l >= 0 and
+       a[l] > 5):
+    l -= 1
+while a:
+    a.pop()
+    if len(a) == 2:
+        break
+"""), {"while l <": ["0 < 3 ✓", "2 < 3 ✓", "2 < 2 ✗"], "if a[m] <": ["5 < 7 ✓", "7 < 7 ✗"], "while (l >=": ["✓", "✗"], "while a:": ["✓", "✓"], "if len(a) ==": ["3 == 2 ✗", "2 == 2 ✓"]})
 
 
 if __name__ == "__main__":

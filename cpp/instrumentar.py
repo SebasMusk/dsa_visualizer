@@ -392,7 +392,7 @@ class Instrumentador:
             return
         ramas = self.ramas(st, hijos) if k == K.IF_STMT else []
         if k != K.NULL_STMT:
-            sonda = "vz_if" if ramas and self.se_abre(ramas[0]) else "vz_step"
+            sonda = "vz_if" if ramas and self.se_abre(ramas[0]) else "vz_break" if k == K.BREAK_STMT else "vz_step"
             self.pon(st.extent.start.offset, f"__viz::{sonda}({st.extent.start.line});")
         if k == K.DECL_STMT:
             self.declaracion(st, hijos, solo_pasos)
@@ -469,12 +469,19 @@ class Instrumentador:
             return
         # Al empezar cada vuelta y al salir del bucle, lo último que ha corrido es su condición.
         mira = f"__viz::vz_linea({st.extent.end.line if st.kind == K.DO_STMT else linea});"
-        por_cada = st.kind == K.CXX_FOR_RANGE_STMT
-        cab = (f"__viz::vz_vuelta({linea});" if por_cada else mira) + "".join(self.var(n, t) for n, t in propias)
+        por_cada, decide = st.kind == K.CXX_FOR_RANGE_STMT, self.decide(st, hijos)
+        cab = (f"__viz::vz_vuelta({linea});" if por_cada else f"__viz::vz_sigue({linea});" if decide else mira) + "".join(self.var(n, t) for n, t in propias)
         if propias:
             cab += f"__viz::vz_fin({linea});"
         self.cuerpo(b, cab)
-        self.pon(self.fin(st), f"__viz::vz_acaba({linea});" if por_cada else mira)
+        self.pon(self.fin(st), f"__viz::vz_acaba({linea});" if por_cada else f"__viz::vz_deja({linea});" if decide else mira)
+
+    def decide(self, st, hijos) -> bool:
+        """¿Dice algo que un while siga o no? «while (lo < hi)», sí; «while (t--)», «while (cin >> x)» o «while (true)», no. Y en
+        «while (…) if (…)», en una línea, lo que interesa es el if."""
+        b = hijos[-1]
+        return st.kind == K.WHILE_STMT and b.kind != K.NULL_STMT and self.se_abre(b) and not (b.kind == K.IF_STMT and b.extent.start.line == hijos[0].extent.end.line) and \
+            not re.fullmatch(r"\s*(?:true|1|\w+\s*--(?:\s*>\s*0)?|--\s*\w+)\s*|.*\b(?:cin|scanf|getline|read)\b.*", self.texto(hijos[0]), re.S)
 
     @staticmethod
     def es_fila(d, donde) -> bool:

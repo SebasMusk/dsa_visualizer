@@ -104,6 +104,9 @@ void vuelta(int linea);
 void acaba(int linea);
 void pregunta(int linea);
 void entra();
+void sigue(int linea);
+void deja(int linea);
+void rompe();
 bool dentro_de_funcion();                // hay una llamada abierta (no solo main) y la traza sigue viva
 void sale(int linea, const std::string& valor, int ret, const std::string& nodo);
 void* vz_new(size_t n, bool varios = false);
@@ -395,6 +398,9 @@ inline void vz_vuelta(int linea) { va_por(linea); vuelta(linea); }
 inline void vz_acaba(int linea) { va_por(linea); acaba(linea); }
 inline void vz_if(int linea) { paso(linea); pregunta(linea); }
 inline void vz_si() { entra(); }                        // y si no se llama, es que no ha entrado
+inline void vz_sigue(int linea) { sigue(linea); }       // la condición de un while se cumple: empieza otra vuelta
+inline void vz_deja(int linea) { deja(linea); }         // y ya no, salvo que se haya salido con un break
+inline void vz_break(int linea) { paso(linea); rompe(); }
 
 template <class T> std::string corto(const T& x) {      // "3", "'a'", "[5]"…: nunca una estructura entera
   using D = limpio<T>;
