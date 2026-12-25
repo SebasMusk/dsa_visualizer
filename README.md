@@ -17,7 +17,8 @@ de Sevilla (CAUS).
   punteros nulos o variables sin inicializar, en su línea y en castellano.
 - **Encuentra con qué falla.** «Buscar un fallo» prueba tu programa con mil entradas pequeñas al azar y
   se queda con la más corta que salga mal. Sabe cómo son por tu ejemplo.
-- **Para aprender.** Más de 500 ejercicios resueltos: los de CSES, tema a tema, más algunos de
+- **Para aprender.** Más de 530 ejercicios resueltos: todos los de
+  [CSES](https://cses.fi/problemset/) menos los seis interactivos, tema a tema, más algunos de
   Codeforces y los de siempre. Cada tema empieza por lo que hay que saber y unos pocos ejercicios en
   orden ([la ruta](docs/ruta.md)). Cada uno se puede intentar sin mirar, con una pista. **Comprobar**
   prueba la tuya con decenas de casos y, si falla con alguno, te lo enseña dibujado.

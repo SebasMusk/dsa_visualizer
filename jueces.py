@@ -928,7 +928,130 @@ def cses_3225(e: Datos, o: Datos, b: Datos) -> None:
         exige(suyo == sa, f"sus sufijos se ordenan así: {' '.join(map(str, suyo))}")
 
 
+# ── Adivinanzas: moverlo o repartirlo hasta que quede como se pide ────────────
+@juez
+def cses_2427(e: Datos, o: Datos, b: Datos) -> None:
+    n, s = e.entero(), e.palabra()
+    if hay(o, b, "-1"):
+        k = o.entero()
+        exige(0 <= k <= 1000, "no puede pasar de 1000 movimientos")
+        for i, t in enumerate(o.palabras(k), 1):
+            h, g = s.index(".."), t.find("..")
+            exige(sorted(t) == sorted(s) and g >= 0, f"en el movimiento {i} no están las mismas letras, con los dos huecos juntos")
+            como = list(s)
+            como[h:h + 2] = s[g:g + 2]
+            como[g:g + 2] = ".."
+            exige(abs(h - g) > 1 and t == "".join(como), f"en el movimiento {i} no se lleva una pareja de letras a los huecos")
+            s = t
+        exige("BA" not in s.replace(".", ""), "al final queda alguna B delante de una A")
+
+
+@juez
+def cses_1698(e: Datos, o: Datos, b: Datos) -> None:
+    n = e.entero()
+    x, k = e.enteros(n), cuantos(o, b, "las menos rondas posibles")
+    for i in range(1, k + 1):
+        parejas = o.grupos(o.entero())
+        sitios = [s for p in parejas for s in p]
+        exige(all(1 <= s <= n for s in sitios), f"los sitios van del 1 al {n}")
+        exige(len(set(sitios)) == len(sitios), f"en la ronda {i}, un mismo sitio está en dos intercambios")
+        for p, q in parejas:
+            x[p - 1], x[q - 1] = x[q - 1], x[p - 1]
+    exige(x == sorted(x), f"no queda ordenado: {' '.join(map(str, x[:12]))}")
+
+
+@juez
+def cses_2075(e: Datos, o: Datos, b: Datos) -> None:
+    n = e.entero()
+    x, k = e.enteros(n), o.entero()
+    exige(0 <= k <= n, f"no se puede dar la vuelta más de {n} veces")
+    for p, q in o.grupos(k):
+        exige(1 <= p <= q <= n, f"de {p} a {q} no hay ningún tramo")
+        x[p - 1:q] = x[p - 1:q][::-1]
+    exige(x == sorted(x), f"no queda ordenado: {' '.join(map(str, x[:12]))}")
+
+
+@juez
+def cses_2402(e: Datos, o: Datos, b: Datos) -> None:
+    n = e.entero()
+    x = e.enteros(n)
+    if hay(o, b):
+        pilas: Dict[int, List[int]] = {1: [], 2: []}
+        toca = 1                                             # el siguiente que tiene que salir
+        for v, p in zip(x, o.enteros(n)):
+            exige(p in pilas, "las pilas son la 1 y la 2")
+            pilas[p].append(v)
+            while any(q[-1:] == [toca] for q in pilas.values()):
+                (pilas[1] if pilas[1][-1:] == [toca] else pilas[2]).pop()
+                toca += 1
+        for q in pilas.values():
+            exige(toca not in q, f"el {toca} no puede salir cuando le toca: tiene encima el {q[-1:] and q[-1]}")
+
+
+@juez
+def cses_3159(e: Datos, o: Datos, b: Datos) -> None:
+    n = e.entero()
+    quedan = Counter(e.enteros(n))
+    if hay(o, b, "-1"):
+        for p, q in o.grupos(n - 1):
+            for v in (p, q):
+                exige(quedan[v], f"en ese momento no hay ningún {v}")
+                quedan[v] -= 1
+            quedan[abs(p - q)] += 1
+        exige(quedan[0], f"al final queda un {next(quedan.elements(), 0)}, no un 0")
+
+
+@juez
+def cses_3425(e: Datos, o: Datos, b: Datos) -> None:
+    x = Counter(e.enteros(e.entero()))
+    if hay(o, b):
+        p, q = (o.enteros(o.entero()) for _ in range(2))
+        exige(p and q, "los dos grupos tienen que tener algo")
+        sobra = Counter(p) + Counter(q) - x
+        exige(not sobra, f"el {next(iter(sobra), 0)} sale más veces de las que está")
+        exige(sum(p) == sum(q), f"uno suma {sum(p)} y el otro {sum(q)}")
+
+
+@juez
+def cses_3312(e: Datos, o: Datos, b: Datos) -> None:
+    n, m = e.enteros(2)
+    g = e.palabras(n)
+    if hay(o, b):
+        r = o.palabras(n)
+        exige(all(re.fullmatch(f"[ABC]{{{m}}}", f) for f in r), f"tienen que ser {n} filas de {m} letras: A, B o C")
+        for i in range(n):
+            for j in range(m):
+                exige(r[i][j] != g[i][j], f"la de la fila {i + 1} y columna {j + 1} no ha cambiado")
+                exige(r[i][j] not in (r[i][j - 1:j], r[i - 1][j] if i else ""), f"en la fila {i + 1} y columna {j + 1} hay la misma letra que al lado")
+
+
+@juez
+def cses_2131(e: Datos, o: Datos, b: Datos) -> None:
+    n = e.entero()
+    filas, columnas, c = e.enteros(n), e.enteros(n), e.grupos(n, n)
+    if hay(o, b, "-1"):
+        total, r = cuantos(o, b, "lo máximo que se puede conseguir"), o.palabras(n)
+        exige(all(re.fullmatch(f"[X.]{{{n}}}", f) for f in r), f"tienen que ser {n} filas de {n}: X o punto")
+        for i in range(n):
+            exige(r[i].count("X") == filas[i], f"en la fila {i + 1} hay que elegir {filas[i]}, no {r[i].count('X')}")
+            hay_ = sum(f[i] == "X" for f in r)
+            exige(hay_ == columnas[i], f"en la columna {i + 1} hay que elegir {columnas[i]}, no {hay_}")
+        suman = sum(c[i][j] for i in range(n) for j in range(n) if r[i][j] == "X")
+        exige(suman == total, f"las elegidas suman {suman}")
+
+
 # ── Números y geometría ───────────────────────────────────────────────────────
+@juez
+def cses_2430(e: Datos, o: Datos, b: Datos) -> None:
+    n, s, mejor = e.entero(), o.palabra(), len(b.palabra())
+    exige(not set(s) - {"0", "1"}, "solo puede llevar ceros y unos")
+    acaban = {"0": 0, "1": 0}                                # subsecuencias distintas, por su última letra
+    for c in s:
+        acaban[c] = sum(acaban.values()) + 1
+    exige(sum(acaban.values()) == n, f"tiene {sum(acaban.values())} subsecuencias distintas, no {n}")
+    exige(len(s) == mejor, f"hay una que mide {mejor}")
+
+
 @juez
 def euclides_extendido(e: Datos, o: Datos, b: Datos) -> None:
     (p, q), (d, x, y) = e.enteros(2), o.enteros(3)

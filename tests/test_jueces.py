@@ -47,6 +47,9 @@ class Jueces(unittest.TestCase):
             ("cses-1087", "ACGTA\n", "CC\n", "AC", "sí que aparece"),
             ("cses-3213", "3 5 1\n", "4 10\nFILL A\nMOVE A B\nFILL A\nMOVE A B\n", "2 6\nFILL A\nMOVE A B\n", "en A quedan 0, no 1"),
             ("cses-1704", "3\n1 2\n1 3\n", "1\n2 3\n", "1\n1 2", "si falla la de 1 a 3, la red se parte"),
+            ("cses-2402", "3\n2 3 1\n", "1 2 1\n", "1 1 2", "el 2 no puede salir cuando le toca: tiene encima el 3"),
+            ("cses-2427", "3\nAB..BA\n", "2\nABBA..\nA..ABB\n", "1\nABBA..", "al final queda alguna B delante de una A"),
+            ("cses-3159", "3\n1 2 3\n", "1 3\n2 2\n", "1 2\n3 1\n", "al final queda un 2, no un 0"),
         ):
             self.assertEqual(pega(problema, entrada, mala, buena), dice, (problema, mala))
 
