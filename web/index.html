@@ -22,6 +22,7 @@
   <span class="hueco"></span>
   <button type="button" class="b" id="b-ejemplos">Ejercicios</button>
   <button type="button" class="b" id="b-contribuye">Contribuir</button>
+  <button type="button" class="b" id="b-ayuda" title="Ayuda" aria-label="Ayuda">?</button>
 </header>
 
 <div id="llega" role="status" hidden>
@@ -81,6 +82,33 @@
   <form method="dialog" class="dcab"><h2 id="t-ejemplos">Ejercicios</h2><button class="b" id="b-blanco" type="button">Empezar en blanco</button><button class="b" aria-label="Cerrar">Cerrar</button></form>
   <input type="search" id="busca" placeholder="Busca un problema, un algoritmo o una estructura" aria-label="Buscar">
   <div id="temario"><nav id="temas" aria-label="Temas"></nav><ul id="lista"></ul></div>
+</dialog>
+
+<dialog id="d-ayuda" aria-labelledby="t-ayuda">
+  <form method="dialog" class="dcab"><h2 id="t-ayuda">Cómo se lee</h2><button class="b">Cerrar</button></form>
+  <h3>En el dibujo</h3>
+  <dl class="leyenda">
+    <dt><i class="c-borde">7</i></dt><dd>La casilla que mira o cambia esa línea. Debajo pone con qué nombre: <code>i</code>, <code>x-peso</code>…</dd>
+    <dt><i class="c-nuevo">7</i></dt><dd>Lo que acaba de cambiar.</dd>
+    <dt><i class="c-aqui">7</i></dt><dd>En un grafo o en una rejilla, dónde está el programa.</dd>
+    <dt><i class="c-visto">7</i></dt><dd>Lo que ya se ha visitado.</dd>
+    <dt><i class="c-espera">7</i></dt><dd>Lo que espera en la cola o en la pila.</dd>
+  </dl>
+  <h3>Junto al código</h3>
+  <dl class="leyenda">
+    <dt><code>x = 1 4 <b>9</b></code></dt><dd>Los valores que ha ido tomando. El último, el de ahora.</dd>
+    <dt><code>✓ ✗ ✓</code></dt><dd>Lo que ha decidido el <code>if</code> cada vez.</dd>
+    <dt><code>▸</code></dt><dd>La línea que corre a continuación. La que acaba de correr va destacada.</dd>
+  </dl>
+  <h3>Con el teclado</h3>
+  <dl class="leyenda">
+    <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Un paso atrás o adelante, si no estás escribiendo.</dd>
+    <dt><kbd>Mayús</kbd> <kbd>→</kbd></dt><dd>Avanza sin entrar en la función a la que se llama.</dd>
+    <dt><kbd>Ctrl</kbd> <kbd>Intro</kbd></dt><dd>Ejecuta y lo enseña desde el principio. En un Mac, <kbd>⌘</kbd>.</dd>
+    <dt>Un número de línea</dt><dd>Al pulsarlo se va a la siguiente vez que corre.</dd>
+  </dl>
+  <h3>Traer un problema con un clic</h3>
+  <p>Con la extensión <a href="https://github.com/jmerle/competitive-companion" target="_blank" rel="noopener">Competitive Companion</a> para Chrome o Firefox, su botón + en la página de un problema (de Codeforces, CSES, AtCoder…) trae aquí el nombre y los ejemplos.</p>
 </dialog>
 
 <dialog id="d-contribuye" aria-labelledby="t-contribuye">

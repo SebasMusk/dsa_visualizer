@@ -345,6 +345,8 @@ $('f-atras').onclick = () => { $('ficha').hidden = false; $('f-hecha').hidden = 
 $('f-copia').onclick = async () => { try { await navigator.clipboard.writeText(preparada.texto); $('f-nota').textContent = 'Copiado.'; } catch (e) { getSelection().selectAllChildren($('f-texto')); $('f-nota').textContent = 'Cópialo desde aquí abajo: ya está seleccionado.'; } };
 $('f-guarda').onclick = async () => { const r = await pide('/api/guardar', datos()); $('f-nota').textContent = r.guardado ? 'Guardado en ' + r.guardado + '. Súbelo con git add, commit y push.' : (r.mal || [r.fallo]).join(' '); };
 
+$('b-ayuda').onclick = () => $('d-ayuda').showModal();
+
 // ── En marcha ─────────────────────────────────────────────────────────────────
 Visor.montar({
   vacio: 'Todavía no hay nada que dibujar: sigue escribiendo.',
