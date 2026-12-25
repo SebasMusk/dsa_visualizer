@@ -209,7 +209,10 @@ class Dibujos(unittest.TestCase):
         if not falta():
             trazas["potencia"] = trazar("cpp", H + "int main() {\nlong long a, b, r = 1;\ncin >> a >> b;\nwhile (b) {\nif (b & 1) r = r * a;\na = a * a;\nb >>= 1;\n}\ncout << r;\n}", "3 6")
             trazas["suma"] = trazar("cpp", H + "int main() {\nint n, suma = 0;\ncin >> n;\nfor (int i = 1; i <= n; i++) {\nint x;\ncin >> x;\nsuma += x;\n}\ncout << suma;\n}", "3 5 2 9")
+            trazas["funciones"] = trazar("cpp", H + "int doble(int x) {\nint y = 2 * x;\nreturn y;\n}\nint main() {\nint n, s = 0;\ncin >> n;\nfor (int i = 1; i <= n; i++) {\nint d = doble(i);\ns += d;\n}\ncout << s;\n}", "3")
+            trazas["en una función"] = trazar("cpp", H + "int mcd(int a, int b) {\nwhile (b) {\nint r = a % b;\na = b;\nb = r;\n}\nreturn a;\n}\nint main() {\nint a, b;\ncin >> a >> b;\ncout << mcd(a, b);\n}", "18 12")
         espera = {"collatz": [["n"], [3], [10], [5], [16], [8], [4], [2], [1]], "suma": [["suma", "i", "x"], [5, 1, 5], [7, 2, 2], [16, 3, 9]],
+                  "funciones": [["s", "i", "d"], [2, 1, 2], [6, 2, 4], [12, 3, 6]], "en una función": [["a", "b", "r"], [12, 6, 6], [6, 0, 0]],
                   "potencia": [["a", "b", "r"], [3, 6, 1], [9, 3, 1], [81, 1, 9], [6561, 0, 729]]}
         for k, r in dibuja(trazas).items():
             with self.subTest(k):

@@ -551,16 +551,21 @@ function argumentos(t) {
 // ── Vuelta a vuelta ───────────────────────────────────────────────────────────
 // Si el programa solo tiene números sueltos, su dibujo es la tabla que se haría a mano: una fila por vuelta del bucle.
 let TABLA = null;
-function tablaDeVueltas() {
+function tablaDeVueltas() {                  // si hay funciones, la del bucle que mueve más variables: el de main o el de dentro de una
+  const niveles = [...new Set(PASOS.map(p => p.nivel))].sort((a, b) => a - b).slice(0, 12), tablas = niveles.map(tablaDelNivel).filter(Boolean);
+  return tablas.reduce((a, b) => !a || b.nombres.length > a.nombres.length || b.nombres.length === a.nombres.length && b.filas.length > a.filas.length ? b : a, null);
+}
+function tablaDelNivel(nivel) {
   const veces = new Map(), suelta = v => v !== NADA && (esSimple(v) || Array.isArray(v) && v.length < 5 && v.every(esSimple));
   // La línea que corre en todas las vueltas: la primera de las que más se repiten, aunque sea un if o solo escriba.
   T.pasos.forEach((p, i) => {
+    if ((p.nivel || 0) !== nivel) return;
     const hace = p.tras && (p.salida > (i ? T.pasos[i - 1].salida : 0) || Object.entries(p.cambia || {}).some(([n, v]) => suelta(v) && !(p.vuelven || []).includes(n)));
     for (const l of new Set([...hace ? [p.tras] : [], ...(p.si || []).map(x => x[0])])) veces.set(l, (veces.get(l) || 0) + 1);
   });
   const linea = [...veces].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
-  if (!linea || linea[1] < 2) return null;
-  const empieza = p => p.tras === linea[0] || (T.pasos[p.i].si || []).some(x => x[0] === linea[0]);
+  if (!linea || linea[1] < 2 || linea[1] <= PASOS.filter(p => p.nivel === nivel && p.llamada && p.llamada.tipo === 'entra').length) return null;      // se repite porque se la llama muchas veces, no por un bucle
+  const empieza = p => p.nivel === nivel && (p.tras === linea[0] || (T.pasos[p.i].si || []).some(x => x[0] === linea[0]));
   // De cada vuelta, el último momento en que se ven todas sus variables: las que nacen dentro del bucle desaparecen al acabar.
   const filas = [], cuantas = p => Object.values(p.vars).filter(suelta).length, nombres = [];
   for (const p of PASOS) {
@@ -571,14 +576,14 @@ function tablaDeVueltas() {
   if (filas.length > 2 && cuantas(filas[filas.length - 1]) < Math.min(...filas.slice(0, -1).map(cuantas))) filas.pop();      // la última vez que se mira el while, y ya no se entra
   for (const p of filas) for (const [n, v] of Object.entries(p.vars)) if (suelta(v) && !nombres.includes(n)) nombres.push(n);
   const cambian = nombres.filter(n => new Set(filas.map(p => JSON.stringify(p.vars[n]))).size > 1), antes = PASOS[PASOS.find(empieza).i - 1];
-  const antesDe = antes && cambian.every(n => n in antes.vars && suelta(antes.vars[n]));      // cómo estaba todo al empezar
+  const antesDe = antes && antes.nivel === nivel && cambian.every(n => n in antes.vars && suelta(antes.vars[n]));      // cómo estaba todo al empezar
   if (antesDe) filas.unshift(antes);
-  return cambian.length ? {filas, nombres: cambian, desde: antesDe ? 0 : 1, empieza} : null;
+  return cambian.length ? {filas, nombres: cambian, desde: antesDe ? 0 : 1, empieza, nivel} : null;
 }
 /** La vuelta en la que está el paso i, si aún no ha acabado. */
 function vueltaEnCurso(i) {
-  const {filas, empieza} = TABLA, ya = filas.filter(p => p.i <= i).length;
-  return ya < filas.length && PASOS.slice(ya ? filas[ya - 1].i + 1 : 0, i + 1).some(empieza) ? PASOS[i] : null;
+  const {filas, empieza, nivel} = TABLA, ya = filas.filter(p => p.i <= i).length, van = PASOS.slice(ya ? filas[ya - 1].i + 1 : 0, i + 1);
+  return ya < filas.length && van.some(empieza) ? van.reverse().find(p => p.nivel === nivel && !(p.llamada && p.llamada.tipo === 'entra')) || null : null;      // si se está dentro de otra función, como estaba al llamarla
 }
 
 // ── Panel derecho ─────────────────────────────────────────────────────────────
@@ -623,7 +628,7 @@ function pintaPaneles(p, prev, lista) {
   if (clave !== claveAnterior) {
     claveAnterior = clave;
     der.replaceChildren(); lienzos.clear();
-    const enteros = lista.filter(q => DIBUJOS.get(q.tipo).entero), medios = lista.filter(q => !DIBUJOS.get(q.tipo).entero);
+    const entero = q => q.ancho || DIBUJOS.get(q.tipo).entero, enteros = lista.filter(entero), medios = lista.filter(q => !entero(q));
     for (const q of enteros) der.appendChild(caja(q, DIBUJOS.get(q.tipo)));
     if (medios.length) {
       const g = document.createElement('div');
@@ -631,7 +636,7 @@ function pintaPaneles(p, prev, lista) {
       for (const q of medios) g.appendChild(caja(q, DIBUJOS.get(q.tipo)));
       der.appendChild(g);
     }
-    if (!lista.length) der.innerHTML = '<div class="nodata">' + esc(!HAY_PANELES && AVISOS.vacio || 'En este paso todavía no hay nada que dibujar.') + '</div>';
+    if (!lista.length) der.innerHTML = '<div class="nodata">' + esc(!HAY_PANELES && PASOS.some(q => Object.keys(q.vars).length) ? 'Aquí no hay ninguna estructura que dibujar: lo que vale cada variable está junto a su línea.' : !HAY_PANELES && AVISOS.vacio || 'En este paso todavía no hay nada que dibujar.') + '</div>';
   }
   for (const q of lista) {
     const z = lienzos.get(q.nombre), aviso = z.caja.querySelector('.sindibujo');
@@ -708,10 +713,10 @@ function pista() {
 /** Los paneles de un paso: los de las variables y, delante, los que no salen de ninguna. */
 function todos(i, W) {
   const lista = paneles(PASOS[i]), r = estadoRango(i), propio = {fijo: true, interno: true};
-  if (!lista.length && !HAY_LLAMADAS && TABLA) lista.push({nombre: '__vueltas', titulo: 'Vuelta a vuelta', tipo: 'vueltas', valor: {...TABLA, cur: i, ahora: vueltaEnCurso(i)}, ...propio});
+  if (!lista.length && TABLA) lista.push({nombre: '__vueltas', titulo: 'Vuelta a vuelta', tipo: 'vueltas', valor: {...TABLA, cur: i, ahora: vueltaEnCurso(i)}, ancho: TABLA.nombres.length > 4, ...propio});
   if (HAY_LLAMADAS) {
     const tipo = ARBOL && ELEGIDAS.__llamadas !== 'llamadas' && DIBUJOS.get('recursion').cabe(ARBOL, W) ? 'recursion' : 'llamadas';
-    const tras = lista.findIndex(q => DIBUJOS.get(q.tipo).entero) + 1;            // detrás del grafo, el árbol o el tablero que recorren
+    const tras = lista.findIndex(q => DIBUJOS.get(q.tipo).entero || q.tipo === 'vueltas') + 1;            // detrás del grafo, el árbol o el tablero que recorren
     lista.splice(tras, 0, {nombre: '__llamadas', titulo: 'Llamadas', tipo, valor: tipo === 'recursion' ? {nodos: ARBOL, cur: i} : estadoLlamadas(i), opciones: ARBOL ? [['llamadas', 'Lista'], ['recursion', 'Árbol']] : null, ...propio});
   }
   if (r) lista.unshift({nombre: '__rango', titulo: 'Rango de búsqueda: ' + [r.cfg.lo, r.cfg.hi, r.cfg.mid].filter(Boolean).join(', '), tipo: 'rango', valor: r, ...propio});
@@ -778,7 +783,7 @@ function mira() {
   HAY_LLAMADAS = PASOS.some(p => p.llamada);
   if (HAY_LLAMADAS) intenta(nombraNodos, nada);
   RANGO = intenta(configuraRango, nada); ARBOL = HAY_LLAMADAS ? intenta(arbolDeLlamadas, nada) : null;
-  HAY_PANELES = PASOS.some(p => paneles(p).length); TABLA = HAY_PANELES ? null : intenta(tablaDeVueltas, nada);
+  HAY_PANELES = PASOS.some(p => paneles(p).length); TABLA = HAY_PANELES || ARBOL ? null : intenta(tablaDeVueltas, nada);
   const hondo = Math.max(0, ...PASOS.map(p => p.nivel));
   FILAS_LLAMADAS = Math.min(4, PASOS.filter(p => p.llamada && p.llamada.tipo === 'sale').length) + Math.min(4, hondo) + (hondo > 4 ? 1 : 0);
 }

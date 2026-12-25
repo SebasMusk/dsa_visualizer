@@ -15,8 +15,9 @@ salida: |
 MOD = 10**9 + 7
 n = int(input())
 casillas = n * n
-quieta = pow(2, casillas, MOD)                          # sin girar: cada casilla va por libre
-cuarto = pow(2, (casillas + 3) // 4, MOD)               # un cuarto de vuelta: de cuatro en cuatro, y el centro
-media = pow(2, (casillas + 1) // 2, MOD)                # media vuelta: de dos en dos, y el centro
-total = quieta + 2 * cuarto + media
+cuarto = (casillas + 3) // 4            # grupos al girar un cuarto de vuelta: de cuatro en cuatro, y el centro
+media = (casillas + 1) // 2             # con media vuelta: de dos en dos, y el centro
+total = 0
+for grupos in (casillas, cuarto, media, cuarto):
+    total += pow(2, grupos, MOD)        # cada grupo, del color que sea
 print(total * pow(4, MOD - 2, MOD) % MOD)
