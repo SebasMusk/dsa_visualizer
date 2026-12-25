@@ -50,17 +50,20 @@ function tocadas(inf, p, ha_cambiado, pasos) {
   }
   return [p.fin ? [] : de(p.linea), p];
 }
-/** Los «for x in X» que están corriendo: [{k: por qué elemento va, n: cómo lo llama, valor, fila}]. */
+/** Los «for x in X» que están corriendo: [{k: por qué elemento va (negativo, desde el final), n: cómo lo llama, valor, fila}]. */
 function vueltas(inf, p, pasos) {
   const res = [];
-  for (const {nombres, lineas: [a, b], fila} of inf.vueltas || []) {
+  for (const {nombres, lineas: [a, b], fila, orden: [desde, paso] = ['0', 1]} of inf.vueltas || []) {
     for (let q = p; q && q.aqui >= a && q.aqui <= b; q = pasos[q.previo]) {
       const v = q.vueltas.find(x => x[0] === a);
-      if (v) { res.push({k: v[1] - 1, n: nombres.join(','), valor: evalua(nombres[0], p), solo: nombres.length === 1, fila: fila ? posicion(fila[0], q, Infinity) : -1}); break; }
+      if (v) { res.push({k: evalua(desde, q) + (v[1] - 1) * paso, n: nombres.join(','), valor: evalua(nombres[0], p), solo: nombres.length === 1, fila: fila ? posicion(fila[0], q, Infinity) : -1}); break; }
     }
   }
   return res;
 }
+
+/** En qué casilla está, de una lista con ese largo, o -1. */
+const casillaDe = (w, largo) => { const k = w.k < 0 ? w.k + largo : w.k; return k >= 0 && k < largo ? k : -1; };
 
 // ── Lo que se dibuja a partir de una lista o de una lista de listas ───────────
 function enLista(hl, v, inf, p, cambio, pasos) {
@@ -76,9 +79,9 @@ function enLista(hl, v, inf, p, cambio, pasos) {
     for (const e of es) if (e.length > 1) casilla(e[0], e[1], q);
   }
   for (const w of vueltas(inf, p, pasos)) {
-    if (w.fila >= 0) { if (filas && w.fila < v.length && w.k < v[w.fila].length) pon(hl, 'casilla', [w.fila, w.k]); continue; }
-    const k = inf.tipo === 'set' && w.solo ? v.findIndex(x => igual(x, w.valor)) : w.k;           // un set de Python no se recorre en el orden en que se enseña
-    if (k >= 0 && k < v.length) { pon(hl, 'current', k); rotula(hl, k, w.n); }
+    if (w.fila >= 0) { const c = filas && w.fila < v.length ? casillaDe(w, v[w.fila].length) : -1; if (c >= 0) pon(hl, 'casilla', [w.fila, c]); continue; }
+    const k = inf.tipo === 'set' && w.solo ? v.findIndex(x => igual(x, w.valor)) : casillaDe(w, v.length);      // un set de Python no se recorre en el orden en que se enseña
+    if (k >= 0) { pon(hl, 'current', k); rotula(hl, k, w.n); }
   }
 }
 function enMapa(hl, v, inf, p, cambio, pasos) {
@@ -110,7 +113,10 @@ function enRejilla(hl, v, nombre, inf, p, cambio, pasos, infoDe) {
     if (x) { pon(hl, 'casilla', x); bautiza(x, e[0], e[1]); }
   }
   if (!inf.pares) for (const n of activos(inf.indices, p)) { const f = posicion(n, p, v.length); if (f >= 0) rotula(hl, 'f' + f, n); }
-  for (const w of vueltas(inf, p, pasos)) if (w.fila < 0) { if (w.k < v.length) rotula(hl, 'f' + w.k, w.n); } else if (w.fila < v.length && w.k < v[w.fila].length) pon(hl, 'casilla', [w.fila, w.k]);
+  for (const w of vueltas(inf, p, pasos)) {
+    const c = w.fila < 0 ? casillaDe(w, v.length) : w.fila < v.length ? casillaDe(w, v[w.fila].length) : -1;
+    if (c >= 0) w.fila < 0 ? rotula(hl, 'f' + c, w.n) : pon(hl, 'casilla', [w.fila, c]);
+  }
   // Lo visitado y la frontera también se ven en el mapa.
   const esCasilla = x => Array.isArray(x) && x.length >= 2 && esEntero(x[0]) && esEntero(x[1]) && x[0] >= 0 && x[0] < v.length && x[1] >= 0 && x[1] < v[x[0]].length;
   for (const [n, x] of Object.entries(vars)) {

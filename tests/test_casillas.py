@@ -92,6 +92,13 @@ class Casillas(unittest.TestCase):
                         "vector<int> a = {5, 5, 7}; int s = 0;\nfor (int k = 0; k < 2; k++)\nfor (int x : a) {\nif (x == 7) break;\ns += x;\n}",
                         ("s += x", "s += x;"), "a", [1], [], {"1": "x"})
 
+    def test_trozos_y_del_reves(self):
+        """for x in a[1:], reversed(a)…: el elemento por el que va no es el de la vuelta."""
+        for bucle, vez, donde in (("a[1:]", 0, 1), ("a[1:]", -1, 4), ("reversed(a)", 0, 4), ("a[::-1]", 1, 3), ("reversed(a[:k])", 0, 2), ("a[k:]", 0, 3), ("a[::2]", 1, 2), ("a[-2:]", 0, 3), ("a[:-1]", -1, 3)):
+            with self.subTest(bucle, vez=vez):
+                self.assertEqual(self.marcas("python", f"a = [6, 6, 6, 6, 6]\ns, k = 0, 3\nfor x in {bucle}:\n    s += x\n", "s +=", "a", vez=vez), ([donde], [], {str(donde): "x"}))
+        self.assertEqual(self.marcas("python", "a = [4, 4, 4]\ns = 0\nfor x, y in zip(a, a[1:]):\n    s += x * y\n", "s +=", "a", vez=0), ([0, 1], [], {"0": "x", "1": "y"}))
+
     def test_varias_listas_a_la_vez(self):
         for n, rotulo in (("a", "x"), ("b", "y")):
             self.assertEqual(self.marcas("python", "a = [4, 4]\nb = [1, 2]\ns = 0\nfor i, (x, y) in enumerate(zip(a, b)):\n    s += x * y\n", "s +=", n), ([1], [], {"1": rotulo}))

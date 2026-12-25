@@ -5,7 +5,7 @@ nivel: 2
 autor: ejemplo
 vistas:
   aristas: aristas  # 2d aristas fija tuple_list
-  dist: lista  # 1d list recorre_fila
+  dist: lista  # 1d list
 entrada: |
   5 7
   1 2 6

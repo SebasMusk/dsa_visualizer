@@ -194,7 +194,7 @@ const DIBUJOS = new Map();
 const dibujo = d => { DIBUJOS.set(d.id, d); };
 
 // ── Estado ────────────────────────────────────────────────────────────────────
-let T = null, PASOS = [], cur = 0, INFO = {}, ELEGIDAS = {}, RANGO = null, HAY_LLAMADAS = false;
+let T = null, PASOS = [], cur = 0, INFO = {}, ELEGIDAS = {}, RANGO = null, HAY_LLAMADAS = false, HAY_PANELES = false;
 let N = 0, FILAS_LLAMADAS = 0, AVISOS = {}, tocando = false, reloj = null, velocidad = 1;
 
 // La traza solo guarda lo que cambia en cada paso: aquí se reconstruye el estado completo.
@@ -570,7 +570,7 @@ function pintaPaneles(p, prev, lista) {
       for (const q of medios) g.appendChild(caja(q, DIBUJOS.get(q.tipo)));
       der.appendChild(g);
     }
-    if (!lista.length) der.innerHTML = '<div class="nodata">' + esc(AVISOS.vacio || 'En este paso todavía no hay nada que dibujar.') + '</div>';
+    if (!lista.length) der.innerHTML = '<div class="nodata">' + esc(!HAY_PANELES && AVISOS.vacio || 'En este paso todavía no hay nada que dibujar.') + '</div>';
   }
   for (const q of lista) {
     const z = lienzos.get(q.nombre), aviso = z.caja.querySelector('.sindibujo');
@@ -693,7 +693,7 @@ function prepara(traza, elegidas) {
 }
 /** Lo que solo se sabe mirando la traza entera: si hay una búsqueda binaria, recursión o un bucle de números sueltos. */
 function mira() {
-  RANGO = configuraRango(); HAY_LLAMADAS = PASOS.some(p => p.llamada); ARBOL = HAY_LLAMADAS ? arbolDeLlamadas() : null; TABLA = PASOS.some(p => paneles(p).length) ? null : tablaDeVueltas();
+  RANGO = configuraRango(); HAY_LLAMADAS = PASOS.some(p => p.llamada); ARBOL = HAY_LLAMADAS ? arbolDeLlamadas() : null; HAY_PANELES = PASOS.some(p => paneles(p).length); TABLA = HAY_PANELES ? null : tablaDeVueltas();
   const hondo = Math.max(0, ...PASOS.map(p => p.nivel));
   FILAS_LLAMADAS = Math.min(4, PASOS.filter(p => p.llamada && p.llamada.tipo === 'sale').length) + Math.min(4, hondo) + (hondo > 4 ? 1 : 0);
 }

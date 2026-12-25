@@ -220,7 +220,8 @@ def completa(traza: Dict[str, Any], usos: Dict[str, Uso], consejero: Optional[Co
             if q["accesos"]:
                 d["accesos"] = [[list(e), sorted(r)] for e, r in q["accesos"].items() if r]
             if u.vueltas:
-                d["vueltas"] = [{"nombres": list(n), "lineas": list(r), **({"fila": list(e)} if e else {})} for n, r, e in sorted(u.vueltas, key=lambda x: x[1])]
+                d["vueltas"] = [{"nombres": list(n), "lineas": list(r), **({"fila": list(e)} if e else {}), **({"orden": list(o)} if o != ("0", 1) else {})}
+                                for n, r, e, o in sorted(u.vueltas, key=lambda x: x[1])]
             if "lowbit0" in u.hechos or "hijos0" in u.hechos:
                 d["base"] = 0
             d.update(u.datos)

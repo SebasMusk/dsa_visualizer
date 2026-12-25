@@ -125,14 +125,64 @@ class Navegador(unittest.TestCase):
         p.click("#llega-nuevo")
         self.escribe(p, "print(2 * int(input()))\n")
         self.espera(p, "#veredicto", "Coincide")
-        self.assertEqual(p.input_value("#f-titulo"), "Doble")
+        self.assertEqual((p.text_content("#e-titulo"), p.get_attribute("#e-enunciado", "href")), ("Doble", "https://cses.fi/x"))
+        p.click("#b-contribuye")
+        self.assertEqual((p.input_value("#f-titulo"), p.input_value("#f-problema")), ("Doble", "https://cses.fi/x"))
+        self.assertEqual(self.errores, [])
 
-        p.click("#b-ejemplos")                               # abrir un ejercicio no pierde lo que se estaba escribiendo
-        p.click("#lista button")
-        p.wait_for_selector("#b-mio:not([hidden])")
-        p.click("#b-mio")
+    def codigo(self, p, espera):
+        """Espera a que en el editor esté justo ese código."""
+        fin = time.time() + 10
+        while (c := p.evaluate("document.querySelector('.CodeMirror').CodeMirror.getValue()")) != espera and time.time() < fin:
+            p.wait_for_timeout(50)
+        self.assertEqual(c, espera)
+
+    def test_resolver_un_ejercicio(self):
+        """Se abre uno hecho, se intenta sin verlo, sale, y nada de lo escrito se pierde."""
+        self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])
+        p = self.pagina(self.sirve(app.servidor(18880)))
+        p.click("#l-python")
+        self.escribe(p, "# Lo mío\nprint(1)\n")
+        p.click("#b-ejemplos")
+        p.fill("#busca", "El número que falta")
+        p.click("#lista [data-a]")
+        self.espera(p, "#estado", "La salida coincide")
+        hecho = p.evaluate("document.querySelector('.CodeMirror').CodeMirror.getValue()")
+        p.click("#e-cambia")                                 # «Resolverlo yo»: en blanco, con el mismo caso
+        self.codigo(p, "")
+        p.click("#e-pista")
+        self.assertGreater(len(p.text_content("#e-idea")), 20)
+        self.escribe(p, "n = int(input())\nprint(0)\n")
+        self.espera(p, "#veredicto", "Sale «0» y se espera")
+        mio = "n = int(input())\nprint(n * (n + 1) // 2 - sum(map(int, input().split())))\n"
+        self.escribe(p, mio)
+        self.espera(p, "#estado", "Resuelto")
+
+        p.click("#caso-mas")                                 # qué debería salir con otra entrada lo dice la solución
+        p.fill("#entrada", "3\n3 1\n")
+        p.click("#e-calcula")
         self.espera(p, "#veredicto", "Coincide")
-        self.assertIn("2 * int(input())", p.evaluate("document.querySelector('.CodeMirror').CodeMirror.getValue()"))
+        self.assertEqual(p.input_value("#esperada").strip(), "2")
+
+        p.click("#e-cambia")                                 # «Ver la solución», y volver a la suya
+        self.codigo(p, hecho)
+        self.assertEqual(p.text_content("#e-cambia"), "Seguir con la mía")
+        p.click("#e-cambia")
+        self.codigo(p, mio)
+
+        p.reload()                                           # sigue ahí al volver otro día
+        self.espera(p, "#e-titulo", "El número que falta")
+        self.codigo(p, mio)
+        p.click("#b-ejemplos")
+        p.wait_for_selector("#lista .hecho")
+        self.assertEqual(p.locator("#lista .hecho").count(), 1)
+        p.click("#temas [data-t=mios]")
+        self.assertEqual(p.locator("#lista .mio b").all_text_contents(), ["El número que falta", "Lo mío"])
+        p.click("#lista .mio >> nth=1 >> .quita")
+        self.espera(p, "#lista", "Borrado: Lo mío")
+        p.click("#lista .ido button")
+        p.click("#lista .mio >> nth=0 >> [data-m]")
+        self.codigo(p, "# Lo mío\nprint(1)\n")
         self.assertEqual(self.errores, [])
 
     def test_recuerda_los_dibujos(self):

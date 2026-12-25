@@ -20,8 +20,7 @@
   <label class="inter" title="Vuelve a ejecutar el programa cada vez que paras de escribir"><input type="checkbox" id="vivo" role="switch" checked><span>En vivo</span></label>
   <button type="button" class="b fuerte" id="b-ejecuta" title="Ejecutar y ver desde el principio (Ctrl o ⌘ + Intro)">Ejecutar</button>
   <span class="hueco"></span>
-  <button type="button" class="b" id="b-mio" hidden>Volver a mi código</button>
-  <button type="button" class="b" id="b-ejemplos">Ejemplos</button>
+  <button type="button" class="b" id="b-ejemplos">Ejercicios</button>
   <button type="button" class="b" id="b-contribuye">Contribuir</button>
 </header>
 
@@ -41,13 +40,18 @@
   </div>
   <div id="main">
     <div id="left">
+      <div id="ejercicio" hidden>
+        <b id="e-titulo"></b>
+        <a id="e-enunciado" target="_blank" rel="noopener">Enunciado</a><button type="button" id="e-pista" aria-expanded="false">Pista</button><button type="button" id="e-cambia"></button>
+        <p id="e-idea" hidden></p>
+      </div>
       <textarea id="codigo" spellcheck="false" aria-label="Código"></textarea>
       <div id="caja-entrada">
         <div id="casos"><span class="sec-title">Casos</span><div id="pestanas" role="tablist" aria-label="Casos de prueba"></div>
           <button type="button" id="caso-mas" title="Añadir otro caso" aria-label="Añadir otro caso">+</button><button type="button" id="caso-menos" hidden>Quitar este</button></div>
         <div id="cajas">
           <label><span class="sec-title">Entrada</span><textarea id="entrada" spellcheck="false" placeholder="Pega aquí el ejemplo del enunciado"></textarea></label>
-          <label><span class="sec-title">Salida esperada <span id="veredicto" role="status"></span></span><textarea id="esperada" spellcheck="false" placeholder="Si la pones, se comprueba"></textarea></label>
+          <label><span class="sec-title">Salida esperada <span id="veredicto" role="status"></span><button type="button" id="e-calcula" title="Ejecuta la solución de este ejercicio con tu entrada" hidden>Sacarla de la solución</button></span><textarea id="esperada" spellcheck="false" placeholder="Si la pones, se comprueba"></textarea></label>
         </div>
       </div>
       <div id="meta-wrap">
@@ -74,7 +78,7 @@
 </div>
 
 <dialog id="d-ejemplos" aria-labelledby="t-ejemplos">
-  <form method="dialog" class="dcab"><h2 id="t-ejemplos">Ejercicios hechos</h2><button class="b" id="b-blanco" type="button">Empezar en blanco</button><button class="b" aria-label="Cerrar">Cerrar</button></form>
+  <form method="dialog" class="dcab"><h2 id="t-ejemplos">Ejercicios</h2><button class="b" id="b-blanco" type="button">Empezar en blanco</button><button class="b" aria-label="Cerrar">Cerrar</button></form>
   <input type="search" id="busca" placeholder="Busca un problema, un algoritmo o una estructura" aria-label="Buscar">
   <div id="temario"><nav id="temas" aria-label="Temas"></nav><ul id="lista"></ul></div>
 </dialog>
@@ -111,6 +115,7 @@
 <script src="/web/vendor/codemirror/comment.js"></script>
 {{VISOR}}
 <script src="/web/casos.js"></script>
+<script src="/web/mios.js"></script>
 <script src="/web/editor.js"></script>
 </body>
 </html>

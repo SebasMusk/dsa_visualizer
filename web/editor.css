@@ -18,7 +18,7 @@ body{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidd
 .inter input:checked{background:#0b8f52}.inter input:checked::after{left:18px;background:#fff}
 
 #estado{display:flex;align-items:center;max-width:46%;padding:0 12px;border-radius:4px;background:var(--panel);color:var(--gris);font:500 13px/1.25 var(--sans);overflow:hidden}
-#estado.mal{color:var(--rosa)}#estado.ojo{color:var(--naranja)}
+#estado.bien{color:var(--verde)}#estado.mal{color:var(--rosa)}#estado.ojo{color:var(--naranja)}
 #left{width:var(--izq,45%)}
 .CodeMirror{flex:1;min-height:120px;height:auto;background:#1c1c1c;color:var(--texto);border-radius:6px 6px 0 0;font:13.5px/1.5 var(--mono)}
 .CodeMirror-gutters{background:#1c1c1c;border-right:1px solid #262626}.CodeMirror-linenumber{color:#7b7b7b;padding:0 8px 0 4px;min-width:26px}
@@ -35,6 +35,9 @@ div.CodeMirror span.CodeMirror-matchingbracket{color:var(--verde);outline:1px so
 .linea-paso{background:#26322c}.linea-paso .CodeMirror-gutter-elt{color:var(--verde);font-weight:700}
 .linea-sigue .CodeMirror-linenumber{color:#b9b9b9}.linea-sigue .CodeMirror-linenumber::before{content:'▸';position:absolute;left:1px;color:var(--verde);opacity:.75}
 .linea-mal{background:rgba(255,92,147,.14)}.linea-mal .CodeMirror-gutter-elt{color:var(--rosa);font-weight:700}
+#ejercicio{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;background:var(--panel);border-radius:6px 6px 0 0;border-bottom:1px solid var(--borde);padding:7px 12px;font:14px/1.45 var(--sans)}#ejercicio[hidden]{display:none}#ejercicio:not([hidden])+textarea+.CodeMirror{border-radius:0}
+#ejercicio b{flex:1 1 180px;font-weight:600;color:#ececec}#ejercicio a,#ejercicio button,#e-calcula{font:500 14px/1.45 var(--sans);color:#6fd3a5;background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#3f6b55}#ejercicio a:hover,#ejercicio button:hover,#e-calcula:hover{color:#a4ecca}
+#ejercicio p{flex:1 1 100%;color:#cfcfcf;padding:2px 0 3px}#e-calcula{font-size:12.5px;margin-left:8px;vertical-align:baseline}
 #caja-entrada{background:var(--panel);border-top:1px solid var(--borde);padding:7px 8px 8px;flex-shrink:0}
 #casos{display:flex;align-items:center;gap:6px;margin-bottom:6px;min-height:26px}#casos .sec-title{margin:0 4px 0 0}#pestanas{display:flex;gap:4px;overflow-x:auto}
 #casos button{background:#1e1e1e;border:1px solid #333;border-radius:4px;color:#c9c9c9;font:12.5px/1 var(--mono);padding:5px 9px;cursor:pointer;white-space:nowrap}#casos button:hover{background:#2a2a2a}
@@ -58,6 +61,8 @@ dialog input:not([type=checkbox]),dialog select{width:100%;background:#101010;bo
 #temas button:hover{background:#202020}#temas button[aria-pressed=true]{background:#1d3a2c;color:#eafff4}#temas i{font-style:normal;color:var(--gris)}
 #lista{list-style:none}#lista button{width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--borde);padding:10px 8px;cursor:pointer;font:15px/1.4 var(--sans);display:grid;grid-template-columns:1fr auto;gap:2px 14px}
 #lista button:hover{background:#202020}#lista b{font-weight:600;color:#ececec}#lista small{color:var(--gris);font-size:13px}#lista .len{color:var(--gris);font:12px var(--mono);align-self:center}
+#lista .mio{display:flex;border-bottom:1px solid var(--borde)}#lista .mio button{border:0}#lista .mio .quita{width:44px;flex:none;display:grid;place-content:center;color:var(--gris)}#lista .mio .quita:hover{color:var(--rosa)}#lista .mio code{font:12.5px var(--mono);margin-left:8px}#lista .mio>button:first-child{min-width:0}#lista .mio small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#lista .ido{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px;border-bottom:1px solid var(--borde);color:var(--gris)}#lista .ido button{width:auto;border:1px solid #3a3a3a;font-size:14px;padding:0 14px}#lista .hecho{font-style:normal;color:var(--verde)}
 #lista p{padding:18px 8px;color:var(--gris)}.nivel{font-style:normal}.nivel::before{content:'';display:inline-block;width:8px;height:8px;border-radius:4px;margin-right:6px;background:#2fae74}.n2::before{background:#d9a13c}.n3::before{background:#d0567f}
 .dos{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:14px}
 #ficha{display:grid;gap:14px}#ficha label:not(.casilla){display:grid;gap:5px;font-weight:500}#ficha small{font-weight:400;color:var(--gris)}
@@ -70,6 +75,7 @@ dialog input:not([type=checkbox]),dialog select{width:100%;background:#101010;bo
 
 @media(max-width:900px){#cab{flex-wrap:wrap}#cab h1 span{display:none}}
 @media(max-width:760px){
+  #cab{gap:8px;padding:10px 8px}#cab .b,.dcab .b{padding:0 10px}.seg button{padding:0 11px}#d-ejemplos h2{flex:1 1 100%}
   body{height:auto;overflow:auto}#left{width:100%}#sep{display:none}.CodeMirror{height:340px;flex:none}
   #estado{flex:1 1 100%;max-width:none;min-height:36px}
   #temario{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:10px}#temas{display:flex;overflow:auto hidden;gap:6px;padding-bottom:6px}#temas button{width:auto;flex:none;border:1px solid var(--borde)}

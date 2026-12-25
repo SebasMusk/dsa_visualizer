@@ -15,6 +15,23 @@ def texto(n: ast.AST) -> str:
     return ast.unparse(n).replace(" ", "").replace("self.", "")
 
 
+def _orden(s: Optional[ast.Slice], reves: bool) -> Optional[Tuple[str, int]]:
+    """X[a:b:c] → en qué posición empieza y cuánto avanza, también si se recorre del revés. None si no se sabe."""
+    desde, hasta, paso = s and s.lower, s and s.upper, 1
+    if s and s.step is not None:
+        try:
+            paso = ast.literal_eval(s.step)
+        except ValueError:
+            return None
+    if not isinstance(paso, int) or not paso or reves and abs(paso) != 1:
+        return None
+    if reves and paso == 1:
+        return (f"({texto(hasta)})-1" if hasta else "-1"), -1
+    if reves:
+        return ("0", 1) if not desde and not hasta else None
+    return (texto(desde) if desde else "0" if paso > 0 else "-1"), paso
+
+
 class _Lector(ast.NodeVisitor):
     def __init__(self) -> None:
         self.sucesos: List[Suceso] = []
@@ -109,8 +126,8 @@ class _Lector(ast.NodeVisitor):
                         self.anota("compara", acceso=ac, op=_COMPARA[type(op)], texto=texto(y))
         self.generic_visit(n)
 
-    def _recorre(self, destino: ast.AST, donde: ast.AST, hasta: int = 0) -> None:
-        """`hasta`: última línea del bucle; 0 si no es uno de verdad (una comprensión) o si no va en orden."""
+    def _recorre(self, destino: ast.AST, donde: ast.AST, hasta: int = 0, reves: bool = False) -> None:
+        """`hasta`: última línea del bucle; 0 si no es uno de verdad (una comprensión) o si no se sabe en qué orden va."""
         numerado = False
         while isinstance(donde, ast.Call) and donde.args and isinstance(donde.func, ast.Name) and donde.func.id in ("enumerate", "sorted", "reversed", "list", "zip"):
             if donde.func.id == "zip":            # for x, y in zip(a, b): cada nombre va por su lista
@@ -118,21 +135,23 @@ class _Lector(ast.NodeVisitor):
                     destino = destino.elts[1]
                 if isinstance(destino, ast.Tuple) and len(destino.elts) == len(donde.args):
                     for d, x in zip(destino.elts, donde.args):
-                        self._recorre(d, x, hasta)
+                        self._recorre(d, x, hasta, reves)
                 return
             numerado |= donde.func.id == "enumerate"
-            hasta = hasta if donde.func.id in ("enumerate", "list") else 0
+            reves ^= donde.func.id == "reversed"
+            hasta = 0 if donde.func.id == "sorted" else hasta
             donde = donde.args[0]
         if isinstance(donde, ast.Call) and isinstance(donde.func, ast.Attribute) and donde.func.attr in ("items", "keys") and not donde.args:
             donde = donde.func.value
-        if isinstance(donde, ast.Subscript) and isinstance(donde.slice, ast.Slice):
-            hasta = 0
+        trozo = isinstance(donde, ast.Subscript) and isinstance(donde.slice, ast.Slice)
+        orden = _orden(donde.slice if trozo else None, reves)
+        donde = donde.value if trozo else donde               # for x in X[1:]: lo que se recorre es X
         if numerado and isinstance(destino, ast.Tuple) and len(destino.elts) == 2:
             destino = destino.elts[1]
         nombres = [x.id for x in ast.walk(destino) if isinstance(x, ast.Name)]                 # for v, w in adj[u]: el nodo es v
         a = self.acceso(donde) or (self.en(self.clave(donde), []) if self.clave(donde) else None)
         if a:
-            self.anota("recorre", acceso=a, nombre=nombres[0] if nombres else "", nombres=nombres, linea=getattr(destino, "lineno", 0), hasta=hasta)
+            self.anota("recorre", acceso=a, nombre=nombres[0] if nombres else "", nombres=nombres, linea=getattr(destino, "lineno", 0), hasta=hasta if orden else 0, orden=orden or ("0", 1))
 
     def _bucle(self, n: ast.AST) -> None:
         antes, self.bucle = self.bucle, self.bucle or (n.lineno, n.end_lineno)

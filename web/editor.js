@@ -15,6 +15,7 @@ const guarda = (k, v) => { try { localStorage.setItem('viz.' + k, v); } catch (e
 const recuerda = (k, d) => { try { return localStorage.getItem('viz.' + k) ?? d; } catch (e) { return d; } };
 
 let lenguaje = recuerda('lenguaje', 'cpp') === 'python' ? 'python' : 'cpp';
+let doc = {id: null, base: '', ejercicio: null};              // lo que hay abierto (ver abre)
 let elegidas = {}, enVuelo = false, pendiente = null, reloj = 0, ajeno = null, cargando = false, poniendo = false, lineaPaso = null, lineaSigue = null, lineaMal = null, lineaCursor = null;
 
 const cm = CodeMirror.fromTextArea($('codigo'), {
@@ -107,6 +108,7 @@ function recibe(r, vivo) {
     di('Línea ' + t.error.linea + ': ' + t.error.mensaje, t.error.tipo === 'timeout' || t.error.tipo === 'TimeoutError' ? 'ojo' : 'mal');
   } else if (t.truncada) di('Se ven los ' + t.pasos.length + ' primeros pasos: prueba con una entrada más pequeña', 'ojo');
   else if (cuenta.mal) di(van === 1 ? 'La salida no es la esperada' : cuenta.bien + ' de ' + van + ' casos bien', 'mal');
+  else if (doc.ejercicio && doc.ejercicio.intento && doc.ejercicio.archivo && van) { haSalido(doc.ejercicio); di(van > 1 ? 'Resuelto: los ' + van + ' casos, bien' : 'Resuelto: la salida coincide', 'bien'); }
   else di('Listo en ' + t.ms + ' ms' + (van > 1 ? '. Los ' + van + ' casos, bien' : van ? '. La salida coincide' : ''));
 }
 // Un dibujo cambiado a mano se recuerda para la próxima vez que una variable se llame igual y se use de la misma manera.
@@ -126,78 +128,147 @@ function aprende(n, id) {
 }
 function cambia() {
   clearTimeout(reloj);
-  guarda(lenguaje + '.codigo', cm.getValue()); guarda(lenguaje + '.casos', JSON.stringify(Casos.todos()));
+  if (!poniendo) { apunta(); pintaCalcula(); }
   if ($('vivo').checked && !ajeno && !poniendo) reloj = setTimeout(() => lanza(true), 350);
 }
 function empieza() { if ($('vivo').checked) lanza(true); else di('Pulsa Ejecutar'); }
 
 // ── Lenguaje, ejemplos y tamaño ───────────────────────────────────────────────
-/** Los casos que se guardaron para ese lenguaje o, si no hay, los del principio. */
-function casosDe(len) { try { return JSON.parse(recuerda(len + '.casos', '')) || CASOS; } catch (e) { return CASOS; } }
-function pon(len, codigo, casos) {
-  lenguaje = len; guarda('lenguaje', len); elegidas = {};
-  for (const l of ['cpp', 'python']) $('l-' + l).setAttribute('aria-pressed', l === len);
-  cm.setOption('mode', len === 'cpp' ? 'text/x-c++src' : 'python');
-  Casos.pon(casos);
+/** Abre un programa en el editor: {lenguaje, codigo, casos, ejercicio, id si es uno de los guardados, base: cómo venía}. */
+function abre(d) {
+  lenguaje = d.lenguaje === 'python' ? 'python' : 'cpp'; guarda('lenguaje', lenguaje); elegidas = {}; ajeno = null;
+  const codigo = String(d.codigo);
+  doc = {id: d.id || null, base: typeof d.base === 'string' ? d.base : codigo, ejercicio: d.ejercicio || null};
+  for (const l of ['cpp', 'python']) $('l-' + l).setAttribute('aria-pressed', l === lenguaje);
+  cm.setOption('mode', lenguaje === 'cpp' ? 'text/x-c++src' : 'python');
+  Casos.pon(d.casos);
   poniendo = true; anota(new Map()); cm.setValue(codigo); poniendo = false;
   cm.clearHistory();
-  if (codigo === INICIO.cpp) cm.setCursor(8, 4);
+  if (codigo === INICIO.cpp) cm.setCursor(8, 4); else if (codigo === VACIO.cpp) cm.setCursor(4, 4);
+  apunta(); pintaEjercicio();
 }
-for (const l of ['cpp', 'python']) $('l-' + l).onclick = () => { if (l !== lenguaje) { ajeno = null; pon(l, recuerda(l + '.codigo', INICIO[l]), casosDe(l)); empieza(); } };
+/** Lo último que se tuvo abierto en un lenguaje o, si no hay nada, lo del principio. */
+function ultimo(len) {
+  let d = null;
+  try { d = JSON.parse(recuerda(len + '.doc', 'null')); } catch (e) { /* no hay nada que se pueda leer */ }
+  return {...(d && typeof d.codigo === 'string' ? d : {codigo: INICIO[len], casos: CASOS}), lenguaje: len};
+}
+/** Pone a salvo lo que hay en el editor. Un ejercicio abierto no es de uno hasta que se cambia. */
+function apunta() {
+  const codigo = cm.getValue(), casos = Casos.todos();
+  if (codigo.trim() && codigo !== doc.base) {
+    doc.id = doc.id || Mios.nuevo();
+    Mios.guarda({id: doc.id, lenguaje, codigo, casos, ejercicio: doc.ejercicio});
+  }
+  guarda(lenguaje + '.doc', JSON.stringify({...doc, codigo, casos}));
+}
+for (const l of ['cpp', 'python']) $('l-' + l).onclick = () => {
+  if (l === lenguaje) return;
+  const e = doc.ejercicio, igual = e && e.intento && cm.getValue().trim() === VACIO[lenguaje].trim();      // sin empezar: el mismo ejercicio, en el otro lenguaje
+  abre(igual ? {lenguaje: l, codigo: VACIO[l], casos: Casos.todos(), ejercicio: e} : ultimo(l)); empieza();
+};
+
+// ── El ejercicio que se tiene abierto ─────────────────────────────────────────
+// {archivo del corpus, titulo, problema: su enlace, idea: lo que explica el principio de la solución, intento: ¿lo está resolviendo él?}
+const deFicha = f => ({archivo: f.archivo, titulo: f.titulo, problema: f.problema, tema: f.tema, nivel: f.nivel, idea: idea(f.codigo)});
+/** El comentario con el que empieza una solución, sin las marcas. */
+const idea = codigo => ((/^\s*((?:[ \t]*(?:#(?!include)|\/\/).*\n)+)/.exec(codigo) || [])[1] || '').split('\n').map(l => l.replace(/^\s*(#|\/\/)\s?/, '')).join(' ').trim();
+const intentado = e => Mios.todos().find(m => m.ejercicio && m.ejercicio.intento && m.ejercicio.archivo && m.ejercicio.archivo === e.archivo && m.id !== doc.id);
+function pintaEjercicio() {
+  const e = doc.ejercicio;
+  $('ejercicio').hidden = !e;
+  pintaCalcula();
+  if (!e) return;
+  const enlace = String(e.problema || '');
+  $('e-titulo').textContent = e.titulo;
+  $('e-enunciado').hidden = !enlace.startsWith('https://'); $('e-enunciado').href = enlace.startsWith('https://') ? enlace : '#';
+  $('e-pista').hidden = !(e.intento && e.idea); $('e-idea').textContent = e.idea || ''; $('e-idea').hidden = true; $('e-pista').setAttribute('aria-expanded', 'false');
+  $('e-cambia').hidden = !e.archivo; $('e-cambia').textContent = e.intento ? 'Ver la solución' : intentado(e) ? 'Seguir con la mía' : 'Resolverlo yo';
+}
+$('e-pista').onclick = () => { const ver = $('e-idea').hidden; $('e-idea').hidden = !ver; $('e-pista').setAttribute('aria-expanded', String(ver)); cm.refresh(); };
+$('e-cambia').onclick = async () => {
+  const e = doc.ejercicio;
+  if (!fichas.length) await traeFichas();
+  const f = fichas.find(x => x.archivo === e.archivo);
+  if (!f) return di('Ese ejercicio ya no está', 'ojo');
+  if (e.intento) return abreFicha(f);
+  const mio = intentado(e);
+  abre(mio || {lenguaje, codigo: VACIO[lenguaje], casos: [{entrada: f.entrada, esperada: f.salida}], ejercicio: {...deFicha(f), intento: true}});
+  empieza(); cm.focus();
+};
+/** Con la solución delante, se puede saber qué debería salir con cualquier entrada. */
+function pintaCalcula() {
+  const e = doc.ejercicio, c = Casos.actual();
+  $('e-calcula').hidden = !(e && e.archivo && c.entrada.trim() && !c.esperada.trim());
+}
+$('e-calcula').onclick = async ev => {
+  ev.preventDefault();
+  const caso = Casos.actual(), entrada = caso.entrada;
+  $('e-calcula').disabled = true;
+  try {
+    if (!fichas.length) await traeFichas();
+    const f = fichas.find(x => x.archivo === doc.ejercicio.archivo);
+    if (!f || f.autor !== 'ejemplo') return di('La solución es de otra persona: ábrela y ejecútala tú', 'ojo');
+    const {traza: t} = await pide('/api/trazar', {lenguaje: f.lenguaje, codigo: f.codigo, entrada, vivo: false});
+    if (!t || t.error) return di('La solución falla con esa entrada: ¿tiene la forma que pide el enunciado?', 'ojo');
+    if (Casos.actual() === caso && caso.entrada === entrada) Casos.espera(t.salida);
+  } finally { $('e-calcula').disabled = false; }
+};
 
 // Los ejercicios, por temas. Al buscar se mira en todos.
 const NOMBRE = Object.fromEntries(Visor.dibujos().map(d => [d.id, d.nombre]));
 const sinTildes = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), PUNTOS = {1: 'Para empezar', 2: 'Intermedio', 3: 'Avanzado'};
 let fichas = [], temas = [], tema = recuerda('tema', 'pasos');
+async function traeFichas() { ({fichas = [], temas = []} = await pide('/api/corpus')); }
 
-// Lo que se estaba escribiendo antes de abrir un ejercicio, para poder volver.
-let prestado = recuerda('prestado', '') === 'si';                              // ¿lo que hay en el editor es un ejercicio?
-function aparta(ahora) {
-  const codigo = cm.getValue();
-  if (!prestado && codigo.trim() && codigo !== INICIO[lenguaje] && codigo !== VACIO[lenguaje]) guarda('mio', JSON.stringify({lenguaje, codigo, casos: Casos.todos()}));
-  prestado = ahora; guarda('prestado', ahora ? 'si' : 'no');
-  $('b-mio').hidden = !recuerda('mio', '');
-}
-$('b-mio').onclick = () => {
-  let m = null;
-  try { m = JSON.parse(recuerda('mio', '')); } catch (e) { /* no hay nada que se pueda leer */ }
-  guarda('mio', '');
-  $('b-mio').hidden = true;
-  if (!m) return;
-  prestado = false; guarda('prestado', 'no'); ajeno = null;
-  pon(m.lenguaje === 'python' ? 'python' : 'cpp', String(m.codigo), m.casos); empieza(); cm.focus();
-};
+// Los que ya le han salido, para que vea por dónde va.
+const resueltos = () => { try { return new Set(JSON.parse(recuerda('resueltos', '[]'))); } catch (e) { return new Set(); } };
+function haSalido(e) { const r = resueltos(); if (!r.has(e.archivo)) guarda('resueltos', JSON.stringify([...r, e.archivo])); }
+
+const cuando = t => { const d = new Date(t), hoy = d.toDateString() === new Date().toDateString(); return hoy ? 'hoy, ' + d.toLocaleTimeString('es', {hour: '2-digit', minute: '2-digit'}) : d.toLocaleDateString('es', {day: 'numeric', month: 'long'}); };
+const borrados = new Map();
 function pintaLista() {
-  const palabras = sinTildes($('busca').value).split(/\s+/).filter(Boolean), nombreTema = Object.fromEntries(temas);
-  const texto = f => sinTildes([f.titulo, f.autor, f.archivo, nombreTema[f.tema] || '', f.lenguaje === 'cpp' ? 'c++ cpp' : 'python', ...Object.values(f.vistas).map(v => NOMBRE[v] || '')].join(' '));
-  const van = fichas.filter(f => palabras.length ? palabras.every(p => texto(f).includes(p)) : f.tema === tema);
-  $('temas').innerHTML = temas.map(([id, nombre]) => { const n = fichas.filter(f => f.tema === id).length; return n ? '<button type="button" data-t="' + id + '" aria-pressed="' + (!palabras.length && id === tema) + '">' + esc(nombre) + '<i>' + n + '</i></button>' : ''; }).join('');
-  $('lista').innerHTML = van.map(f => '<li><button type="button" data-a="' + esc(f.archivo) + '"><b>' + esc(f.titulo) + '</b><span class="len">' + (f.lenguaje === 'cpp' ? 'C++' : 'Python') + '</span><small>' +
-    (palabras.length ? esc(nombreTema[f.tema] || '') + '. ' : '') + '<i class="nivel n' + f.nivel + '">' + PUNTOS[f.nivel] + '</i>' + (f.autor === 'ejemplo' ? '' : ', de ' + esc(f.autor)) + '</small></button></li>').join('') || '<p>Nada con ese nombre.</p>';
+  const palabras = sinTildes($('busca').value).split(/\s+/).filter(Boolean), nombreTema = Object.fromEntries(temas), hechos = resueltos(), mios = Mios.todos(), cumple = t => palabras.every(p => sinTildes(t).includes(p)), len = l => l === 'cpp' ? 'C++' : 'Python';
+  if (!borrados.size && (tema === 'mios' ? !mios.length : !fichas.some(f => f.tema === tema))) tema = (fichas[0] || {}).tema;
+  const texto = f => [f.titulo, f.autor, f.archivo, nombreTema[f.tema] || '', len(f.lenguaje), f.lenguaje, ...Object.values(f.vistas).map(v => NOMBRE[v] || '')].join(' ');
+  const boton = (id, nombre, n, van) => '<button type="button" data-t="' + id + '" aria-pressed="' + (!palabras.length && id === tema) + '">' + esc(nombre) + '<i>' + (van ? van + ' de ' : '') + n + '</i></button>';
+  $('temas').innerHTML = (mios.length || borrados.size ? boton('mios', 'Mis programas', mios.length) : '') +
+    temas.map(([id, nombre]) => { const suyas = fichas.filter(f => f.tema === id); return suyas.length ? boton(id, nombre, suyas.length, suyas.filter(f => hechos.has(f.archivo)).length) : ''; }).join('');
+  const suyos = (palabras.length ? mios.filter(m => cumple('mis programas ' + Mios.titulo(m) + ' ' + len(m.lenguaje))) : tema === 'mios' ? mios : []).map(m =>
+    '<li class="mio"><button type="button" data-m="' + esc(m.id) + '"><b>' + esc(Mios.titulo(m) || 'Sin título') + '</b><span class="len">' + len(m.lenguaje) + '</span><small>' + cuando(m.cuando) + (Mios.titulo(m) ? '' : ' <code>' + esc(Mios.muestra(m)) + '</code>') + '</small></button><button type="button" class="quita" data-q="' + esc(m.id) + '" title="Borrar" aria-label="Borrar ' + esc(Mios.titulo(m) || 'este programa') + '">✕</button></li>');
+  const idos = palabras.length || tema !== 'mios' ? [] : [...borrados.values()].map(m => '<li class="ido">Borrado: ' + esc(Mios.titulo(m) || 'un programa sin título') + '<button type="button" class="b" data-v="' + esc(m.id) + '">Deshacer</button></li>');
+  const van = fichas.filter(f => palabras.length ? cumple(texto(f)) : f.tema === tema);
+  $('lista').innerHTML = [...idos, ...suyos, ...van.map(f => '<li><button type="button" data-a="' + esc(f.archivo) + '"><b>' + esc(f.titulo) + (hechos.has(f.archivo) ? '<i class="hecho" title="Ya te ha salido"> ✓</i>' : '') + '</b><span class="len">' + len(f.lenguaje) + '</span><small>' +
+    (palabras.length ? esc(nombreTema[f.tema] || '') + '. ' : '') + '<i class="nivel n' + f.nivel + '">' + PUNTOS[f.nivel] + '</i>' + (f.autor === 'ejemplo' ? '' : ', de ' + esc(f.autor)) + '</small></button></li>')].join('') || '<p>Nada con ese nombre.</p>';
 }
 $('b-ejemplos').onclick = async () => {
-  $('busca').value = '';
+  $('busca').value = ''; borrados.clear();
   $('d-ejemplos').showModal();
-  ({fichas = [], temas = []} = await pide('/api/corpus'));
-  if (!fichas.some(f => f.tema === tema)) tema = (fichas[0] || {}).tema;
+  await traeFichas();
   pintaLista();
 };
 $('busca').oninput = pintaLista;
 $('temas').onclick = e => { const b = e.target.closest('button'); if (b) { tema = b.dataset.t; guarda('tema', tema); $('busca').value = ''; pintaLista(); $('lista').scrollTop = 0; } };
-$('b-blanco').onclick = () => { $('d-ejemplos').close(); aparta(false); ajeno = null; pon(lenguaje, INICIO[lenguaje], CASOS); empieza(); cm.focus(); };
+$('b-blanco').onclick = () => { $('d-ejemplos').close(); abre({lenguaje, codigo: INICIO[lenguaje], casos: CASOS}); empieza(); cm.focus(); };
 $('lista').onclick = e => {
-  const b = e.target.closest('button'), f = b && fichas.find(x => x.archivo === b.dataset.a);
-  if (!f) return;
-  $('d-ejemplos').close();
-  aparta(true);
+  const b = e.target.closest('button');
+  if (!b) return;
+  const {a, m, q, v} = b.dataset;
+  if (a) { const f = fichas.find(x => x.archivo === a); $('d-ejemplos').close(); return f && abreFicha(f); }
+  if (m) { const d = Mios.todos().find(x => x.id === m); $('d-ejemplos').close(); if (d) { abre({...d, base: ''}); empieza(); cm.focus(); } return; }
+  if (q) { borrados.set(q, Mios.borra(q)); if (doc.id === q) { doc.id = null; doc.base = cm.getValue(); } }
+  if (v) { Mios.guarda(borrados.get(v)); borrados.delete(v); }
+  pintaLista();
+};
+function abreFicha(f) {
+  abre({lenguaje: f.lenguaje, codigo: f.codigo, casos: [{entrada: f.entrada, esperada: f.salida}], ejercicio: deFicha(f)});
   ajeno = f.autor === 'ejemplo' ? null : f.autor;                              // el código de otra persona no se ejecuta solo
-  pon(f.lenguaje, f.codigo, [{entrada: f.entrada, esperada: f.salida}]);
   if (!ajeno) return lanza(false);
   di('Sin ejecutar');
   $('right').classList.remove('viejo');
   $('right').innerHTML = '<div class="aviso"><h2>Este código es de ' + esc(ajeno) + '</h2><p>Se va a ejecutar en tu ordenador, con tus permisos. Léelo antes y, si te convence, adelante.</p><button type="button" class="b fuerte">Ejecutar</button></div>';
   $('right').querySelector('button').onclick = ejecuta;
-};
+}
 
 // ── Problemas que llegan de la extensión Competitive Companion ────────────────
 // Se pregunta siempre: lo que llega solo cambia los casos (y el código, si se pide), y nunca se ejecuta nada ajeno.
@@ -209,6 +280,7 @@ async function escucha() {
       if (fallo) return;
       if (otra) await new Promise(ok => addEventListener('focus', ok, {once: true}));      // hay otra pestaña abierta: se le hace caso a la última que se mire
       if (problema) {
+        await traeFichas();                                                    // por si está hecho
         llegado = problema;
         $('llega-titulo').textContent = llegado.titulo;
         $('llega-juez').textContent = ' ' + [llegado.juez, llegado.casos.length === 1 ? '1 ejemplo' : llegado.casos.length + ' ejemplos'].filter(Boolean).join(', ');
@@ -221,9 +293,9 @@ function acepta(deCero) {
   const p = llegado;
   $('llega').hidden = true;
   if (!p) return;
-  $('f-titulo').value = p.titulo; $('f-problema').value = p.url;
-  if (deCero) { aparta(false); ajeno = null; pon(lenguaje, VACIO[lenguaje], p.casos); if (lenguaje === 'cpp') cm.setCursor(4, 4); cm.focus(); }
-  else Casos.pon(p.casos);
+  const f = p.url && fichas.find(x => x.problema === p.url), ejercicio = {...(f ? deFicha(f) : {}), titulo: p.titulo, problema: p.url, intento: true};
+  if (deCero) { abre({lenguaje, codigo: VACIO[lenguaje], casos: p.casos, ejercicio}); cm.focus(); }
+  else { doc.ejercicio = ejercicio; Casos.pon(p.casos); pintaEjercicio(); }
   cambia();
 }
 $('llega-nuevo').onclick = () => acepta(true);
@@ -251,6 +323,7 @@ $('b-contribuye').onclick = () => {
   $('f-vistas').innerHTML = Object.keys(v).map(n => '<label class="vfila"><code>' + esc(n) + '</code><select data-v="' + esc(n) + '">' +
     Visor.opciones(n).map(o => '<option value="' + o + '"' + (o === v[n] ? ' selected' : '') + '>' + esc(NOMBRE[o] || 'No mostrar') + '</option>').join('') + '</select></label>').join('') || '<p>Esta solución no usa estructuras que se puedan elegir.</p>';
   $('f-autor').value = recuerda('autor', '');
+  if (doc.ejercicio) for (const [id, k] of [['f-titulo', 'titulo'], ['f-problema', 'problema'], ['f-tema', 'tema'], ['f-nivel', 'nivel']]) if (doc.ejercicio[k]) $(id).value = doc.ejercicio[k];
   $('f-mal').textContent = ''; $('ficha').hidden = false; $('f-hecha').hidden = true;
   $('d-contribuye').showModal();
 };
@@ -286,7 +359,7 @@ Visor.montar({
 $('vivo').checked = recuerda('vivo', 'si') === 'si';
 $('vivo').onchange = () => { guarda('vivo', $('vivo').checked ? 'si' : 'no'); cambia(); };
 $('b-ejecuta').onclick = ejecuta;
-Casos.montar(ejecutar => { if (ejecutar) cambia(); else guarda(lenguaje + '.casos', JSON.stringify(Casos.todos())); });
+Casos.montar(ejecutar => { if (ejecutar) cambia(); else { apunta(); pintaCalcula(); } });
 $('caja-entrada').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ejecuta(); } };
 cm.on('change', cambia);
 cm.on('cursorActivity', () => { lineaCursor = marca(cm.getCursor().line + 1, 'linea-cursor', lineaCursor); });
@@ -298,8 +371,7 @@ cm.on('gutterClick', (c, l) => {             // pulsar un número de línea llev
 });
 if (recuerda('ancho', '')) ancho(parseFloat(recuerda('ancho', '45')));
 new MutationObserver(() => cm.refresh()).observe($('left'), {attributes: true, attributeFilter: ['hidden']});
-pon(lenguaje, recuerda(lenguaje + '.codigo', INICIO[lenguaje]), casosDe(lenguaje));
-$('b-mio').hidden = !recuerda('mio', '');
+abre(ultimo(lenguaje));
 empieza();
 cm.focus();
 escucha();

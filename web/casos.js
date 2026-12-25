@@ -59,5 +59,7 @@ function recibe(suya, otras) {
   const vs = pinta();
   return {bien: vs.filter(v => v.bien === true).length, mal: vs.filter(v => v.bien === false).length};
 }
-return {montar, pon, recibe, compara, todos: () => lista, entrada: () => lista[cual].entrada, otras: () => lista.filter((_, i) => i !== cual).map(c => c.entrada)};
+/** Rellena la salida que se espera en el caso que se ve. */
+function espera(texto) { $('esperada').value = texto; $('esperada').oninput(); }
+return {montar, pon, recibe, compara, espera, actual: () => lista[cual], todos: () => lista, entrada: () => lista[cual].entrada, otras: () => lista.filter((_, i) => i !== cual).map(c => c.entrada)};
 })();

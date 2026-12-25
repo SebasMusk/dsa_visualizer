@@ -5,7 +5,7 @@ tema: dp
 nivel: 1
 autor: ejemplo
 vistas:
-  a: lista  # 1d fija list recorre_fila
+  a: lista  # 1d fija list
 entrada: |
   8
   -1 3 -2 5 3 -5 2 2

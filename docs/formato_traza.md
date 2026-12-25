@@ -105,7 +105,7 @@ quita la cola repetida: de un `int a[200005]` con 6 valores, viajan esos 6. El t
 | `senales` | lo que hace el código con ella. Es lo que se guarda en el corpus |
 | `indices` | qué nombres la recorren, y en qué líneas: `{"i": [[4, 6]]}`. Si el código solo usa `X[i - 1]`, lo que señala es `"i-1"` |
 | `accesos` | qué casillas toca cada línea: `[[["i-1", "j-peso"], [14]], …]`, los índices y las líneas |
-| `vueltas` | los bucles que van elemento a elemento: `[{"nombres": ["x"], "lineas": [4, 6]}]`. Con `"fila": ["i"]`, los que recorren `X[i]` |
+| `vueltas` | los bucles que van elemento a elemento: `[{"nombres": ["x"], "lineas": [4, 6]}]`. Con `"fila": ["i"]`, los que recorren `X[i]`. Con `"orden": ["1", 1]`, en qué posición empiezan (negativa, desde el final) y cuánto avanzan, si no es `["0", 1]`: en `reversed(X)`, `["-1", -1]` |
 | `recorre` | en un grafo, nombres que toman vértices |
 | `pares` | en una matriz, qué dos nombres la indexan juntos: `[["i", "j", [[4, 6]]]]` |
 | `base` | `0` si el Fenwick o el árbol de segmentos empieza en 0. Si no está, en 1 |

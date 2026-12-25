@@ -76,6 +76,7 @@ class Suceso:
     destino: str = ""                            # en una asignación, el lado izquierdo entero: X[v].next[c]
     desde: int = 0                               # en una llamada, la línea que llama
     hasta: int = 0                               # en un «for x in X», la última línea del bucle, si va elemento a elemento y en orden
+    orden: Tuple[str, int] = ("0", 1)            # y en qué posición empieza (negativa, desde el final) y cuánto avanza: ("1", 1) en X[1:]
 
 
 @dataclass
@@ -83,7 +84,7 @@ class Uso:
     hechos: Dict[str, str] = field(default_factory=dict)   # hecho → trozo de código que lo demuestra
     indices: Dict[str, Set[Rango]] = field(default_factory=dict)   # nombres que se usan dentro de X[…], y en qué líneas
     recorre: Dict[str, Set[Rango]] = field(default_factory=dict)   # nombres que toman valores de X[u]
-    vueltas: Set[Tuple[Tuple[str, ...], Rango, Tuple[str, ...]]] = field(default_factory=set)  # «for x in X[i]»: (x,), sus líneas e (i,)
+    vueltas: Set[Tuple[Tuple[str, ...], Rango, Tuple[str, ...], Tuple[str, int]]] = field(default_factory=set)  # «for x in X[i]»: (x,), sus líneas, (i,) y el orden
     casillas: Dict[Tuple[str, ...], Set[Tuple[int, Rango]]] = field(default_factory=dict)      # ("i-1", "j") de X[i-1][j] → línea y bucle
     datos: Dict[str, Any] = field(default_factory=dict)    # lo que el dibujo necesita saber: qué campo es el vértice…
 
@@ -91,7 +92,7 @@ class Uso:
         """Lo mismo, con los nombres sin ese final (ver cpp/arreglos.py)."""
         q = lambda n: n.replace(sufijo, "")      # noqa: E731
         return Uso({h: q(p) for h, p in self.hechos.items()}, {q(n): r for n, r in self.indices.items()}, {q(n): r for n, r in self.recorre.items()},
-                   {(tuple(map(q, n)), r, tuple(map(q, e))) for n, r, e in self.vueltas}, {tuple(map(q, e)): r for e, r in self.casillas.items()}, self.datos)
+                   {(tuple(map(q, n)), r, tuple(map(q, e)), o) for n, r, e, o in self.vueltas}, {tuple(map(q, e)): r for e, r in self.casillas.items()}, self.datos)
 
     def une(self, otro: "Uso") -> None:
         self.hechos, self.datos, self.vueltas = {**otro.hechos, **self.hechos}, {**otro.datos, **self.datos}, self.vueltas | otro.vueltas
@@ -227,7 +228,7 @@ class _Programa:
 def _indices(p: _Programa) -> None:
     for s in p.sucesos:
         if s.que == "recorre" and s.hasta and s.nombres:
-            p.usos[s.acceso.clave].vueltas.add((tuple(s.nombres), (s.linea, s.hasta), tuple(s.acceso.indices)))
+            p.usos[s.acceso.clave].vueltas.add((tuple(s.nombres), (s.linea, s.hasta), tuple(s.acceso.indices), s.orden))
     for clave, accesos in p.accesos.items():
         u = p.usos[clave]
         for a in accesos:
