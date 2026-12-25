@@ -5,7 +5,7 @@ autor: ejemplo
 vistas:
   g: grafo  # 2d_desigual fila_crece recorre_fila vecinos weighted_adj
   d: lista  # 1d list no_enteros
-  pq: prioridad  # 2d heap mengua
+  pq: prioridad  # 2d heap mengua parejas
 entrada: |
   6 8
   1 2 7

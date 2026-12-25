@@ -71,23 +71,63 @@ Visor.dibujo({id: 'nodos', nombre: 'Nodos', entero: true, interno: true, vale: (
     }), aristas);
   }});
 
-// ── Trie en una matriz: v[nodo][letra] = siguiente nodo (0 o -1 si no hay) ────
-function trie(v) {
-  const hijos = v.map(f => f.map((x, c) => [c, x]).filter(([, x]) => Number.isInteger(x) && x > 0 && x < v.length)), visto = new Set(), n = v[0].length;
-  const raiz = !hijos[0].length && hijos.length > 1 && hijos[1].length ? 1 : 0, letra = c => n === 26 ? String.fromCharCode(97 + c) : n === 52 ? String.fromCharCode(c < 26 ? 97 + c : 39 + c) : n > 64 ? String.fromCharCode(c) : String(c);
-  const b = Colocar.arbol(raiz, i => hijos[i].map(x => x[1]));
-  for (const k of b.pos.keys()) visto.add(k);
-  return {hijos, letra, bloque: b, ids: [...visto]};
+// ── Trie en una lista: t[nodo][letra] = siguiente nodo ────────────────────────
+// Cada nodo puede ser una fila de una matriz, un struct con una lista dentro, o un diccionario {letra: nodo}.
+const FIN = /^(fin|es_?fin|fin_?palabra|end|is_?end|ends?|term|terminal|is_?word|word|palabra|stop|hoja|leaf|marca|cnt|cuenta|cantidad|out|output|id)$/i, ENLACE = /^(link|fail|suf|suffix|suflink|suffix_?link|sl|enlace|fallo|pi)$/i;
+const listaDe = f => Array.isArray(f) ? f : Object.values(f).find(x => Array.isArray(x) && x.length > 1 && x.every(Number.isInteger));
+const deLetra = (c, n, inf) => typeof c === 'string' ? c : inf.letra ? String.fromCharCode(inf.letra.charCodeAt(0) + c) : n === 26 ? String.fromCharCode(97 + c) : n === 52 ? String.fromCharCode(c < 26 ? 97 + c : 39 + c) : n > 64 ? String.fromCharCode(c) : String(c);
+function flechas(f, n, inf) {                 // [[letra, nodo], …] de un nodo
+  const l = listaDe(f), sale = l ? l.map((x, c) => [deLetra(c, l.length, inf), x]) : Object.entries(f);
+  return sale.filter(([, x]) => Number.isInteger(x) && x > 0 && x < n);
 }
+let familias = new Map();
+/** Quién creó a cada nodo: el primero que lo señaló. Con Aho-Corasick la matriz acaba llena de atajos que no son del árbol. */
+function familia(ctx) {
+  if (familias.has(ctx.nombre)) return familias.get(ctx.nombre);
+  const padre = new Map();
+  let ultimo = null;
+  for (const p of ctx.pasos) {
+    const v = p.vars[ctx.nombre];
+    if (!Array.isArray(v) || v === ultimo) continue;
+    v.forEach((f, i) => { if (f && typeof f === 'object' && !(ultimo && ultimo[i] === f)) for (const [c, x] of flechas(f, Infinity, ctx.info)) if (!padre.has(x) && x !== i) padre.set(x, [i, c]); });
+    ultimo = v;
+  }
+  familias.set(ctx.nombre, padre);
+  return padre;
+}
+function trie(v, ctx) {
+  const padre = familia(ctx), hijos = new Map(), hay = new Set();
+  v.forEach((f, i) => { for (const [c, x] of flechas(f, Infinity, ctx.info)) { const q = padre.get(x); if (q && q[0] === i && q[1] === c) { if (!hijos.has(i)) hijos.set(i, []); hijos.get(i).push([c, x]); hay.add(x); } } });
+  const raiz = hijos.has(0) || !hijos.size ? 0 : Math.min(...[...hijos.keys()].filter(i => !hay.has(i))), b = Colocar.arbol(raiz, i => (hijos.get(i) || []).map(x => x[1]));
+  return {hijos, bloque: b, ids: [...b.pos.keys()]};
+}
+/** Lo que el programa guarda aparte de cada nodo: si acaba una palabra, cuántas, y su enlace de fallo. */
+function extras(v, ctx, ids) {
+  const pref = ctx.nombre.slice(0, ctx.nombre.lastIndexOf('.') + 1), de = {};
+  const mira = (re, vale) => {
+    if (v.every(f => f && !Array.isArray(f))) for (const k of Object.keys(v[0] || {})) if (re.test(k.replace(/_+$/, '')) && !Array.isArray(v[0][k]) && v.some(f => vale(f[k]))) return i => v[i] && v[i][k];
+    for (const [k, x] of Object.entries(ctx.vars)) if (k.startsWith(pref) && re.test(k.slice(pref.length).replace(/_*(\[\])?$/, '')) && Array.isArray(x) && x.length > 1 && x.some(vale)) return i => x[i];
+    return null;
+  };
+  const util = y => y === true || Number.isInteger(y) && y > 0;
+  de.fin = mira(FIN, util); de.enlace = mira(ENLACE, Number.isInteger);
+  return de;
+}
+const encajaTrie = (t, W) => Colocar.encajar([t.bloque], W, {dx: 44, dy: 56, r: 14});
 Visor.dibujo({id: 'trie', nombre: 'Trie', entero: true, indices: true,
-  vale: v => Array.isArray(v) && v.length > 0 && Array.isArray(v[0]) && v[0].length >= 2 && v.every(f => Array.isArray(f) && f.length === v[0].length && f.every(Number.isInteger)),
-  alto(v, W) { const t = trie(v); return t.ids.length > 90 ? 90 : Math.max(96, Colocar.encajar([t.bloque], W, {dx: 44, dy: 56, r: 14}).alto); },
-  pinta(L, v, {hl}) {
-    const t = trie(v);
+  alCargar() { familias = new Map(); },
+  vale: v => Array.isArray(v) && v.length > 0 && (v.every(f => Array.isArray(f) && f.length === v[0].length && f.length >= 2 && f.every(Number.isInteger)) ||
+    v.every(f => f && typeof f === 'object' && !Array.isArray(f) && !('@' in f)) && v.some(f => listaDe(f) || Object.values(f).some(Number.isInteger) || !Object.keys(f).length)),
+  alto(v, W, inf, ctx) { const t = trie(v, ctx); return t.ids.length > 90 ? 90 : Math.max(96, encajaTrie(t, W).alto); },
+  pinta(L, v, ctx) {
+    const t = trie(v, ctx), {hl} = ctx;
     if (t.ids.length > 90) return L.aviso('Son ' + t.ids.length + ' nodos: demasiados para dibujarlos.');
-    const {pos, r} = Colocar.encajar([t.bloque], L.W, {dx: 44, dy: 56, r: 14}), aristas = [];
-    for (const i of t.ids) for (const [c, x] of t.hijos[i]) if (pos.has(x) && pos.get(x).y > pos.get(i).y) aristas.push({id: i + '-' + c, a: i, b: x, texto: t.letra(c), color: ARISTA});
-    const {papel, etiqueta, tienePapel} = Visor.util;
-    L.red(t.ids.map(i => ({id: i, ...pos.get(i), r, texto: i, relleno: papel(hl, i) ? RC[papel(hl, i)] : BASE, borde: tienePapel(hl, i, 'current') ? '#fff' : undefined, etiqueta: etiqueta(hl, i), lado: true})), aristas);
+    const {pos, r} = encajaTrie(t, L.W), aristas = [], {fin, enlace} = extras(v, ctx), {papel, etiqueta, tienePapel} = Visor.util;
+    for (const [i, hs] of t.hijos) for (const [c, x] of hs) if (pos.has(i) && pos.has(x)) aristas.push({id: i + '-' + c, a: i, b: x, texto: c, color: ARISTA});
+    if (enlace) for (const i of t.ids) { const x = enlace(i); if (Number.isInteger(x) && x > 0 && x !== i && pos.has(x)) aristas.push({id: 'k' + i, a: i, b: x, flecha: true, tenue: true, curva: 16, color: '#7a5ea8'}); }
+    L.red(t.ids.map(i => {
+      const f = fin && fin(i), acaba = f === true || f > 0;
+      return {id: i, ...pos.get(i), r, texto: i, relleno: papel(hl, i) ? RC[papel(hl, i)] : acaba ? '#1f6f5c' : BASE, borde: tienePapel(hl, i, 'current') ? '#fff' : acaba ? '#00ff88' : undefined, etiqueta: etiqueta(hl, i), lado: true, nota: f > 1 ? '×' + f : ''};
+    }), aristas);
   }});
 }

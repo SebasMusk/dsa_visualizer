@@ -3,7 +3,7 @@ titulo: DSU en una clase
 problema: https://cses.fi/problemset/task/1676
 autor: ejemplo
 vistas:
-  dsu.parent: bosque  # clase:DSU 1d busca_raiz comprime identidad list raiz_igual salta
+  dsu.parent: bosque  # clase:DSU 1d busca_raiz comprime identidad list raiz_igual salta todos_saltan
   dsu.size: lista  # clase:DSU 1d cuenta list
 entrada: |
   6 5

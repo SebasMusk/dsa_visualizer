@@ -7,7 +7,7 @@ vistas:
   dx: oculta  # 1d fija list
   dy: oculta  # 1d fija list
   dist: rejilla  # 2d dos_indices list
-  q: cola  # 2d deque mengua
+  q: cola  # 2d deque mengua parejas
 entrada: |
   5 7
   #A..#..

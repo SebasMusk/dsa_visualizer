@@ -3,9 +3,9 @@ titulo: Kruskal
 problema: https://cses.fi/problemset/task/1675
 autor: ejemplo
 vistas:
-  padre: bosque  # 1d busca_raiz identidad list raiz_igual salta
+  padre: bosque  # 1d busca_raiz identidad list raiz_igual salta todos_saltan
   tam: lista  # 1d cuenta list
-  e: tabla  # structs
+  e: aristas  # aristas structs
 entrada: |
   6 8
   1 2 4

@@ -105,6 +105,15 @@ quita la cola repetida: de un `int a[200005]` con 6 valores, viajan esos 6. El t
 | `recorre` | en un grafo, nombres que toman vértices |
 | `pares` | en una matriz, qué dos nombres la indexan juntos: `[["i", "j", [[4, 6]]]]` |
 | `base` | `0` si el Fenwick o el árbol de segmentos empieza en 0. Si no está, en 1 |
+| `bits` | `true` si se usa como un conjunto de bits: `mask & (1 << i)` |
+| `letra` | en `cnt[c - 'a']`, `"a"`: la letra de la posición 0 |
+| `campo` | si las filas de un grafo son structs, qué campo dice a dónde va la arista: `"to"` |
+| `aristas` | en una lista de aristas, dónde están los extremos en cada elemento, cómo los llama el código y si importa el sentido: `{"campos": [[1], [2]], "nombres": ["a", "b"], "dirigida": false}` |
+| `simetrica` | `true` si una matriz de adyacencia se rellena en los dos sentidos |
+| `pareja` | en un emparejamiento, la lista que dice con quién va cada uno del lado derecho |
+| `tramo` | en una lista de intervalos, dónde están el principio y el final, y la variable con la que se comparan: `{"campos": [[1], [0]], "nombres": ["l", "r"], "raya": "fin"}` |
+
+Los «campos» son caminos dentro del elemento: `[1, 0]` es el primero del segundo, y `["u"]`, el campo `u`.
 
 Un trazador nuevo solo tiene que rellenar `tipo`, `clase` y `n`: el resto lo pone
 `vistas.aprender.completa()`, a partir de los sucesos que describe `vistas/hechos.py`.

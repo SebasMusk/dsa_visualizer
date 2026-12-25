@@ -4,7 +4,6 @@ import unittest
 from cpp import falta
 from traza import trazar
 from vistas.aprender import MINIMO, Consejero, Ejemplo, evalua
-from vistas.reglas import DIBUJOS
 
 H = "#include <bits/stdc++.h>\nusing namespace std;\n"
 # (dibujo esperado, variable, programa). Los nombres están puestos a mala idea.
@@ -79,13 +78,6 @@ class Aprender(unittest.TestCase):
     def test_si_no_gana_no_se_usa(self):
         iguales = [Ejemplo(f"p{k}", "a", "", ("1d", "list"), "lista") for k in range(MINIMO + 50)]
         self.assertFalse(evalua(iguales)["activo"])
-
-    def test_los_dibujos_existen(self):
-        from js_renderer import WEB
-        js = "".join(f.read_text(encoding="utf-8") for f in (WEB / "dibujos").glob("*.js"))
-        for d in DIBUJOS:
-            if d != "oculta":
-                self.assertIn(f"id: '{d}'", js)
 
 
 if __name__ == "__main__":

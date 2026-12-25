@@ -4,6 +4,7 @@ import unittest
 
 from cpp import falta
 from vistas import usos_cpp, usos_python
+from vistas.hechos import mascaras
 
 H = "#include <bits/stdc++.h>\nusing namespace std;\n"
 CPP, PYTHON = [], []
@@ -46,13 +47,34 @@ python('trie', 't=[{}]\nfor s in ("ab","ac"):\n    u=0\n    for c in s:\n       
 python('bfs', 'from collections import deque\ng=[[] for _ in range(9)]\ng[1].append(2)\nq=deque([1])\nvis={1}\nwhile q:\n    u=q.popleft()\n    for v in g[u]:\n        if v not in vis:\n            vis.add(v)\n            q.append(v)\n', g=['vecinos'])
 python('grafo a medias', 'g=[[] for _ in range(9)]\nfor _ in range(3):\n    a,b=1,2\n    g[a].append(b)\n    g[b].append(a)\n', g=['vecinos'])
 
+UF = "int p[9]; int find(int x){ return p[x]==x?x:p[x]=find(p[x]); } void une(int a,int b){ p[find(a)]=find(b); } "
+cpp("bellman con el peso delante", "int main(){ vector<array<int,3>> e; vector<int> d(9,99); for(auto [w,a,b]:e) d[b]=min(d[b],d[a]+w); }", e=["aristas", {"aristas": {"campos": [[1], [2]], "nombres": ["a", "b"], "dirigida": True}}])
+cpp("kruskal con pares", UF + "int main(){ vector<pair<int,pair<int,int>>> e; for(auto x:e) if(find(x.second.first)!=find(x.second.second)) une(x.second.first,x.second.second); }", e=[{"aristas": {"campos": [[1, 0], [1, 1]], "nombres": ["x.second.first", "x.second.second"], "dirigida": False}}])
+cpp("kruskal por índice", UF + "struct E{int u,v,w;}; E e[99]; int main(){ int m=3; for(int i=0;i<m;i++) if(find(e[i].u)!=find(e[i].v)) une(e[i].u,e[i].v); }", e=[{"aristas": {"campos": [["u"], ["v"]], "nombres": ["e[i].u", "e[i].v"], "dirigida": False}}])
+cpp("kruskal con get", UF + "int main(){ vector<tuple<int,int,int>> e; for(auto& t:e){ int a=get<1>(t),b=get<2>(t); if(find(a)!=find(b)) une(a,b); } }", e=[{"aristas": {"campos": [[1], [2]], "nombres": ["a", "b"], "dirigida": False}}])
+cpp("los intervalos no son aristas", "int main(){ vector<pair<int,int>> v; int fin=0,n=0; for(auto [l,r]:v) if(l>=fin){ n++; fin=r; } }", v=["-aristas"])
+cpp("intervalos ordenados por su final", "int main(){ vector<pair<int,int>> v; int fin=0,n=0; for(auto [r,l]:v) if(l>=fin){ n++; fin=r; } }", v=["intervalos", {"tramo": {"campos": [[1], [0]], "nombres": ["l", "r"], "raya": "fin"}}])
+cpp("juntar intervalos", "struct T{int a,b;}; int main(){ vector<T> v; int fin=0; for(int i=0;i<3;i++){ if(v[i].a<=fin) fin=max(fin,v[i].b); else fin=v[i].b; } }", v=["intervalos", {"tramo": {"campos": [["a"], ["b"]], "nombres": ["v[i].a", "v[i].b"], "raya": "fin"}}])
+cpp("el mayor no es un intervalo", "int main(){ vector<pair<int,int>> v; int m=0; for(auto [a,b]:v) if(b>m) m=b; }", v=["-intervalos"])
+cpp("la mochila tampoco", "int main(){ vector<pair<int,int>> v; vector<int> dp(9); for(auto [w,c]:v) for(int j=8;j>=w;j--) dp[j]=max(dp[j],dp[j-w]+c); }", v=["-aristas"])
+cpp("matriz de adyacencia", "int g[9][9]; bool vis[9]; int n; void dfs(int u){ vis[u]=1; for(int v=0;v<n;v++) if(g[u][v]&&!vis[v]) dfs(v); } int main(){ dfs(1); }", g=["matriz"])
+cpp("floyd no es una matriz de adyacencia", "int d[9][9]; int main(){ int n=3,a=1,b=2,w=3; d[a][b]=w; d[b][a]=w; for(int k=0;k<n;k++) for(int i=0;i<n;i++) for(int j=0;j<n;j++) d[i][j]=min(d[i][j],d[i][k]+d[k][j]); }", d=["-matriz"])
+cpp("un mapa tampoco", "char g[9][9]; void dfs(int x,int y){ g[x][y]=1; dfs(x+1,y); dfs(x,y+1); } int main(){ dfs(0,0); }", g=["-matriz"])
+cpp("arista con campos", "struct E{int hacia,w;}; vector<E> g[9]; int d[9]; int main(){ g[1].push_back({2,3}); int u=1; for(auto& e:g[u]) d[e.hacia]=d[u]+e.w; }", g=["vecinos", {"campo": "hacia"}])
+cpp("tabla hash", "int h(int x){ return x%7; } int main(){ vector<list<int>> t(7); vector<int> u[7],w[9]; int x=5,i=x%7; t[h(x)].push_back(x); u[x%7].push_back(x); w[i].push_back(3); }", t=["cubetas"], u=["cubetas"], w=["cubetas"])
+cpp("letras", "int main(){ string s=\"ab\"; int cnt[26]={},to[9][26]={},f[9]={}; int u=0; for(char c:s){ cnt[c-'a']++; int k=c-'a'; u=to[u][k]; f[u]++; } }", cnt=[{"letra": "a"}], to=[{"letra": "a"}], f=[{"letra": None}])
+python("aristas por posición", "e=[]\nd=[0]*9\nfor x in e:\n    d[x[1]]=min(d[x[1]],d[x[0]]+x[2])\n", e=[{"aristas": {"campos": [[0], [1]], "nombres": ["x[0]", "x[1]"], "dirigida": True}}])
+python("polígono", "p=[(0,0),(1,0),(1,1)]\nn=3\ns=0\nfor i in range(n):\n    s+=p[i][0]*p[(i+1)%n][1]-p[(i+1)%n][0]*p[i][1]\nq=[1,2]\nfor i in range(2):\n    s+=q[i]-q[(i+1)%2]\n", p=["geometria"], q=["seguidos", "da_la_vuelta"])
+
 
 class Hechos(unittest.TestCase):
     def mira(self, usos, espera):
         for clave, hechos in espera.items():
             hay = usos[clave].hechos if clave in usos else {}
             for h in hechos:
-                if h[0] == "-":
+                if isinstance(h, dict):                                     # lo que el dibujo necesita saber
+                    self.assertEqual({k: usos[clave].datos.get(k) for k in h}, h, clave)
+                elif h[0] == "-":
                     self.assertNotIn(h[1:], hay, clave)
                 else:
                     self.assertIn(h, hay, clave)
@@ -73,6 +95,16 @@ class Hechos(unittest.TestCase):
         for titulo, codigo, espera in PYTHON:
             with self.subTest(titulo):
                 self.mira(usos_python.usos(codigo), espera)
+
+
+class Mascaras(unittest.TestCase):
+    def test_conjuntos_de_bits(self):
+        for codigo, esperado in (("for (int mask = 0; mask < (1 << n); mask++) if (mask >> i & 1) s += a[i];", {"mask"}), ("for (int s = m; s; s = (s - 1) & m) x++;", {"s"}),
+                                 ("if (vis & (1LL << j)) continue;\nnuevo = vis | 1LL << j;", {"vis"}), ("if (__builtin_popcount(x) == 2)", {"x"}),
+                                 ("for m in range(1 << n):\n    if m & (1 << i): pass", {"m"}), ("usado ^= 1 << i", {"usado"}), ("if (1 << i & mask)", {"mask"}),
+                                 ("i += i & -i;\nint l = 1 << 20;\na >>= 1;", set())):
+            with self.subTest(codigo):
+                self.assertEqual(mascaras(codigo), esperado)
 
 
 if __name__ == "__main__":

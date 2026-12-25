@@ -218,6 +218,7 @@ def completa(traza: Dict[str, Any], usos: Dict[str, Uso], consejero: Optional[Co
                 d["pares"] = [[a, b, _junta(r)] for (a, b), r in u.pares.items() if not (a in quietas and b in quietas)]
             if "lowbit0" in u.hechos or "hijos0" in u.hechos:
                 d["base"] = 0
+            d.update(u.datos)
 
 
 def informe(ejemplos: Sequence[Ejemplo]) -> str:

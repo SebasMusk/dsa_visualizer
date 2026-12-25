@@ -17,6 +17,7 @@ from instrumentor import CodeInstrumentor, tipo_de
 from tracker import Snapshot, StateTracker
 from vistas import usos_python
 from vistas.aprender import Consejero, completa
+from vistas.hechos import mascaras
 
 LENGUAJES = {"cpp": ".cpp", "python": ".py"}
 _DE_QUE_SE_SABE_MAS = ["", "tuple", "map", "list", "tuple_list", "structs", "weighted_adj", "ptr", "str", "set", "deque"]
@@ -212,4 +213,7 @@ def trazar(lenguaje: str, codigo: str, entrada: str = "", a_medias: bool = False
     if lenguaje not in LENGUAJES:
         raise ValueError(f"No sé trazar «{lenguaje}»: solo {', '.join(LENGUAJES)}")
     codigo, entrada = codigo.replace("\r\n", "\n"), entrada.replace("\r\n", "\n")
-    return trazar_cpp(codigo, entrada, a_medias=a_medias, **k) if lenguaje == "cpp" else trazar_python(codigo, entrada, **k)
+    t = trazar_cpp(codigo, entrada, a_medias=a_medias, **k) if lenguaje == "cpp" else trazar_python(codigo, entrada, **k)
+    for n in mascaras(codigo) & {n for p in t["pasos"] for n, v in p.get("cambia", {}).items() if isinstance(v, int)}:
+        t["variables"].setdefault(n, {})["bits"] = True
+    return t

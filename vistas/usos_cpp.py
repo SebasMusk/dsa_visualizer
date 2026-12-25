@@ -120,8 +120,9 @@ class _Lector:
         elif k == K.DECL_STMT and re.match(rb"(const\s+)?auto\s*&?&?\s*\[", self.raw[c.extent.start.offset:c.extent.end.offset]):      # auto [d, u] = pq.top();
             m = re.match(rb"[^\[]*\[([^\]]*)\]\s*(?:=|\{|\()", self.raw[c.extent.start.offset:c.extent.end.offset])
             v = next((x for x in c.walk_preorder() if x.kind.is_expression() and m and x.extent.start.offset >= c.extent.start.offset + m.end()), None)
-            for n in m.group(1).decode(errors="replace").replace(" ", "").split(",") if v is not None else []:
-                self.sucesos.append(Suceso("asigna", nombre=n, op="=", texto=self.texto(v), dentro=self.dentro(v), linea=linea))
+            todos = m.group(1).decode(errors="replace").replace(" ", "").split(",") if v is not None else []
+            for n in todos:
+                self.sucesos.append(Suceso("asigna", nombre=n, op="=", texto=self.texto(v), dentro=self.dentro(v), linea=linea, nombres=todos))
         elif k == K.VAR_DECL:
             h = [x for x in c.get_children() if x.kind.is_expression()]
             if h and c.spelling:
@@ -168,7 +169,7 @@ class _Lector:
             params = [p.spelling for p in d.get_children() if p.kind == K.PARM_DECL]
             for p, v in zip(params, args):
                 if p:
-                    self.sucesos.append(Suceso("llama", nombre=p, op="=", texto=self.texto(v), dentro=self.dentro(v), linea=d.extent.start.line))
+                    self.sucesos.append(Suceso("llama", nombre=p, op="=", texto=self.texto(v), dentro=self.dentro(v), linea=d.extent.start.line, desde=c.extent.start.line))
 
 
 def usos(inst) -> Dict[str, Uso]:
@@ -176,4 +177,4 @@ def usos(inst) -> Dict[str, Uso]:
     v = _Lector(inst)
     for c in inst.propios():
         v.mira(c)
-    return reunir(v.sucesos)
+    return reunir(v.sucesos, inst.raw.decode(errors="replace"))

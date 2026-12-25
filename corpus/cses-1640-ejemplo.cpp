@@ -3,7 +3,7 @@ titulo: Dos punteros: pareja que suma x
 problema: https://cses.fi/problemset/task/1640
 autor: ejemplo
 vistas:
-  a: lista  # 2d tuple_list
+  a: lista  # 2d parejas tuple_list
 entrada: |
   6 11
   2 7 5 1 9 4

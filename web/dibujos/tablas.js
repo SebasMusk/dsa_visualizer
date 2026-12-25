@@ -1,6 +1,6 @@
 /* Dos dimensiones: rejilla (matrices, laberintos, tablas de DP) y tabla (listas de struct). */
 {
-const {RC, GRIS, tinta, texto, corta, esc, igual, papel, esSimple} = Visor.util;
+const {RC, GRIS, tinta, texto, corta, esc, igual, papel, esSimple, rotulador} = Visor.util;
 const filaDe = f => typeof f === 'string' ? Array.from(f) : f;
 const MAXF = 60, MAXC = 80;
 
@@ -15,13 +15,13 @@ Visor.dibujo({id: 'rejilla', nombre: 'Rejilla', entero: true,
     const cs = Math.max(9, Math.min((W - 44) / c, Math.max(24, Math.min(44, inf.celda)), f > 12 ? 26 : 44));
     return {f, c, cs, arriba: cs >= 16 ? 36 : 8};
   },
-  pinta(L, v, {hl, info}) {
-    const {f, c, cs, arriba} = this.medida(v, L.W, info), x0 = Math.max(30, (L.W - c * cs) / 2), rol = {};
+  pinta(L, v, {hl, info, infoDe}) {
+    const {f, c, cs, arriba} = this.medida(v, L.W, info), x0 = Math.max(30, (L.W - c * cs) / 2), rol = {}, fila_ = rotulador(info, infoDe, v.length, 0), col_ = rotulador(info, infoDe, c, 1);
     for (const r of ['path', 'visited', 'frontier', 'updated', 'current']) for (const k of hl[r] || []) if (Array.isArray(k) && !rol[k]) rol[k] = r;
     const E = hl.labels || {};
     for (let r = 0; r < f; r++) {
       const fila = filaDe(v[r]);
-      if (cs >= 16) L.texto('f' + r, x0 - 8, arriba + r * cs + cs / 2 + 4, (E['f' + r] ? E['f' + r] + ' ' : '') + r, E['f' + r] ? RC.frontier : GRIS, {'text-anchor': 'end', 'font-size': 11, 'font-weight': E['f' + r] ? 700 : 400});
+      if (cs >= 16) L.texto('f' + r, x0 - 8, arriba + r * cs + cs / 2 + 4, (E['f' + r] ? E['f' + r] + ' ' : '') + fila_(r), E['f' + r] ? RC.frontier : GRIS, {'text-anchor': 'end', 'font-size': 11, 'font-weight': E['f' + r] ? 700 : 400});
       for (let k = 0; k < Math.min(c, fila.length); k++) {
         const val = fila[k], p = rol[[r, k]], muro = val === '#';
         const fondo = p ? RC[p] : muro ? '#5a5a6e' : val === '.' || val === false || val === '¿?' ? '#1b2436' : val === true ? '#00a857' : '#1e3a5f';
@@ -31,9 +31,35 @@ Visor.dibujo({id: 'rejilla', nombre: 'Rejilla', entero: true,
     }
     if (cs >= 16) for (let k = 0; k < c; k++) {
       const x = x0 + k * cs + cs / 2, e = E['c' + k];
-      L.texto('c' + k, x, arriba - 7, k, e ? RC.frontier : GRIS, {'font-size': 11, 'font-weight': e ? 700 : 400});
+      L.texto('c' + k, x, arriba - 7, col_(k).length * 7 > cs ? k : col_(k), e ? RC.frontier : GRIS, {'font-size': 11, 'font-weight': e ? 700 : 400});
       if (e) L.texto('n' + k, x, arriba - 20, e, RC.frontier, {'font-size': 12, 'font-weight': 700});
     }
+  }});
+
+// Tabla hash (y cualquier lista de listas): cada fila, con lo que tiene dentro.
+const HF = 30;
+Visor.dibujo({id: 'cubetas', nombre: 'Filas', entero: true, indices: true,
+  vale: v => Array.isArray(v) && v.length > 0 && v.every(f => Array.isArray(f) && f.every(x => esSimple(x) || Array.isArray(x) && x.every(esSimple))),
+  alto: v => 10 + HF * Math.min(MAXF, v.length) + (v.length > MAXF ? 18 : 0),
+  pinta(L, v, {hl, antes}) {
+    const claro = x => Array.isArray(x) ? x.map(texto).join(': ') : texto(x);
+    v.slice(0, MAXF).forEach((f, i) => {
+      const y = 6 + i * HF, act = (hl.current || []).includes(i), e = hl.labels && hl.labels[i], a = Array.isArray(antes) && antes[i];
+      L.rect('c' + i, 40, y, 30, HF - 6, act ? '#5a3300' : '#26263f', act ? {stroke: RC.frontier, 'stroke-width': 2} : {});
+      L.texto('i' + i, 55, y + 16, i, act ? '#ffd9a8' : GRIS, {'font-size': 12});
+      if (e) L.texto('e' + i, 34, y + 16, corta(e, 5), RC.frontier, {'text-anchor': 'end', 'font-weight': 700});
+      let x = 70;
+      for (let k = 0; k < f.length; k++) {
+        const t = corta(claro(f[k]), 14), w = 16 + 8 * t.length;
+        if (x + 14 + w > L.W - 34 && k < f.length - 1) { L.texto('m' + i, x + 12, y + 16, '… y ' + (f.length - k) + ' más', GRIS, {'text-anchor': 'start', 'font-size': 11}); break; }
+        const nuevo = a && (k >= a.length || !igual(a[k], f[k])), fondo = nuevo ? RC.updated : '#00a5a5';
+        L.linea('l' + i + '-' + k, x, y + 12, x + 12, y + 12, '#50507c');
+        L.rect('r' + i + '-' + k, x + 14, y, w, HF - 6, fondo);
+        L.texto('v' + i + '-' + k, x + 14 + w / 2, y + 16, t, tinta(fondo), {'font-size': 12.5, 'font-weight': 700});
+        x += 14 + w;
+      }
+    });
+    if (v.length > MAXF) L.texto('mas', L.W / 2, 10 + HF * MAXF + 10, 'y ' + (v.length - MAXF) + ' filas más', GRIS, {'font-size': 12});
   }});
 
 // vector<struct>: una fila por elemento y una columna por campo.

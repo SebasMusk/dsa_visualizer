@@ -11,7 +11,7 @@ from .hechos import Uso
 
 # Los dibujos que puede tener una variable. Los nombres son los de web/dibujos/*.js.
 DIBUJOS = ["lista", "barras", "texto", "cola", "pila", "prioridad", "mapa", "tabla", "rejilla", "grafo", "arbol", "bosque", "fenwick",
-           "segmentos", "monticulo", "trie", "oculta"]
+           "segmentos", "monticulo", "trie", "aristas", "matriz", "bipartito", "funcional", "cubetas", "puntos", "intervalos", "oculta"]
 DIRECCIONES = {"dx", "dy", "dr", "dc", "di", "dj", "dirs", "dir", "moves", "deltas", "dirx", "diry", "movs"}
 
 
@@ -42,7 +42,7 @@ def muestras(pasos: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
     res: Dict[str, Dict[str, Any]] = {}
     for p in pasos:
         for n, v in p.get("cambia", {}).items():
-            m = res.setdefault(n, {"forma": "suelta", "cambios": 0, "largo": 0, "enteros": True, "no_nodos": False})
+            m = res.setdefault(n, {"forma": "suelta", "cambios": 0, "largo": 0, "enteros": True, "no_nodos": False, "parejas": False, "todos": False})
             f = forma(v)
             t = len(v) if isinstance(v, (list, dict, str)) else 0
             if f != "suelta" and (t >= m["largo"] or m["forma"] == "suelta"):
@@ -51,6 +51,10 @@ def muestras(pasos: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
                 m["enteros"] = False
             if f.startswith("2d") and any(not isinstance(x, (list, dict)) and not (isinstance(x, int) and 0 <= x <= len(v)) for fila in v for x in fila):
                 m["no_nodos"] = True
+            if f in ("2d", "structs"):
+                m["parejas"] = all((x if isinstance(x, list) else list(x.values())).__len__() == 2 and all(isinstance(y, (int, float)) and not isinstance(y, bool) for y in (x if isinstance(x, list) else x.values())) for x in v)
+            if f == "1d" and t > 2 and m["enteros"]:             # ¿lleva cada posición a otra? (de 1 a n, o de 0 a n-1)
+                m["todos"] = all(1 <= x < t for x in v[1:]) and v[1:] != list(range(1, t)) or v[0] > 0 and all(0 <= x < t for x in v)
             m["cambios"] += 1
     return {n: m for n, m in res.items() if m["forma"] not in ("suelta", "puntero")}
 
@@ -66,6 +70,10 @@ def senales(info: Dict[str, Any], uso: Optional[Uso], muestra: Dict[str, Any]) -
         s.add("no_enteros")
     if muestra["forma"] == "2d_desigual" and muestra["no_nodos"]:
         s.add("no_nodos")                                 # lo que hay en sus filas no puede ser un vértice
+    if muestra["parejas"]:
+        s.add("parejas")                                  # cada elemento son dos números: puede ser un punto
+    if muestra["todos"] and "salta" in s:
+        s.add("todos_saltan")                             # cada posición lleva a otra: un grafo funcional o una permutación
     return sorted(s)
 
 
@@ -84,6 +92,16 @@ def regla(nombre: str, senal: Set[str]) -> Tuple[Optional[str], str]:
                 return "fenwick", h
         if "busca_raiz" in s:
             return "bosque", "busca_raiz"
+        if "todos_saltan" in s:
+            return "funcional", "salta"
+    if "aristas" in s and s & {"2d", "structs"}:
+        return "aristas", "aristas"
+    if "intervalos" in s and s & {"2d", "structs"}:
+        return "intervalos", "intervalos"
+    if {"geometria", "parejas"} <= s and not s & {"deque", "heap", "set", "heapq"}:
+        return "puntos", "geometria"
+    if "structs" in s and {"salta2", "crea_nodo"} <= s:
+        return "trie", "crea_nodo"
     if ("1d" in s or "structs" in s) and not s & {"deque", "stack", "heap", "set", "str", "heapq"}:
         for h in ("hijos1", "hijos0"):
             if h in s:
@@ -91,8 +109,11 @@ def regla(nombre: str, senal: Set[str]) -> Tuple[Optional[str], str]:
     if s & {"2d", "2d_desigual"}:
         if {"salta2", "crea_nodo"} <= s and "2d_desigual" not in s:
             return "trie", "crea_nodo"
-        if "vecinos" in s:
-            return "grafo", "vecinos"
+        for h, dibujo in (("vecinos", "grafo"), ("bipartito", "bipartito"), ("cubetas", "cubetas")):
+            if h in s:
+                return dibujo, h
+        if "matriz" in s and "2d_desigual" not in s:
+            return "matriz", "matriz"
         for h in ("no_nodos", "filas_ajenas"):
             if h in s:
                 return "rejilla", h

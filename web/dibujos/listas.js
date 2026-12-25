@@ -1,6 +1,6 @@
 /* Celdas en fila: lista, texto, cola, pila, mapa y barras. */
 {
-const {RC, CELDA, GRIS, tinta, texto, corta, papel, tienePapel, etiqueta, esSimple} = Visor.util;
+const {RC, CELDA, GRIS, tinta, texto, corta, papel, tienePapel, etiqueta, esSimple, rotulador} = Visor.util;
 const MAX = 120;
 const celda = v => corta(texto(v), 9);
 
@@ -17,14 +17,15 @@ const FILA = 76;
 function pintaCeldas(L, v, ctx, o = {}) {
   const {hl, info} = ctx, claves = o.claves, m = medidas(v, L.W, info, claves);
   if (!v.length) return L.aviso(o.vacio || '[ vacía ]');
-  const libres = m.filas === 1 ? Math.max(4, (L.W - m.n * m.cw) / 2) : 4;
+  const rotulo = rotulador(info, ctx.infoDe, v.length);
+  const libres = m.filas === 1 ? Math.max(4, (L.W - m.n * m.cw) / 2) : 4, y0 = o.y0 || 0;
   for (let i = 0; i < m.n; i++) {
-    const f = Math.floor(i / m.porFila), x = libres + (i % m.porFila) * m.cw, y = f * FILA, k = claves ? claves[i] : i;
+    const f = Math.floor(i / m.porFila), x = libres + (i % m.porFila) * m.cw, y = y0 + f * FILA, k = claves ? claves[i] : i;
     const r = papel(hl, k), actual = tienePapel(hl, k, 'current'), val = v[i];
     let fondo = r && r !== 'current' ? RC[r] : o.fondo || CELDA;
     if (typeof val === 'boolean' && fondo === CELDA) fondo = val ? '#00a857' : '#333350';
     else if (val === null || val === '¿?') fondo = '#333350';
-    let cab = claves ? corta(claves[i], Math.floor(m.cw / 7)) : String(i), color = GRIS;
+    let cab = claves ? corta(claves[i], Math.floor(m.cw / 7)) : rotulo(i), color = GRIS;
     if (o.cabeza) [cab, color] = o.cabeza(i, v.length, cab);
     L.rect('r' + i, x, y + 17, m.cw - 4, 38, fondo, actual ? {stroke: RC.frontier, 'stroke-width': 3} : {});
     L.texto('i' + i, x + m.cw / 2 - 2, y + 12, cab, color, {'font-size': 11});
@@ -35,6 +36,7 @@ function pintaCeldas(L, v, ctx, o = {}) {
   if (v.length > MAX) L.texto('mas', L.W / 2, L.H - 4, 'y ' + (v.length - MAX) + ' más', GRIS, {'font-size': 11});
 }
 const alto = (v, W, inf) => Math.max(1, medidas(v, W, inf).filas) * FILA + (v.length > MAX ? 16 : 0);
+Visor.util.celdas = {pinta: pintaCeldas, alto};            // para los dibujos que llevan una lista debajo
 const plana = v => Array.isArray(v) && v.every(x => !Array.isArray(x) || x.every(esSimple));
 
 Visor.dibujo({id: 'lista', nombre: 'Lista', indices: true, vale: plana, alto, pinta: (L, v, ctx) => pintaCeldas(L, v, ctx)});

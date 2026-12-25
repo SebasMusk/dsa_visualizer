@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import ast
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 from .hechos import Acceso, Suceso, Uso, reunir
 
@@ -54,7 +54,7 @@ class _Lector(ast.NodeVisitor):
     def anota(self, que: str, **k) -> None:
         self.sucesos.append(Suceso(que, **k))
 
-    def _asigna(self, destino: ast.AST, op: str, valor: ast.AST) -> None:
+    def _asigna(self, destino: ast.AST, op: str, valor: ast.AST, juntos: Sequence[str] = ()) -> None:
         if isinstance(destino, (ast.Tuple, ast.List)):
             if isinstance(valor, (ast.Tuple, ast.List)) and len(valor.elts) == len(destino.elts):
                 for d, v in zip(destino.elts, valor.elts):
@@ -62,11 +62,11 @@ class _Lector(ast.NodeVisitor):
             else:                                 # d, u = heappop(pq): los dos salen de ahí
                 for d in destino.elts:
                     if isinstance(d, ast.Name):
-                        self._asigna(d, op, valor)
+                        self._asigna(d, op, valor, [x.id if isinstance(x, ast.Name) else "_" for x in destino.elts])
             return
         k = dict(op=op, texto=texto(valor), dentro=self.dentro(valor), linea=getattr(destino, "lineno", 0))
         if isinstance(destino, ast.Name):
-            self.anota("asigna", nombre=destino.id, **k)
+            self.anota("asigna", nombre=destino.id, nombres=list(juntos), **k)
         elif isinstance(destino, ast.Subscript):
             a = self.acceso(destino)
             if a:
@@ -156,7 +156,7 @@ class _Lector(ast.NodeVisitor):
         nom = f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else ""
         params, linea = self.params.get(nom, ([], 0))
         for p, v in zip(params, n.args):
-            self.anota("llama", nombre=p, op="=", texto=texto(v), dentro=self.dentro(v), linea=linea)
+            self.anota("llama", nombre=p, op="=", texto=texto(v), dentro=self.dentro(v), linea=linea, desde=n.lineno)
         self.generic_visit(n)
 
 
@@ -170,4 +170,4 @@ def usos(codigo: str) -> Dict[str, Uso]:
         if isinstance(n, ast.FunctionDef):
             v.params[n.name] = ([a.arg for a in n.args.args if a.arg != "self"], n.lineno)
     v.visit(arbol)
-    return reunir(v.sucesos)
+    return reunir(v.sucesos, codigo)

@@ -60,9 +60,10 @@ function modo(ctx) {                          // se decide una vez, mirando la t
   return m;
 }
 const esRaiz = (v, i, m) => v[i] === i || !esEntero(v[i]) || v[i] < 0 || v[i] >= v.length || m.nadie0 && v[i] === 0;
-function coloca(v, W, m) {
-  const hijos = v.map(() => []), bloques = [], visto = new Set(), ids = v.map((_, i) => i).filter(i => !(m.oculta0 && i === 0));
-  for (const i of ids) if (!esRaiz(v, i, m)) hijos[v[i]].push(i);
+function coloca(v, W, m, N) {
+  const hijos = v.map(() => []), bloques = [], visto = new Set();
+  v.forEach((_, i) => { if (!(m.oculta0 && i === 0) && !esRaiz(v, i, m)) hijos[v[i]].push(i); });
+  const ids = v.map((_, i) => i).filter(i => !(m.oculta0 && i === 0) && !(N && i > N && esRaiz(v, i, m) && !hijos[i].length));      // int p[100]: lo que sobra no se dibuja
   const pon = i => { const b = Colocar.arbol(i, k => hijos[k]); for (const k of b.pos.keys()) visto.add(k); if (b.h) b.nota = 48; bloques.push(b); };
   for (const i of ids) if (esRaiz(v, i, m)) pon(i);
   for (const i of ids) if (!visto.has(i)) pon(i);                                  // ciclos (listas "siguiente")
@@ -72,10 +73,10 @@ const HERMANAS = {sz: 'tam', size: 'tam', tam: 'tam', cnt: 'tam', rank: 'rango',
 Visor.dibujo({id: 'bosque', nombre: 'Bosque (padres, DSU)', entero: true, indices: true,
   alCargar() { modos = new Map(); },
   vale: v => Array.isArray(v) && v.length > 0 && v.every(x => esEntero(x) || x === null),
-  alto(v, W, inf, ctx) { return v.length > 150 ? 90 : Math.max(96, coloca(v, W, modo(ctx)).alto); },
+  alto(v, W, inf, ctx) { return v.length > 150 ? 90 : Math.max(96, coloca(v, W, modo(ctx), ctx.N).alto); },
   pinta(L, v, ctx) {
     if (v.length > 150) return L.aviso('Son ' + v.length + ' nodos: demasiados para dibujarlos.');
-    const {hl, vars, nombre} = ctx, m = modo(ctx), {ids, pos, r} = coloca(v, L.W, m), pref = nombre.slice(0, nombre.lastIndexOf('.') + 1), aristas = [];
+    const {hl, vars, nombre} = ctx, m = modo(ctx), {ids, pos, r} = coloca(v, L.W, m, ctx.N), pref = nombre.slice(0, nombre.lastIndexOf('.') + 1), aristas = [];
     let hermana = null, rotulo = '';
     for (const [k, t] of Object.entries(HERMANAS)) if (Array.isArray(vars[pref + k]) && vars[pref + k].length === v.length) { hermana = vars[pref + k]; rotulo = t; break; }
     for (const i of ids) if (!esRaiz(v, i, m) && pos.has(v[i])) aristas.push({id: i, a: i, b: v[i], flecha: true, color: tienePapel(hl, i, 'updated') ? RC.updated : ARISTA, grosor: tienePapel(hl, i, 'updated') ? 2.8 : 1.6});

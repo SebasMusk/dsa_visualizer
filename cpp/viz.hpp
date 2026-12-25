@@ -185,7 +185,7 @@ template <class T> bool dump(std::string& o, const T& x, int prof) {
     }
     o += '}'; return true;
   }
-  else if constexpr (std::is_array_v<D>) return dump_seq(o, &x[0], &x[0] + std::extent_v<D>, std::extent_v<D>, prof, 16);      // int a[N]: N se elige a ojo
+  else if constexpr (std::is_array_v<D>) return dump_seq(o, &x[0], &x[0] + std::extent_v<D>, std::extent_v<D>, prof, prof ? 16 : 32);      // int a[N]: N se elige a ojo
   else if constexpr (es_rango<D>::value) return dump_seq(o, std::begin(x), std::end(x), (size_t)std::distance(std::begin(x), std::end(x)), prof);
   return false;
 }

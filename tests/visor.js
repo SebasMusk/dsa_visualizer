@@ -38,12 +38,12 @@ function choques(ns) {
 }
 
 const DIBUJOS = new Map(Visor.dibujos().map(d => [d.id, d])), res = {};
-for (const [nombre, traza] of Object.entries(JSON.parse(fs.readFileSync(process.argv[2], 'utf8')))) {
+for (const [nombre, traza] of process.argv[2] === '--dibujos' ? [] : Object.entries(JSON.parse(fs.readFileSync(process.argv[2], 'utf8')))) {
   const r = res[nombre] = {mal: [], choques: 0, usados: {}, pintado: 0};
   Visor.prepara(traza);
   const pasos = Visor.pasos();
-  for (const W of [380, 760]) for (let i = 0; i < pasos.length; i++) for (const q of Visor.examina(i)) {
-    const d = DIBUJOS.get(q.tipo), ctx = {W, hl: q.hl, antes: q.antes, info: q.info, nombre: q.nombre, vars: pasos[i].vars, nodos: pasos[i].nodos, prev: pasos[i - 1], pasos};
+  for (const W of [380, 760]) for (let i = 0; i < pasos.length; i++) for (const q of Visor.examina(i, W)) {
+    const d = DIBUJOS.get(q.tipo), ctx = q.ctx;
     try {
       if (d.html) {
         const div = {innerHTML: '', lastChild: {}, querySelector: () => null};
@@ -52,7 +52,7 @@ for (const [nombre, traza] of Object.entries(JSON.parse(fs.readFileSync(process.
         if (!div.innerHTML || /NaN|undefined|Infinity/.test(div.innerHTML)) r.mal.push('paso ' + i + ', ' + q.nombre + ' (' + q.tipo + '): ' + div.innerHTML.slice(0, 80));
         continue;
       }
-      const H = d.alto(q.valor, W, q.info, ctx), L = new Falso(W, H);
+      const H = d.alto(q.valor, W, ctx.info, ctx), L = new Falso(W, H);
       if (!(H > 0 && H < 5000)) L.mal.push('alto = ' + H);
       d.pinta(L, q.valor, ctx);
       r.usados[q.tipo] = (r.usados[q.tipo] || 0) + 1; r.pintado += L.n; r.choques += choques(L.nodos);
@@ -63,4 +63,4 @@ for (const [nombre, traza] of Object.entries(JSON.parse(fs.readFileSync(process.
   r.vistas = Visor.vistas();
   r.valores = Visor.valores(pasos.length - 1, 200);
 }
-console.log(JSON.stringify(res));
+console.log(JSON.stringify(process.argv[2] === '--dibujos' ? [...DIBUJOS.values()].map(d => ({id: d.id, nombre: d.nombre, interno: !!d.interno})) : res));

@@ -58,6 +58,7 @@ function nombre(ref, ctx) {
 const BOLSAS = ['set', 'heap', 'deque', 'stack'], DE_PARES = [...BOLSAS, 'tuple_list', 'weighted_adj', 'tuple'];
 const esSuelta = v => v === null || typeof v !== 'object' || esRef(v);
 function entera(que, v, inf, ctx, max = 30) {
+  if (inf.bits && Number.isInteger(v) && v >= 0) return {que, op: '=', v: v.toString(2) + '₂', de: 'suelta'};
   const tupla = inf.tipo === 'tuple' || !inf.tipo && plana(v), puntero = v === null || esRef(v) || inf.tipo === 'ptr';
   return {que, op: puntero ? '→' : '=', v: puntero && typeof v === 'string' ? v : tupla ? dentro(v, ctx, max, true) : breve(v, ctx, max, inf.n, DE_PARES.includes(inf.tipo)), de: esSuelta(v) || tupla ? 'suelta' : 'entera'};
 }
