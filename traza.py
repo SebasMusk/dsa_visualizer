@@ -246,6 +246,8 @@ def _recorta_colas(traza: Dict[str, Any], minimo: int = 64) -> None:
             while k > 1 and v[k - 1] == v[-1] and v[k - 2] == v[-1]:
                 k -= 1
             util = max(util, k - 1 if k < len(v) else k)          # si no se repite, no es cola
+        if all(isinstance(f, str) for v in vs for f in v) and vs[-1][-1] == "":       # [""] * 1005: las filas que nunca se leen
+            util = 1 + max((i for v in vs for i, f in enumerate(v) if f), default=0)
         for v in vs:
             if util < len(v):
                 traza["variables"].setdefault(n, {}).setdefault("n", len(v))
@@ -316,6 +318,7 @@ def trazar(lenguaje: str, codigo: str, entrada: str = "", a_medias: bool = False
         tocan = sin_fallar(recorte.tocadas, t, si_falla={})
     if tocan:
         sin_fallar(recorte.recorta, t, tocan, lejos, si_falla=None)
+    sin_fallar(recorte.tablas, t)
     for d in t["variables"].values():
         d.pop("cola", None)
     if charla:

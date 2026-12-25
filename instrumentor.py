@@ -100,8 +100,16 @@ _MAX_RECURSION_LIMIT = 200_000
 _SNAP_MAX_ITEMS = 300
 _SNAP_MAX_INNER = 64
 _SNAP_MAX_DEPTH = 20
-# Turns shown of a loop that is too long to show whole.
+# Turns shown of a loop that is too long to show whole. Fewer if it is inside another one: filling a table of 505 x 505 is soon understood.
 VUELTAS = 24
+# Nobody goes one by one through more turns than these, even if there is room for them.
+TOO_MANY_TURNS = 200
+
+
+def turns_for(depth: int) -> int:
+    return VUELTAS // min(max(depth, 1), 3)
+
+
 # Stack sizes tried (in order) for the thread that runs user code. Deep Python
 # recursion needs a big C stack; the first size the OS accepts is used.
 _THREAD_STACK_SIZES = (256 * 1024 * 1024, 128 * 1024 * 1024, 64 * 1024 * 1024)
@@ -577,6 +585,7 @@ class CodeInstrumentor:
         self._call_text: Dict[int, str] = {}       # id(frame) → 'f(x=1)' captured at call time
         self._ran: Dict[int, int] = {}             # id(frame) → last line that frame has run
         self._ifs: Dict[int, Tuple[int, int, int]] = {}      # line of a condition → (line of the if, first and last line of its body)
+        self._if_starts: Dict[Tuple[Any, int], int] = {}     # where in the bytecode each condition begins
         self._tests: List[list] = []               # [line of the if or while, did it enter?] since the last snapshot
         self._loops: Dict[int, Tuple[int, int, bool]] = {}   # line of a `for x in xs` → its body
         self._turn: Dict[Tuple[int, int], int] = {}          # (frame, line of the for) → which turn it is on
@@ -697,7 +706,12 @@ class CodeInstrumentor:
         self._last_line = lineno
         ran = self._ran.get(id(frame), 0)          # …and the one in this same function
         test = self._ifs.get(ran) if frame.f_code.co_name == '<module>' or _is_call(frame) else None      # `if any(… for x in v)`: what runs inside is not the decision
-        if test and (event == 'return' or self._ifs.get(lineno) is not test or lineno <= ran):
+        if test and event == 'line' and self._ifs.get(lineno) is test:         # still deciding, unless the program is back at the beginning: Python 3.14 goes through any(…) here, and not inside
+            if (frame.f_code, lineno) not in self._if_starts or self._if_starts[frame.f_code, lineno] != frame.f_lasti:
+                test = None
+        if event == 'line' and lineno in self._ifs and lineno == self._ifs[lineno][0]:
+            self._if_starts.setdefault((frame.f_code, lineno), frame.f_lasti)
+        if test:
             self._tests = [*self._tests[-127:], [test[0], event == 'line' and test[1] <= lineno <= test[2]]]
         new_turn = self._loops and self._count_turns(id(frame), ran, lineno, event)
         self._ran[id(frame)] = lineno
@@ -765,6 +779,9 @@ class CodeInstrumentor:
             if span and span.first <= ran <= span.last and (ran != span.first or lineno not in self._spans):
                 self._turn_starts(fid, span)
         top = running[-1] if running else None
+        if top is not None and top.turns - top.span.checks > TOO_MANY_TURNS and top.span.key not in self._long:
+            self._tighten(top.span.key)
+            top = running[-1]
         if top is not None and top.fid == fid and self.turns_shown and top.turns > self.turns_shown and top.span.key in self._long:
             top.turns -= 1                         # the hook counts it
             self._skip(top)
@@ -783,10 +800,10 @@ class CodeInstrumentor:
         fid, code = id(frame), frame.f_code
         span, begins = self._own_frame.setdefault(code, _Span(0, float('inf'), 0)), self._begins.setdefault(code, frame.f_lasti)
         n = self._resumed[fid] = 1 if frame.f_lasti == begins else self._resumed.get(fid, 0) + 1
-        if n > 500 or self.turns_shown and n > self.turns_shown and span.key in self._long:
+        if self.turns_shown and n > self.turns_shown and span.key in self._long:
             return False
         self._turn_starts(fid, span, n)
-        return True
+        return n <= TOO_MANY_TURNS or not self._tighten(span.key)
 
     def _close(self, ran: int) -> None:
         """The innermost loop has ended. `ran`: the last line that has run in its frame."""
@@ -801,9 +818,9 @@ class CodeInstrumentor:
             self.truncated = True
         return self.truncated
 
-    def _tighten(self) -> bool:
+    def _tighten(self, this: Any = None) -> bool:
         """Makes room: from now on, and also in the steps there already are, only the first turns of the longest loops are shown.
-        False if that does not help: what takes the room are calls, not turns."""
+        False if that does not help: what takes the room are calls, not turns. `this`: the loop that is to blame, if it is known."""
         snaps = self.tracker.snapshots
         most: Dict[int, int] = {}
         for s in snaps:
@@ -815,10 +832,11 @@ class CodeInstrumentor:
             if kept > .6 * self.max_snapshots:
                 break
             limit = m
-        if limit < 4:                              # many calls, or loops inside loops: it will not fit, but it should not get stuck in the first one
+        if limit < 4 or this is not None:          # many calls, or loops inside loops: it will not fit, but it should not get stuck in the first one
             limit = 64
-        self._long |= {key for s in snaps for key, _, turns in s.metadata['__loops__'] if turns > limit} | {x.span.key for x in self._running if x.turns > limit}
-        shown = self.turns_shown = min(self.turns_shown or VUELTAS, limit)
+        self._long |= {this} if this is not None else {key for s in snaps for key, _, turns in s.metadata['__loops__'] if turns > limit} | {x.span.key for x in self._running if x.turns > limit}
+        depth = max((k for s in snaps for k, (key, _, _) in enumerate(s.metadata['__loops__'], 1) if key in self._long), default=1)
+        shown = self.turns_shown = min(self.turns_shown or VUELTAS, turns_for(depth), limit)
         kept_snaps: List[Any] = []
         where, gone = [], set()                    # each step → the one that it is now; and the ones that go
         group: Optional[Tuple[int, Any, Any, Dict[str, Any]]] = None       # number of a loop, the loops around it, the last step of the turns that go, and what they did to the nodes
@@ -834,7 +852,10 @@ class CodeInstrumentor:
             loops = s.metadata['__loops__']
             k = next((k for k, (key, _, turns) in enumerate(loops) if turns > shown and key in self._long), None)
             if group and (k is None or loops[k][1] != group[0]):
-                shut()
+                if s.metadata['__skipped__'] and s.metadata['__skipped__'][1] == group[0]:       # the same loop: what was already gone goes with this
+                    s.metadata['__nodes__'] = {**group[3], **s.metadata['__nodes__']}
+                else:
+                    shut()
                 group = None
             where.append(len(kept_snaps))
             if k is None:
@@ -873,14 +894,21 @@ class CodeInstrumentor:
         del self._running[self._running.index(loop) + 1:]
         span, deadline, clock = loop.span, self._deadline, time.perf_counter
         first, last, turn = span.first, span.last, span.turn
+        unseen = next((k for k, x in self._forever.items() if x is span), 0) if sys.version_info < (3, 10) else 0        # `while True`, there, is not a line that runs
+        turn, inner, ran = unseen or turn, span.inner, 0
         turns, events, at, failed, trouble = loop.turns, 0, 0, -1, None
 
         def fast(frame, event, arg):
-            nonlocal turns, events, at, failed, trouble
+            nonlocal turns, events, at, failed, trouble, ran
             events += 1
             late = not events & 511 and clock() > deadline
             if event == 'line' and not late:
                 line = frame.f_lineno
+                if unseen:
+                    if line == turn and turn <= ran <= inner:
+                        ran = line
+                        return fast
+                    ran = line
                 if line == turn:
                     turns += 1
                     at = events
@@ -1486,7 +1514,7 @@ class CodeInstrumentor:
         self._judge = judge
         self._given = {}
         self._node_cls = _node_classes(tree) | ({'ListNode', 'TreeNode'} if judge else set())
-        self._ifs = _tests_of(tree)
+        self._ifs, self._if_starts = _tests_of(tree), {}
         self._loops = _loops_of(tree)
         self._spans, self._forever, self._comps = _spans_of(tree)
         self._subs = _subscripts_of(tree)

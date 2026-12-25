@@ -20,7 +20,7 @@ import clang.cindex as ci
 
 import leetcode
 from charla import Charla
-from instrumentor import VUELTAS
+from instrumentor import turns_for
 from traza import se_llama
 from vistas import usos_cpp
 from vistas.hechos import Uso, sin_fallar
@@ -431,7 +431,7 @@ def _hay_que_cortar(crudos: List[Dict[str, Any]], corta: Dict[str, str]) -> bool
     vueltas, cuántas se enseñan y, si se ha roto en una de las que se saltaba, o ha salido de ahí con un break, en cuál hay que volver a mirar."""
     dice = next((p for p in reversed(crudos) if "largos" in p), None)
     if dice and "VIZ_LARGOS" not in corta:
-        corta.update(VIZ_LARGOS=" ".join(map(str, dice["largos"])), VIZ_VUELTAS=str(min(VUELTAS, dice["vueltas"])))
+        corta.update(VIZ_LARGOS=" ".join(map(str, dice["largos"])), VIZ_VUELTAS=str(min(turns_for(dice["hondura"]), dice["vueltas"])))
         return True
     if "VIZ_LARGOS" not in corta or dice:                 # ni así han cabido
         return False
@@ -537,6 +537,10 @@ def _rellena_colas(pasos: List[Dict[str, Any]], info: Dict[str, Dict[str, Any]])
         return max(usado - 1, max(enes) if enes and max(enes) - usado <= 60 else 1)
 
     largo = {n: hasta(k, "n N", info[n]["n"]) for n, k in largo.items()}
+    for n in largo:                                       # string g[1005];  Las filas que nunca se leen están vacías
+        vs = [p["cambia"][n] for p in pasos if isinstance(p.get("cambia", {}).get(n), list)]
+        if all(isinstance(f, str) for v in vs for f in v) and vs[-1] and vs[-1][-1] == "":
+            largo[n] = min(largo[n], 1 + max((i for v in vs for i, f in enumerate(v) if f), default=0))
     tablas = {n: w for n, w in ancho.items() if any(isinstance(f, str) for p in pasos for f in (p.get("cambia", {}).get(n) or [])[:1])}      # char g[20][20]: cada fila, un texto
     ancho = {n: max(k if k >= info[n].get("ancho", k + 1) else k - 1, min((v + 1 for p in pasos for x, v in p.get("cambia", {}).items() if x in ("m", "M", "W", "k", "n") and isinstance(v, int) and k <= v + 1 <= k + 3), default=1))
              for n, k in ancho.items() if n not in tablas and (len(todos[n]) > 1 or k == 1)}      # si siempre miden lo mismo, es que no se han recortado: up[N][20]

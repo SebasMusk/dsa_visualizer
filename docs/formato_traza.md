@@ -105,20 +105,22 @@ llamadas abiertas tienen una lista con el mismo nombre, se ve la de la última.
 | puntero a memoria ya liberada | `"memoria liberada"`, y dentro de otra cosa, `"liberada"` |
 
 De las listas de más de 300 elementos (64 en las filas de una matriz) viaja solo el principio, y se
-quita la cola repetida: de un `int a[200005]` con 6 valores, viajan esos 6. El tamaño real queda en `n`.
-De una más larga, solo las casillas por las que pasa el programa en los pasos que se ven
+quita la cola repetida: de un `int a[200005]` con 6 valores, viajan esos 6. El tamaño real queda en
+`n`. Si el programa llena una tabla de 505 x 505 y luego usa cinco filas, viajan esas cinco. De una
+lista más larga, solo las casillas por las que pasa el programa en los pasos que se ven
 ([recorte.py](../vistas/recorte.py)). Si no son las primeras, `casillas` dice cuáles son: de un
-`cnt[1000001]` con un 7 y un 500000, viaja `[0, 0, 0, 0, 0, 0, 0, 1, 1]` y `casillas` es
-`[0, 1, 2, 3, 4, 5, 6, 7, 500000]`.
+`cnt[1000001]` con un 7 y un 500000, viaja `[0, 0, 0, 0, 0, 0, 0, 1, 1]` y `casillas` es `[0, 1, 2, 3,
+4, 5, 6, 7, 500000]`.
 
 ## Los bucles largos
 
 Una traza no pasa de 1500 pasos. Si un programa da más, porque empieza calculando un millón de
 factoriales, por ejemplo, no se corta por ahí: de los bucles que más vueltas dan se enseñan las
-primeras (24 como mucho), y las demás pasan de golpe en un solo paso, con `salta`. En C++, si el bucle
-acaba con un `break` o un `return`, o el programa se rompe en una vuelta que no se enseña, se ve también
-esa. Solo hay `"truncada": true` si ni así cabe, que es lo que pasa cuando lo que se repite no son
-vueltas de un bucle, sino llamadas.
+primeras (24 como mucho, o 12 si está dentro de otro), y las demás pasan de golpe en un solo paso, con
+`salta`. Los que dan más de 200 se acortan aunque quepan. En C++, si el bucle acaba con un `break` o un
+`return`, o el programa se rompe en una vuelta que no se enseña, se ve también esa. Solo hay
+`"truncada": true` si ni así cabe, que es lo que pasa cuando lo que se repite no son vueltas de un
+bucle, sino llamadas.
 
 Lo mismo pasa al subir por un Fenwick o por un árbol de segmentos de 200000 hojas cuando solo se usan seis:
 las vueltas por nodos que no se dibujan van en un solo paso.

@@ -275,6 +275,7 @@ struct Traza {
   // mirar; y lo que se ha saltado y aún no se ha contado: (línea, cuántas). `da`: cuántas vueltas han dado entre todos.
   bool largo[BUCLES] = {}; long vueltas = 0, da = 0, proxima = 0; std::vector<long> mira{}, salidas{}; std::pair<int, long> saltado{0, 0};
   long cuenta[VUELTAS + 2] = {}, mayor[BUCLES] = {};           // cuántas sondas corren en la vuelta k de algún bucle, y la mayor vuelta a la que llega cada uno
+  int hondura[BUCLES] = {};              // y dentro de cuántos está, contándolo a él
   size_t total = 0, cap = 1 << 22; volatile size_t n = 0; char* buf;
   volatile sig_atomic_t cortar = 0; bool acabada = false, roto = false; long salida = 0;      // `roto`: el bucle que está acabando, acaba con un break
   bool charla = false; timespec empezo{};      // un problema interactivo: alguien le contesta
@@ -517,7 +518,10 @@ void empieza(int linea, int id, int ini, int fin) {
     return;
   }
   if (const size_t i = busca(id)) { if (i < b.size()) cierra(i, true); }      // si queda alguno de dentro, es que se ha salido con un goto
-  else { const Interno _; b.push_back({id, linea, ini, fin, hondo, 0, 1, 0, 0, false}); }
+  else {
+    while (!b.empty() && b.back().marco == hondo && (linea < b.back().ini || linea > b.back().fin)) cierra(b.size() - 1, true);
+    const Interno _; b.push_back({id, linea, ini, fin, hondo, 0, 1, 0, 0, false}); int& h = t.hondura[std::min(id, BUCLES - 1)]; h = std::max(h, (int)b.size());
+  }
   Bucle& x = b.back();
   x.antes = x.esta; x.esta = t.da;
   x.mayor = std::max(b.size() > 1 ? b[b.size() - 2].mayor : 1L, ++x.va);
@@ -542,17 +546,20 @@ void termina(int id) {
 void sale_del_salto() {
   if (salta && !dentro && bucles()[salta - 1].marco == hondo) { cierra(salta - 1, !traza().cortar); di_que_salta(); }
 }
-/** Si no han cabido todos los pasos: cuántas vueltas se pueden enseñar para que quepan, y qué bucles tienen más. */
+/** Si no han cabido todos los pasos: cuántas vueltas se pueden enseñar para que quepan, y qué bucles tienen más. Si caben, los que dan más de
+ *  las que nadie va a mirar una a una. */
+constexpr long DEMASIADAS = 200;
 void Traza::di_largos() {
-  if (!acabada || !max) return;
+  if (!max || (!acabada && vueltas)) return;
   if (!dentro) cierra(0, false);
   long van = 0, v = 0;
-  while (v < VUELTAS && (van += cuenta[v + 1]) <= max) ++v;
+  if (acabada) while (v < VUELTAS && (van += cuenta[v + 1]) <= max) ++v; else v = DEMASIADAS;
+  v = std::min(v, DEMASIADAS);
   if (v < 4) v = 64;                     // demasiadas llamadas, o bucles unos dentro de otros: no va a caber, pero que no se quede en el primero
-  char b[4096]; int k = 0;
-  for (int i = 1; i < BUCLES && k < 4000; ++i) if (mayor[i] > v) k += snprintf(b + k, 16, "%s%d", k ? "," : "", i);
+  char b[4096]; int k = 0, h = 1;
+  for (int i = 1; i < BUCLES && k < 4000; ++i) if (mayor[i] > v) { k += snprintf(b + k, 16, "%s%d", k ? "," : "", i); h = std::max(h, hondura[i]); }
   if (!k) return;
-  char c[64]; const int m = snprintf(c, sizeof c, "{\"vueltas\":%ld,\"largos\":[", v);
+  char c[96]; const int m = snprintf(c, sizeof c, "{\"vueltas\":%ld,\"hondura\":%d,\"largos\":[", v, h);
   vuelca(); a_disco(c, m); a_disco(b, k); a_disco("]}\n", 3);
 }
 static void al_acabar() {

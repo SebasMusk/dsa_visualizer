@@ -49,8 +49,25 @@ class Bucles(unittest.TestCase):
             self.assertEqual(final(t)["f"][:6], [1, 1, 2, 6, 24, 120])
 
     def test_si_caben_no_se_quita_nada(self):
-        for _, t in self.en_los_dos("s = 0\nfor i in range(300):\n    s += i\nprint(s)\n", "int main() {\nint s = 0;\nfor (int i = 0; i < 300; i++) {\ns += i;\n}\ncout << s;\n}\n"):
-            self.assertEqual((saltos(t), t["truncada"], t["salida"].strip()), ([], False, "44850"))
+        """Salvo que sean tantas que nadie las vaya a mirar una a una."""
+        for n in (200, 201):
+            for lenguaje, t in self.en_los_dos(f"s = 0\nfor i in range({n}):\n    s += i\nprint(s)\n", f"int main() {{\nint s = 0;\nfor (int i = 0; i < {n}; i++) {{\ns += i;\n}}\ncout << s;\n}}\n"):
+                linea = 2 if lenguaje == "python" else 5
+                self.assertEqual((saltos(t), t["truncada"], int(t["salida"])), ([[linea, n - VUELTAS]] if n > 200 else [], False, n * (n - 1) // 2))
+
+    def test_menos_si_estan_unos_dentro_de_otros(self):
+        """Llenar una tabla de 505 x 505 se entiende enseguida, y se dibuja solo la parte que se usa luego."""
+        for lenguaje, t in self.en_los_dos(
+                "N = 505\nd = [[0] * N for _ in range(N)]\nfor i in range(N):\n    for j in range(N):\n        d[i][j] = 0 if i == j else 10**9\nn, m = map(int, input().split())\nfor _ in range(m):\n    a, b, c = map(int, input().split())\n    d[a][b] = d[b][a] = c\n"
+                "for k in range(1, n + 1):\n    for i in range(1, n + 1):\n        for j in range(1, n + 1):\n            d[i][j] = min(d[i][j], d[i][k] + d[k][j])\nprint(d[1][n])\n",
+                "const int N = 505;\nint d[N][N];\nint main() {\nfor (int i = 0; i < N; i++)\nfor (int j = 0; j < N; j++) d[i][j] = i == j ? 0 : 1e9;\nint n, m;\ncin >> n >> m;\nwhile (m--) {\nint a, b, c;\ncin >> a >> b >> c;\nd[a][b] = d[b][a] = c;\n}\n"
+                "for (int k = 1; k <= n; k++)\nfor (int i = 1; i <= n; i++)\nfor (int j = 1; j <= n; j++) d[i][j] = min(d[i][j], d[i][k] + d[k][j]);\ncout << d[1][n];\n}\n",
+                "4 4\n1 2 5\n2 3 1\n3 4 2\n1 4 20\n"):
+            self.assertEqual((t["salida"].strip(), {k for _, k in saltos(t)} - {481}), ("8", {505 - VUELTAS // 2}))      # la de hacer las filas, en Python, está sola
+            self.assertLess(len(t["pasos"]), 600)
+            tablas = [p["cambia"]["d"] for p in t["pasos"] if "d" in p.get("cambia", {})]
+            self.assertEqual({(len(d), len(f)) for d in tablas[1:] for f in d}, {(5, 5)}, lenguaje)
+            self.assertEqual(tablas[-1][1:], [[10 ** 9, 0, 5, 6, 8], [10 ** 9, 5, 0, 1, 3], [10 ** 9, 6, 1, 0, 2], [10 ** 9, 8, 3, 2, 0]])
 
     def test_unos_dentro_de_otros(self):
         for _, t in self.en_los_dos(
@@ -200,6 +217,15 @@ class Listas(unittest.TestCase):
         self.assertGreater(max(t["variables"]["t"]["casillas"]), 1 << 17)
         r = dibuja({"arbol": t})["arbol"]
         self.assertEqual((r["mal"], r["pintado"] > 0), ([], True))
+
+    def test_filas_de_texto(self):
+        """string g[1005]:  el mapa son las que se leen, y así se dibuja como un mapa."""
+        programas = {"python": "n = int(input())\ng = [''] * 1005\nfor i in range(n):\n    g[i] = input()\nprint(sum(g[i][j] == '#' for i in range(n) for j in range(4)))\n",
+                     "cpp": H + "string g[1005];\nint main() {\nint n, c = 0;\ncin >> n;\nfor (int i = 0; i < n; i++) cin >> g[i];\nfor (int i = 0; i < n; i++)\nfor (int j = 0; j < 4; j++) c += g[i][j] == '#';\ncout << c;\n}\n"}
+        for lenguaje in LENGUAJES:
+            with self.subTest(lenguaje):
+                t = trazar(lenguaje, programas[lenguaje], "3\n#..#\n.#..\n###.\n")
+                self.assertEqual((t["salida"].strip(), t["variables"]["g"]["vista"], final(t)["g"]), ("6", "rejilla", ["#..#", ".#..", "###."]))
 
     def test_indices(self):
         v = {"i": 7, "a": [4, 5, [1, 2]], "p": {"x": 3}, "s": "abc", "d.n": 9, "c": "c", "q": [6, 8]}

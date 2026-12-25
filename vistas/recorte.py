@@ -259,7 +259,7 @@ def _sin_subir(traza: Dict[str, Any], n: str, cual: Callable[[int], Optional[int
     for es, lineas in sorted(d.get("accesos", ()), key=lambda x: x[0][0].isidentifier()):       # si se puede elegir, la más sencilla
         for a, b in d.get("indices", {}).get(re.split(r"\W", es[0])[0], ()):
             donde.update({l: es[0] for l in range(a, b + 1)} if any(a <= l <= b for l in lineas) else {})
-    otras = {x for x, q in traza["variables"].items() if q.get("vista") == d.get("vista")} | {x for es, _ in d.get("accesos", ()) for x in re.findall(r"\w+", es[0])}
+    otras = {x for x, q in traza["variables"].items() if q.get("vista") == d.get("vista")} | {x for es, _ in d.get("accesos", ()) for e in es for x in re.findall(r"\w+", e)}
     vars_: Dict[str, Any] = {}
     res: List[Dict[str, Any]] = []
     van: List[int] = []                                   # por qué vueltas va el paso que se está juntando,
@@ -341,3 +341,58 @@ def recorta(traza: Dict[str, Any], tocan: Dict[str, Dict[int, int]], pedidas: Di
         elif any(s in d.get("senales", ()) for s in ("lowbit0", "lowbit1")):
             hasta = len(quiere) - 1
             _sin_subir(traza, n, lambda k: None if k <= hasta else k)
+
+
+def tablas(traza: Dict[str, Any]) -> None:
+    """int d[505][505], que se llena entera de infinitos antes de usar cinco filas: se deja hasta donde se llega cuando ya han acabado los bucles largos."""
+    salto, variables, py = _salto(traza), traza["variables"], traza["lenguaje"] != "cpp"
+    if salto < 0:
+        return
+    es_tabla = lambda v: isinstance(v, list) and len(v) > 1 and all(isinstance(f, list) and len(f) == len(v[0]) for f in v)      # noqa: E731
+    hasta: Dict[str, List[int]] = {n: [-1, -1] for p in traza["pasos"] for n, v in p.get("cambia", {}).items()
+                                   if variables.get(n, {}).get("vista") in (None, "rejilla", "matriz") and "casillas" not in variables.get(n, {"casillas": 0}) and es_tabla(v)}
+    por_linea: Dict[int, List[Any]] = defaultdict(list)
+    for n in hasta:
+        for es, lineas in variables[n].get("accesos", ()):
+            for li in lineas:
+                por_linea[li].append((n, es))
+    vars_: Dict[str, Any] = {}
+    se_sabe: Dict[Any, bool] = {}                         # si alguna de esas cuentas no se ha podido hacer nunca, no se sabe por dónde anda
+
+    def pasa(linea: Optional[int]) -> None:
+        for n, es in por_linea.get(linea or 0, ()):
+            for k, e in enumerate(es[:2]):
+                i = indice(e, vars_, py)
+                se_sabe[n, linea, e] = se_sabe.get((n, linea, e), False) or i is not None
+                hasta[n][k] = max(hasta[n][k], -1 if i is None else i)
+    for i, p in enumerate(traza["pasos"]):
+        cambia = p.get("cambia", {})
+        if i > salto and "llamada" not in p:
+            pasa(p.get("tras"))
+        for n in hasta.keys() & cambia.keys() if i > salto else ():
+            for f, (a, b) in enumerate(zip(vars_[n], cambia[n]) if es_tabla(vars_.get(n)) and es_tabla(cambia[n]) else ()):
+                for c in [c for c, (x, y) in enumerate(zip(a, b)) if x != y]:
+                    hasta[n] = [max(hasta[n][0], f), max(hasta[n][1], c)]
+        for n in p.get("quita", ()):
+            vars_.pop(n, None)
+        vars_.update(cambia)
+        if i > salto and not p.get("fin"):
+            pasa(p["linea"])
+    for n, (f, c) in hasta.items():
+        valores = [p["cambia"][n] for p in traza["pasos"] if n in p.get("cambia", {})]
+        if min(f, c) < 1 or not all(x for (q, *_), x in se_sabe.items() if q == n) or not all(map(es_tabla, valores)):
+            continue
+        if max(map(len, valores)) <= f + 3 and max(len(v[0]) for v in valores) <= c + 3:
+            continue
+        antes = None
+        for p in traza["pasos"]:
+            if n in p.get("quita", ()):
+                antes = None
+            if n not in p.get("cambia", {}):
+                continue
+            nueva = p["cambia"][n] = [x[:c + 1] for x in p["cambia"][n][:f + 1]]
+            if nueva == antes and n not in p.get("vuelven", ()):
+                del p["cambia"][n]
+                if not p["cambia"]:
+                    del p["cambia"]
+            antes = nueva
