@@ -129,11 +129,11 @@ function grafo(ids, aristas, dirigido) {
   return bloques;
 }
 
-/** Reparte los bloques en filas de ancho W. Devuelve posiciones en píxeles, radio y alto total. */
-function encajar(bloques, W, {dx, dy, r, maxH = 440, arriba = 18, abajo = 8, hueco = 16, minimo = .32}) {
+/** Reparte los bloques en filas de ancho W. Devuelve posiciones en píxeles, radio y alto total. `fijo`: lo que se dibuja no encoge. */
+function encajar(bloques, W, {dx, dy, r, maxH = 440, arriba = 18, abajo = 8, hueco = 16, minimo = .32, fijo = false}) {
   let mejor = null;
   for (let f = 1; ; f -= .08) {
-    const R = Math.max(9, r * Math.max(f, .62)), px = dx * f, py = dy * Math.max(f, .6);
+    const R = fijo ? r : Math.max(9, r * Math.max(f, .62)), px = dx * f, py = dy * Math.max(f, .6);
     const filas = [[]];
     let x = 0, cabe = true;
     for (const b of bloques) {

@@ -55,7 +55,13 @@ function apuntan({vars, infoDe, paso}, nodos) {
   const ref = x => Number.isInteger(x) && nodos[x] ? {'@': x} : null;
   return Object.fromEntries(Object.entries(vars).map(([n, v]) => [n, !infoDe(n).nodo ? v : !activos({n: infoDe(n).nodo}, paso).length ? null : Array.isArray(v) ? v.map(ref) : ref(v)]));
 }
-function disposicion(nodos, vars, W, letras) {
+/** Con todos los datos en cada nodo; si así no caben, con menos. */
+function disposicion(...a) {
+  let d = null;
+  for (const datos of [3, 1, 0]) { d = colocados(datos, ...a); if (d.tabla || d.E.f >= .8) break; }
+  return d;
+}
+function colocados(cuantos, nodos, vars, W, letras) {
   const ids = Object.keys(nodos).sort((a, b) => a - b), C = Object.fromEntries(ids.map(i => [i, campos(nodos[i], letras)]));
   const ref = {}, entrantes = new Set(), simples = new Set(), binario = new Set();
   let multiple = false;
@@ -73,7 +79,7 @@ function disposicion(nodos, vars, W, letras) {
   const cajas = {};
   let w = 34, filas = 1;
   for (const i of ids) {
-    const [p, ...o] = C[i].datos, L = [p ? (typeof p[1] === 'boolean' ? p[1] ? '✓' : '·' : corta(texto(p[1]), 8)) : '·', ...o.slice(0, 3).map(([k, v]) => corta(k, 6) + ' ' + corta(texto(v), 6))];
+    const [p, ...o] = C[i].datos, L = [p ? (typeof p[1] === 'boolean' ? p[1] ? '✓' : '·' : corta(texto(p[1]), 8)) : '·', ...o.slice(0, cuantos).map(([k, v]) => corta(k, 6) + ' ' + corta(texto(v), 6))];
     cajas[i] = L; filas = Math.max(filas, L.length); w = Math.max(w, ...L.map((t, j) => 14 + t.length * (j ? 6.8 : 8)));
   }
   const h = 14 * filas + 14, hijosDe = i => C[i].hijos.map(x => x[1]).filter(x => x !== null && nodos[x]);
@@ -93,7 +99,7 @@ function disposicion(nodos, vars, W, letras) {
   };
   raices.forEach(pon);
   for (const i of ids) if (!visto.has(i)) pon(i);
-  const E = Colocar.encajar(bloques, W, {dx: enlazada ? w + 34 : binario.size ? w * .62 + 12 : w + 14, dy: h + (enlazada ? 34 : 30), r: w / 2, maxH: 460, arriba: 22, abajo: h / 2 - w / 2 + 14, hueco: enlazada ? 46 : 20, minimo: .5});
+  const E = Colocar.encajar(bloques, W, {dx: enlazada ? w + 34 : binario.size ? w * .62 + 12 : w + 14, dy: h + (enlazada ? 34 : 30), r: w / 2, fijo: true, maxH: 460, arriba: 22, abajo: h / 2 - w / 2 + 14, hueco: enlazada ? 46 : 20, minimo: .5});
   return {ids, C, ref, cajas, w, h, E, enlazada, binario: binario.size > 0};
 }
 
