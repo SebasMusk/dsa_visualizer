@@ -45,6 +45,14 @@ class Formato(unittest.TestCase):
         f.codigo = "print(1 / 0)\n"
         self.assertIn("falla al ejecutarse, línea 1", comprueba(f)[0])
 
+    def test_lo_que_se_ve_en_otro_sitio(self):
+        """La izq y la der de un árbol no se dibujan sueltas porque ya se ve el árbol. Nadie ha decidido esconderlas: no se aprende de eso."""
+        f = Ficha("python", "izq, der, valor = [1, -1, -1], [2, -1, -1], [5, 2, 8]\nr = []\ndef va(u):\n    if u != -1:\n        va(izq[u])\n        r.append(valor[u])\n        va(der[u])\nva(0)\n",
+                  "Un árbol en dos listas", autor="ana", tema="arboles")
+        rellena(f, ejecuta(f))
+        self.assertEqual(list(f.vistas), ["r"])
+        self.assertEqual(comprueba(f), [])
+
     def test_enlace(self):
         url, cabe = enlace(una())
         self.assertTrue(cabe and url.startswith("https://github.com/") and "filename=corpus%2Fcses-1083-sebasmusk.py&value=" in url)

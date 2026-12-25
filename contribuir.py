@@ -197,7 +197,7 @@ def comprueba(f: Ficha, traza: Optional[Dict[str, Any]] = None) -> List[str]:
         mal.append("da demasiados pasos: pon una entrada más pequeña")
     if t["salida"].split() != f.salida.split():
         mal.append(f"la salida no coincide: la ficha dice «{' '.join(f.salida.split())[:60]}» y el programa da «{' '.join(t['salida'].split())[:60]}»")
-    vistas = {n: d for n, d in t["variables"].items() if d.get("senales")}
+    vistas = {n: d for n, d in t["variables"].items() if d.get("senales") and not (_aparte(d) and n not in f.vistas)}
     for n in f.vistas:
         if n not in vistas:
             mal.append(f"el programa no tiene ninguna estructura que se llame «{n}»")
@@ -211,6 +211,11 @@ def comprueba(f: Ficha, traza: Optional[Dict[str, Any]] = None) -> List[str]:
     return mal
 
 
+def _aparte(d: Dict[str, Any]) -> bool:
+    """No se dibuja porque ya se ve en otro sitio, como la izq y la der de un árbol: no es que alguien haya decidido esconderla."""
+    return d.get("vista") == "oculta" and d.get("por") in ("junta", "sin usar")
+
+
 def rellena(f: Ficha, traza: Dict[str, Any]) -> None:
     """Pone la salida real, las señales de cada variable y un dibujo a las que no lo tengan."""
     from vistas.aprender import con_reglas
@@ -219,6 +224,8 @@ def rellena(f: Ficha, traza: Dict[str, Any]) -> None:
     for n, d in traza["variables"].items():
         if d.get("senales"):
             ya = f.vistas.get(n)
+            if _aparte(d) and (not ya or ya.dibujo == "oculta"):
+                continue
             nuevas[n] = Vista(ya.dibujo if ya else d.get("vista") or con_reglas(n, d["senales"]), tuple(d["senales"]), d.get("clase", ""))
     f.vistas = nuevas
 
