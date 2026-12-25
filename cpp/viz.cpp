@@ -89,14 +89,19 @@ void cola_repetida(std::string& o, const std::vector<size_t>& marcas, size_t bas
 
 // ── Variables vivas y funciones abiertas ──────────────────────────────────────
 // Estos registros no se destruyen nunca: el programa aún puede liberar memoria al salir.
-struct Viva { std::string nombre; const void* p; Escribe fn; const char *tipo, *clase; int marco; };
+// `clave` es el nombre con el que sale en la traza: el de una estructura lleva detrás un \1, por si una
+// función tiene un entero que se llama igual (traza.nombra lo quita). `huella`: cómo estaba la última vez que se vio.
+struct Viva { std::string nombre, clave; const void* p; Escribe fn; const char *tipo, *clase; int marco; bool suelta; unsigned id; size_t huella = 0; };
 static std::vector<Viva>& vivas() { static auto& v = *new std::vector<Viva>; return v; }
-struct Marco { const char* nombre; bool sale; std::string texto; };
+// `linea` es la última que ha corrido en esa llamada, y `duda` un if del que aún no se sabe si ha entrado.
+struct Marco { const char* nombre; bool sale = false; std::string texto{}; int linea = 0, duda = 0; };
 static std::vector<Marco>& marcos() { static auto& v = *new std::vector<Marco>; return v; }
-static bool suelta(const char* t) { return !*t || !strcmp(t, "str") || !strcmp(t, "ptr"); }
+static bool es_suelta(const char* t) { return !*t || !strcmp(t, "str") || !strcmp(t, "ptr"); }
 
 void registra(const std::string& nombre, const void* p, Escribe fn, const char* tipo, const char* clase) {
-  vivas().push_back({nombre, p, fn, tipo, clase, (int)marcos().size()});
+  const bool s = es_suelta(tipo);
+  static unsigned cuenta = 0;
+  vivas().push_back({nombre, s ? nombre : nombre + '\1', p, fn, tipo, clase, (int)marcos().size(), s, ++cuenta});
 }
 size_t cuantas() { return vivas().size(); }
 void quita_desde(size_t marca) { vivas().erase(vivas().begin() + marca, vivas().end()); }
@@ -148,7 +153,8 @@ struct Traza {
   int fd = -1, pasos = 0, max = 1500, linea = 0;
   size_t total = 0, cap = 1 << 22; volatile size_t n = 0; char* buf;
   volatile sig_atomic_t cortar = 0; bool acabada = false; long salida = 0;
-  std::unordered_map<std::string, std::string> antes; std::unordered_set<std::string> dicha;
+  struct Visto { std::string valor; unsigned id = 0; };
+  std::unordered_map<std::string, Visto> antes; std::unordered_set<std::string> dicha;
   Traza();
   static void alarma(long ms) { itimerval it{}; it.it_value.tv_sec = ms / 1000; it.it_value.tv_usec = ms % 1000 * 1000; setitimer(ITIMER_REAL, &it, nullptr); }
   void a_disco(const char* s, size_t t) { while (t) { ssize_t w = write(fd, s, t); if (w <= 0) return; s += w; t -= w; } }
@@ -226,12 +232,30 @@ Traza::Traza() : buf((char*)malloc(cap)) {
 
 static void con_coma(std::string& o) { if (!o.empty()) o += ','; }
 
+// En qué línea va cada llamada y qué han dicho los if desde el último paso (los últimos, si son muchos).
+static bool dentro = false;              // copiar un valor puede ejecutar código del usuario, que también lleva sondas
+static std::vector<int>& condiciones() { static auto& v = *new std::vector<int>; return v; }
+static void decide(Marco& m, bool entra) {
+  if (!m.duda) return;
+  const Interno _;
+  auto& c = condiciones();
+  if (c.size() >= 128) c.erase(c.begin(), c.begin() + 64);
+  c.push_back(entra ? m.duda : -m.duda); m.duda = 0;
+}
+void va_por(int linea) { if (!dentro && !marcos().empty()) { decide(marcos().back(), false); marcos().back().linea = linea; } }
+void pregunta(int linea) { if (!dentro && !marcos().empty()) marcos().back().duda = linea; }
+void entra() { if (!dentro && !marcos().empty()) decide(marcos().back(), true); }
+
 void paso(int linea, const char* llamada) {
   Traza& t = traza();
-  static bool dentro = false;            // copiar un valor puede ejecutar código del usuario, que también lleva sondas
   if (dentro) return;
   struct Guarda { Interno i; Guarda() { dentro = true; } ~Guarda() { dentro = false; } } guarda;
   t.linea = linea;
+  int tras = 0;                          // la línea que ha hecho los cambios que se van a ver
+  if (const size_t k = marcos().size(); k) {
+    Marco& m = marcos().back();
+    decide(m, false); tras = m.linea ? m.linea : k > 1 ? marcos()[k - 2].linea : 0; m.linea = linea;      // al entrar en una función, la que la llama
+  }
   if (t.cortar) t.muere(sin_tiempo());
   if (t.acabada) return;
   if (t.pasos >= t.max || t.total > (32u << 20)) { t.acabada = true; t.escribe("{\"truncada\":true}\n"); t.vuelca(); return; }
@@ -240,41 +264,52 @@ void paso(int linea, const char* llamada) {
 
   // Se enseñan las estructuras de todas las funciones abiertas, y las variables sueltas
   // solo de la que está corriendo (más las globales y los punteros de main).
-  static std::string cambia, quita, nuevas, red, alias, val, fila; cambia.clear(); quita.clear(); nuevas.clear(); red.clear();
-  static std::unordered_map<const void*, std::string> vistas; static std::unordered_set<std::string> nombres; vistas.clear(); nombres.clear(); alias.clear();
+  static std::string cambia, vuelven, quita, nuevas, red, alias, val, fila;
+  static std::unordered_map<const void*, std::string> vistas; static std::unordered_map<std::string, size_t> cual;
+  for (std::string* s : {&cambia, &vuelven, &quita, &nuevas, &red, &alias}) s->clear();
+  vistas.clear(); cual.clear();
   const int arriba = (int)marcos().size();
   auto& V = vivas();
   for (size_t i = 0; i < V.size(); ++i) {
-    const Viva e = V[i];
-    if (suelta(e.tipo)) {
+    const Viva& e = V[i];
+    if (e.suelta) {
       const bool ptr = !strcmp(e.tipo, "ptr");
       bool tapada = !(e.marco == arriba || e.marco == 0 || (ptr && e.marco == 1));
       for (size_t j = i + 1; j < V.size() && !tapada; ++j)
-        tapada = suelta(V[j].tipo) && (V[j].marco == e.marco || V[j].marco == arriba) && V[j].nombre == e.nombre;
+        tapada = V[j].suelta && (V[j].marco == e.marco || V[j].marco == arriba) && V[j].nombre == e.nombre;
       if (tapada) { if (ptr) { val.clear(); quedan = CELDAS; e.fn(val, e.p); } continue; }      // no se enseña, pero sus nodos sí
     } else if (auto [it, nueva] = vistas.emplace(e.p, e.nombre); !nueva) {                      // la misma, pasada por referencia
       if (it->second != e.nombre && t.dicha.insert(it->second + "=" + e.nombre).second) { con_coma(alias); alias += '['; esc(alias, it->second); alias += ','; esc(alias, e.nombre); alias += ']'; }
       continue;
     }
-    if (!nombres.insert(e.nombre).second) continue;
+    cual[e.clave] = i;                   // si varias llamadas tienen una lista con el mismo nombre, la de la última
+  }
+  for (size_t i = 0; i < V.size(); ++i) {
+    if (auto it = cual.find(V[i].clave); it == cual.end() || it->second != i) continue;
+    const Viva e = V[i];
     val.clear(); quedan = CELDAS; largo = 0;
-    if (!e.fn(val, e.p)) { nombres.erase(e.nombre); continue; }
-    auto [it, nueva] = t.antes.try_emplace(e.nombre);
-    if (!nueva && it->second == val) continue;
-    it->second = val;
-    con_coma(cambia); esc(cambia, e.nombre); cambia += ':'; cambia += val;
+    if (!e.fn(val, e.p)) { cual.erase(e.clave); continue; }
+    auto [it, nueva] = t.antes.try_emplace(e.clave);
+    const bool igual = !nueva && it->second.valor == val, misma = !nueva && it->second.id == e.id;
+    it->second.id = e.id;
+    if (igual && (misma || e.huella)) continue;
+    const size_t huella = std::hash<std::string>{}(val) | 1;
+    if (e.huella == huella) { con_coma(vuelven); esc(vuelven, e.clave); }      // no ha cambiado: es que se vuelve a ver
+    V[i].huella = huella;
+    it->second.valor = val;
+    con_coma(cambia); esc(cambia, e.clave); cambia += ':'; cambia += val;
     if (*e.tipo || *e.clase) {
       const size_t n = largo;
-      fila.assign(e.nombre).append("|").append(e.tipo).append("|").append(e.clase).append("|").append(std::to_string(n));
+      fila.assign(e.clave).append("|").append(e.tipo).append("|").append(e.clase).append("|").append(std::to_string(n));
       if (t.dicha.insert(fila).second) {
-        con_coma(nuevas); esc(nuevas, e.nombre); nuevas += ":["; esc(nuevas, e.tipo); nuevas += ','; esc(nuevas, e.clase);
+        con_coma(nuevas); esc(nuevas, e.clave); nuevas += ":["; esc(nuevas, e.tipo); nuevas += ','; esc(nuevas, e.clase);
         if (n) nuevas += ',' + std::to_string(n);
         nuevas += ']';
       }
     }
   }
   for (auto it = t.antes.begin(); it != t.antes.end();) {
-    if (nombres.count(it->first)) { ++it; continue; }
+    if (cual.count(it->first)) { ++it; continue; }
     con_coma(quita); esc(quita, it->first); it = t.antes.erase(it);
   }
   // Al escribir un nodo pueden aparecer otros, así que se repite hasta que no haya nuevos.
@@ -292,12 +327,19 @@ void paso(int linea, const char* llamada) {
     borrados().clear();
   }
   if (!llamada && cambia.empty() && quita.empty() && red.empty() && alias.empty() && sal == t.salida) return;    // nada nuevo: no hay paso
-  t.salida = sal; ++t.pasos;
+  const long antes_sal = t.salida; t.salida = sal; ++t.pasos;
   static std::string l; char b[80];
   snprintf(b, sizeof b, "{\"linea\":%d,\"nivel\":%d,\"salida\":%ld", linea, std::max(0, arriba - 1), sal); l = b;
+  if (tras && (!cambia.empty() || !red.empty() || sal != antes_sal)) l += ",\"tras\":" + std::to_string(tras);
+  if (auto& c = condiciones(); !c.empty()) {
+    l += ",\"si\":[";
+    for (size_t i = 0; i < c.size(); ++i) { if (i) l += ','; l += '[' + std::to_string(std::abs(c[i])) + (c[i] > 0 ? ",true]" : ",false]"); }
+    l += ']'; c.clear();
+  }
   if (!nuevas.empty()) l += ",\"nuevas\":{" + nuevas + "}";
   if (!alias.empty()) l += ",\"alias\":[" + alias + "]";
   if (!cambia.empty()) l += ",\"cambia\":{" + cambia + "}";
+  if (!vuelven.empty()) l += ",\"vuelven\":[" + vuelven + "]";
   if (!quita.empty()) l += ",\"quita\":[" + quita + "]";
   if (!red.empty()) l += ",\"nodos\":{" + red + "}";
   if (llamada) { l += ",\"llamada\":"; l += llamada; }
@@ -305,38 +347,42 @@ void paso(int linea, const char* llamada) {
 }
 
 // ── Llamadas a funciones ──────────────────────────────────────────────────────
-static std::string llamada(const char* tipo, const std::string& texto, int ret) {
+static std::string llamada(const char* tipo, const std::string& texto, int ret = -1, const std::string& mas = "") {
   std::string o = "{\"tipo\":\""; o += tipo; o += "\",\"texto\":"; esc(o, texto);
   if (ret >= 0) o += ret ? ",\"ret\":true" : ",\"ret\":false";
-  return o + "}";
+  return o + mas + "}";
 }
 bool dentro_de_funcion() { return marcos().size() > 1 && !traza().acabada; }
-void sale(int linea, const std::string& valor, int ret) {
+void sale(int linea, const std::string& valor, int ret, const std::string& nodo) {
   Marco& m = marcos().back(); m.sale = true;
-  const std::string s = llamada("sale", m.texto + " → " + valor, ret);
+  std::string mas = ",\"valor\":";
+  if (nodo.empty()) esc(mas, valor); else mas += nodo;
+  const std::string s = llamada("sale", m.texto + " → " + valor, ret, mas);
   paso(linea, s.c_str());
 }
-vz_frame::vz_frame(const char* n) : fin((const char*)__builtin_frame_address(1)) { marcos().push_back({n, false, ""}); args = vivas().size(); }
+vz_frame::vz_frame(const char* n) : fin((const char*)__builtin_frame_address(1)) { marcos().push_back({n}); args = vivas().size(); }
 void vz_frame::vz_entra(int linea) {
   if (!dentro_de_funcion()) return;
-  std::string x = std::string(marcos().back().nombre) + '(', v;
-  bool primero = true;
-  for (size_t i = args; i < vivas().size() && x.size() < 60; ++i) {
+  std::string x = std::string(marcos().back().nombre) + '(', v, nombres;
+  for (size_t i = args; i < vivas().size(); ++i) {
     const Viva e = vivas()[i];
-    if (!primero) x += ", ";
-    primero = false; x += e.nombre;
-    if (!suelta(e.tipo)) continue;
+    con_coma(nombres); esc(nombres, e.nombre);
+    if (x.size() >= 90) continue;
+    if (i > args) x += ", ";
+    x += e.nombre;
+    if (!e.suelta) continue;
     v.clear(); quedan = 12;
     if (!strcmp(e.tipo, "ptr")) { const void* q; memcpy(&q, e.p, sizeof q); if (!q) x += "=nullptr"; }
     else if (e.fn(v, e.p)) { x += '='; x += v.size() <= 18 ? v : v.substr(0, 14) + "…"; }
   }
   marcos().back().texto = x + ')';
-  const std::string s = llamada("entra", x + ')', -1);
+  const std::string s = llamada("entra", x + ')', -1, nombres.empty() ? "" : ",\"args\":[" + nombres + "]");
   paso(linea, s.c_str());
 }
 vz_frame::~vz_frame() {
+  decide(marcos().back(), false);
   const Marco m = marcos().back();
-  if (!m.sale && !m.texto.empty() && dentro_de_funcion() && !std::uncaught_exceptions()) { const std::string s = llamada("sale", m.texto, -1); paso(traza().linea, s.c_str()); }
+  if (!m.sale && !m.texto.empty() && dentro_de_funcion() && !std::uncaught_exceptions()) { const std::string s = llamada("sale", m.texto); paso(traza().linea, s.c_str()); }
   marcos().pop_back();
   if (!nodos().empty()) olvida(fin - (8 << 20), fin, false);       // nodos que vivían en la pila de lo ya terminado
 }

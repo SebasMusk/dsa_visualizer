@@ -42,6 +42,8 @@ BUCLES = {K.FOR_STMT, K.CXX_FOR_RANGE_STMT, K.WHILE_STMT, K.DO_STMT}
 SALTOS = {K.RETURN_STMT, K.BREAK_STMT, K.CONTINUE_STMT, K.CXX_THROW_EXPR, K.GOTO_STMT}
 NUMEROS = {TK.BOOL, TK.CHAR_S, TK.CHAR_U, TK.SCHAR, TK.UCHAR, TK.SHORT, TK.USHORT, TK.INT, TK.UINT, TK.LONG, TK.ULONG,
            TK.LONGLONG, TK.ULONGLONG, TK.FLOAT, TK.DOUBLE, TK.LONGDOUBLE, TK.ENUM}
+# De qué puede estar hecha una lista para que se enseñe al devolverla: copiarla tiene que ser inofensivo.
+LISTAS = set("std vector pair basic_string char allocator char_traits bool short int long unsigned float double".split())
 # Una lambda con nombre es una función del usuario; la que se pasa a sort() no.
 LAMBDA_CON_NOMBRE = re.compile(r"\s*[=({]\s*(?:(?:std\s*::\s*)?function\s*<.*>\s*[({]\s*|\w*(?:combinator|fix|rec)\w*\s*(?:<.*>)?\s*[({]\s*)?$", re.S)
 MEMORIA = ("void operator delete(void* p) noexcept { __viz::vz_libera(p); free(p); } "
@@ -216,6 +218,8 @@ class Instrumentador:
             return t.spelling
         if re.fullmatch(r"std::pair<[\w ]+, [\w ]+>", canon.spelling):
             return canon.spelling
+        if canon.spelling.startswith("std::vector<") and not set(re.findall(r"\w+", canon.spelling)) - LISTAS:
+            return canon.spelling
         if canon.kind == TK.UNEXPOSED and re.fullmatch(r"\w+", t.spelling) and t.spelling != "auto":      # T, en una plantilla
             return t.spelling
         return None
@@ -267,6 +271,10 @@ class Instrumentador:
         if hijos and hijos[-1].kind not in SALTOS:
             self.pon(b.extent.end.offset - 1, f"__viz::vz_step({hijos[-1].extent.end.line});")
 
+    def se_abre(self, b) -> bool:
+        """¿Se puede poner algo al principio de este cuerpo?"""
+        return self.es_llave(b) if b.kind == K.COMPOUND_STMT else b.kind != K.NULL_STMT and not self.en_macro(b)
+
     def cuerpo(self, st, cab: str = "") -> None:
         """Cuerpo de un bucle o de un if: si es una sola instrucción, se le ponen llaves."""
         if st.kind == K.COMPOUND_STMT:
@@ -290,8 +298,10 @@ class Instrumentador:
             if hijos and hijos[-1].kind.is_statement() or hijos and k == K.DEFAULT_STMT or len(hijos) > 1:
                 self.instruccion(hijos[-1], solo_pasos)
             return
+        ramas = self.ramas(st, hijos) if k == K.IF_STMT else []
         if k != K.NULL_STMT:
-            self.pon(st.extent.start.offset, f"__viz::vz_step({st.extent.start.line});")
+            sonda = "vz_if" if ramas and self.se_abre(ramas[0]) else "vz_step"
+            self.pon(st.extent.start.offset, f"__viz::{sonda}({st.extent.start.line});")
         if k == K.DECL_STMT:
             self.declaracion(st, hijos, solo_pasos)
         elif k == K.RETURN_STMT:
@@ -299,13 +309,14 @@ class Instrumentador:
         elif k in BUCLES and hijos:
             self.bucle(st, hijos)
         elif k == K.IF_STMT:
-            for b in self.ramas(st, hijos):
+            for i, b in enumerate(ramas):
+                cab = "__viz::vz_si();" if i == 0 and self.se_abre(b) else ""
                 if b.kind == K.IF_STMT and not self.en_macro(b):       # else if
-                    self.pon(b.extent.start.offset, "{")
+                    self.pon(b.extent.start.offset, "{" + cab)
                     self.instruccion(b)
                     self.pon(self.fin(b), "}")
                 else:
-                    self.cuerpo(b)
+                    self.cuerpo(b, cab)
         elif k == K.SWITCH_STMT:
             if hijos and hijos[-1].kind == K.COMPOUND_STMT:
                 self.bloque(hijos[-1], solo_pasos=True)  # un case no puede saltar por encima de una declaración
@@ -361,10 +372,13 @@ class Instrumentador:
         b = hijos[0] if st.kind == K.DO_STMT else hijos[-1]
         if b.extent.start.offset <= st.extent.start.offset or (b.kind == K.COMPOUND_STMT and not self.es_llave(b)):
             return
-        cab = "".join(self.var(n, t) for n, t in propias)
+        # Al empezar cada vuelta y al salir del bucle, lo último que ha corrido es su condición.
+        mira = f"__viz::vz_linea({st.extent.end.line if st.kind == K.DO_STMT else linea});"
+        cab = mira + "".join(self.var(n, t) for n, t in propias)
         if propias:
             cab += f"__viz::vz_step({linea});"
         self.cuerpo(b, cab)
+        self.pon(self.fin(st), mira)
 
     def ramas(self, st, hijos):
         """El «entonces» y el «si no» de un if: lo que hay detrás del paréntesis de la condición."""

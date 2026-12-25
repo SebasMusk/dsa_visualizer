@@ -4,6 +4,8 @@
 //   vz_var   una variable que existe a partir de ahí   (deja de verse al salir de su bloque)
 //   vz_frame una llamada a una función
 //   vz_step  antes de cada instrucción: apunta lo que haya cambiado
+//   vz_linea al volver al principio de un bucle: lo que cambie ahora es cosa de esa línea
+//   vz_if    antes de un if, y vz_si al entrar en él
 //   vz_ret   alrededor de lo que devuelve un return
 // y en cada struct del usuario un método __viz_fields() que enseña sus campos, también los privados.
 //
@@ -36,8 +38,11 @@ void registra(const std::string& nombre, const void* p, Escribe fn, const char* 
 size_t cuantas();
 void quita_desde(size_t marca);
 void paso(int linea, const char* llamada = nullptr);
+void va_por(int linea);
+void pregunta(int linea);
+void entra();
 bool dentro_de_funcion();                // hay una llamada abierta (no solo main) y la traza sigue viva
-void sale(int linea, const std::string& valor, int ret);
+void sale(int linea, const std::string& valor, int ret, const std::string& nodo);
 void vz_libera(void* p) noexcept;
 void vz_reserva(void* p) noexcept;
 
@@ -242,6 +247,9 @@ struct vz_frame {
   ~vz_frame();
 };
 inline void vz_step(int linea) { paso(linea); }
+inline void vz_linea(int linea) { va_por(linea); }      // un bucle vuelve a mirar su condición
+inline void vz_if(int linea) { paso(linea); pregunta(linea); }
+inline void vz_si() { entra(); }                        // y si no se llama, es que no ha entrado
 
 template <class T> std::string corto(const T& x) {      // "3", "'a'", "[5]"…: nunca una estructura entera
   using D = limpio<T>;
@@ -255,13 +263,17 @@ template <class T> std::string corto(const T& x) {      // "3", "'a'", "[5]"…:
     std::string s; quedan = 12;
     if (!dump(s, x)) return "…";
     if (s.size() <= 18) return s;
-    if constexpr (es_rango<D>::value && !es_texto<D>) return "[" + std::to_string(std::distance(std::begin(x), std::end(x))) + "]";
+    if constexpr (es_rango<D>::value && !es_texto<D>) return s.size() <= 40 && quedan > 0 ? s : std::to_string(std::distance(std::begin(x), std::end(x))) + " elementos";
     size_t k = 16; while (k && ((unsigned char)s[k] & 0xC0) == 0x80) --k;
     return s.substr(0, k) + "…";
   }
 }
 template <class R> R vz_ret(R r, int linea) {           // el valor, con las variables de la función aún a la vista
-  if (dentro_de_funcion()) sale(linea, corto(r), std::is_same_v<R, bool> ? int(!!*(const unsigned char*)&r) : -1);
+  if (dentro_de_funcion()) {
+    std::string nodo;                                   // un puntero a un nodo se escribe como los demás: {"@": 3}
+    if constexpr (std::is_pointer_v<R>) if constexpr (es_struct<std::remove_cv_t<std::remove_pointer_t<R>>>::value) if (r) dump(nodo, r);
+    sale(linea, corto(r), std::is_same_v<R, bool> ? int(!!*(const unsigned char*)&r) : -1, nodo);
+  }
   return r;
 }
 

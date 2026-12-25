@@ -21,7 +21,7 @@ VIZ_IFRAME_HEIGHT = 860
 
 def archivos_js() -> List[Path]:
     """El orden importa: los dibujos se apuntan en Visor, que tiene que existir antes."""
-    return [WEB / "colocar.js", WEB / "visor.js", *sorted((WEB / "dibujos").glob("*.js"))]
+    return [WEB / "colocar.js", WEB / "valores.js", WEB / "visor.js", *sorted((WEB / "dibujos").glob("*.js"))]
 
 
 def js_json(obj: Any) -> str:

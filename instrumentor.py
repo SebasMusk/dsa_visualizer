@@ -368,19 +368,42 @@ def _clip(text: str, n: int = _CALL_TEXT_MAX) -> str:
     return text if len(text) <= n else text[:n - 1] + '…'
 
 
-def _short(value: Any) -> str:
-    """Compact repr for call traces: never dumps big structures (list[3], dict[5])."""
+def _short(value: Any, room: int = 14) -> str:
+    """Compact repr for call traces: '[2, 1]', and never a big structure ('list[30]')."""
     if value is None or isinstance(value, (bool, int, float, complex)):
         return _clip(repr(value), 20)
     if isinstance(value, str):
         return _clip(repr(value), 20)
-    if isinstance(value, (list, tuple, dict, set, frozenset, deque)):
+    if isinstance(value, _CONTAINER):
+        if len(value) <= 12 and type(value) in (list, tuple, dict, set) and all(isinstance(x, _ATOMIC) for x in value) \
+                and (not isinstance(value, dict) or all(isinstance(x, _ATOMIC) for x in value.values())):
+            text = repr(value)
+            if len(text) <= room:
+                return text
         return f"{type(value).__name__}[{len(value)}]"
     return type(value).__name__
 
 
-def _call_args(frame) -> str:
-    """'check(x=5, a=list[3], …)' from a frame at its 'call' event."""
+_MARK = '\1'
+
+
+def _key(name: str, value: Any) -> str:
+    """The name of a structure carries a mark, because a function may have a number with that same name (see traza.nombra)."""
+    return name + _MARK if isinstance(value, _CONTAINER) and not isinstance(value, tuple) else name
+
+
+def _tests_of(tree: ast.AST) -> Dict[int, Tuple[int, int, int]]:
+    """Every line of an `if` condition → (line of the if, first and last line of its body)."""
+    found = {}
+    for n in ast.walk(tree):
+        if isinstance(n, ast.If) and n.body[0].lineno > n.test.end_lineno:      # `if x: y` on one line gives no clue
+            info = (n.lineno, n.body[0].lineno, n.body[-1].end_lineno)
+            found.update({line: info for line in range(n.lineno, n.test.end_lineno + 1)})
+    return found
+
+
+def _call_args(frame) -> Tuple[str, List[str]]:
+    """('check(x=5, a=list[3], …)', ['x', 'a']) from a frame at its 'call' event."""
     code = frame.f_code
     n = code.co_argcount + code.co_kwonlyargcount
     names = list(code.co_varnames[:n])
@@ -394,8 +417,8 @@ def _call_args(frame) -> str:
         cls = type(loc['self']).__name__
         name = cls if name == '__init__' else f"{cls}.{name}"
         names = names[1:]
-    args = ", ".join(f"{a}={_short(loc[a])}" for a in names if a in loc)
-    return _clip(f"{name}({args})")
+    names = [a for a in names if a in loc]
+    return _clip(name + "(" + ", ".join(f"{a}={_short(loc[a])}" for a in names) + ")"), names
 
 
 def _is_trackable(name: str, value: Any) -> bool:
@@ -463,6 +486,13 @@ class CodeInstrumentor:
         self._stopped = False
         self._calls = 0                            # user frames on the stack (module = 1)
         self._call_text: Dict[int, str] = {}       # id(frame) → 'f(x=1)' captured at call time
+        self._ran: Dict[int, int] = {}             # id(frame) → last line that frame has run
+        self._ifs: Dict[int, Tuple[int, int, int]] = {}      # line of a condition → (line of the if, first and last line of its body)
+        self._tests: List[list] = []               # [line of the if, did it enter?] since the last snapshot
+        self._covered: Dict[Tuple[int, str], Any] = {}       # (frame, name) → value, while an inner function has one called the same
+        self._module = 0                           # id() of the module's frame
+        self._global_names: Set[str] = set()       # those of the `global x` statements
+        self._with_result: Set[int] = set()        # first line of the functions with a `return something`
 
         self.output: str = ""
         self.stderr_output: str = ""
@@ -481,23 +511,26 @@ class CodeInstrumentor:
             raise _Timeout()
         self._calls += 1
         name = frame.f_code.co_name
+        if name == '<module>':
+            self._module = id(frame)
         if self._stopped or name.startswith('<'):    # module, <lambda>, <genexpr>
             return self._line_hook
         if len(self.tracker) >= self.max_snapshots - 1:
             self.truncated = True
             return self._line_hook
-        text = _call_args(frame)
+        text, args = _call_args(frame)
         self._call_text[id(frame)] = text
         out_len = self._out_len()
         # Output printed by the calling line belongs to that line, not to the call.
         caller = frame.f_back
         if out_len > self._snap_out_len and self._last_line and caller is not None \
                 and caller.f_code.co_filename == self._FILENAME:
-            self._record(caller, self._last_line, out_len, force=True, depth=self._depth() - 1)
+            self._record(caller, self._last_line, out_len, force=True, depth=self._depth() - 1, ran=self._ran.get(id(caller), 0))
         self._last_line = frame.f_lineno
         if len(self.tracker) < self.max_snapshots - 1:
-            self._record(frame, frame.f_lineno, out_len,
-                         call={'kind': 'call', 'name': name, 'text': text, 'ret': None})
+            self._record(frame, frame.f_lineno, out_len, ran=self._ran.get(id(caller), 0),
+                         call={'kind': 'call', 'name': name, 'text': text, 'ret': None, 'args': args})
+        self._ran[id(frame)] = frame.f_lineno
         return self._line_hook
 
     def _depth(self) -> int:
@@ -523,6 +556,11 @@ class CodeInstrumentor:
         lineno = frame.f_lineno
         prev_line = self._last_line      # the line that has just finished running
         self._last_line = lineno
+        ran = self._ran.get(id(frame), 0)          # …and the one in this same function
+        test = self._ifs.get(ran)
+        if test and (event == 'return' or self._ifs.get(lineno) is not test or lineno <= ran):
+            self._tests = [*self._tests[-127:], [test[0], event == 'line' and test[1] <= lineno <= test[2]]]
+        self._ran[id(frame)] = lineno
         out_len = self._out_len()
         name = frame.f_code.co_name
         is_func_return = event == 'return' and not name.startswith('<')
@@ -534,24 +572,28 @@ class CodeInstrumentor:
         else:
             # The previous line printed something → step attributed to THAT line.
             if out_len > self._snap_out_len and prev_line:
-                self._record(frame, prev_line, out_len, force=True)
+                self._record(frame, prev_line, out_len, force=True, ran=ran)
             if len(self.tracker) >= limit:
                 self.truncated = True
             elif is_func_return:
                 # Always a step when a user function returns, with its result.
                 text = self._call_text.get(id(frame)) or _clip(f"{name}()")
                 ret = arg if isinstance(arg, bool) else None
-                self._record(frame, lineno, out_len, force=True, call={
-                    'kind': 'return', 'name': name, 'ret': ret,
-                    'text': text if name == '__init__' else _clip(f"{text} → {_short(arg)}", 2 * _CALL_TEXT_MAX)})
+                value = _short(arg, 40) if arg is not None or frame.f_code.co_firstlineno in self._with_result else None
+                self._record(frame, lineno, out_len, force=True, ran=ran, call={
+                    'kind': 'return', 'name': name, 'ret': ret, 'value': self._node_ref(arg) if value and self._is_node(arg) else value,
+                    'text': text if value is None else _clip(f"{text} → {value}", 2 * _CALL_TEXT_MAX)})
             else:
-                self._record(frame, lineno, out_len)
+                self._record(frame, lineno, out_len, ran=ran)
 
         if event == 'return':
             self._call_text.pop(id(frame), None)
+            self._ran.pop(id(frame), None)
             # A finished function's locals no longer exist: stop showing them.
             if name != '<module>':
                 self._release(id(frame))
+                if self._covered:
+                    self._covered = {k: v for k, v in self._covered.items() if k[0] != id(frame)}
 
     def _out_len(self) -> int:
         return self._out.tell() if self._out is not None else 0
@@ -601,14 +643,14 @@ class CodeInstrumentor:
                     return
             elif cls and (v is None or isinstance(v, (*_ATOMIC, *_CONTAINER))) or not cls and _is_trackable(name, v):
                 if isinstance(v, _CONTAINER) and not isinstance(v, (tuple, frozenset)) and id(v) in outer:
-                    if outer[id(v)] != name:
-                        self.alias.add((outer[id(v)], name))
+                    if outer[id(v)].rstrip(_MARK) != name:
+                        self.alias.add((outer[id(v)].rstrip(_MARK), name))
                     return
-                res[name] = v
+                res[_key(name, v)] = v
             else:
                 return
             if cls:
-                self._classes[name] = cls
+                self._classes[_key(name, v)] = cls
 
         for k, v in names.items():
             if not k.startswith('_') and (self.watch_vars is None or k in self.watch_vars):
@@ -700,9 +742,23 @@ class CodeInstrumentor:
         return changes
 
     def _record(self, frame, lineno: int, out_len: int, force: bool = False,
-                call: Optional[Dict[str, Any]] = None, depth: Optional[int] = None) -> None:
-        fid = id(frame)
-        current = self._visible(frame.f_locals, fid)
+                call: Optional[Dict[str, Any]] = None, depth: Optional[int] = None, ran: int = 0) -> None:
+        """`ran`: the line that made the changes; `lineno`, the one about to run."""
+        fid, names = id(frame), frame.f_locals
+        if fid == self._module and self._globals is not None:       # in Python 3.12+, inside a comprehension f_locals only has its variables
+            names = {**self._globals, **names}
+        current = self._visible(names, fid)
+        back, fresh = [], []
+        for k, v in current.items():
+            owner = self._owner.get(k)
+            if owner is None:
+                if (fid, k) not in self._covered:
+                    if not frame.f_code.co_flags & 0x20:       # a generator loses its variables every time it stops
+                        fresh.append(k)             # a new variable, even if a finished function had one with the same value
+                elif self._same(v, self._covered.pop((fid, k))):
+                    back.append(k)                  # it has not changed: it can be seen again
+            elif owner != fid and k in self._prev:
+                self._covered[(owner, k)] = self._prev[k]
 
         # Drop variables that vanished from the frame that provided them
         # (e.g. a comprehension's loop variable, or `del x`).
@@ -714,13 +770,15 @@ class CodeInstrumentor:
         for k in current:
             self._owner[k] = fid
         self.tracker.watch(**current)
+        if fid != self._module and self._globals is not None:
+            self._refresh_globals()
 
         watched = self.tracker.watched
         for v in watched.values():                  # number the nodes before looking for changes
             if isinstance(v, _Ref):
                 self._node_ref(v.obj)
         nodes = self._scan_nodes() if self._nodes else {}
-        if not force and not nodes and (not watched or not self._changed(watched)):
+        if not force and not fresh and not nodes and (not watched or not self._changed(watched)):
             return
         for k, v in watched.items():
             kind = tipo_de(v)
@@ -734,12 +792,25 @@ class CodeInstrumentor:
 
         src = self._src(lineno)
         self.tracker.set_meta(line=lineno, source=src, __kinds__=dict(self._kinds), __sizes__=dict(self._sizes),
-                              __classes__=dict(self._classes), __nodes__=nodes, out_len=out_len,
+                              __classes__=dict(self._classes), __nodes__=nodes, out_len=out_len, __ran__=ran, __tests__=self._tests, __back__=back, __fresh__=fresh,
                               depth=self._depth() if depth is None else depth, call=call)
+        self._tests = []
         snap = self.tracker.snapshot(f"L{lineno}: {src}")
         # Snapshot copies are never mutated: reuse them instead of copying again.
         self._prev = snap.variables
         self._snap_out_len = out_len
+
+    def _refresh_globals(self) -> None:
+        """A function may have given a module variable a new value: `global x; x += 1`."""
+        mine = self._module
+        for name in self._global_names & self._globals.keys():
+            now = {k: v for k, v in self._visible({name: self._globals[name]}, mine).items() if self._owner.get(k, mine) == mine}
+            for k in (name, name + _MARK):          # it was a number and now it is a list
+                if k not in now and self._owner.get(k) == mine:
+                    self._forget(k)
+                    self.tracker.unwatch(k)
+            self._owner.update(dict.fromkeys(now, mine))
+            self.tracker.watch(**now)
 
     def _src(self, lineno: Optional[int]) -> str:
         if lineno and 0 < lineno <= len(self._src_lines):
@@ -767,7 +838,8 @@ class CodeInstrumentor:
         line = (error or {}).get('line') or self._last_line or None
         meta: Dict[str, Any] = dict(line=line, source=self._src(line), __kinds__=kinds, __sizes__=sizes,
                                     __classes__=dict(self._classes), __nodes__=self._scan_nodes() if raw and self._nodes else {},
-                                    out_len=len(output), final=True, error=bool(error), depth=0, call=None)
+                                    out_len=len(output), final=True, error=bool(error), depth=0, call=None,
+                                    __ran__=0, __tests__=self._tests, __back__=[], __fresh__=[])
         if error:
             meta['error_msg'] = f"{error['type']}: {error['msg']}"
         self.tracker.set_meta(**meta)
@@ -908,6 +980,9 @@ class CodeInstrumentor:
         self._stopped = False
         self._calls = 0
         self._call_text = {}
+        self._ran = {}
+        self._tests = []
+        self._covered = {}
         self.output = self.stderr_output = ""
         self.truncated = False
         self.error_info = None
@@ -919,7 +994,12 @@ class CodeInstrumentor:
             self.error_info = {'type': 'SyntaxError', 'msg': e.msg, 'line': e.lineno}
             return f"SyntaxError (línea {e.lineno}): {e.msg}"
 
-        self._node_cls = _node_classes(ast.parse(code))
+        tree = ast.parse(code)
+        self._node_cls = _node_classes(tree)
+        self._ifs = _tests_of(tree)
+        self._global_names = {k for n in ast.walk(tree) if isinstance(n, ast.Global) for k in n.names}
+        self._with_result = {line for f in ast.walk(tree) if isinstance(f, ast.FunctionDef) and any(isinstance(n, ast.Return) and n.value is not None for n in ast.walk(f))
+                             for line in (f.lineno, *(d.lineno for d in f.decorator_list))}
 
         # 1) Traced run → snapshots + program output (consistent with the trace).
         traced = self._exec_once(compiled, stdin_text, traced=True)

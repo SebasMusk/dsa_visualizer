@@ -195,7 +195,8 @@ function expandir(t) {
       for (const k in nodos) if (nodos[k] === null) delete nodos[k];
     }
     return {i, linea: p.linea || 0, nivel: p.nivel || 0, salida: p.salida || 0, vars, nodos,
-            llamada: p.llamada || null, resalta: p.resalta || {}, extra: p.extra || null,
+            llamada: p.llamada || null, resalta: p.resalta || {}, extra: p.extra || null, tras: p.tras || 0,
+            sinCambio: new Set([...p.vuelven || [], ...p.llamada && p.llamada.args || []]),      // se vuelven a ver, o acaban de nacer
             fin: !!p.fin, error: p.error || null};
   });
 }
@@ -206,7 +207,7 @@ const info = n => INFO[n] || (INFO[n] = {});
 const COLAS = new Set(['queue', 'q', 'dq', 'deque', 'cola']), PILAS = new Set(['stack', 'st', 'pila']);
 const ARBOLES = new Set(['tree', 'children', 'child', 'bt', 'arbol']);
 const VALORES = ['val', 'vals', 'value', 'values', 'key', 'keys'];
-const ultimo = n => n.split('.').pop();
+const ultimo = n => n.split('.').pop().replace('[]', '');       // «vis[]»: la lista, cuando también hay un número «vis»
 
 function pareceAdyacencia(v) {
   if (!v.every(r => r.length === v[0].length)) return true;
@@ -319,7 +320,7 @@ const enLinea = (tabla, linea, respaldo) => tabla ? Object.keys(tabla).filter(n 
 
 function resalta(p, prev, panel) {
   const {nombre, tipo, valor: v} = panel, vars = p.vars, hl = JSON.parse(JSON.stringify(p.resalta[nombre] || {}));
-  const antes = prev && nombre in prev.vars && vistaDe(nombre, prev.vars[nombre]) === tipo ? prev.vars[nombre] : undefined;
+  const antes = prev && nombre in prev.vars && !p.sinCambio.has(nombre) && vistaDe(nombre, prev.vars[nombre]) === tipo ? prev.vars[nombre] : undefined;
   const ent = {};
   for (const [k, x] of Object.entries(vars)) if (esEntero(x)) ent[k] = x;
   const d = DIBUJOS.get(tipo);
@@ -409,7 +410,7 @@ function pintaVariables(p, prev) {
     const b = document.createElement('span');
     b.className = 'badge';
     let h = '<span class="bk">' + esc(k) + '</span><span class="beq"> = </span><span class="bv">' + esc(valorSuelto(v, info(k).tipo)) + '</span>';
-    if (prev && k in prev.vars && !igual(prev.vars[k], v)) {
+    if (prev && k in prev.vars && !p.sinCambio.has(k) && !igual(prev.vars[k], v)) {
       b.classList.add('bchg');
       if (prev.vars[k] !== NADA && !(prev.vars[k] && typeof prev.vars[k] === 'object')) h += ' <span class="bprev">(antes <s>' + esc(valorSuelto(prev.vars[k])) + '</s>)</span>';
     }
@@ -438,7 +439,7 @@ function colorea(linea, lenguaje) {
 function pintaCodigo() {
   const caja = $('code-wrap');
   if (!caja) return;
-  caja.innerHTML = T.codigo.map((l, i) => '<div class="cl" id="cl' + (i + 1) + '"><span class="ln">' + (i + 1) + '</span><span class="ls">' + colorea(l, T.lenguaje) + '</span></div>').join('');
+  caja.innerHTML = T.codigo.map((l, i) => '<div class="cl" id="cl' + (i + 1) + '"><span class="ln">' + (i + 1) + '</span><span class="ls">' + colorea(l, T.lenguaje) + '</span><span class="valores"></span></div>').join('');
   for (const h of T.marcadas || []) { const el = $('cl' + h); if (el) el.classList.add('hot'); }
 }
 function marcaLinea(n) {
@@ -452,6 +453,33 @@ function marcaLinea(n) {
   if (arriba < caja.scrollTop + 20) caja.scrollTop = arriba - 40;
   else if (arriba + el.offsetHeight > caja.scrollTop + caja.clientHeight - 20) caja.scrollTop = arriba - caja.clientHeight + 60;
 }
+
+// ── Valores junto al código ───────────────────────────────────────────────────
+// Los calcula valores.js. Los pinta el editor o, si no hay editor, van detrás de cada línea del panel de código.
+let LINEAS = null, MODO = 'todas', LETRA = 0;
+const POCO = 14;                            // si no caben ni estas letras, los valores tapan el final de la línea
+function pintaValores(p) {
+  if (MODO !== 'no' && !LINEAS) LINEAS = Valores.apunta(T, PASOS, info, numero);
+  const caja = $('code-wrap'), res = new Map();
+  if (!LETRA && caja) {
+    const m = document.createElement('span');
+    m.className = 'ls'; m.textContent = '0'.repeat(50); m.style.position = 'absolute'; caja.appendChild(m); LETRA = m.getBoundingClientRect().width / 50 || 7.8; m.remove();
+  }
+  const sitio = l => Math.floor((caja.clientWidth - 76) / LETRA - (T.codigo[l - 1] || '').length), hueco = AVISOS.hueco || (l => Math.max(POCO, sitio(l)));
+  for (const [l, ev] of MODO === 'no' ? [] : LINEAS) {
+    if (MODO === 'linea' && l !== p.linea && l !== p.tras) continue;
+    const h = Valores.html(ev, cur, hueco(l), T.codigo[l - 1] || '');
+    if (h) res.set(l, h);
+  }
+  if (AVISOS.alValorar) return AVISOS.alValorar(res);
+  if (caja) for (const el of caja.children) {
+    const v = el.lastChild, l = +el.id.slice(2), h = res.get(l) || '';
+    if (v.dataset.h !== h) { v.innerHTML = h; v.dataset.h = h; }
+    v.classList.toggle('encima', !!h && sitio(l) < POCO);
+  }
+}
+/** 'todas', 'linea' (la que ha corrido y la que va a correr) o 'no'. */
+function modoValores(m) { MODO = ['todas', 'linea', 'no'].includes(m) ? m : 'todas'; if (PASOS.length) pintaValores(PASOS[cur]); }
 
 // ── Panel de rango: búsqueda binaria sobre la respuesta ───────────────────────
 // Solo si lo/hi no indexan ninguna estructura: si la indexan, ya salen como punteros.
@@ -593,7 +621,7 @@ function ir(i, animado) {
   const r = estadoRango(cur);
   if (HAY_LLAMADAS) lista.unshift({nombre: '__llamadas', titulo: 'Llamadas', tipo: 'llamadas', valor: estadoLlamadas(cur), fijo: true, interno: true});
   if (r) lista.unshift({nombre: '__rango', titulo: 'Rango de búsqueda: ' + [r.cfg.lo, r.cfg.hi, r.cfg.mid].filter(Boolean).join(', '), tipo: 'rango', valor: r, fijo: true, interno: true});
-  pintaRotulo(p); pintaSalida(p, prev); marcaLinea(p.linea); pintaVariables(p, prev); pintaPaneles(p, prev, lista);
+  pintaRotulo(p); pintaSalida(p, prev); marcaLinea(p.linea); pintaVariables(p, prev); pintaPaneles(p, prev, lista); pintaValores(p);
   const s = $('slider');
   if (s) { s.max = PASOS.length - 1; s.value = cur; $('counter').textContent = (cur + 1) + ' / ' + PASOS.length; $('bout').disabled = p.nivel === 0; }
   ANIMAR = false;
@@ -623,17 +651,23 @@ function montar(avisos) {
   $('slider').oninput = e => { para(); ir(+e.target.value); };
   $('speed').onchange = e => { velocidad = parseFloat(e.target.value) || 1; if (tocando) toca(); };
   if ($('btoggle')) $('btoggle').onclick = ocultaCodigo;
+  const v = $('bvalores');
+  if (v) {
+    try { v.value = localStorage.getItem('viz.valores') || 'todas'; } catch (e) { /* sin memoria, el de siempre */ }
+    v.onchange = () => { modoValores(v.value); try { localStorage.setItem('viz.valores', v.value); } catch (e) { /* modo privado */ } };
+    modoValores(v.value);
+  }
   document.addEventListener('keydown', e => {
     if (e.target.closest && e.target.closest('input,textarea,select,dialog,.CodeMirror')) return;
     if (e.key === 'ArrowRight') { e.preventDefault(); if (e.shiftKey) sobre(); else { para(); ir(cur + 1, true); } }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); para(); ir(cur - 1, true); }
   });
   let espera;
-  addEventListener('resize', () => { clearTimeout(espera); espera = setTimeout(() => ir(cur), 120); });
+  addEventListener('resize', () => { clearTimeout(espera); espera = setTimeout(() => { LETRA = 0; ir(cur); }, 120); });
 }
 function prepara(traza, elegidas) {
   T = traza; INFO = traza.variables || {}; ELEGIDAS = elegidas || {}; PASOS = expandir(traza);
-  PRIMEROS.clear(); claveAnterior = null;
+  PRIMEROS.clear(); claveAnterior = null; LINEAS = null;
   for (const d of DIBUJOS.values()) if (d.alCargar) d.alCargar(PASOS);
 }
 /** Carga una traza. `donde`: 'inicio' (por defecto), 'final' o un número de paso. */
@@ -655,6 +689,18 @@ function vistas() {
 
 // Para las pruebas: qué paneles y qué resaltados tiene un paso, sin pintar nada (ver tests/visor.js).
 const examina = i => { const p = PASOS[i]; return paneles(p).map(q => ({...q, info: info(q.nombre), ...resalta(p, i ? PASOS[i - 1] : null, q)})); };
+
+/** Lo que se lee junto a cada línea en el paso `i`: {línea: texto}. Para las pruebas. */
+function valores(i, hueco = 60) {
+  const ev = Valores.apunta(T, PASOS, info, numero);
+  return Object.fromEntries([...ev].map(([l, e]) => [l, Valores.texto(Valores.html(e, i, hueco, T.codigo[l - 1] || ''))]).filter(x => x[1]));
+}
+/** El siguiente paso en el que corre una línea (dando la vuelta), o -1. */
+function pasoEn(l) {
+  const toca = i => PASOS[i].tras === l || PASOS[i].linea === l && !PASOS[i].fin;
+  for (let k = 1; k <= PASOS.length; k++) { const i = (cur + k) % PASOS.length; if (toca(i)) return i; }
+  return -1;
+}
 
 /** Dibujos que admite una variable en algún paso, más «oculta». */
 function opciones(n) {
@@ -683,7 +729,7 @@ function miniatura(traza, svg, W) {
   return !!mejor;
 }
 
-return {dibujo, montar, prepara, cargar, ir, vistas, opciones, miniatura, parar: para, colorea, examina,
+return {dibujo, montar, prepara, cargar, ir, vistas, opciones, miniatura, parar: para, colorea, examina, valores, modoValores, pasoEn,
         elegidas: () => ({...ELEGIDAS}), cargarElegidas: e => { ELEGIDAS = {...e}; ir(cur); }, paso: () => cur, pasos: () => PASOS, dibujos: () => [...DIBUJOS.values()],
         util: {RC, BASE, CELDA, GRIS, ARISTA, esEntero, esSimple, igual, esc, corta, listaDeEnteros, tinta, texto, papel, tienePapel, etiqueta, esPonderada}};
 })();

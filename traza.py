@@ -21,6 +21,7 @@ from vistas.aprender import Consejero, completa
 LENGUAJES = {"cpp": ".cpp", "python": ".py"}
 _DE_QUE_SE_SABE_MAS = ["", "tuple", "map", "list", "tuple_list", "structs", "weighted_adj", "ptr", "str", "set", "deque"]
 _PROPIAS = {"line", "source", "out_len", "depth", "call", "final", "error", "error_msg"}
+MARCA = "\1"                                # la lleva detrás el nombre de las estructuras hasta que pasan por nombra()
 
 
 class NoCompila(Exception):
@@ -68,6 +69,34 @@ def lineas(codigo: Sequence[str]) -> List[str]:
     return list(codigo[:n])
 
 
+def nombra(traza: Dict[str, Any]) -> None:
+    """Quita la marca del nombre de las estructuras. Si mientras se ve la lista «v» hay también un número «v»
+    (el parámetro de una función, por ejemplo), la lista pasa a llamarse «v[]»."""
+    hay, chocan, todas = set(), set(), set()
+    for p in traza["pasos"]:
+        nuevas = set(p.get("cambia", ())) - hay
+        hay = (hay | nuevas).difference(p.get("quita", ()))
+        todas |= nuevas
+        chocan |= {k for k in nuevas if (k[:-1] if k[-1:] == MARCA else k + MARCA) in hay}
+    pone = {k: k[:-1] + ("[]" if k in chocan or k[:-1] in chocan else "") for k in todas | set(traza["variables"]) if k[-1:] == MARCA}
+    if not pone:
+        return
+    for p in traza["pasos"]:
+        if "cambia" in p:
+            p["cambia"] = {pone.get(k, k): v for k, v in p["cambia"].items()}
+        for c in ("quita", "vuelven"):
+            if c in p:
+                p[c] = [pone.get(k, k) for k in p[c]]
+        if "quita" in p and "cambia" in p:        # el texto «a» pasa a ser la lista «a»: no se va nadie
+            p["quita"] = [k for k in p["quita"] if k not in p["cambia"]]
+            if not p["quita"]:
+                del p["quita"]
+    variables = {}
+    for k, d in traza["variables"].items():
+        variables.setdefault(pone.get(k, k), {}).update(d if k in pone or not variables.get(k) else {})
+    traza["variables"] = variables
+
+
 def desde_snapshots(snaps: Sequence[Snapshot], codigo: Sequence[str] = (), salida: str = "", entrada: str = "",
                     alias: Sequence = (), consejero: Optional[Consejero] = None) -> Dict[str, Any]:
     """Los Snapshot de StateTracker (los de instrumentor.py o unos hechos a mano) → la traza común."""
@@ -79,7 +108,7 @@ def desde_snapshots(snaps: Sequence[Snapshot], codigo: Sequence[str] = (), salid
         p: Dict[str, Any] = {"linea": m.get("line") or 0, "salida": js(int(m.get("out_len") or 0))}
         if m.get("depth"):
             p["nivel"] = m["depth"]
-        cambia = {k: v for k, v in ahora.items() if antes.get(k) != texto[k]}
+        cambia = {k: v for k, v in ahora.items() if antes.get(k) != texto[k] or k in m.get("__fresh__", ())}
         if cambia:
             p["cambia"] = cambia
         quita = [k for k in antes if k not in ahora]
@@ -87,9 +116,16 @@ def desde_snapshots(snaps: Sequence[Snapshot], codigo: Sequence[str] = (), salid
             p["quita"] = quita
         if m.get("__nodes__"):
             p["nodos"] = {k: v if v is None else {"t": v["t"], "c": seguro(v["c"])} for k, v in m["__nodes__"].items()}
+        if m.get("__back__"):
+            p["vuelven"] = [k for k in m["__back__"] if k in cambia]
+        if m.get("__ran__") and (cambia or m.get("__nodes__") or pasos and p["salida"] != pasos[-1]["salida"]):
+            p["tras"] = m["__ran__"]
+        if m.get("__tests__"):
+            p["si"] = [list(x) for x in m["__tests__"]]
         if m.get("call"):
             c = m["call"]
-            p["llamada"] = {"tipo": "entra" if c["kind"] == "call" else "sale", "texto": c["text"], **({"ret": c["ret"]} if isinstance(c.get("ret"), bool) else {})}
+            p["llamada"] = {"tipo": "entra" if c["kind"] == "call" else "sale", "texto": c["text"], **({"ret": c["ret"]} if isinstance(c.get("ret"), bool) else {}),
+                            **({"args": c["args"]} if c.get("args") else {}), **({"valor": c["value"]} if c.get("value") else {})}
         if any(s.highlights.values()) if isinstance(s.highlights, dict) else s.highlights:
             p["resalta"] = {k: seguro(v) for k, v in s.highlights.items()}
         extra = {k: seguro(v) for k, v in m.items() if k not in _PROPIAS and not k.startswith("__")}
@@ -114,6 +150,7 @@ def desde_snapshots(snaps: Sequence[Snapshot], codigo: Sequence[str] = (), salid
         d.setdefault("tipo", "")
     traza = {"formato": 1, "lenguaje": "python", "codigo": lineas(codigo), "entrada": entrada, "salida": salida, "variables": variables, "pasos": pasos,
              "error": None, "truncada": False, "alias": list(alias)}
+    nombra(traza)
     _recorta_colas(traza)
     completa(traza, usos_python.usos("\n".join(codigo)), consejero)
     return traza
@@ -165,6 +202,7 @@ def trazar_cpp(codigo: str, entrada: str = "", max_pasos: int = 1500, limite: fl
     except ErrorDeCompilacion as e:
         raise NoCompila(min(e.linea, codigo.count("\n") + 1), en_castellano(e.mensaje), e.mensaje) from None
     t["codigo"] = lineas(t["codigo"])
+    nombra(t)
     completa(t, usos, consejero)
     return t
 

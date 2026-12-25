@@ -6,6 +6,7 @@ const WEB = path.join(__dirname, '..', 'web');
 const mundo = vm.createContext({document: {getElementById: () => null}, console});
 const lee = f => new vm.Script(fs.readFileSync(f, 'utf8'), {filename: f}).runInContext(mundo);
 lee(path.join(WEB, 'colocar.js'));
+lee(path.join(WEB, 'valores.js'));
 lee(path.join(WEB, 'visor.js'));
 for (const f of fs.readdirSync(path.join(WEB, 'dibujos')).sort()) if (f.endsWith('.js')) lee(path.join(WEB, 'dibujos', f));
 const Visor = vm.runInContext('Visor', mundo);
@@ -60,5 +61,6 @@ for (const [nombre, traza] of Object.entries(JSON.parse(fs.readFileSync(process.
     if (r.mal.length > 6) break;
   }
   r.vistas = Visor.vistas();
+  r.valores = Visor.valores(pasos.length - 1, 200);
 }
 console.log(JSON.stringify(res));

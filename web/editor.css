@@ -19,7 +19,7 @@ body{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidd
 
 #estado{display:flex;align-items:center;max-width:46%;padding:0 12px;border-radius:4px;background:var(--panel);color:var(--gris);font:500 13px/1.25 var(--sans);overflow:hidden}
 #estado.mal{color:var(--rosa)}#estado.ojo{color:var(--naranja)}
-#left{width:var(--izq,40%)}
+#left{width:var(--izq,45%)}
 .CodeMirror{flex:1;min-height:120px;height:auto;background:#1c1c1c;color:var(--texto);border-radius:6px 6px 0 0;font:13.5px/1.5 var(--mono)}
 .CodeMirror-gutters{background:#1c1c1c;border-right:1px solid #262626}.CodeMirror-linenumber{color:#7b7b7b;padding:0 8px 0 4px;min-width:26px}
 .CodeMirror-cursor{border-left:2px solid var(--verde)}.CodeMirror-selected,.CodeMirror-focused .CodeMirror-selected{background:#2f4a5e}
@@ -27,6 +27,11 @@ body{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidd
 div.CodeMirror span.CodeMirror-matchingbracket{color:var(--verde);outline:1px solid #3f6b55}div.CodeMirror span.CodeMirror-nonmatchingbracket{color:var(--rosa)}
 .cm-s-caus .cm-keyword{color:#569cd6}.cm-s-caus .cm-type,.cm-s-caus .cm-builtin{color:#4ec9b0}.cm-s-caus .cm-atom,.cm-s-caus .cm-number{color:#b5cea8}
 .cm-s-caus .cm-string{color:#ce9178}.cm-s-caus .cm-comment{color:#6a9955}.cm-s-caus .cm-meta{color:#c586c0}.cm-s-caus .cm-def{color:#dcdcaa}
+.CodeMirror .valores{pointer-events:auto;cursor:text}
+/* Si la línea no deja sitio, los valores se quedan a la vista tapando su final; al ir a escribir en ella, se apartan. */
+.CodeMirror .valores.encima{display:inline-block;right:50px;padding-right:10px}
+.linea-paso .valores.encima{background:linear-gradient(90deg,transparent,#26322c 20px)}.linea-cursor .valores.encima{position:static}
+.CodeMirror.viejo .valores{opacity:.4}.CodeMirror-linenumber{cursor:pointer}
 .linea-paso{background:#26322c}.linea-paso .CodeMirror-gutter-elt{color:var(--verde);font-weight:700}
 .linea-mal{background:rgba(255,92,147,.14)}.linea-mal .CodeMirror-gutter-elt{color:var(--rosa);font-weight:700}
 #caja-entrada{background:var(--panel);border-top:1px solid var(--borde);padding:7px 8px 8px;flex-shrink:0}
@@ -57,5 +62,5 @@ dialog input:not([type=checkbox]),dialog select{width:100%;background:#101010;bo
 @media(max-width:900px){#cab{flex-wrap:wrap}#cab h1 span{display:none}}
 @media(max-width:760px){
   body{height:auto;overflow:auto}#left{width:100%}#sep{display:none}.CodeMirror{height:340px;flex:none}
-  #bar{flex-wrap:wrap}#badge{flex-basis:100%}#estado{flex:1;max-width:none;min-height:36px}
+  #estado{flex:1 1 100%;max-width:none;min-height:36px}
 }

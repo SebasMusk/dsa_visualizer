@@ -14,7 +14,7 @@ const guarda = (k, v) => { try { localStorage.setItem('viz.' + k, v); } catch (e
 const recuerda = (k, d) => { try { return localStorage.getItem('viz.' + k) ?? d; } catch (e) { return d; } };
 
 let lenguaje = recuerda('lenguaje', 'cpp') === 'python' ? 'python' : 'cpp';
-let elegidas = {}, enVuelo = false, pendiente = null, reloj = 0, ajeno = null, cargando = false, poniendo = false, lineaPaso = null, lineaMal = null;
+let elegidas = {}, enVuelo = false, pendiente = null, reloj = 0, ajeno = null, cargando = false, poniendo = false, lineaPaso = null, lineaMal = null, lineaCursor = null;
 
 const cm = CodeMirror.fromTextArea($('codigo'), {
   lineNumbers: true, indentUnit: 4, tabSize: 4, matchBrackets: true, autoCloseBrackets: true, theme: 'caus', lineWrapping: false,
@@ -29,6 +29,36 @@ async function pide(ruta, datos) {
   return r.json();
 }
 function di(texto, clase) { const e = $('estado'); e.textContent = texto; e.className = clase || ''; e.title = texto; }
+
+// ── Valores junto a cada línea ────────────────────────────────────────────────
+// Van en marcas al final de la línea: se mueven con el texto mientras se escribe y no se copian con él.
+const notas = new Map();                     // línea de CodeMirror → {marca, el, html}
+const POCO = 14;
+function sitio(l) {                          // letras que caben a la derecha de esa línea
+  const letra = cm.defaultCharWidth(), codigo = cm.getLine(l - 1) || '', w = cm.getScrollInfo().clientWidth - cm.getGutterElement().offsetWidth - CodeMirror.countColumn(codigo, codigo.length, 4) * letra;
+  return Math.floor((w - 36) / (letra * .926));                                   // los valores van en letra algo más pequeña
+}
+const hueco = l => Math.max(POCO, sitio(l));
+function anota(mapa) {
+  cm.operation(() => {
+    const vistas = new Set();
+    for (const [l, html] of mapa) {
+      const h = cm.getLineHandle(l - 1);
+      if (!h) continue;
+      vistas.add(h);
+      let z = notas.get(h);
+      const donde = z && z.marca.find();
+      if (z && (!donde || donde.line !== l - 1 || donde.ch !== h.text.length)) { z.marca.clear(); z = null; }      // la línea se ha partido o borrado
+      if (!z) {
+        const el = document.createElement('span');
+        notas.set(h, z = {el, html: '', marca: cm.setBookmark({line: l - 1, ch: h.text.length}, {widget: el, insertLeft: true, handleMouseEvents: true})});
+      }
+      if (z.html !== html) { z.el.innerHTML = html; z.html = html; }
+      z.el.className = sitio(l) < POCO ? 'valores encima' : 'valores';
+    }
+    for (const [h, z] of notas) if (!vistas.has(h)) { z.marca.clear(); notas.delete(h); }
+  });
+}
 
 // ── Ejecutar ──────────────────────────────────────────────────────────────────
 function marca(l, clase, antes) {
@@ -53,10 +83,11 @@ async function lanza(vivo) {
 }
 function recibe(r, vivo) {
   lineaMal = marca(0, 'linea-mal', lineaMal);
-  if (r.fallo) { $('right').classList.add('viejo'); return di(r.fallo, 'mal'); }
+  const viejo = si => { for (const e of [$('right'), cm.getWrapperElement()]) e.classList.toggle('viejo', si); };
+  if (r.fallo) { viejo(true); return di(r.fallo, 'mal'); }
   if (r.no_compila) {
     const {linea, mensaje, original} = r.no_compila, aMedias = vivo && cm.hasFocus() && Math.abs(linea - 1 - cm.getCursor().line) <= 1;
-    $('right').classList.add('viejo');
+    viejo(true);
     if (aMedias) return di('Línea ' + linea + ' a medias');                    // aún la está escribiendo: sin alarmas
     lineaMal = marca(linea, 'linea-mal', lineaMal);
     di('No compila. Línea ' + linea + ': ' + mensaje, 'mal');
@@ -64,7 +95,7 @@ function recibe(r, vivo) {
     return;
   }
   const t = r.traza;
-  $('right').classList.remove('viejo');
+  viejo(false);
   cargando = true;
   Visor.cargar(t, vivo ? 'final' : 'inicio', elegidas);
   cargando = false;
@@ -87,7 +118,7 @@ function pon(len, codigo, entrada) {
   for (const l of ['cpp', 'python']) $('l-' + l).setAttribute('aria-pressed', l === len);
   cm.setOption('mode', len === 'cpp' ? 'text/x-c++src' : 'python');
   $('entrada').value = entrada;
-  poniendo = true; cm.setValue(codigo); poniendo = false;
+  poniendo = true; anota(new Map()); cm.setValue(codigo); poniendo = false;
   cm.clearHistory();
   if (codigo === INICIO.cpp) cm.setCursor(8, 4);
 }
@@ -123,7 +154,7 @@ $('sep').onpointerdown = e => {
   $('sep').onpointermove = mueve;
   $('sep').onpointerup = () => { $('sep').onpointermove = null; cm.refresh(); Visor.ir(Visor.paso()); };
 };
-$('sep').onkeydown = e => { const d = {ArrowLeft: -3, ArrowRight: 3}[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); ancho(parseFloat(getComputedStyle($('main')).getPropertyValue('--izq') || 40) + d); Visor.ir(Visor.paso()); } };
+$('sep').onkeydown = e => { const d = {ArrowLeft: -3, ArrowRight: 3}[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); ancho(parseFloat(getComputedStyle($('main')).getPropertyValue('--izq') || 45) + d); Visor.ir(Visor.paso()); } };
 
 // ── Contribuir ────────────────────────────────────────────────────────────────
 const NOMBRE = Object.fromEntries(Visor.dibujos().map(d => [d.id, d.nombre]));
@@ -162,6 +193,7 @@ $('f-guarda').onclick = async () => { const r = await pide('/api/guardar', datos
 // ── En marcha ─────────────────────────────────────────────────────────────────
 Visor.montar({
   vacio: 'Todavía no hay nada que dibujar: sigue escribiendo.',
+  hueco, alValorar: anota,
   alPintar(p) {
     lineaPaso = marca(p.linea, 'linea-paso', lineaPaso);
     if (!cargando && p.linea) cm.scrollIntoView({line: p.linea - 1, ch: 0}, 60);      // al recargar en vivo no se mueve el texto
@@ -174,7 +206,14 @@ $('b-ejecuta').onclick = ejecuta;
 $('entrada').oninput = cambia;
 $('entrada').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ejecuta(); } };
 cm.on('change', cambia);
-if (recuerda('ancho', '')) ancho(parseFloat(recuerda('ancho', '40')));
+cm.on('cursorActivity', () => { lineaCursor = marca(cm.getCursor().line + 1, 'linea-cursor', lineaCursor); });
+cm.on('gutterClick', (c, l) => {             // pulsar un número de línea lleva a la siguiente vez que corre
+  if (!Visor.pasos().length) return;
+  const i = Visor.pasoEn(l + 1);
+  if (i < 0) return di('La línea ' + (l + 1) + ' no hace nada que se vea en esta ejecución', 'ojo');
+  Visor.parar(); Visor.ir(i);
+});
+if (recuerda('ancho', '')) ancho(parseFloat(recuerda('ancho', '45')));
 new MutationObserver(() => cm.refresh()).observe($('left'), {attributes: true, attributeFilter: ['hidden']});
 pon(lenguaje, recuerda(lenguaje + '.codigo', INICIO[lenguaje]), recuerda(lenguaje + '.entrada', ENTRADA));
 empieza();

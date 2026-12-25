@@ -305,12 +305,14 @@ def _rellena_colas(pasos: List[Dict[str, Any]], info: Dict[str, Dict[str, Any]])
     dibujo no salte: hasta la última posición que se usa, y como poco hasta n si hay una variable n."""
     largo: Dict[str, int] = {}
     ancho: Dict[str, int] = {}
+    todos: Dict[str, set] = {}                            # lo largas que llegan las filas
     for p in pasos:
         for n, v in p.get("cambia", {}).items():
             if info.get(n, {}).get("n") and isinstance(v, list) and v:
                 largo[n] = max(largo.get(n, 0), len(v))
                 if all(isinstance(f, list) and f for f in v) and info[n].get("tipo") == "list":
-                    ancho[n] = max(ancho.get(n, 0), max(map(len, v)))
+                    todos.setdefault(n, set()).update(map(len, v))
+                    ancho[n] = max(todos[n])
     def hasta(usado: int, nombres: str) -> int:
         """El último valor es la cola y sobra; pero si n (o m) dice que hay alguna posición más, se deja."""
         enes = [v + 1 for p in pasos for k, v in p.get("cambia", {}).items() if k in nombres.split() and isinstance(v, int) and usado <= v + 1 <= 121]
@@ -318,7 +320,7 @@ def _rellena_colas(pasos: List[Dict[str, Any]], info: Dict[str, Dict[str, Any]])
 
     largo = {n: hasta(k, "n N") for n, k in largo.items()}
     ancho = {n: max(k - 1, min((v + 1 for p in pasos for x, v in p.get("cambia", {}).items() if x in ("m", "M", "W", "k", "n") and isinstance(v, int) and k <= v + 1 <= k + 3), default=1))
-             for n, k in ancho.items()}
+             for n, k in ancho.items() if len(todos[n]) > 1 or k == 1}      # si siempre miden lo mismo, es que no se han recortado: up[N][20]
     for p in pasos:
         for n, v in p.get("cambia", {}).items():
             if n in largo and isinstance(v, list) and v:

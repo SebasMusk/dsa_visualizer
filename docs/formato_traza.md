@@ -29,12 +29,12 @@ print(a)
     "a": {"tipo": "list", "senales": ["1d", "cuenta", "list"], "indices": {"i": [[2, 3]]}}
   },
   "pasos": [
-    {"linea": 2, "salida": 0, "cambia": {"a": [3, 1]}},
-    {"linea": 3, "salida": 0, "cambia": {"i": 0}},
-    {"linea": 2, "salida": 0, "cambia": {"a": [4, 1]}},
-    {"linea": 3, "salida": 0, "cambia": {"i": 1}},
-    {"linea": 2, "salida": 0, "cambia": {"a": [4, 2]}},
-    {"linea": 4, "salida": 7},
+    {"linea": 2, "salida": 0, "tras": 1, "cambia": {"a": [3, 1]}},
+    {"linea": 3, "salida": 0, "tras": 2, "cambia": {"i": 0}},
+    {"linea": 2, "salida": 0, "tras": 3, "cambia": {"a": [4, 1]}},
+    {"linea": 3, "salida": 0, "tras": 2, "cambia": {"i": 1}},
+    {"linea": 2, "salida": 0, "tras": 3, "cambia": {"a": [4, 2]}},
+    {"linea": 4, "salida": 7, "tras": 4},
     {"linea": 4, "salida": 7, "fin": true}
   ],
   "error": null,
@@ -53,16 +53,21 @@ contando desde 1, y los cambios son los que ya han ocurrido al llegar a ella.
 | `linea` | línea del código. 0 si no hay |
 | `salida` | cuántos caracteres de `salida` se han escrito ya |
 | `cambia` | `{variable: valor nuevo}` |
+| `tras` | la línea que ha hecho esos cambios. Es la que ha corrido antes *en esa misma función*: al volver de una llamada, la línea que llamó |
+| `vuelven` | de las que hay en `cambia`, las que en realidad no han cambiado: se vuelven a ver al terminar una función que tenía otra con el mismo nombre |
+| `si` | qué han decidido los `if` desde el paso anterior: `[[línea, true o false], …]` |
 | `quita` | variables que dejan de existir |
 | `nivel` | profundidad de la llamada. No está si es 0 |
-| `llamada` | `{"tipo": "entra", "texto": "find(x=3)"}` o `{"tipo": "sale", "texto": "find(x=3) → 1"}`. Si devuelve un booleano, además `"ret": true` o `false` |
+| `llamada` | `{"tipo": "entra", "texto": "find(x=3)", "args": ["x"]}` o `{"tipo": "sale", "texto": "find(x=3) → 1", "valor": "1"}`. Si devuelve un booleano, además `"ret": true` o `false`; si devuelve un nodo, `valor` es su referencia |
 | `nodos` | nodos con punteros que cambian: `{id: {"t": "Node", "c": {campo: valor}}}`. `null` si el nodo se ha borrado |
 | `resalta` | resaltados puestos a mano con `StateTracker`: `{variable: {"current": […], "visited": […]}}` |
 | `extra` | otros datos que enseñar, también de `StateTracker` |
 | `fin` | `true` en el último paso |
 | `error` | en el último paso, qué ha fallado |
 
-Las variables de una clase o un struct van campo a campo: `dsu.parent`, `dsu.size`.
+Las variables de una clase o un struct van campo a campo: `dsu.parent`, `dsu.size`. Si se ven a la vez una
+lista `v` y un número `v` (el parámetro de una función, por ejemplo), la lista se llama `v[]`. Y si varias
+llamadas abiertas tienen una lista con el mismo nombre, se ve la de la última.
 
 ## Los valores
 
@@ -92,6 +97,7 @@ quita la cola repetida: de un `int a[200005]` con 6 valores, viajan esos 6. El t
 | `clase` | struct o clase a la que pertenece: `UF` |
 | `n` | tamaño real, si se ha recortado |
 | `suelta` | `true` si se lee mejor como variable que como dibujo |
+| `alias` | con qué otros nombres la usa el código: los de los parámetros que la reciben por referencia |
 | `vista` | dibujo que se propone: uno de `DIBUJOS`, en `vistas/reglas.py`. Si no está, decide el visor por la forma del valor |
 | `por`, `motivo` | quién lo propone (`regla`, `memoria` o `modelo`) y por qué |
 | `senales` | lo que hace el código con ella. Es lo que se guarda en el corpus |

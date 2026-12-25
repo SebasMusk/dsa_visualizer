@@ -153,7 +153,7 @@ def une_usos(usos: Dict[str, Uso], variables: Dict[str, Dict[str, Any]], alias: 
     res: Dict[str, Uso] = {}
     for n, d in variables.items():
         corto, clase = n.split(".")[-1], d.get("clase", "")
-        for k in ([f"{clase}.{corto}", f".{corto}"] if "." in n else [n]):
+        for k in ([f"{clase}.{corto}", f".{corto}"] if "." in n else [n.removesuffix("[]")]):
             if k in usos:
                 res.setdefault(n, Uso()).une(usos[k])
     for visible, otro in alias:
@@ -187,7 +187,11 @@ def completa(traza: Dict[str, Any], usos: Dict[str, Uso], consejero: Optional[Co
     ms = muestras(traza["pasos"])
     for n in ms:
         variables.setdefault(n, {})
-    propios = une_usos(usos, variables, traza.pop("alias", []))
+    alias = [(v if v in variables else v + "[]", otro) for v, otro in traza.pop("alias", [])]
+    propios = une_usos(usos, variables, alias)
+    for visible, otro in alias:
+        if visible in variables and otro not in variables[visible].setdefault("alias", []):
+            variables[visible]["alias"].append(otro)
     for n in [n for n, m in ms.items() if _suelta(variables[n], m, propios.get(n))]:
         variables[n]["suelta"] = True
         del ms[n]

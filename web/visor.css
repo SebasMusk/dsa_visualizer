@@ -14,14 +14,22 @@ button,select,input,textarea{font:inherit;color:inherit}
 #btoggle{background:var(--verde);border:0;border-radius:4px;color:#0d0d0d;font-weight:700;padding:0 14px;cursor:pointer;flex-shrink:0}
 #btoggle:hover{background:#00cc6e}
 
+#bvalores{background:var(--panel);border:1px solid #333;border-radius:4px;color:#c9c9c9;font:13px var(--sans);padding:0 8px;cursor:pointer;flex-shrink:0}
+#bvalores option{background:#1e1e1e;color:#e6e6e6}
+
 #main{display:flex;flex:1;gap:9px;min-height:0}
-#left{width:36%;display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden}
+#left{width:44%;display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden}
 #code-wrap{position:relative;background:#1c1c1c;border-radius:6px 6px 0 0;padding:8px 0;overflow:auto;flex:1;min-height:0}
 .cl{display:flex;padding:1px 6px;line-height:1.55;border-left:3px solid transparent;min-width:max-content}
 .cl.act{background:#2a2a2a;border-left-color:var(--verde)}
 .ln{color:#7b7b7b;user-select:none;min-width:30px;text-align:right;padding-right:10px;flex-shrink:0;font-size:12px}
 .cl.act .ln{color:var(--verde);font-weight:700}
 .ls{white-space:pre;font-size:13px}.cl.act .ls{font-weight:700}
+.valores{white-space:pre;font:12.5px/1.5 var(--mono);color:#8b949e;padding-left:22px;user-select:none;pointer-events:none}
+.valores b{font-weight:400;color:#a8a06a}.valores .vult{color:#e6db74}.valores i{font-style:normal}.vg+.vg{margin-left:16px}
+.valores .vsi{color:#2fae74}.valores .vno{color:#b8617c}.valores .vsi.vult{color:var(--verde)}.valores .vno.vult{color:var(--rosa)}
+.valores .vnuevo{color:#111!important;background:#e6db74;border-radius:3px;padding:0 3px;margin:0 -3px}.valores .vsi.vnuevo{background:var(--verde)}.valores .vno.vnuevo{background:var(--rosa)}
+.valores.encima{position:sticky;right:0;padding:0 8px 0 26px;background:linear-gradient(90deg,transparent,#1c1c1c 20px)}.cl.act .valores.encima{background:linear-gradient(90deg,transparent,#2a2a2a 20px)}
 .cl.hot{background:rgba(255,140,0,.12)}.cl.hot .ln,.cl.hot .ls{color:var(--naranja)}
 #meta-wrap{background:var(--panel);border-top:1px solid var(--borde);border-radius:0 0 6px 6px;padding:8px;flex-shrink:0;max-height:148px;overflow-y:auto}
 .sec-title{color:var(--gris);font:12px var(--sans);margin-bottom:5px}
@@ -72,6 +80,8 @@ button,select,input,textarea{font:inherit;color:inherit}
   #app{height:auto;min-height:100vh}
   #main{flex-direction:column}
   #left{width:100%;overflow:visible}#code-wrap{height:230px;flex:none}
+  #bar{flex-wrap:wrap}#badge{flex-basis:100%}#bvalores{flex:1;min-height:36px}
+  .cl:not(.act) .valores.encima{display:none}
   #right{overflow:visible}
   #ctrl{flex-wrap:wrap;position:sticky;bottom:0;z-index:2;padding-bottom:max(4px,env(safe-area-inset-bottom,0px));box-shadow:0 -10px 18px var(--fondo)}
   #slider{flex:1 1 150px}.ctext{display:none}
