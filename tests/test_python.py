@@ -103,7 +103,10 @@ class Python(unittest.TestCase):
         """En castellano y con qué hacer. El de Python se guarda aparte."""
         for codigo, dice in (("cola = deque()", "from collections import deque"), ("suma = 1\nprint(sumaa)", "¿querías decir «suma»?"), ("a = [1]\na.push(2)", "¿append?"), ("a = [3, 1].sort()\na[0]", "None"),
                              ("a = [1, 2]\na[len(a) / 2]", "//"), ("n = int('3 4')", "split()"), ("d = {}\nd[[1]] = 2", "tupla"), ("a, b = 1, 2, 3", "más de 2 valores"), ("print('a' + 1)", "str(…)"),
-                             ("def f(a, b):\n    pass\nf(1)", "le falta «b»"), ("x = 0\ndef f():\n    x += 1\nf()", "global x"), ("input()", "se ha acabado la entrada"), ("1 / 0", "división entre cero")):
+                             ("def f(a, b):\n    pass\nf(1)", "le falta «b»"), ("x = 0\ndef f():\n    x += 1\nf()", "global x"), ("input()", "se ha acabado la entrada"), ("1 / 0", "división entre cero"),
+                             ("prnt(3)", "¿querías decir «print»?"), ("x = true", "«True»"), ("a = [1]\na.apend(2)", "«append»"), ("from collections import deque\nd = deque()\nd.apendleft(1)", "una deque no tiene «apendleft»: ¿querías decir «appendleft»?"),
+                             ("class N:\n    izquierda = None\nprint(N().izquerda)", "«izquierda»"), ("import math\nmath.sqr(4)", "math no tiene «sqr»: ¿querías decir «sqrt»?"), ("from collections import dequeue", "«deque»"),
+                             ("import colections", "¿querías decir «collections»?"), ("import numpy", "«numpy» no se puede importar aquí. Se puede: bisect"), ("import sys\nsys.setrecursionlimits(9)", "«setrecursionlimit»")):
             with self.subTest(codigo):
                 e = trazar("python", codigo + "\n")["error"]
                 self.assertIn(dice, e["mensaje"])

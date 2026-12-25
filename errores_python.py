@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import difflib
 import re
+import sys
+from collections import Counter, defaultdict, deque
 from typing import Iterable, List, Tuple
 
 TIPOS = {"int": "un entero", "float": "un número con decimales", "str": "un texto", "list": "una lista", "tuple": "una tupla", "dict": "un diccionario", "set": "un set", "NoneType": "None",
@@ -23,7 +25,14 @@ IMPORTA = {**{k: f"import {k}" for k in ("math", "sys", "heapq", "bisect", "coll
 # Lo que se escribe pensando en otro lenguaje.
 OTRO = {("list", "add"): "append", ("list", "push"): "append", ("list", "push_back"): "append", ("list", "pop_back"): "pop", ("list", "size"): "len(…)", ("list", "length"): "len(…)", ("list", "len"): "len(…)", ("str", "length"): "len(…)", ("str", "size"): "len(…)",
         ("str", "append"): "+=", ("str", "push_back"): "+=", ("set", "append"): "add", ("set", "insert"): "add", ("set", "push"): "add", ("deque", "push"): "append", ("deque", "add"): "append", ("deque", "push_back"): "append", ("deque", "push_front"): "appendleft", ("deque", "pop_front"): "popleft",
-        ("dict", "has_key"): "in", ("dict", "add"): "d[clave] = valor", ("dict", "append"): "d[clave] = valor", ("dict", "find"): "in", ("tuple", "append"): "una lista", ("list", "find"): "index", ("list", "contains"): "in", ("list", "sorted"): "sort", ("map", "append"): "list(map(…))", ("map", "sort"): "list(map(…))"}
+        ("dict", "has_key"): "in", ("dict", "add"): "d[clave] = valor", ("dict", "append"): "d[clave] = valor", ("dict", "find"): "in", ("tuple", "append"): "una lista", ("list", "find"): "index", ("list", "contains"): "in", ("list", "sorted"): "sort", ("map", "append"): "list(map(…))", ("map", "sort"): "list(map(…))",
+        ("tuple", "sort"): "sorted(…)", ("str", "sort"): "sorted(…)", ("set", "sort"): "sorted(…)", ("dict", "sort"): "sorted(…)", ("deque", "sort"): "sorted(…)", ("tuple", "add"): "una lista", ("list", "popleft"): "una deque", ("list", "appendleft"): "una deque",
+        ("list", "join"): "' '.join(…)", ("list", "front"): "[0]", ("deque", "front"): "[0]", ("list", "back"): "[-1]", ("deque", "back"): "[-1]", ("list", "erase"): "pop", ("dict", "erase"): "pop", ("set", "erase"): "discard", ("list", "empty"): "not", ("deque", "empty"): "not", ("set", "empty"): "not",
+        ("dict", "empty"): "not", ("deque", "pop_back"): "pop", ("deque", "size"): "len(…)", ("set", "size"): "len(…)", ("dict", "size"): "len(…)", ("deque", "length"): "len(…)", ("set", "length"): "len(…)", ("dict", "contains"): "in", ("set", "contains"): "in", ("set", "find"): "in",
+        ("set", "count"): "in", ("dict", "count"): "in", ("set", "push_back"): "add", ("dict", "insert"): "d[clave] = valor", ("dict", "iteritems"): "items", ("str", "contains"): "in"}
+OTRO_NOMBRE = {"true": "True", "false": "False", "null": "None", "NULL": "None", "nullptr": "None", "nil": "None", "length": "len", "lenght": "len", "size": "len", "xrange": "range", "raw_input": "input", "printf": "print", "println": "print", "cout": "print", "to_string": "str", "sort": "sorted"}
+FUNCIONES = set("abs all any bin bool chr dict divmod enumerate filter float frozenset input int isinstance iter len list map max min next ord pow print range repr reversed round set sorted str sum tuple type zip True False None".split())
+_DE = {"list": list, "dict": dict, "set": set, "str": str, "tuple": tuple, "int": int, "float": float, "deque": deque, "defaultdict": defaultdict, "Counter": Counter}
 
 
 def _tipo(t: str) -> str:
@@ -118,6 +127,17 @@ def _rellena(frase: str, grupos: Iterable[str]) -> str:
     return frase.format(*g, **{f"t{i}": _tipo(x) for i, x in enumerate(g)})
 
 
+def _parecido(n: str, nombres: Iterable[str]) -> str:
+    """Si es otro mal escrito, cuál."""
+    p = difflib.get_close_matches(n, sorted(x for x in nombres if x != n and not x.startswith("__")), 1, .75)
+    return f": ¿querías decir «{p[0]}»?" if p else ""
+
+
+def _de_un_modulo(m: str, k: str) -> str:
+    tiene = dir(sys.modules[m]) if m in sys.modules else []
+    return f"{m}.{k} no se puede usar aquí" if k in tiene else f"{m} no tiene «{k}»" + _parecido(k, tiene)
+
+
 def explica(tipo: str, mensaje: str, nombres: Iterable[str] = ()) -> str:
     """`nombres`: los que existen en el programa, por si uno está mal escrito."""
     if tipo == "SyntaxError":
@@ -130,9 +150,7 @@ def explica(tipo: str, mensaje: str, nombres: Iterable[str] = ()) -> str:
         m = re.match(r"name '(\w+)' is not defined", mensaje)
         if m:
             n = m.group(1)
-            parecido = difflib.get_close_matches(n, [x for x in nombres if x != n], 1, .75)
-            pista = f": falta «{IMPORTA[n]}»" if n in IMPORTA else f": ¿querías decir «{parecido[0]}»?" if parecido else ""
-            return f"no se ha definido «{n}»" + pista
+            return f"no se ha definido «{n}»" + (f": falta «{IMPORTA[n]}»" if n in IMPORTA else f": ¿querías decir «{OTRO_NOMBRE[n]}»?" if n in OTRO_NOMBRE else _parecido(n, {*nombres, *FUNCIONES}))
     if tipo == "KeyError":
         return f"no está la clave {mensaje}"
     if tipo == "MemoryError":
@@ -140,12 +158,29 @@ def explica(tipo: str, mensaje: str, nombres: Iterable[str] = ()) -> str:
     if tipo == "AssertionError":
         return "el assert no se cumple" + (f": {mensaje}" if mensaje else "")
     if tipo == "AttributeError":
-        m = re.match(r"'(\w+)' object has no attribute '(\w+)'", mensaje)
+        m = re.match(r"'(?:\w+\.)*(\w+)' object has no attribute '(\w+)'", mensaje)
         if m:
             de, k = m.groups()
             if de == "NoneType":
                 return f"es None, y None no tiene «{k}»: ¿la función no devuelve nada?"
-            return f"{_tipo(de)} no tiene «{k}»" + (f": ¿{OTRO[de, k]}?" if (de, k) in OTRO else "")
+            if de == "FakeSys":                              # el sys de los programas (instrumentor.py)
+                return _de_un_modulo("sys", k)
+            suyo = de if (de, k) in OTRO else {"defaultdict": "dict", "Counter": "dict"}.get(de, de)
+            return f"{_tipo(de)} no tiene «{k}»" + (f": ¿{OTRO[suyo, k]}?" if (suyo, k) in OTRO else _parecido(k, dir(_DE[de]) if de in _DE else nombres))
+        m = re.match(r"(?:partially initialized )?module '(\w+)' has no attribute '(\w+)'", mensaje)
+        if m:
+            return _de_un_modulo(*m.groups())
+        m = re.match(r"type object '(\w+)' has no attribute '(\w+)'", mensaje)
+        if m:
+            return f"{m[1]} no tiene «{m[2]}»" + _parecido(m[2], nombres)
+    if tipo == "ImportError":
+        m = re.match(r"cannot import name '(\w+)' from '(\w+)'", mensaje)
+        if m:
+            return _de_un_modulo(m[2], m[1])
+        m = re.match(r"'([\w.]+)' está bloqueado en el sandbox\. Permitidos: (.*)\.$", mensaje)
+        if m:
+            parecido = "" if m[1] in getattr(sys, "stdlib_module_names", ()) else _parecido(m[1], m[2].split(", "))
+            return f"no hay ningún módulo «{m[1]}»" + parecido if parecido else f"«{m[1]}» no se puede importar aquí. Se puede: {m[2]}"
     for patron, frase in _ERRORES:
         m = re.search(patron, mensaje)
         if m:
