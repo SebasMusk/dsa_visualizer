@@ -83,7 +83,7 @@ llamadas abiertas tienen una lista con el mismo nombre, se ve la de la última.
 | `map`, `dict` | objeto. Las claves, siempre como cadena |
 | struct dentro de una lista | objeto con sus campos |
 | puntero u objeto enlazado | `{"@": id}`, con el nodo en `nodos`. Nulo: `null` |
-| iterador de C++ | `{"@": ["v", 2]}`: el elemento 2 de `v`. En un mapa, la clave: `{"@": ["m", "ana"]}`. En `v.end()`, `{"@": ["v", null]}`. Dentro de otra cosa, un texto: `"v[2]"` |
+| iterador de C++ | `{"@": ["v", 2]}`: el elemento 2 de `v`. En un mapa, la clave: `{"@": ["m", "ana"]}`. En `v.end()`, `{"@": ["v", null]}`. Dentro de otra cosa, un texto con lo que hay ahí: `"→ 7"` |
 | variable de C++ sin inicializar | `"¿?"` |
 | puntero a memoria ya liberada | `"memoria liberada"` |
 

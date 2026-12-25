@@ -640,6 +640,20 @@ def _intervalos(p: _Programa) -> None:
                         p.apunta(clave, "intervalos", m.group())
                         p.usos[clave].datos.setdefault("tramo", {"campos": [empieza, acaba], "nombres": [ini, fin], "raya": n})
                         p.usos[clave].recorre.setdefault(ini, set()).add(bucle)
+            # O se unen los que se pisan: if (l <= Y.back().second) Y.back().second = max(Y.back().second, r)
+            ultimo = r"\w+(?:\[-1\]\[1\]|\.back\(\)(?:\.\w+|\[1\]))"
+            for m in re.finditer(rf"(?:([\w.\[\]]+)[<>]=?)?(?<![\w.])({ultimo})(?:[<>]=?([\w.\[\]]+))?", codigo):
+                ini, q = m.group(1) or m.group(3), re.escape(m.group(2))
+                alarga = re.search(rf"{q}=(?:max\({q},([^,()]+)\)|max\(([^,()]+),{q}\)|([\w.\[\]]+))", codigo)
+                fin = alarga and next(filter(None, alarga.groups()))
+                empieza, acaba = ini and camino(ini), fin and camino(fin)
+                otra = re.match(r"\w+", m.group(2)).group()
+                if empieza and acaba and empieza != acaba and otra in p.usos:
+                    p.apunta(clave, "intervalos", m.group())
+                    p.apunta(otra, "intervalos", alarga.group())
+                    p.usos[clave].datos.setdefault("tramo", {"campos": [empieza, acaba], "nombres": [ini, fin], "raya": m.group(2)})
+                    p.usos[clave].recorre.setdefault(ini, set()).add(bucle)
+                    p.usos[otra].datos.setdefault("tramo", {"campos": [[0], [1]] if re.search(r"(second|\[1\])$", m.group(2)) else [empieza, acaba]})
 
 
 def _matrices(p: _Programa) -> None:
@@ -718,7 +732,11 @@ def _padres(p: _Programa) -> None:
     saltan = [k for k, u in p.usos.items() if "salta" in u.hechos]
     if len(saltan) != 1 or any(u.hechos.keys() & {"vecinos", "matriz", "bipartito", "aristas"} for u in p.usos.values()):
         return
-    leido = lambda t: re.search(r"input\(|stdin", t) or NOMBRE.fullmatch(t) and all(s.op != "=" or "input(" in s.texto for s in p.asigna.get(t, []))      # noqa: E731
+    def leido(t: str) -> bool:
+        de_entrada = r"input\(|stdin|split\("
+        return bool(re.search(de_entrada, t) or NOMBRE.fullmatch(t) and all(s.op != "=" or re.search(de_entrada, s.texto) for s in p.asigna.get(t, [])) and
+                    not any(re.search(rf"\bfor [^:;]*\b{t}\b[^:;]* in ", li) and not re.search(de_entrada, li) for li in p.lineas))
+
     if all(leido(s.texto) for s in p.sobre[saltan[0]] if s.que == "asigna" and s.op == "="):
         p.apunta(saltan[0], "leida", p.usos[saltan[0]].hechos["salta"])
 

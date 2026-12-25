@@ -71,17 +71,17 @@ Visor.dibujo({id: 'intervalos', nombre: 'Intervalos', entero: true, indices: tru
   vale: (v, inf) => Array.isArray(v) && v.length > 0 && v.every(x => { const q = x && typeof x === 'object' && tramo(x, inf); return q && q[0] <= q[1]; }),
   alto: v => 30 + FI * Math.min(MAXI, v.length),
   pinta(L, v, {hl, info, vars, paso: p}) {
-    const de = info.tramo, aqui = de && activos(info.recorre, p).includes(de.nombres[0]) ? de.nombres.map(n => evalua(n, p)) : null;
+    const de = info.tramo && info.tramo.nombres ? info.tramo : null, aqui = de && activos(info.recorre, p).includes(de.nombres[0]) ? de.nombres.map(n => evalua(n, p)) : null;
     const t = v.map(x => tramo(x, info));
     info.min = Math.min(info.min ?? Infinity, ...t.map(q => q[0])); info.max = Math.max(info.max ?? -Infinity, ...t.map(q => q[1]));
     const izq = 46, der = 18, X = x => izq + (x - info.min) / (info.max - info.min || 1) * (L.W - izq - der), s = Math.max(1, paso(info.max - info.min, 10)), H = 8 + FI * Math.min(MAXI, v.length);
-    const raya = de && esNum(vars[de.raya]) && vars[de.raya] >= info.min && vars[de.raya] <= info.max ? vars[de.raya] : null;      // con quién se comparan: dónde acaba el último elegido
+    const lim = de && evalua(de.raya, p), raya = de && esNum(lim) && lim >= info.min && lim <= info.max ? lim : null;      // con quién se comparan: dónde acaba el último elegido
     for (let x = Math.ceil(info.min / s) * s; x <= info.max + 1e-9; x += s) { L.linea('g' + x, X(x), 4, X(x), H, '#2b2b33', {'stroke-width': 1}); if (raya === null || Math.abs(X(x) - X(raya)) > 38) L.texto('t' + x, X(x), H + 15, x, GRIS, {'font-size': 11}); }
     t.slice(0, MAXI).forEach(([a, b], i) => {
       const y = 6 + i * FI, r = papel(hl, i), act = tienePapel(hl, i, 'current') || !!aqui && igual(aqui, [a, b]), f = r && r !== 'current' ? RC[r] : '#00a5a5', e = etiqueta(hl, i);
       L.rect('r' + i, X(a), y, Math.max(4, X(b) - X(a)), FI - 6, f, act ? {stroke: RC.frontier, 'stroke-width': 3} : {});
       L.texto('i' + i, izq - 8, y + 13, (e ? e + ' ' : '') + i, e || act ? RC.frontier : GRIS, {'text-anchor': 'end', 'font-size': 11, 'font-weight': e || act ? 700 : 400});
     });
-    if (raya !== null) { L.linea('raya', X(raya), 2, X(raya), H, RC.current, {'stroke-width': 2, 'stroke-dasharray': '5 4'}); L.texto('traya', X(raya), H + 15, de.raya + ' = ' + raya, RC.current, {'font-size': 12, 'font-weight': 700, class: 'halo'}); }
+    if (raya !== null) { L.linea('raya', X(raya), 2, X(raya), H, RC.current, {'stroke-width': 2, 'stroke-dasharray': '5 4'}); const t = (de.raya.length > 12 ? 'hasta ' : de.raya + ' = ') + raya; L.texto('traya', Math.min(X(raya), L.W - 4 - 3.7 * t.length), H + 15, t, RC.current, {'font-size': 12, 'font-weight': 700, class: 'halo'}); }
   }});
 }

@@ -217,7 +217,8 @@ function nuevos(ahora, antes) {               // posiciones de `ahora` que no es
 function cambios(hl, panel, v, antes, inf, dibujo) {
   if (dibujo.indices) {
     const a = Array.from(v), b = Array.from(antes);
-    if (panel.tipo === 'cola' || panel.tipo === 'prioridad' || inf.tipo === 'set') for (const i of nuevos(a, b)) pon(hl, 'updated', i);
+    const corto = Math.min(a.length, b.length), seguidas = a.length !== b.length && Array.from({length: corto}, (_, i) => i).some(i => !igual(a[i], b[i]));      // ha entrado o salido algo que no está al final
+    if (panel.tipo === 'cola' || panel.tipo === 'prioridad' || inf.tipo === 'set' || seguidas) for (const i of nuevos(a, b)) pon(hl, 'updated', i);
     else a.forEach((x, i) => { if (i >= b.length || !igual(x, b[i])) pon(hl, 'updated', i); });
   } else if (panel.tipo === 'mapa') { for (const [k, x] of Object.entries(v)) if (!(k in antes) || !igual(x, antes[k])) pon(hl, 'updated', k); }
   else if (panel.tipo === 'rejilla' && antes.length === v.length) v.forEach((f, r) => Array.from(f).forEach((x, c) => { if (!antes[r] || !igual(x, antes[r][c])) pon(hl, 'updated', [r, c]); }));

@@ -109,10 +109,13 @@ bool senala(std::string& o, const void* e, const std::type_info& t, bool dentro)
   const auto& v = vivas();
   destino = e;
   std::string cual;
-  for (const bool fin : {false, true})   // el final de una puede ser el principio de otra: primero, los elementos
-    for (size_t i = v.size(); i--;) if (v[i].donde && v[i].donde(cual, v[i].p, e, t, fin)) {
-      if (dentro) esc(o, v[i].nombre + (fin ? ".end()" : "[" + cual + "]"));
-      else { o += "{\"@\":["; esc(o, v[i].clave); o += ','; o += cual; o += "]}"; }
+  for (const Que que : {dentro ? VALOR : POS, FIN})      // el final de una puede ser el principio de otra: primero, los elementos
+    for (size_t i = v.size(); i--;) if (v[i].donde && v[i].donde(cual, v[i].p, e, t, que)) {
+      if (dentro) {
+        if (que == FIN) cual = "end()";
+        else if (cual.size() > 1 && strchr("[\"", cual[0])) cual = cual.substr(1, cual.size() - 2);      // un par, sin corchetes, y un texto, sin comillas
+        esc(o, "→ " + cual);
+      } else { o += "{\"@\":["; esc(o, v[i].clave); o += ','; o += cual; o += "]}"; }
       return true;
     }
   return false;

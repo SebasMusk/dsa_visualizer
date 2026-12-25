@@ -35,9 +35,10 @@ bool sin_iniciar(const void* p, size_t n, char clase);                // ¿sigue
 bool legible(const void* p, size_t n);
 void cola_repetida(std::string& o, const std::vector<size_t>& marcas, size_t base, size_t n);
 bool nodo(std::string& o, const void* p, size_t tam, size_t alinea, void (*fn)(std::string&, const void*), const char* clase);
-// ¿Es `e` la dirección de un elemento de `c`? Escribe cuál: su posición o, en un mapa, su clave. Con `fin`, si es el final.
-using Donde = bool (*)(std::string& o, const void* c, const void* e, const std::type_info& t, bool fin);
-bool senala(std::string& o, const void* e, const std::type_info& t, bool dentro);      // un iterador → {"@": ["v", 2]}, o "v[2]" dentro de otra cosa
+// ¿Es `e` la dirección de un elemento de `c`? Escribe cuál: su posición o, en un mapa, su clave. `que`: POS, FIN (¿es el final?) o VALOR (lo que hay en él).
+enum Que { POS, FIN, VALOR };
+using Donde = bool (*)(std::string& o, const void* c, const void* e, const std::type_info& t, Que que);
+bool senala(std::string& o, const void* e, const std::type_info& t, bool dentro);      // un iterador → {"@": ["v", 2]}; dentro de otra cosa, "→ 7": lo que hay ahí
 void registra(const std::string& nombre, const void* p, Escribe fn, const char* tipo, const char* clase, Donde donde);
 size_t cuantas();
 void quita_desde(size_t marca);
@@ -206,12 +207,13 @@ template <class T> bool dump(std::string& o, const T& x, int prof) {
   return false;
 }
 
-template <class T> bool donde(std::string& o, const void* c, const void* e, const std::type_info& t, bool fin) {
+template <class T> bool donde(std::string& o, const void* c, const void* e, const std::type_info& t, Que que) {
   const T& x = *static_cast<const T*>(c);
   auto b = std::begin(x); const auto f = std::end(x);
   if (t != typeid(limpio<decltype(*b)>)) return false;
-  if (fin) { if (std::addressof(*f) != e) return false; o += "null"; return true; }
+  if (que == FIN) { if (std::addressof(*f) != e) return false; o += "null"; return true; }
   for (int k = 0; b != f && k < CAP; ++b, ++k) if (std::addressof(*b) == e) {
+    if (que == VALOR) return dump(o, *b, 1);
     if constexpr (es_mapa<T>::value) { std::string s; if (!dump(s, b->first, 1)) return false; if (s[0] == '"') o += s; else esc(o, s); }
     else o += std::to_string(k);
     return true;

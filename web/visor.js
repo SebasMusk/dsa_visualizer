@@ -216,7 +216,7 @@ function expandir(t) {
     const nivel = p.nivel || 0, linea = p.linea || 0, previo = p.llamada && p.llamada.tipo === 'entra' ? -1 : previos[nivel] ?? -1;
     previos.length = nivel; previos[nivel] = i;
     // `aqui`: la línea de la que habla el paso, que es la que acaba de correr. `linea`: la siguiente. `previo`: el paso anterior de esta misma llamada.
-    return {i, linea, aqui: p.llamada ? linea : p.tras || linea, previo, py, nivel, salida: p.salida || 0, vars, nodos, vueltas: p.vueltas || [],
+    return {i, linea, aqui: p.llamada ? linea : p.tras || linea, previo, py, nivel, salida: p.salida || 0, vars, nodos, vueltas: p.vueltas || [], tipoDe: n => info(n).tipo,
             llamada: p.llamada || null, resalta: p.resalta || {}, extra: p.extra || null, tras: p.tras || 0,
             sinCambio: new Set([...p.vuelven || [], ...p.llamada && p.llamada.args || []]),      // se vuelven a ver, o acaban de nacer
             fin: !!p.fin, error: p.error || null};

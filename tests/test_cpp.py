@@ -134,6 +134,8 @@ class Cpp(unittest.TestCase):
         self.assertEqual([p.get("vuelven") for p in t["pasos"] if p.get("tras") == 9], [["c"]], "al meter el 4, c no se ha movido")
         self.assertEqual([p.get("quita") for p in t["pasos"] if p.get("tras") == 10], [["c"]])
         self.assertEqual(t["variables"]["it"]["tipo"], "iter")
+        t = trazar("cpp", H + 'int main(){\nlist<pair<int,string>> l;\nmap<int,list<pair<int,string>>::iterator> d;\nl.push_front({7,"b"});\nd[1]=l.begin();\nd[2]=l.end();\n}')
+        self.assertEqual([p["cambia"]["d"] for p in t["pasos"] if "d" in p.get("cambia", {})][-1], {"1": '→ 7,"b"', "2": "→ end()"})
 
     def test_memoria_liberada(self):
         t = trazar("cpp", H + "struct N{int v; N* n;};\nint main(){\n N* a=new N{1,nullptr};\n N* b=a;\n delete a;\n int k=0;\n k++;\n cout<<k; }")

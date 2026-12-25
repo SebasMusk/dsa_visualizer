@@ -8,6 +8,7 @@ const Cuentas = (() => {
 const PIEZA = /\s*(?:(\d+)[uUlL]*(?![\w.])|'(\\?.)'|"([^"]*)"|([A-Za-z_]\w*)|(\+\+|--|<<|>>|\/\/|->|[-+*\/%&|^~()[\].,]))/y;
 const MOLDES = new Set(['int', 'long', 'char', 'size_t', 'll', 'unsigned', 'short']);
 const FUNCIONES = {len: v => typeof v === 'string' || Array.isArray(v) ? v.length : undefined, ord: v => v, int: Math.trunc, abs: Math.abs, min: Math.min, max: Math.max};
+const METODOS = {size: v => v.length, length: v => v.length, front: v => v[0], back: v => v[v.length - 1], top: (v, tipo) => v[tipo === 'heap' ? 0 : v.length - 1]};      // un heap llega en el orden en que sale
 const FUERZA = {'|': 1, '^': 2, '&': 3, '<<': 4, '>>': 4, '+': 5, '-': 5, '*': 6, '/': 6, '//': 6, '%': 6};
 const enCorto = x => Math.abs(x) < 2 ** 31;                // con más bits, JavaScript no opera bien
 const CUENTA = {
@@ -87,8 +88,9 @@ function lee(texto) {
         if (!c || !c.id) throw SyntaxError(texto);
         if (hay('(')) {
           i++; pide(')');
-          if (c.id !== 'size' && c.id !== 'length') throw SyntaxError(texto);
-          f = (p, py) => { const v = g(p, py); return v && v.length; };
+          const quien = ruta, m = METODOS[c.id];
+          if (!m) throw SyntaxError(texto);
+          f = (p, py) => { const v = g(p, py); return v ? m(v, p.tipoDe && quien ? p.tipoDe(quien) : '') : undefined; };
         } else {
           const larga = ruta && ruta + '.' + c.id;
           f = (p, py) => larga && larga in p.vars ? p.vars[larga] : campo(g(p, py), c.id, p);

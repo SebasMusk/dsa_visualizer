@@ -36,8 +36,8 @@ function pintaCeldas(L, v, ctx, o = {}) {
     L.rect('r' + i, x, y + 17, m.cw - 4, 38, fondo, actual ? {stroke: RC.frontier, 'stroke-width': 3} : {});
     L.texto('i' + i, x + m.cw / 2 - 2, y + 12, cab, color, {'font-size': 11});
     L.texto('v' + i, x + m.cw / 2 - 2, y + 41, celda(val), tinta(fondo), {'font-size': 13, 'font-weight': 700});
-    const e = etiqueta(hl, k);
-    if (e) L.texto('e' + i, x + m.cw / 2 - 2, y + 69, corta(e, sitioRotulo(i, m.cw, f * m.porFila, Math.min(m.n, (f + 1) * m.porFila), q => etiqueta(hl, claves ? claves[q] : q))), RC.frontier, {'font-size': 12, 'font-weight': 700});
+    const e = etiqueta(hl, k), t = e && corta(e, sitioRotulo(i, m.cw, f * m.porFila, Math.min(m.n, (f + 1) * m.porFila), q => etiqueta(hl, claves ? claves[q] : q))), medio = 3.7 * t.length + 2;
+    if (e) L.texto('e' + i, Math.max(medio, Math.min(L.W - medio, x + m.cw / 2 - 2)), y + 69, t, RC.frontier, {'font-size': 12, 'font-weight': 700});
   }
   if (v.length > MAX) L.texto('mas', L.W / 2, L.H - 4, 'y ' + (v.length - MAX) + ' más', GRIS, {'font-size': 11});
 }

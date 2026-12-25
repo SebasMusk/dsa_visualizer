@@ -100,6 +100,14 @@ class Casillas(unittest.TestCase):
         self.assertEqual(self.marcas("python", "a = [4, 4, 4]\ns = 0\nfor x, y in zip(a, a[1:]):\n    s += x * y\n", "s +=", "a", vez=0), ([0, 1], [], {"0": "x", "1": "y"}))
 
     @unittest.skipIf(falta(), "no hay compilador de C++")
+    def test_lo_de_arriba_de_una_pila(self):
+        """a[pila.back()], d[q.front()], g[pq.top().second]: el índice sale de otra estructura."""
+        c = H + "int main() {\nvector<int> a = {7, 5, 9}, pila = {0, 2};\nqueue<int> q;\nq.push(1);\nq.push(2);\npriority_queue<pair<int, int>> pq;\npq.push({3, 0});\npq.push({8, 1});\nstack<int> s;\ns.push(1);\ns.push(0);\n%s\n}\n"
+        for i, k in (("pila.back()", 2), ("q.front()", 1), ("pq.top().second", 1), ("s.top()", 0)):
+            with self.subTest(i):
+                self.assertEqual(self.marcas("cpp", c % f"a[{i}] = 1;", f"a[{i}]", "a"), ([k], [], {str(k): i}))
+
+    @unittest.skipIf(falta(), "no hay compilador de C++")
     def test_iteradores(self):
         c = H + "int main() {\nvector<int> v = {2, 5, 9};\nauto it = lower_bound(v.begin(), v.end(), 6);\nmap<string, int> m = {{\"a\", 1}, {\"b\", 2}};\nauto q = m.find(\"b\");\nint x = *it + q->second;\n}\n"
         self.assertEqual(self.marcas("cpp", c, "int x", "v"), ([2], [], {"2": "it"}))
