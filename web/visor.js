@@ -112,7 +112,15 @@ class Lienzo {
   red(nodos, aristas) {
     const cA = this.capa('capa-a'), cT = this.capa('capa-t'), cN = this.capa('capa-n');
     const por = new Map(nodos.map(n => [n.id, n])), desde = new Map(), rotulada = new Set(aristas.filter(e => e.texto && !e.curva).map(e => e.b)), rotulos = [];
-    const ladoDe = n => n.sitio === 'i' ? -1 : n.sitio === 'd' || n.lado && rotulada.has(n.id) ? 1 : 0;      // encima ya está la letra de la arista
+    // Si encima ya está la letra de la arista, el nombre va al lado: a la derecha o, si no cabe, a la izquierda. [lado, desde dónde, letras que caben]
+    const ladoDe = n => {
+      if (n.sitio === 'i' || n.sitio === 'd') return [n.sitio === 'i' ? -1 : 1, 0, Infinity];
+      if (!n.lado || !n.etiqueta || !rotulada.has(n.id)) return [0, 0, Infinity];
+      const nota = n.nota ? 7.4 * String(n.nota).length + 5 : 0, cerca = nodos.filter(q => q !== n && Math.abs(q.y - n.y) < (q.r || q.h / 2) + 8);
+      const caben = s => Math.floor((Math.min(s > 0 ? this.W - n.x : n.x, ...cerca.filter(q => (q.x - n.x) * s > 0).map(q => Math.abs(q.x - n.x) - (q.r || q.w / 2) - 3)) - n.r - 6 - (s > 0 ? nota : 0)) / 7.4);
+      const d = caben(1), i = caben(-1), s = d >= String(n.etiqueta).length || d >= i ? 1 : -1;
+      return [s, s > 0 ? nota : 0, Math.max(2, s > 0 ? d : i)];
+    };
     // Un nombre va encima de su nodo. Si pisa al del nodo de al lado, debajo; y si tampoco, una línea más arriba.
     const alturaDe = n => {
       const alto = n.w ? n.h / 2 : n.r, ancho = String(n.etiqueta).length * 3.7 + 3, sitios = [-alto - 6, alto + 15, -alto - 20];
@@ -134,8 +142,8 @@ class Lienzo {
         const tam = i ? 11 : n.w ? 13 : Math.max(9, Math.min(13, 2.1 * n.r / Math.max(1.6, String(t).length * 0.62)));
         this.pon('text', id + 't' + i, {x: 0, y: (i - (filas.length - 1) / 2) * 14 + 4.5, 'text-anchor': 'middle', 'font-size': tam, fill: color, 'font-weight': i ? 400 : 700}, t, g);
       });
-      const lado = ladoDe(n);
-      if (n.etiqueta) this.pon('text', id + 'e', {x: lado * ((n.w ? n.w / 2 : n.r) + 5), y: lado ? 4 : alturaDe(n), 'text-anchor': lado ? lado > 0 ? 'start' : 'end' : 'middle', 'font-size': 12, fill: RC.frontier, 'font-weight': 700, class: 'halo'}, n.etiqueta, g);
+      const [lado, mas, caben] = ladoDe(n);
+      if (n.etiqueta) this.pon('text', id + 'e', {x: lado * ((n.w ? n.w / 2 : n.r) + 5 + mas), y: lado ? 4 : alturaDe(n), 'text-anchor': lado ? lado > 0 ? 'start' : 'end' : 'middle', 'font-size': 12, fill: RC.frontier, 'font-weight': 700, class: 'halo'}, corta(String(n.etiqueta), caben), g);
       if (n.nota) this.pon('text', id + 'q', {x: (n.w ? n.w / 2 : n.r) + 5, y: 4, 'font-size': 12, fill: '#b9b9b9', class: 'halo'}, n.nota, g);
     }
     aristas = aristas.filter(e => por.has(e.a) && por.has(e.b));

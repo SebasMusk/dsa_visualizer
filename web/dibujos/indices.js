@@ -12,13 +12,15 @@ Visor.dibujo({id: 'fenwick', nombre: 'Fenwick (BIT)', entero: true, indices: tru
   niveles: (v, base) => 1 + Math.max(...v.map((_, i) => i < base ? 0 : Math.round(Math.log2(tramo(i, base)[1] - tramo(i, base)[0] + 1)))),
   alto(v, W, inf) { return this.niveles(v, inf.base === 0 ? 0 : 1) * 30 + 42; },
   pinta(L, v, {hl, info}) {
-    const base = info.base === 0 ? 0 : 1, n = v.length - base, cw = Math.min(64, (L.W - 12) / n), x0 = (L.W - cw * n) / 2, N = this.niveles(v, base);
+    info.celda = Math.max(info.celda || 64, Math.min(100, 8 * Math.max(...v.map(x => texto(x).length)) + 12));      // con números largos, más anchas
+    const base = info.base === 0 ? 0 : 1, n = v.length - base, cw = Math.min(info.celda, (L.W - 12) / n), x0 = (L.W - cw * n) / 2, N = this.niveles(v, base);
     for (let i = base; i < v.length; i++) {
       const [a, b] = tramo(i, base), niv = Math.round(Math.log2(b - a + 1)), x = x0 + (a - base) * cw, w = (b - a + 1) * cw, y = 6 + (N - 1 - niv) * 30 + 10;
       const f = fondo(hl, i, CELDA), e = etiqueta(hl, i);
       L.linea('g' + i, x + w - cw / 2, y + 22, x + w - cw / 2, 6 + N * 30 + 10, '#333350', {'stroke-width': 1});
       L.rect('r' + i, x + 1, y, w - 3, 24, f, marco(hl, i));
-      if (cw >= 13) L.texto('v' + i, x + w - cw / 2 - .5, y + 16.5, corta(texto(v[i]), Math.max(1, Math.floor((w - 4) / 8))), tinta(f), {'font-weight': 700, 'font-size': 12, 'text-anchor': 'middle'});
+      const t = corta(texto(v[i]), Math.max(1, Math.floor((w - 4) / 8)));
+      if (cw >= 13) L.texto('v' + i, Math.min(x + w - cw / 2, x + w - 5 - 3.7 * t.length) - .5, y + 16.5, t, tinta(f), {'font-weight': 700, 'font-size': 12, 'text-anchor': 'middle'});
       if (cw >= 15 || i % 5 === 0) L.texto('i' + i, x + w - cw / 2, 6 + N * 30 + 23, e ? e + '=' + i : i, e ? RC.frontier : GRIS, {'font-size': e ? 12 : 11, 'font-weight': e ? 700 : 400});
     }
   }});

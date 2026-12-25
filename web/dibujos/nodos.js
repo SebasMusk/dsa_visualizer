@@ -206,7 +206,10 @@ function esquiva(A, B, otros, r, lado, desde = 0) {
   }
   return desde * lado;
 }
-const encajaTrie = (t, W) => Colocar.encajar(t.bloques || [t.bloque], W, t.automata ? {dx: 78, dy: 70, r: 14, arriba: 46, abajo: 38} : {dx: 44, dy: 56, r: 14});
+const encajaTrie = (t, W) => {
+  if (t.automata) return Colocar.encajar([t.bloque], W, {dx: 78, dy: 70, r: 14, arriba: 46, abajo: 38});
+  for (const dx of [76, 58, 44]) { const E = Colocar.encajar(t.bloques, W, {dx, dy: 56, r: 14}); if (E.f === 1 || dx === 44) return E; }      // si hay sitio, separados: así caben los nombres
+};
 Visor.dibujo({id: 'trie', nombre: 'Trie', entero: true, indices: true,
   alCargar() { familias = new Map(); automatas = new Map(); },
   vale: v => Array.isArray(v) && v.length > 0 && (v.every(f => Array.isArray(f) && f.length === v[0].length && f.length >= 2 && f.every(Number.isInteger)) ||
