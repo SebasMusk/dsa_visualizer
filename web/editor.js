@@ -92,7 +92,7 @@ async function lanza(vivo) {
 }
 function recibe(r, vivo, suyas) {            // `suyas`: las líneas del programa que se mandó
   lineaMal = marca(0, 'linea-mal', lineaMal); $('entrada').classList.remove('pide');
-  const viejo = si => { for (const e of [$('right'), cm.getWrapperElement()]) e.classList.toggle('viejo', si); };
+  const viejo = si => $('app').classList.toggle('viejo', si);                  // lo que se ve es de la última versión que corrió
   if (r.fallo) { viejo(true); return di(r.fallo, 'mal'); }
   if (r.falta) { viejo(true); $('entrada').classList.add('pide'); return di(r.falta, 'ojo'); }      // una clase de LeetCode sin nada que darle
   if (r.no_compila) {
@@ -317,7 +317,7 @@ function abreFicha(f) {
   ajeno = f.autor === 'ejemplo' ? null : f.autor;                              // el código de otra persona no se ejecuta solo
   if (!ajeno) return lanza(false);
   di('Sin ejecutar');
-  $('right').classList.remove('viejo');
+  $('app').classList.remove('viejo');
   $('right').innerHTML = '<div class="aviso"><h2>Este código es de ' + esc(ajeno) + '</h2><p>Se va a ejecutar en tu ordenador, con tus permisos. Léelo antes y, si te convence, adelante.</p><button type="button" class="b fuerte">Ejecutar</button></div>';
   $('right').querySelector('button').onclick = ejecuta;
 }
