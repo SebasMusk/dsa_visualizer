@@ -662,7 +662,7 @@ def _grafos(p: _Programa) -> None:
             continue
         partes = {n: {s.acceso.bucle} for s in p.sobre[clave] if s.que == "recorre" and s.acceso.indices for n in s.nombres}      # (l, id) de una consulta
         # for ((b, k) : consultas[i]) res[k] = pre[b] - pre[i]: lo que hay son consultas, con su número
-        resuelve = {n for n, r in partes.items() if any(s.que == "asigna" and s.acceso and s.acceso.indices == [n] and _pisan([s.acceso.bucle], r) for s in p.sucesos)}
+        resuelve = {n for n, r in partes.items() if n not in eligen[clave] and any(s.que == "asigna" and s.acceso and s.acceso.indices == [n] and _pisan([s.acceso.bucle], r) for s in p.sucesos)}
         for otra, w in p.usos.items():
             suyos = {n for n in set(w.indices) & rec if otra != clave and _pisan(w.indices[n], u.recorre[n])}
             if suyos:
