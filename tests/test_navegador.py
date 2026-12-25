@@ -238,6 +238,49 @@ class Navegador(unittest.TestCase):
         self.assertEqual(q.title(), titulos[2])
         self.assertEqual(self.errores, [])
 
+    def test_preguntame(self):
+        """La animación se para, se contesta, y al final dice cuántas se han acertado. Moverse a mano quita la pregunta."""
+        self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])
+        p = self.pagina(self.sirve(app.servidor(18920)))
+        p.click("#l-python")
+        self.escribe(p, "a = [4, 9, 2, 7]\nmejor = 0\nfor x in a:\n    if x > mejor:\n        mejor = x + 1\nprint(mejor)\n")
+        self.espera(p, "#outtext", "10")
+        p.select_option("#speed", "4")
+        p.click("#bpregunta")
+        p.wait_for_selector("#badge.duda")
+        self.assertIn("¿Cuánto va a valer mejor?mejor = x + 1", p.text_content("#badge"))
+        self.assertFalse(p.is_visible("#bvalores"))          # arriba, solo la pregunta
+        self.assertTrue(p.evaluate("document.querySelector('.linea-paso pre.CodeMirror-line').textContent").strip().startswith("mejor = x + 1"))
+        p.keyboard.type("5")
+        p.keyboard.press("Enter")
+        self.assertIn("✓ 5", p.text_content("#badge.bien"))
+        self.assertIn("mejor = 4 + 1", p.text_content("#badge .lupa"))
+        p.keyboard.press("Enter")                            # «Seguir»
+        p.wait_for_selector("#badge.duda >> text=¿Se cumple?")                                     # la primera vez que corrió el if solo se enseñó
+        p.press("body", "ArrowLeft")                         # se va a otro paso: ya no hay pregunta
+        self.assertEqual(p.locator("#badge.duda").count(), 0)
+        p.press("body", "ArrowRight")
+        p.press("body", "ArrowRight")
+        p.press("body", "s")
+        self.assertIn("✓ Sí se cumple", p.text_content("#badge.bien"))
+        p.press("body", "ArrowRight")
+        p.press("body", "ArrowRight")
+        p.click("#badge.duda >> text=Sí")
+        self.assertIn("✗ No se cumple", p.text_content("#badge.fallo"))
+        p.press("body", "ArrowRight")
+        p.click("#badge.duda >> text=No lo sé")
+        self.assertIn("No se cumple", p.text_content("#badge.dicho"))
+        p.keyboard.press("Enter")
+        self.espera(p, "#badge", "Has acertado 2 de 4")
+        p.click("#bpregunta")                                # se apaga, y todo vuelve a su sitio
+        self.assertEqual((p.get_attribute("#bpregunta", "aria-pressed"), p.is_visible("#bvalores"), p.text_content("#badge")), ("false", True, "Fin del programa"))
+
+        self.escribe(p, "print('hola')\n")
+        self.espera(p, "#outtext", "hola")
+        p.click("#bpregunta")
+        self.assertIn("no hay cuentas ni decisiones", p.text_content("#badge"))
+        self.assertEqual(self.errores, [])
+
     def test_recuerda_los_dibujos(self):
         """Un dibujo cambiado a mano vale también para la próxima vez que esa variable se use igual."""
         self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])

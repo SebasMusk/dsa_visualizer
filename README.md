@@ -9,7 +9,9 @@ de Sevilla (CAUS).
 
 - **En vivo.** El dibujo se actualiza cuando dejas de escribir, aunque el programa esté a medias.
 - **Las cuentas, con sus números.** Debajo de `dp[i][j] = max(dp[i-1][j], dp[i-1][j-p] + v)` pone
-  `dp[3][6] = max(5, 0 + 8) → 8`; y junto a cada `if`, con qué valores ha decidido.
+  `dp[3][6] = max(5, 0 + 8) → 8`; y junto a cada `if` y cada `while`, con qué valores ha decidido.
+- **Te pregunta.** Con «Pregúntame», la animación se para antes de las líneas que importan y dices tú
+  cuánto va a valer `dp[i][j]`, si se cumple un `if` o qué sale de la cola. También con tu código.
 - **Tu código, tal cual.** Con tu plantilla, tus macros y tus nombres. No hay que añadir nada.
 - **Los errores, explicados.** «v[i+1]: i+1 vale 5, y v tiene 5». Índices, desbordamientos,
   punteros nulos o variables sin inicializar, en su línea y en castellano.

@@ -213,7 +213,7 @@ const dibujo = d => { DIBUJOS.set(d.id, d); };
 
 // ── Estado ────────────────────────────────────────────────────────────────────
 let T = null, PASOS = [], cur = 0, INFO = {}, ELEGIDAS = {}, RANGO = null, HAY_LLAMADAS = false, HAY_PANELES = false;
-let N = 0, FILAS_LLAMADAS = 0, AVISOS = {}, tocando = false, reloj = null, velocidad = 1;
+let N = 0, FILAS_LLAMADAS = 0, AVISOS = {}, tocando = false, reloj = null, velocidad = 1, SEGUIA = false, LEIDO = 0;
 
 /** «por(a, b)» → «por(a=r, b=base)», si es lo que se le ha dado. En Python, también en lugar de «a=list[2]». */
 const conNombres = (texto, son) => Object.entries(son || {}).reduce((t, [n, v]) => t.replace(new RegExp('([(,] ?)' + n + '(?:=(?:list|dict|set|deque)\\[\\d+\\])?(?=[,)])'), (_, a) => a + n + '=' + v), texto);
@@ -755,10 +755,10 @@ function conCuentas(delante, linea, l) {
 }
 function pintaRotulo(p) {
   const b = $('badge');
-  if (!b) return;
+  if (!b || OCUPADO) return;                 // ahí se está preguntando algo
   b.className = p.fin ? p.error ? 'berr' : 'bfin' : '';
   const paso = 'Paso ' + (p.i + 1);
-  b.innerHTML = p.fin ? '<div>' + esc('Fin del programa' + (p.error ? ': ' + p.error : '')) + '</div>'
+  b.innerHTML = p.fin ? '<div>' + esc('Fin del programa' + (p.error ? ': ' + p.error : '') + (EXAMEN && EXAMEN.total ? '. Has acertado ' + EXAMEN.bien + ' de ' + EXAMEN.total : '')) + '</div>'
     : p.llamada ? '<div>' + esc(paso + (p.llamada.tipo === 'sale' ? ' ↩ ' : ' → llamada ') + p.llamada.texto) + '</div>'
     : conCuentas(paso + ' → ', p.aqui, intenta(() => lupa(p)));
 }
@@ -798,19 +798,29 @@ function todos(i, W) {
 }
 function ir(i, animado) {
   if (!PASOS.length) return;
+  const estaba = cur;
   cur = Math.max(0, Math.min(PASOS.length - 1, i));
+  if (cur !== estaba) { DUDA = null; OCUPADO = false; }
+  $('app').classList.toggle('examen', !!EXAMEN); $('app').classList.toggle('dudando', !!DUDA);
   ANIMAR = !!animado && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const p = PASOS[cur], prev = cur ? PASOS[cur - 1] : null, lista = todos(cur, $('right').clientWidth);
-  for (const pinta of [() => pintaRotulo(p), () => pintaSalida(p, prev), () => marcaLinea(p), () => pintaVariables(p, prev), () => pintaPaneles(p, prev, lista), () => pintaValores(p)]) intenta(pinta);
+  const p = PASOS[cur], prev = cur ? PASOS[cur - 1] : null, lista = todos(cur, $('right').clientWidth), mirada = DUDA ? {...p, aqui: DUDA.linea, linea: DUDA.linea, fin: false} : p;
+  for (const pinta of [() => pintaRotulo(p), () => pintaSalida(p, prev), () => marcaLinea(mirada), () => pintaVariables(p, prev), () => pintaPaneles(p, prev, lista), () => pintaValores(p)]) intenta(pinta);
   const s = $('slider');
   if (s) { s.max = PASOS.length - 1; s.value = cur; $('counter').textContent = (cur + 1) + ' / ' + PASOS.length; $('bout').disabled = p.nivel === 0; }
   ANIMAR = false;
-  if (AVISOS.alPintar) AVISOS.alPintar(p, cur, PASOS.length);
+  if (AVISOS.alPintar) AVISOS.alPintar(mirada, cur, PASOS.length);
 }
-function para() { tocando = false; clearInterval(reloj); reloj = null; if ($('bplay')) $('bplay').textContent = '▶'; }
+/** Un paso adelante. Si antes hay algo que preguntar, se queda donde está y lo pregunta; y si ya lo estaba preguntando, sigue sin respuesta. */
+function avanza() {
+  const q = EXAMEN && !DUDA && !(cur >= PASOS.length - 1) && EXAMEN.antesDe(cur + 1);
+  if (q) return pregunta(q);
+  if (DUDA) EXAMEN.pasa(DUDA);
+  ir(cur + 1, true);
+}
+function para() { tocando = false; clearTimeout(reloj); reloj = null; if ($('bplay')) $('bplay').textContent = '▶'; }
 function toca() {
-  tocando = true; $('bplay').textContent = '⏸'; clearInterval(reloj);
-  reloj = setInterval(() => { if (cur >= PASOS.length - 1) para(); else ir(cur + 1, true); }, 600 / velocidad);
+  const espera = () => { reloj = setTimeout(() => { if (cur >= PASOS.length - 1) return para(); avanza(); if (tocando) espera(); }, (cur < LEIDO ? 150 : 600) / velocidad); };
+  tocando = true; $('bplay').textContent = '⏸'; clearTimeout(reloj); espera();
 }
 function sobre() { para(); const d = PASOS[cur].nivel; let j = cur + 1; while (j < PASOS.length - 1 && PASOS[j].nivel > d) j++; ir(j, true); }
 function fuera() { para(); const d = PASOS[cur].nivel; if (!d) return; let j = cur + 1; while (j < PASOS.length - 1 && PASOS[j].nivel >= d) j++; ir(j, true); }
@@ -821,11 +831,55 @@ function ocultaCodigo() {
   ir(cur);
 }
 
+// ── Pregúntame ────────────────────────────────────────────────────────────────
+// La animación se para antes de una línea y hay que decir qué va a pasar. Qué se pregunta lo decide preguntas.js; se pregunta donde va el rótulo.
+let EXAMEN = null, DUDA = null, OCUPADO = false;                            // OCUPADO: en el rótulo hay una pregunta, o lo que se ha contestado
+const examen = () => Preguntas.examen({pasos: T.pasos, estados: PASOS, codigo: T.codigo, py: T.lenguaje !== 'cpp', bits: n => !!info(n).bits,
+  mira: (p, l, si) => intenta(() => miraLinea(p, l, si)), ve: (p, n) => { const [antes, alias] = alCorrer(p) || []; return !!antes && Cuentas.busca(antes.vars, alias(n)) !== undefined; }});
+function preguntame() {
+  const b = $('bpregunta');
+  para(); DUDA = null; OCUPADO = false;
+  if (EXAMEN) EXAMEN = null;
+  else {
+    EXAMEN = examen();
+    const i = EXAMEN.primero();
+    if (i < 0) EXAMEN = null;
+    else if (cur >= PASOS.length - 1 || cur < i - 2) ir(Math.max(0, i - 2));
+    if (i < 0) { ocupa('', '<div>En este programa no hay cuentas ni decisiones por las que preguntar</div>'); return; }
+  }
+  b.setAttribute('aria-pressed', String(!!EXAMEN));
+  ir(cur);
+  if (EXAMEN) toca();
+}
+function ocupa(clase, html) { const b = $('badge'); OCUPADO = true; b.className = clase; b.innerHTML = html; return b; }
+function pregunta(q) {
+  const numeros = q.vale.every(v => typeof v === 'number'), si = typeof q.vale[0] === 'boolean', opciones = q.tipo === 'si' ? ['Sí', 'No'] : T.lenguaje === 'cpp' ? ['true', 'false'] : ['True', 'False'];
+  const dice = {si: '¿Se cumple?', vale: (numeros ? '¿Cuánto va' : '¿Qué va') + (q.vale.length > 1 ? 'n' : '') + ' a valer ' + q.que + '?', saca: '¿Qué sale de ' + q.que + '?', devuelve: '¿Qué va a devolver ' + q.que + '?'}[q.tipo];
+  SEGUIA = tocando; para(); DUDA = q;
+  const b = ocupa('duda', '<div class="dtexto"><div>' + esc(dice) + '</div><div class="dlinea">' + esc((T.codigo[q.linea - 1] || '').trim()) + '</div></div><form>' +
+    (si ? opciones.map((t, k) => '<button type="button" value="' + (k ? 'no' : 'si') + '">' + t + '</button>').join('') : '<input autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="' + esc(dice) + '"><button>Comprobar</button>') + '<button type="button" value="nose">No lo sé</button></form>');
+  ir(cur);
+  const f = b.querySelector('form'), caja = f.querySelector('input');
+  f.onsubmit = e => { e.preventDefault(); if (caja && caja.value.trim()) contesta(caja.value); };
+  f.onclick = e => { const v = e.target.value; if (e.target.type === 'button') contesta(v === 'nose' ? '' : v === 'si'); };
+  (caja || f.querySelector('button')).focus({preventScroll: true});
+}
+function contesta(r) {
+  const q = DUDA, bien = EXAMEN.contesta(q, r), si = q.tipo === 'si', sigue = SEGUIA;
+  const era = q.vale.map(v => si ? v ? 'Sí se cumple' : 'No se cumple' : typeof v === 'string' ? "'" + v + "'" : valorSuelto(v) + (q.bits ? ' (' + v.toString(2) + '₂)' : '')).join(', ');
+  ir(cur + 1, true);
+  const p = PASOS[cur], l = q.tipo === 'saca' || q.tipo === 'devuelve' ? null : intenta(() => miraLinea(p, q.linea, si ? q.vale[0] : ((T.pasos[cur].si || []).find(x => x[0] === q.linea) || [])[1]));
+  const b = ocupa(bien ? 'bien' : r === '' ? 'dicho' : 'fallo', '<div class="dtexto">' + conCuentas((bien ? '✓ ' : r === '' ? '' : '✗ ') + (bien || si ? '' : 'Era ') + era + '   ', q.linea, l) + '</div><button type="button">Seguir</button>').querySelector('button');
+  b.onclick = () => { if (p.fin) { OCUPADO = false; ir(cur); } else if (sigue) toca(); else { para(); avanza(); } };
+  b.focus({preventScroll: true});
+}
+
 /** Conecta los controles de la página. `avisos`: {alPintar(paso,i,total), alElegir(variable,vista), vacio}. */
 function montar(avisos) {
   AVISOS = avisos || {};
   $('bprev').onclick = () => { para(); ir(cur - 1, true); };
-  $('bnext').onclick = () => { para(); ir(cur + 1, true); };
+  $('bnext').onclick = () => { para(); avanza(); };
+  $('bpregunta').onclick = preguntame;
   $('bplay').onclick = () => { if (tocando) return para(); if (cur >= PASOS.length - 1) ir(0); toca(); };
   $('bover').onclick = sobre; $('bout').onclick = fuera;
   $('slider').oninput = e => { para(); ir(+e.target.value); };
@@ -839,7 +893,8 @@ function montar(avisos) {
   }
   document.addEventListener('keydown', e => {
     if (e.target.closest && e.target.closest('input,textarea,select,dialog,.CodeMirror')) return;
-    if (e.key === 'ArrowRight') { e.preventDefault(); if (e.shiftKey) sobre(); else { para(); ir(cur + 1, true); } }
+    if (DUDA && typeof DUDA.vale[0] === 'boolean' && /^[svtnf]$/i.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); return contesta(/[svt]/i.test(e.key)); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); if (e.shiftKey) sobre(); else { para(); avanza(); } }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); para(); ir(cur - 1, true); }
   });
   let espera;
@@ -851,11 +906,19 @@ function prepara(traza, elegidas) {
   N = Math.max(0, ...PASOS.flatMap(p => [p.vars.n, p.vars.N]).filter(esEntero));      // int g[100]: cuánto se usa de verdad
   for (const d of DIBUJOS.values()) if (d.alCargar) d.alCargar(PASOS);
 }
+/** Hasta qué paso se está leyendo la entrada: al reproducir, eso pasa deprisa. Si se va leyendo mientras se calcula, 0. */
+function lectura() {
+  const lee = T.codigo.map(l => /\b(?:cin|scanf|getline|getchar|input|read\w*|stdin)\b/.test(l));
+  let i = PASOS.length - 1;
+  while (i > 0 && !lee[PASOS[i].tras - 1]) i--;
+  return i < .6 * PASOS.length ? i : 0;
+}
 /** Lo que solo se sabe mirando la traza entera: si hay una búsqueda binaria, recursión o un bucle de números sueltos. */
 function mira() {
   const nada = () => null;                  // si algo de esto falla, se sigue sin ello
   HAY_LLAMADAS = PASOS.some(p => p.llamada);
   if (HAY_LLAMADAS) intenta(nombraNodos, nada);
+  LEIDO = lectura();
   RANGO = intenta(configuraRango, nada); ARBOL = HAY_LLAMADAS ? intenta(arbolDeLlamadas, nada) : null;
   HAY_PANELES = PASOS.some(p => paneles(p).length); TABLA = HAY_PANELES || ARBOL ? null : intenta(tablaDeVueltas, nada);
   const hondo = Math.max(0, ...PASOS.map(p => p.nivel));
@@ -864,6 +927,7 @@ function mira() {
 /** Carga una traza. `donde`: 'inicio' (por defecto), 'final' o un número de paso. */
 function cargar(traza, donde, elegidas) {
   para();
+  EXAMEN = DUDA = null; OCUPADO = false; $('bpregunta').setAttribute('aria-pressed', 'false');
   prepara(traza, elegidas);
   mira();
   pintaCodigo();
@@ -936,7 +1000,7 @@ function miniatura(traza, svg, W) {
 }
 
 return {dibujo, montar, prepara, mira, cargar, ir, vistas, opciones, pista, miniatura, parar: para, colorea, examina, valores, modoValores, pasoEn,
-        lupa: p => { const l = lupa(p); return l && [Lupa.escribe(l.trozos, 0, String, String), l.fin]; }, decision,
+        examen, lupa: p => { const l = lupa(p); return l && [Lupa.escribe(l.trozos, 0, String, String), l.fin]; }, decision,
         elegidas: () => ({...ELEGIDAS}), cargarElegidas: e => { ELEGIDAS = {...e}; ir(cur); }, paso: () => cur, pasos: () => PASOS, dibujos: () => [...DIBUJOS.values()],
         util: {RC, BASE, CELDA, GRIS, ARISTA, esEntero, esSimple, igual, esc, corta, listaDeEnteros, tinta, texto, papel, tienePapel, etiqueta, esPonderada, evalua, activos, justoAntes, rotulador, sitioRotulo}};
 })();

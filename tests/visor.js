@@ -8,6 +8,7 @@ const lee = f => new vm.Script(fs.readFileSync(f, 'utf8'), {filename: f}).runInC
 lee(path.join(WEB, 'colocar.js'));
 lee(path.join(WEB, 'cuentas.js'));
 lee(path.join(WEB, 'lupa.js'));
+lee(path.join(WEB, 'preguntas.js'));
 lee(path.join(WEB, 'valores.js'));
 lee(path.join(WEB, 'visor.js'));
 lee(path.join(WEB, 'marcas.js'));
@@ -73,6 +74,17 @@ for (const [nombre, traza] of process.argv[2] === '--dibujos' ? [] : Object.entr
   r.vistas = Visor.vistas();
   r.pista = Visor.pista();
   r.valores = Visor.valores(pasos.length - 1, 200);
+  if (traza.contesta) {                       // lo que se pregunta si se va contestando así: 'bien' o 'mal'
+    const E = Visor.examen();
+    r.examen = [];
+    for (let i = 1; i < pasos.length; i++) {
+      const q = E.antesDe(i);
+      if (!q) continue;
+      const dice = traza.contesta === 'mal' ? '' : typeof q.vale[0] === 'boolean' ? q.vale[0] : q.vale.join(' ');
+      r.examen.push([traza.codigo[q.linea - 1].trim(), q.tipo, q.que || '', q.vale.map(String).join(' ')]);
+      if (E.contesta(q, dice) !== (traza.contesta === 'bien')) r.mal.push('No se da por ' + traza.contesta + ' ' + dice + ' en ' + JSON.stringify(q));
+    }
+  }
   if (traza.lupa) {
     r.lupa = pasos.map(p => [p.tras, Visor.lupa(p)]).filter(x => x[1]);
     r.decide = traza.pasos.flatMap((q, i) => (q.si || []).map(([l, si]) => [l, Visor.decision(l, i), si ? '✓' : '✗']));
