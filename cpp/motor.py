@@ -224,6 +224,7 @@ class Motor:
         self.falta = ""
         self.ultimo: Optional[Path] = None               # el último programa compilado, y su código si no hubo que arreglarle nada (ver arreglos.py)
         self.de = ""
+        self.rapido = ""                                 # el último compilado sin sondas, para ver cuánto tarda
         # En Linux, lld enlaza en la mitad de tiempo; si no está, se usa el enlazador normal.
         self.enlaza = ["-fuse-ld=lld"] if self.con.es_clang and sys.platform != "darwin" and shutil.which("ld.lld") else []
 
@@ -317,6 +318,34 @@ class Motor:
         if self.inst_leetcode is None:
             self.inst_leetcode = Instrumentador(self.std, self.extra, self.dir, ["-include", str(delante)])
         return self.inst_leetcode, f'#include "{AQUI / "leetcode.hpp"}"\n' + leetcode.previo_cpp(codigo, sondas=True)
+
+    def mide(self, codigo: str, entrada: str, limite: float) -> Dict[str, Any]:
+        """Lo que tarda de verdad, sin sondas y con -O2: {"ms": lo que ha trabajado el procesador, "error"}."""
+        src, exe = self.dir / "rapido.cpp", self.dir / "rapido"
+        with self.cerrojo:
+            entero, clase = codigo, leetcode.de_cpp(codigo, entrada)
+            if clase:
+                inst, previo = self._de_leetcode(codigo)
+                self._analiza(codigo, False, inst, previo)
+                juez, self.falta = leetcode.juez_cpp(codigo, clase, inst.firmas(clase), entrada)
+                entero = f'#include "{AQUI / "leetcode.hpp"}"\nnamespace __viz {{ struct vz_frame {{ vz_frame(const char*) {{}} }}; }}\n{leetcode.previo_cpp(codigo)}#line 1 "rapido.cpp"\n{codigo}{juez}'
+            if entero != self.rapido:
+                self.rapido = ""
+                src.write_text(entero, encoding="utf-8")
+                opciones = [x for x in self.extra if "HARDENING" not in x]
+                r = subprocess.run([self.cxx, "-O2", "-w", f"-std={self.std}", *opciones, str(src), *self.enlaza, "-o", str(exe)], capture_output=True, text=True, cwd=self.dir, env={**os.environ, "LC_ALL": "C"})
+                if r.returncode:
+                    raise primer_error(r.stderr.replace("rapido.cpp", "main.cpp")) or ErrorDeCompilacion(0, r.stderr.strip()[-200:] or "el compilador no puede con él")
+                self.rapido = entero
+            antes = resource.getrusage(resource.RUSAGE_CHILDREN)
+            try:
+                p = subprocess.run([str(exe)], input=entrada.encode(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=self.dir, timeout=limite)
+            except subprocess.TimeoutExpired:
+                return {"ms": None, "error": {"tipo": "timeout", "mensaje": f"Tarda más de {limite:g} segundos.", "linea": 0}}
+            ahora = resource.getrusage(resource.RUSAGE_CHILDREN)
+        if p.returncode < 0:
+            return {"ms": None, "error": {"tipo": "roto", "mensaje": "Suele ser un array que se queda pequeño, o demasiadas llamadas unas dentro de otras.", "linea": 0}}
+        return {"ms": round((ahora.ru_utime + ahora.ru_stime - antes.ru_utime - antes.ru_stime) * 1000, 2), "error": None}
 
     def repite(self, codigo: str, entrada: str, limite: float = 3.0) -> Dict[str, Any]:
         """El último programa trazado, con otra entrada y sin dibujar nada: solo interesa qué escribe y si falla."""

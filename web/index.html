@@ -50,7 +50,7 @@
       <div id="caja-entrada">
         <div id="casos"><span class="sec-title">Casos</span><div id="pestanas" role="tablist" aria-label="Casos de prueba"></div>
           <button type="button" id="caso-mas" title="Añadir otro caso" aria-label="Añadir otro caso">+</button><button type="button" id="caso-menos" hidden>Quitar este</button>
-          <button type="button" id="caso-busca" title="Prueba el programa con muchas entradas pequeñas al azar y, si falla con alguna, te la enseña">Buscar un fallo</button></div>
+          <button type="button" id="caso-busca" title="Prueba el programa con muchas entradas pequeñas al azar y, si falla con alguna, te la enseña">Buscar un fallo</button><button type="button" id="caso-mide" title="Mide el programa con entradas cada vez más grandes, para ver si entra en tiempo">¿Cuánto tarda?</button></div>
         <div id="cajas">
           <label><span class="sec-title">Entrada</span><textarea id="entrada" spellcheck="false" placeholder="Pega aquí el ejemplo del enunciado"></textarea></label>
           <label><span class="sec-title">Salida esperada <span id="veredicto" role="status"></span><button type="button" id="e-calcula" title="Ejecuta la solución de este ejercicio con tu entrada" hidden>Sacarla de la solución</button></span><textarea id="esperada" spellcheck="false" placeholder="Si la pones, se comprueba"></textarea></label>
@@ -109,6 +109,8 @@
   <p>La animación se para antes de las líneas que importan y dices tú qué va a pasar: cuánto va a valer <code>dp[i][j]</code>, si se cumple un <code>if</code>, qué sale de la cola. Deja de preguntar por una línea cuando la aciertas dos veces seguidas. Vale con cualquier programa, también con los tuyos. Un sí o un no se contesta también con las teclas <kbd>S</kbd> y <kbd>N</kbd>.</p>
   <h3>Buscar un fallo</h3>
   <p>Cuando un juez dice que está mal y no dice con qué: prueba el programa con mil entradas pequeñas al azar y se queda con la más corta que falle. Para saber qué tendría que salir, se compara con la solución del ejercicio o con otro programa tuyo, más lento pero más sencillo.</p>
+  <h3>¿Cuánto tarda?</h3>
+  <p>Cuando se pasa de tiempo, o para saberlo antes de enviarlo: lo mide con entradas cada vez más grandes, sin dibujar nada, y de cuánto tarda más al doblar <code>n</code> saca cómo crece y hasta qué <code>n</code> da tiempo en un segundo.</p>
   <h3>Con el teclado</h3>
   <dl class="leyenda">
     <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Un paso atrás o adelante, si no estás escribiendo.</dd>
@@ -137,6 +139,13 @@
     <div id="b-codigo"></div>
   </div>
   <div class="fila"><button type="button" class="b fuerte" id="b-busca">Buscar</button><p id="b-estado" role="status"></p></div>
+</dialog>
+
+<dialog id="d-mide" aria-labelledby="t-mide">
+  <form method="dialog" class="dcab"><h2 id="t-mide">¿Cuánto tarda?</h2><button class="b">Cerrar</button></form>
+  <p id="m-titulo" role="status"></p><p id="m-porque"></p>
+  <table id="m-tabla"><thead><tr><th scope="col">n</th><th scope="col"><span>un segundo</span></th><th scope="col"></th></tr></thead><tbody id="m-barras"></tbody></table>
+  <p class="nota">Se mide como en un juez, sin dibujar nada. <span id="m-tam">Todos los tamaños de la entrada valen n, y los números van de 1 a n.</span> <button type="button" class="enlace" id="m-como">Ver cómo se hacen las entradas</button></p>
 </dialog>
 
 <dialog id="d-contribuye" aria-labelledby="t-contribuye">
@@ -173,6 +182,7 @@
 <script src="/web/casos.js"></script>
 <script src="/web/mios.js"></script>
 <script src="/web/busca.js"></script>
+<script src="/web/mide.js"></script>
 <script src="/web/editor.js"></script>
 </body>
 </html>

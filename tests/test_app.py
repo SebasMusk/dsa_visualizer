@@ -119,6 +119,36 @@ class Servidor(unittest.TestCase):
             c = "#include <bits/stdc++.h>\nusing namespace std;\nint main() { int n, m = %s; cin >> n; for (int x; n--;) cin >> x, m = max(m, x); cout << m; }\n"
             self.assertEqual(busca(c % "0", {"lenguaje": "cpp", "codigo": c % "-99"}, lenguaje="cpp")["falla"]["entrada"].split()[0], "1")
 
+    def test_medir(self):
+        """«¿Cuánto tarda?»: el programa con una entrada de tamaño n, hecha como la del ejemplo."""
+        def mide(codigo, n, lenguaje="python", entrada="5\n4 1 7 7 2\n", **k):
+            return json.loads(self.pide("POST", "/api/medir", {"lenguaje": lenguaje, "codigo": codigo, "entrada": entrada, "n": n, **k})[1])
+        lee = "n = int(input())\na = list(map(int, input().split()))\n"
+        poco, mucho = (mide(lee + "print(sum(a.count(x) for x in a))\n", n) for n in (1000, 6000))      # 36 veces más
+        self.assertEqual((poco["error"], mucho["error"], poco["fija"]), (None, None, False))
+        self.assertGreater(mucho["ms"], 8 * poco["ms"])
+        self.assertEqual(mide(lee + "while a: pass\n", 100)["error"], {"tipo": "TimeoutError", "mensaje": "Tarda más de 2 segundos.", "linea": 0})
+        r = mide(lee + "b = [0] * 50\nfor i in range(n): b[i] = a[i]\n", 64)
+        self.assertEqual((r["ms"], r["error"]["linea"]), (None, 4))
+        self.assertIsNone(mide(lee + "b = [0] * 50\nfor i in range(n): b[i] = a[i]\n", 50)["error"])
+        r = mide(lee + "print(len(a), max(a))\n", 999, genera="from random import *\nn = randint(1, 8)\nprint(n)\nprint(*[7] * n)\n")      # con el programa de cada uno
+        self.assertEqual((r["error"], r["fija"]), (None, False))
+        self.assertTrue(mide("print(7)\n", 100, entrada="")["fija"])          # nada que agrandar: se mide con lo que hay
+        self.assertTrue(mide("print(input())\n", 100, genera="print(7)\n")["fija"])
+        self.assertIn("Línea 2: ", mide(lee, 100, genera="n = randint(1, 8)\nprnt(n)\n".replace("randint(1, 8)", "8 + 0 * len('randint(1, 8)')"))["mal"])
+        self.assertEqual(mide("x = = 1", 8)["no_compila"]["linea"], 1)
+        self.assertIn("fallo", mide("", 8, "cobol"))
+        if not falta():
+            c = "#include <bits/stdc++.h>\nusing namespace std;\nint a[1000];\nint main() {\n  int n;\n  cin >> n;\n  for (int i = 0; i < n; i++)\n    cin >> a[i];\n  cout << *max_element(a, a + n);\n}\n"
+            self.assertLess(mide(c, 900, "cpp")["ms"], 200)
+            r = mide(c, 200000, "cpp")["error"]                            # con las sondas se sabe dónde
+            self.assertEqual((r["linea"], r["mensaje"]), (8, "Índice fuera del array"))
+            self.assertEqual(mide("#include <iostream>\nint main() { int n; std::cin >> n; for (volatile int i = 1; i;) i = 1; }\n", 8, "cpp")["error"]["tipo"], "timeout")
+            self.assertEqual(mide("int main() { retrn 0; }\n", 8, "cpp")["no_compila"]["linea"], 1)
+            clase = "class Solution {\npublic:\n    int mayor(vector<int>& nums) {\n        int m = nums[0];\n        for (int x : nums) m = max(m, x);\n        return m;\n    }\n};\n"
+            r = mide(clase, 100000, "cpp", "nums = [3,1,4,1,5,9]\n")
+            self.assertEqual((r["error"], r["fija"]), (None, False))
+
     def test_pagina(self):
         """La animación, en un archivo que se abre solo: sin pedir nada a nadie, con los dibujos elegidos y aunque el título lleve cualquier cosa."""
         d = {"lenguaje": "python", "codigo": "a = [3, 1]\na.sort()\nprint(a)\n", "entrada": "", "titulo": "Ordenar </title><script>", "vistas": {"a": "barras"}}

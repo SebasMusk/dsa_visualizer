@@ -23,14 +23,15 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import arranque
 import contribuir
 import recibidor
-from generador import NO_SE, deduce
+from generador import NO_SE, agranda, deduce
 from js_renderer import WEB, archivos_js, html_de_traza
 from jueces import pega
 from traza import LENGUAJES
 from vistas.hechos import sin_fallar
 
 AQUI = Path(__file__).resolve().parent
-MAX_CUERPO, MAX_CASOS, LOTE = 1_000_000, 8, 250              # LOTE: entradas que se prueban de una vez al buscar un fallo
+MAX_CUERPO, MAX_CASOS, MAX_N = 1_000_000, 8, 1_000_000
+LOTE = 250                                                   # entradas que se prueban de una vez al buscar un fallo
 LIMITE = {"cpp": (0.3, 3.0), "python": (1.0, 8.0)}           # segundos de ejecución: en vivo, y al pulsar Ejecutar
 MARGEN = {"cpp": 25.0, "python": 4.0}                        # lo que además puede tardar en compilar y escribir la traza
 
@@ -94,7 +95,7 @@ class Obrero:
             if not r:
                 self.para()
                 return {"fallo": "El programa ha tumbado el trazador: ¿usa muchísima memoria o no termina nunca?"}
-            if any(((x or {}).get("error") or {}).get("tipo") == "TimeoutError" for x in (r.get("traza"), r.get("falla"), *r.get("casos", []), *r.get("salidas", []))):
+            if any(((x or {}).get("error") or {}).get("tipo") == "TimeoutError" for x in (r.get("traza"), r.get("falla"), r.get("mide"), *r.get("casos", []), *r.get("salidas", []))):
                 self.para()                              # en Python puede quedar un hilo que no para nunca
             return r
 
@@ -197,6 +198,25 @@ def _tanda(d: Dict[str, Any], otro: Optional[Dict[str, Any]], semilla: str, cuan
     return {"probadas": len(casos), **r}
 
 
+def medir(d: Dict[str, Any]) -> Dict[str, Any]:
+    """Cuánto tarda el programa con una entrada de tamaño n: {"ms"}, o {"error"} si se rompe o tarda demasiado. {"mal"}: no se puede hacer
+    una entrada así de grande. Si no se sabe agrandar la del ejemplo, se mide con esa: {"fija": true}."""
+    len_, codigo, entrada = d.get("lenguaje"), str(d.get("codigo", "")), str(d.get("entrada", ""))
+    genera, n = str(d.get("genera") or "") or deducir(d)["genera"], min(max(int(d.get("n") or 0), 1), MAX_N)
+    if len_ not in OBREROS:
+        return {"fallo": "No conozco ese lenguaje."}
+    grande = agranda(genera, n)
+    fija = genera == NO_SE or grande == agranda(genera, n + 1)
+    if not fija:
+        r = OBREROS["python"].pide({"codigo": grande, "corre": "", "semilla": n, "limite": 4.0}, 6.0)
+        mal = _que_le_pasa(r)
+        if mal:
+            return {"mal": mal}
+        entrada = r["salidas"][0]["salida"]
+    r = OBREROS[len_].pide({"codigo": codigo, "mide": entrada, "limite": 2.0}, 6.0)
+    return {**r["mide"], "fija": fija} if "mide" in r else r
+
+
 def pagina(d: Dict[str, Any]) -> Dict[str, Any]:
     """La animación en un archivo que se abre solo, para mandársela a alguien. Con los dibujos que se hayan elegido."""
     r = trazar({**d, "vivo": False, "casos": []})
@@ -270,7 +290,7 @@ def _pagina(llave: str) -> str:
     return s
 
 
-POST = {"/api/trazar": trazar, "/api/probar": probar, "/api/deducir": deducir, "/api/generar": generar, "/api/buscar": buscar, "/api/pagina": pagina,
+POST = {"/api/trazar": trazar, "/api/probar": probar, "/api/deducir": deducir, "/api/generar": generar, "/api/buscar": buscar, "/api/medir": medir, "/api/pagina": pagina,
         "/api/ficha": ficha, "/api/guardar": guardar}
 
 

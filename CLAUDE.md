@@ -46,6 +46,7 @@ python3 -m vistas.aprender                   # cuánto aciertan las reglas y el 
 - Un programa que se rompía: a `tests/test_cpp.py` o `tests/test_python.py`, para que no vuelva.
 - Un detector o un dibujo que falla no puede dejar a nadie sin ver su programa: se sigue sin él
   (`hechos.sin_fallar`, `intenta` en `web/visor.js`). En las pruebas, en cambio, el fallo se ve.
+- Una entrada de ejemplo que `generador.py` no entiende («Buscar un fallo»): a `tests/test_generador.py`.
 - Una solución nueva del corpus: comprobada contra una fuerza bruta, con un comentario al principio que
   diga la idea (es la pista del ejercicio) y sin copiar el enunciado. Con sus casos en `casos/<tema>.json`,
   de menor a mayor, y si admite varias respuestas, con su juez en `jueces.py`.

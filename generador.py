@@ -740,6 +740,46 @@ def _con_casos(filas: List[Fila], nombres: List[str], codigo: str) -> Optional[L
     return None
 
 
+# ── Con entradas grandes ─────────────────────────────────────────────────────
+_ARISTAS = re.compile(r"^( *)aristas = \[\(u, v\) for .*\]\n\1for u, v in sample\(aristas, (\w+)\):\n", re.M)
+_ANTERIOR = re.compile(r"\bchoice\(\[(-?\d+), \*range\(1, i\)\]\)")
+_BUCLE = re.compile(r"( *)for \w+ in range\((?:1, )?(\w+)(?: [-+] 1)?\):$")
+
+
+def agranda(genera: str, n: int) -> str:
+    """El mismo programa, para ver cuánto se tarda con entradas de tamaño `n`: donde ponía de 1 a 8, de 1 a 10 o de 1 a 20, ahora manda la n.
+    Los números que llevan nombre valen justo eso; los demás, de 1 a eso. Los que son pequeños por algo (un 0 o un 1, varios casos) se quedan."""
+    g = _ARISTAS.sub(lambda m: f"{m[1]}for _ in range({m[2]}):\n{m[1]}    u, v = sorted(sample(range(1, n + 1), 2))\n", genera)      # todas las parejas no caben
+    g = _ANTERIOR.sub(r"(randint(1, i - 1) if i > 1 else \1)", g)
+    g = re.sub(r"^(\w+) = randint\(1, 3\)$(?=\nprint\(\1\)\nfor _ in range\(\1\):)", r"\1 = 1", g, flags=re.M)              # un solo caso, y grande
+    pocas = {x for x, k in re.findall(r"^(\w+) = (\d+)$", g, re.M) if int(k) < 6}
+    filas: List[str] = []
+    dentro: List[int] = []                                   # lo que está dentro de un bucle de n vueltas se queda pequeño: entre todas ya son muchas
+    for x in g.split("\n"):
+        while x.strip() and dentro and len(x) - len(x.lstrip()) <= dentro[-1]:
+            dentro.pop()
+        filas.append(_agranda(x, n, bool(dentro)))
+        m = _BUCLE.match(x)
+        if m and m[2] not in pocas and not (m[2].isdigit() and int(m[2]) < 6):
+            dentro.append(len(m[1]))
+    return "\n".join(filas)
+
+
+def _agranda(x: str, n: int, dentro: bool) -> str:
+    """Una línea. `dentro`: de un bucle que ya da muchas vueltas."""
+    if dentro:
+        x = re.sub(r"^( *\w+ = randint\(\d+, )([a-z]\w*)\)$", r"\1min(\2, 5))", x)
+        if re.match(r" *\w+ = randint\(", x):
+            return x
+    else:
+        x = re.sub(r"= randint\(\d+, min\(\d+, ", f"= min({n}, ", x)
+        x = re.sub(rf"(= min\({n}, .*\))\)$", r"\1", x)
+        x = re.sub(r"^( *\w+) = randint\(-?\d+, (\d+)\)$", lambda m: m[0] if int(m[2]) < 6 else f"{m[1]} = {n}", x)
+        x = re.sub(r"\brange\(randint\(1, [58]\)\)", f"range({n})", x)
+    x = re.sub(r"\brandint\((-?)(\d+), (\d+)\)", lambda m: m[0] if int(m[3]) < 6 else f"randint({m[1]}{n if m[1] else m[2]}, {n})", x)
+    return re.sub(r"\brange\(([01]), (11|21)\)", rf"range(\1, {n + 1})", x)
+
+
 # ── Los parámetros de un método, como en LeetCode ────────────────────────────
 _ARBOL = ["def arbol(n):", "    niveles, faltan = [randint(1, 10)], 1", "    while faltan and len(niveles) < n:", "        faltan -= 1", "        for _ in range(2):",
           "            niveles.append(randint(1, 10) if random() < 0.7 else None)", "            faltan += niveles[-1] is not None", "    while niveles[-1] is None:", "        niveles.pop()",

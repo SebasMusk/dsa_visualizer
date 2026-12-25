@@ -237,7 +237,7 @@ $('e-prueba').onclick = async () => {
   avisa = 'Con este caso no sale';
   lanza(true);
 };
-Busca.montar({
+const conLoAbierto = {
   pide,
   actual() {
     const e = doc.ejercicio, f = e && e.archivo && fichas.find(x => x.archivo === e.archivo);
@@ -250,7 +250,8 @@ Busca.montar({
     avisa = 'Con esta entrada falla';
     lanza(true);
   },
-});
+};
+Busca.montar(conLoAbierto); Mide.montar(conLoAbierto);
 /** Con la solución delante, se puede saber qué debería salir con cualquier entrada. */
 function pintaCalcula() {
   const e = doc.ejercicio, c = Casos.actual();

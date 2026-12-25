@@ -27,7 +27,7 @@ from vistas.hechos import mascaras, sin_fallar
 LENGUAJES = {"cpp": ".cpp", "python": ".py"}
 _DE_QUE_SE_SABE_MAS = ["", "tuple", "map", "list", "tuple_list", "structs", "weighted_adj", "ptr", "iter", "str", "set", "deque"]
 _PROPIAS = {"line", "source", "out_len", "depth", "call", "final", "error", "error_msg"}
-MUCHO = 4_000_000                           # letras: con más, no merece la pena seguir probando
+MUCHO, ENTRADA_GRANDE = 4_000_000, 20_000_000      # letras: a partir de cuántas no se sigue probando, y lo más que mide una entrada para ver cuánto tarda
 MARCA = "\1"                                # la lleva detrás el nombre de las estructuras hasta que pasan por nombra()
 
 
@@ -340,6 +340,37 @@ def salidas(lenguaje: str, codigo: str, entradas: Sequence[str], limite: float =
         if time.perf_counter() - t0 > hasta or escrito > MUCHO or fallos and len(mal) >= fallos or sum(t in ("timeout", "TimeoutError") for t in mal) > 1:
             break
     return res
+
+
+def corre(codigo: str, entrada: str = "", limite: float = 2.0) -> Dict[str, Any]:
+    """Un programa de Python sin mirar lo que hace, que va mucho más deprisa: {"salida", "error", "ms"}."""
+    codigo = codigo.replace("\r\n", "\n")
+    try:
+        r = CodeInstrumentor(StateTracker(), timeout_seconds=limite).run_plain(codigo, entrada, ENTRADA_GRANDE, juez_python(codigo, entrada) if de_python(codigo) else None)
+    except SyntaxError as e:
+        raise NoCompila(e.lineno or 0, explica("SyntaxError", e.msg), e.msg) from None
+    e = r["error"] or r["overflowed"] and {"type": "grande", "msg": f"Escribe más de {ENTRADA_GRANDE // 10 ** 6} MB.", "line": 0}
+    return {"salida": r["stdout"], "ms": r["elapsed"], "error": {"tipo": e["type"], "mensaje": explica(e["type"], e["msg"], _nombres(codigo)), "linea": e["line"] or 0} if e else None}
+
+
+def mide(lenguaje: str, codigo: str, entrada: str, limite: float = 2.0) -> Dict[str, Any]:
+    """Cuánto tarda con esa entrada, sin dibujar nada; en C++, compilado como en un juez: {"ms", "error"}."""
+    if lenguaje == "python":
+        r = corre(codigo, entrada, limite)
+        if r["error"] and r["error"]["tipo"] == "TimeoutError":
+            r["error"]["mensaje"] = f"Tarda más de {limite:g} segundos."
+        e = r["error"] if r["error"] and r["error"]["tipo"] != "grande" else None      # que escriba mucho no es un fallo
+        return {"ms": None if e else r["ms"], "error": e}
+    from cpp import ErrorDeCompilacion, en_castellano, motor
+    try:
+        r = motor().mide(codigo.replace("\r\n", "\n"), entrada, limite)
+    except ErrorDeCompilacion as e:
+        raise NoCompila(e.linea, en_castellano(e.mensaje, e.libreria, ""), e.mensaje) from None
+    if r["error"] and r["error"]["tipo"] == "roto":                 # con las sondas se sabe en qué línea, si le da tiempo a llegar
+        f = primer_fallo(lenguaje, codigo, [(entrada, None)], limite)
+        if f and f["error"] and f["error"]["tipo"] != "timeout":
+            r["error"] = f["error"]
+    return r
 
 
 def coincide(da: str, espera: str) -> bool:

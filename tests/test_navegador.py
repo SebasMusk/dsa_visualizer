@@ -233,6 +233,64 @@ class Navegador(unittest.TestCase):
         self.codigo(p, "# Lo mío\nprint(1)\n")
         self.assertEqual(self.errores, [])
 
+    def test_cuanto_tarda(self):
+        """Las barras, una por tamaño; lo que se saca de ellas; y si se cierra a medias, se para."""
+        self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])
+        p = self.pagina(self.sirve(app.servidor(18970)))
+        def titulo():
+            for _ in range(400):
+                if (t := p.text_content("#m-titulo")) not in ("", "Midiendo…"):
+                    return t
+                p.wait_for_timeout(50)
+            self.fail("no acaba de medir")
+        lee = "n = int(input())\na = list(map(int, input().split()))\n"
+        p.click("#l-python")
+        self.escribe(p, lee + "print(sum(a.count(x) for x in a))\n")
+        p.fill("#entrada", "5\n4 1 7 7 2\n")
+        self.espera(p, "#outtext", "7")
+        p.click("#caso-mide")
+        self.assertRegex(titulo(), r"^En un segundo da tiempo hasta n = [\d\u202f]+, más o menos$")
+        self.assertRegex(p.text_content("#m-porque"), r"^Al doblar n, tarda [345](,\d)? veces más: crece como n[²³]\.$")
+        filas = p.locator("#m-barras tr")
+        self.assertGreater(filas.count(), 5)
+        self.assertTrue(p.is_visible("#m-tam"))
+        p.click("#m-como")                                   # de ahí, a cómo se hacen
+        self.assertTrue(p.is_visible("#d-busca") and not p.is_visible("#d-mide"))
+        self.espera(p, "#b-muestra", "\n")
+        p.click("#d-busca .dcab button")
+
+        self.escribe(p, lee + "b = [0] * 50\nfor i in range(n):\n    b[i] = a[i]\n")
+        self.espera(p, "#estado", "Listo")
+        p.click("#caso-mide")
+        self.assertEqual(titulo(), "Con n = 64 se rompe")
+        self.assertRegex(p.text_content("#m-porque"), "^Línea 5: ")
+        p.click("#d-mide .dcab button")
+
+        self.escribe(p, "print(7)\n")
+        p.fill("#entrada", "")
+        self.espera(p, "#outtext", "7")
+        p.click("#caso-mide")
+        self.assertRegex(titulo(), "^Con la entrada que hay tarda ")
+        self.assertFalse(p.is_visible("#m-tabla") or p.is_visible("#m-tam"))
+        p.click("#d-mide .dcab button")
+
+        pedidas = []
+        p.on("request", lambda r: pedidas.append(r.url) if "/api/medir" in r.url else None)
+        self.escribe(p, "n = int(input())\ni = 0\nwhile i < 200000: i += 1\nprint(i)\n")
+        p.fill("#entrada", "5\n")
+        p.click("#caso-mide")
+        while not pedidas:
+            p.wait_for_timeout(10)
+        p.click("#d-mide .dcab button")
+        p.wait_for_timeout(300)
+        van = len(pedidas)
+        p.wait_for_timeout(300)
+        self.assertEqual(len(pedidas), van)                  # cerrado, ya no se mide más
+        self.escribe(p, "print(\n")
+        p.click("#caso-mide")                                 # no compila: se dice donde siempre
+        self.espera(p, "#estado", "No compila")
+        self.assertFalse(p.is_visible("#d-mide"))
+
     def test_buscar_un_fallo(self):
         """Del ejemplo saca cómo son las entradas; con otro programa encuentra la más pequeña que falla, y la deja como un caso más."""
         self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])

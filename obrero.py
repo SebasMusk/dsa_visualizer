@@ -11,6 +11,7 @@ Con "prueba": [["entrada", "salida que se espera"], …] no se dibuja nada: {"fa
 si admite varias respuestas.
 Con "salidas": ["entrada", …], tampoco: {"salidas": [{"salida": …, "error": …}, …]}, aunque pueden no estar todas (ver traza.salidas). "semilla"
 es la de los números al azar: con la misma salen los mismos.
+Con "corre": "entrada", lo que escribe un programa de Python sin mirar lo que hace, que es mucho más rápido. Y con "mide": "entrada", solo cuánto tarda.
 """
 from __future__ import annotations
 
@@ -31,7 +32,7 @@ def main(lenguaje: str) -> None:
         pass
     from contribuir import CORPUS, consejero
     from leetcode import FaltaEntrada
-    from traza import NoCompila, primer_fallo, prueba, salidas, trazar
+    from traza import NoCompila, corre, mide, primer_fallo, prueba, salidas, trazar
 
     def version() -> float:
         return max((p.stat().st_mtime for p in [CORPUS, *CORPUS.glob("*")] if p.exists()), default=0.0)
@@ -59,6 +60,13 @@ def main(lenguaje: str) -> None:
             limite, casos = t.get("limite", 3.0), t.get("casos") or []
             if "prueba" in t:
                 di({"falla": primer_fallo(lenguaje, t["codigo"], t["prueba"], limite, t.get("problema", ""))})
+                continue
+            if "mide" in t:
+                di({"mide": mide(lenguaje, t["codigo"], t["mide"], limite)})
+                continue
+            if "corre" in t:
+                random.seed(t.get("semilla", 0))
+                di({"salidas": [corre(t["codigo"], t["corre"], limite)]})
                 continue
             if "salidas" in t:
                 random.seed(t.get("semilla", 0))

@@ -104,18 +104,18 @@ _THREAD_STACK_SIZES = (256 * 1024 * 1024, 128 * 1024 * 1024, 64 * 1024 * 1024)
 
 
 class _CappedStringIO(io.StringIO):
-    """StringIO that stops accepting text after _MAX_OUTPUT_CHARS."""
+    """StringIO that stops accepting text after `cap` characters."""
 
-    def __init__(self) -> None:
+    def __init__(self, cap: int = _MAX_OUTPUT_CHARS) -> None:
         super().__init__()
-        self.overflowed = False
+        self.cap, self.overflowed = cap, False
 
     def write(self, s: str) -> int:
         if self.overflowed:
             return len(s)
-        if self.tell() + len(s) > _MAX_OUTPUT_CHARS:
+        if self.tell() + len(s) > self.cap:
             self.overflowed = True
-            super().write(s[: max(0, _MAX_OUTPUT_CHARS - self.tell())])
+            super().write(s[: max(0, self.cap - self.tell())])
             super().write("\n… [salida truncada]\n")
             return len(s)
         return super().write(s)
@@ -132,9 +132,9 @@ class _FakeStdin(io.StringIO):
 class FakeSys:
     """Minimal stand-in for the `sys` module inside the sandbox."""
 
-    def __init__(self, stdin_text: str = "") -> None:
+    def __init__(self, stdin_text: str = "", cap: int = _MAX_OUTPUT_CHARS) -> None:
         self.stdin  = _FakeStdin(stdin_text)
-        self.stdout = _CappedStringIO()
+        self.stdout = _CappedStringIO(cap)
         self.stderr = _CappedStringIO()
         self.maxsize = sys.maxsize
         self.version_info = sys.version_info
@@ -1024,9 +1024,9 @@ class CodeInstrumentor:
             threading.stack_size(old)   # never leak the setting to other threads
         return thread, used
 
-    def _exec_once(self, compiled, stdin_text: str, traced: bool) -> Dict[str, Any]:
+    def _exec_once(self, compiled, stdin_text: str, traced: bool, cap: int = _MAX_OUTPUT_CHARS) -> Dict[str, Any]:
         """Run compiled code once in a fresh sandbox, in a daemon thread."""
-        fake_sys = FakeSys(stdin_text)
+        fake_sys = FakeSys(stdin_text, cap)
         result: Dict[str, Any] = {'error': None, 'elapsed': None, 'done': False}
 
         sandbox_globals = _make_safe_globals(fake_sys)
@@ -1090,11 +1090,16 @@ class CodeInstrumentor:
                 'line': self._last_line or None,
             }
             result['elapsed'] = None
-        result['stdout'] = fake_sys.stdout.getvalue()
+        result['stdout'], result['overflowed'] = fake_sys.stdout.getvalue(), fake_sys.stdout.overflowed
         result['stderr'] = fake_sys.stderr.getvalue()
         return result
 
     # ── Public API ────────────────────────────────────────────────────────────
+
+    def run_plain(self, code: str, stdin_text: str = "", cap: int = _MAX_OUTPUT_CHARS, judge: Optional[Callable[[Dict[str, Any]], str]] = None) -> Dict[str, Any]:
+        """Just run it, untraced and 10–100× faster: {'stdout', 'overflowed', 'error', 'elapsed' in ms}. No snapshots. May raise SyntaxError."""
+        self._src_lines, self._last_line, self._judge = code.splitlines(), 0, judge
+        return self._exec_once(compile(code, self._FILENAME, 'exec'), stdin_text, traced=False, cap=cap)
 
     def run(self, code: str, stdin_text: str = "", measure: bool = True, judge: Optional[Callable[[Dict[str, Any]], str]] = None) -> Optional[str]:
         """

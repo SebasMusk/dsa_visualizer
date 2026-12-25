@@ -4,8 +4,8 @@ import re
 import unittest
 
 import contribuir
-from generador import NO_SE, deduce
-from traza import coincide, prueba, trazar
+from generador import NO_SE, agranda, deduce
+from traza import coincide, corre, prueba, trazar
 
 VECES = 12
 
@@ -112,6 +112,33 @@ class Generador(unittest.TestCase):
                 for t in trozos:
                     self.assertIn(t, g)
                 self.assertEqual([re.findall(r"(\w+) = ", s) for s in salen], [re.findall(r"(\w+) = ", entrada)] * VECES)
+
+    def test_agranda(self):
+        """Para ver cuánto tarda: todos los tamaños valen n y los números llegan hasta n; lo que es pequeño por algo se queda."""
+        def grande(entrada, codigo="", n=3000):
+            r = corre(agranda(deduce(entrada, codigo), n))
+            self.assertIsNone(r["error"], r["error"] and agranda(deduce(entrada, codigo), n))
+            return [x.split() for x in r["salida"].splitlines()]
+        random.seed(5)
+        n, a = grande("8\n3 1 4 1 5 9 2 6\n")
+        self.assertEqual((n, len(a), max(map(int, a)) > 2900, min(map(int, a))), (["3000"], 3000, True, 1))
+        cab, *ar = grande("5 6\n1 2\n1 3\n2 4\n3 4\n4 5\n2 5\n", "n, m = map(int, input().split())\nfor _ in range(m): a, b = map(int, input().split())")      # un grafo
+        self.assertEqual((cab, len(ar)), (["3000", "3000"], 3000))
+        self.assertTrue(all(0 < int(u) <= 3000 and 0 < int(v) <= 3000 and u != v for u, v in ar))
+        n, *ar = grande("5\n1 2\n1 3\n3 4\n3 5\n", "n = int(input())\nfor _ in range(n - 1): a, b = map(int, input().split())")                         # un árbol
+        self.assertEqual((n, len(ar)), (["3000"], 2999))
+        t, *resto = grande("3\n2\n1 2\n3\n4 5 6\n1\n9\n", "for _ in range(int(input())): n = int(input()); a = list(map(int, input().split()))")        # varios casos: uno, y grande
+        self.assertEqual((t, resto[0], len(resto[1])), (["1"], ["3000"], 3000))
+        self.assertEqual([len(x) for (x,) in grande("abcab\nab\n", "s = input()\nt = input()")], [3000, 3000])                                         # textos
+        filas = grande("3 4\n#..#\n....\n.##.\n", "n, m = map(int, input().split())\nfor _ in range(n): f = input()", 60)                              # un mapa
+        self.assertEqual((filas[0], len(filas), {len(f) for f, in filas[1:]}), (["60", "60"], 61, {60}))
+        grupos = grande("6 3\n2 1 4\n3 2 3 5\n1 6\n", "n, m = map(int, input().split())\nfor _ in range(m): k, *a = map(int, input().split())")       # muchos grupos, pero no muy grandes: entre todos, unos pocos n
+        self.assertEqual((grupos[0], len(grupos), max(len(x) for x in grupos[1:])), (["3000", "3000"], 3001, 6))
+        palabras = grande("3\nab\nbca\na\n", "n = int(input())\nfor _ in range(n): s = input()")
+        self.assertEqual((len(palabras), max(len(x) for (x,) in palabras[1:])), (3001, 5))
+        jefes = grande("5\n-1\n1\n2\n1\n-1\n", "n = int(input())\np = [int(input()) for _ in range(n)]", 100000)                                      # el de cada uno, sin mirar todos los anteriores
+        self.assertEqual((len(jefes), jefes[1]), (100001, ["-1"]))
+        self.assertEqual(agranda("print(7)\n", 3000), "print(7)\n")
 
     def test_si_no_se_sabe(self):
         """Lo que no se entiende se deja como estaba, y se dice; y con nada, por dónde empezar."""
