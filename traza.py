@@ -286,6 +286,8 @@ def trazar_cpp(codigo: str, entrada: str = "", max_pasos: int = 1500, limite: fl
     except ErrorDeCompilacion as e:
         n = min(e.linea, codigo.count("\n") + 1)
         raise NoCompila(n, en_castellano(e.mensaje, e.libreria, codigo.split("\n")[n - 1] if n else ""), e.mensaje) from None
+    if motor().a_ciegas:
+        t["a_ciegas"] = motor().a_ciegas
     t["codigo"] = lineas(t["codigo"])
     nombra(t)
     completa(t, usos, consejero)

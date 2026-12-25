@@ -189,6 +189,9 @@ Las listas de las que salen quedan con la vista `oculta`: en el visor se pueden 
 paso enseña cómo estaba todo al fallar, con las variables de la función que ha fallado. `truncada` es `true` si el programa dio más
 pasos de los que caben (1500): el resto se ejecuta, pero no se dibuja.
 
+`a_ciegas`, si está, es la lista de funciones de C++ que se ejecutan sin poder seguirlas, porque sus llaves salen de una
+macro o porque con las sondas dejaban de compilar. Se ve lo que hacen, pero no sus pasos.
+
 Un programa que no compila no tiene traza: `trazar` lanza `NoCompila`, con `linea`, `mensaje` y el
 mensaje `original` del compilador. Y si es una clase de LeetCode y en la entrada no está lo que recibe
 su método, `FaltaEntrada`, con lo que hay que escribir.

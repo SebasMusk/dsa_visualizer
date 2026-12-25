@@ -237,6 +237,7 @@ class Motor:
         self.de = ""
         self.usos: Dict[str, Uso] = {}
         self.corta: Dict[str, str] = {}                  # qué vueltas de qué bucles no se han enseñado
+        self.a_ciegas: List[str] = []                    # en qué funciones no se han podido poner sondas
         self.rapido = ""                                 # el último compilado sin sondas, para ver cuánto tarda
         # En Linux, lld enlaza en la mitad de tiempo; si no está, se usa el enlazador normal.
         self.enlaza = ["-fuse-ld=lld"] if self.con.es_clang and sys.platform != "darwin" and shutil.which("ld.lld") else []
@@ -253,7 +254,7 @@ class Motor:
             self.con.prepara()
             r = compila()
         if r.returncode:
-            raise primer_error(r.stderr) or ErrorDeCompilacion(0, "el compilador no puede con él: " + (r.stderr.strip()[-200:] or "no dice por qué"))
+            raise primer_error(r.stderr) or _falta_escribir(r.stderr, codigo) or ErrorDeCompilacion(0, "el compilador no puede con él: " + (r.stderr.strip()[-200:] or "no dice por qué"))
         return exe
 
     def ejecutar(self, exe: Path, entrada: str, max_pasos: int, limite: float, charla: Optional[Charla] = None, corta: Optional[Dict[str, str]] = None) -> Tuple[List[Dict[str, Any]], str, str, int]:
@@ -322,16 +323,11 @@ class Motor:
             if clase:
                 juez, self.falta = leetcode.juez_cpp(codigo, clase, inst.firmas(clase), entrada)
             usos = {k.replace(SUFIJO, ""): u.sin(SUFIJO) for k, u in sin_fallar(usos_cpp.usos, inst, si_falla={}).items()}
-            try:
-                exe = self.compilar(instrumentado + juez)
-            except ErrorDeCompilacion as e:               # el análisis no vio ningún error: será cosa de las sondas
-                if "LEETCODE_TIPO" in e.mensaje:
-                    raise leetcode.FaltaEntrada("No sé leer de la entrada, o escribir, algún tipo de los que usa ese método.") from None
-                exe = self.compilar(inst.instrumentar(codigo_c, retornos=False, previo=previo) + juez)
+            exe = self._compila_con_sondas(inst, codigo_c, instrumentado, previo, juez)
             self.ultimo, self.de = exe, codigo if codigo_c == codigo else ""
             crudos, salida, stderr, rc = self.ejecutar(exe, entrada, max_pasos, limite, charla)
             corta: Dict[str, str] = {}
-            self.usos, self.corta = usos, corta
+            self.usos, self.corta, self.a_ciegas = usos, corta, inst.a_ciegas
             while _hay_que_cortar(crudos, corta):         # no caben todos los pasos: otra vez, sin las vueltas que sobran de los bucles largos
                 if charla:
                     charla.otra_vez()
@@ -342,6 +338,24 @@ class Motor:
                 raise leetcode.FaltaEntrada(self.falta)
             ms = (time.perf_counter() - t0) * 1000
         return a_traza(codigo, entrada, crudos, salida, stderr, rc, ms), usos
+
+    def _compila_con_sondas(self, inst: Instrumentador, codigo: str, instrumentado: str, previo: str, juez: str) -> Path:
+        """El análisis no ha visto ningún error: si no compila, será cosa de las sondas. Se quitan las de los return; si no basta, todas las de la
+        función en la que falla, y al final, las de todas. Es mejor ver solo la salida que decirle a alguien que su programa está mal."""
+        sin: List[int] = []
+        todas = range(1, codigo.count("\n") + 2)
+        for intento in range(6):
+            try:
+                return self.compilar(instrumentado + juez)
+            except ErrorDeCompilacion as e:
+                if "LEETCODE_TIPO" in e.mensaje:
+                    raise leetcode.FaltaEntrada("No sé leer de la entrada, o escribir, algún tipo de los que usa ese método.") from None
+                if len(sin) == len(todas):
+                    raise
+                if intento:
+                    sin = [*sin, e.linea] if e.linea and e.linea not in sin and intento < 4 else list(todas)
+                instrumentado = inst.instrumentar(codigo, retornos=False, previo=previo, sin=sin)
+        raise AssertionError
 
     def con_casillas(self, codigo: str, entrada: str, casillas: Dict[str, List[int]], max_pasos: int, limite: float, charla: Optional[Charla] = None) -> Tuple[Dict[str, Any], Dict[str, Uso]]:
         """El último programa trazado, otra vez, y de esas listas enormes también esas casillas, que están lejos."""
@@ -394,6 +408,16 @@ class Motor:
         if rc == 77 and "LEETCODE falta" in stderr:
             return {"salida": "", "error": {"tipo": "entrada", "mensaje": self.falta, "linea": 0}}
         return a_traza(codigo, entrada, crudos, salida, stderr, rc, 0)
+
+
+def _falta_escribir(stderr: str, codigo: str) -> Optional[ErrorDeCompilacion]:
+    """Un error al enlazar: void f(int);  se usa, y no está."""
+    m = re.search(r"undefined (?:symbol: |reference to [`'])([^\n']+)|Undefined symbols[^\n]*\n\s*\"([^\"]+)\"", stderr)
+    if not m:
+        return None
+    que = (m[1] or m[2]).strip()
+    donde = re.search(r"\b" + re.escape(re.split(r"[ :]", re.split(r"[(\[<]", que)[0])[-1]) + r"\b", codigo.split('#line 1 "main.cpp"\n', 1)[-1])
+    return ErrorDeCompilacion(donde.string.count("\n", 0, donde.start()) + 1 if donde else 0, f"«{que}» está declarada, pero falta escribirla")
 
 
 def _hay_que_cortar(crudos: List[Dict[str, Any]], corta: Dict[str, str]) -> bool:

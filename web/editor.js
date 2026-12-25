@@ -123,6 +123,7 @@ function recibe(r, vivo, suyas) {            // `suyas`: las líneas del program
     if (!$('e-prueba').hidden) return di((van > 1 ? 'Los ' + van + ' casos, bien' : t.juez ? 'El juez lo da por bueno' : 'La salida coincide') + '. Pulsa «Comprobar» para probarla con más', 'bien');
     haSalido(doc.ejercicio); di(van > 1 ? 'Resuelto: los ' + van + ' casos, bien' : t.juez ? 'Resuelto: el juez lo da por bueno' : 'Resuelto: la salida coincide', 'bien');
   }
+  else if (t.a_ciegas) di('Listo, pero sin los pasos de ' + t.a_ciegas.map(f => f + '()').join(', ') + ': no los puedo seguir', 'ojo');
   else di('Listo en ' + t.ms + ' ms' + (van > 1 ? '. Los ' + van + ' casos, bien' : !van ? '' : t.juez ? '. El juez lo da por bueno' : '. La salida coincide'));
 }
 // Un dibujo cambiado a mano se recuerda para la próxima vez que una variable se llame igual y se use de la misma manera.

@@ -105,6 +105,7 @@ class Instrumentador:
         args = [f"-std={std}", "-DONLINE_JUDGE", "-I", str(AQUI), *cabeceras_propias(), *extra, "-Wno-narrowing", "-ferror-limit=0"]
         self.index = ci.Index.create()
         self.tu = None
+        self.mios: Optional[List[Any]] = None            # ver propios
         self.ruta = str((donde or taller()) / "main.cpp")
         base = base_de_libclang(self.index, args)
         self.args = ["-x", "c++", *(base or ["-include", "viejo.hpp"]), *args, *previo]
@@ -114,6 +115,7 @@ class Instrumentador:
     # ── análisis ─────────────────────────────────────────────────────────────
     def analizar(self, src: str):
         archivos = [(self.ruta, src)]
+        self.mios = None
         if self.tu is None:
             Path(self.ruta).write_text(src, encoding="utf-8")            # libclang solo reutiliza las cabeceras si el archivo existe en disco
             self.tu = self.index.parse(self.ruta, self.args, unsaved_files=archivos, options=self.opciones)
@@ -137,19 +139,22 @@ class Instrumentador:
 
     def propios(self):
         """Lo que está escrito en el archivo del usuario, no en las cabeceras."""
-        for c in self.tu.cursor.get_children():
-            if c.location.file and c.location.file.name == self.ruta:
-                yield c
+        if self.mios is None:
+            self.mios = [c for c in self.tu.cursor.get_children() if (f := c.location.file) and f.name == self.ruta]
+        return self.mios
 
     # ── instrumentación ──────────────────────────────────────────────────────
-    def instrumentar(self, src: str, retornos: bool = True, previo: str = "") -> str:
-        """`retornos=False`: no toca los return. Es el plan B si lo instrumentado no compila. `previo`: lo que va por delante del programa."""
+    def instrumentar(self, src: str, retornos: bool = True, previo: str = "", sin: Sequence[int] = ()) -> str:
+        """`previo`: lo que va por delante del programa. Los planes B, si lo instrumentado no compila: `retornos=False`, no tocar los return; y
+        `sin`, líneas en las que ha fallado: no tocar nada de la función en la que estén."""
         self.analizar(src)
         self.retornos = retornos
         self.raw = src.encode()
         self.ins: List[Tuple[int, int, str]] = []        # (posición, orden, texto)
         self.n = self.nbucles = 0
         self.nuevo_propio = False
+        self.sin = set(sin)
+        self.a_ciegas: List[str] = []                    # funciones en las que no se ha podido poner nada
         self.nodos = _PIDE_MEMORIA.search(self.raw) is not None or "*" in previo
         self.enlazados = self.recursivos()
         self.hay_this = False
@@ -162,7 +167,7 @@ class Instrumentador:
             trozos += [self.raw[ultimo:pos], b" ", txt.encode()]       # el espacio, por si justo antes hay un nombre
             ultimo = pos
         trozos.append(self.raw[ultimo:])
-        memoria = MEMORIA if self.nodos and not self.nuevo_propio else ""
+        memoria = MEMORIA if self.nodos and not self.nuevo_propio and len(self.sin) <= src.count("\n") else ""
         letras = letras_de(src)
         return f'#include "viz.hpp"\n{memoria}\n{previo}' + (f'static const bool vzL = __viz::letras_de("{letras}");\n' if letras else "") + '#line 1 "main.cpp"\n' + b"".join(trozos).decode()
 
@@ -193,6 +198,22 @@ class Instrumentador:
         """¿El principio de `c` viene de expandir una macro? Entonces su final tampoco es de fiar."""
         t = next(iter(c.get_tokens()), None)
         return t is None or t.extent.start.offset != c.extent.start.offset
+
+    def define(self, nombre: bytes, como: bytes) -> bool:
+        """¿Hay un #define de ese nombre que siga así?"""
+        return re.search(rb"^[ \t]*#[ \t]*define[ \t]+" + re.escape(nombre) + como, self.raw, re.M) is not None
+
+    def fin_de_macro(self, i: int) -> int:
+        """Dónde acaba la macro que se usa en la posición `i`, con sus argumentos si los lleva."""
+        m = re.compile(rb"\w+").match(self.raw, i)
+        fin = m.end() if m else i
+        if m and self.define(m[0], rb"\("):
+            prof = 0
+            for j in range(fin, len(self.raw)):
+                prof += {40: 1, 41: -1}.get(self.raw[j], 0)
+                if self.raw[j] == 41 and prof == 0:
+                    return j + 1
+        return fin
 
     def var(self, nombre: str, tipo=None) -> str:
         self.n += 1
@@ -228,11 +249,22 @@ class Instrumentador:
         elif c.kind in (K.NAMESPACE, K.LINKAGE_SPEC, K.UNEXPOSED_DECL):
             for k in c.get_children():
                 self.arriba(k)
-        elif c.kind == K.VAR_DECL and c.spelling and not c.type.is_const_qualified() and not self.es_constante(c):
-            m = re.compile(rb"[^;]*;", re.S).match(self.raw, c.extent.end.offset)
-            if m and not self.en_macro(c):
-                self.n += 1
-                self.pon(m.end(), f'static __viz::vz_global vzG_{self.n}("{c.spelling}",{c.spelling});')
+        elif c.kind == K.VAR_DECL and c.spelling and not c.type.is_const_qualified() and not self.es_constante(c) and not self.ha_fallado(c):
+            fin = c.extent.end.offset
+            m = re.compile(rb"[^;]*;", re.S).match(self.raw, fin)
+            macro = re.search(rb"(\w+)\s*(?:\([^()]*\))?$", self.raw[c.extent.start.offset:fin])
+            if macro and self.define(macro[1], rb"\b.*;[ \t]*$"):      # y su ';' va dentro
+                self.pon(fin, self.global_(c.spelling))
+            elif m:
+                self.pon(m.end(), self.global_(c.spelling))
+
+    def ha_fallado(self, c) -> bool:
+        """¿Está ahí alguna de las líneas en las que lo instrumentado no compila?"""
+        return any(c.extent.start.line <= n <= c.extent.end.line for n in self.sin)
+
+    def global_(self, nombre: str) -> str:
+        self.n += 1
+        return f'static __viz::vz_global vzG_{self.n}("{nombre}",{nombre});'
 
     def es_constante(self, c) -> bool:
         t = c.type.get_canonical()
@@ -281,7 +313,7 @@ class Instrumentador:
                 self.funcion(k)
             elif k.kind in STRUCTS and k.is_definition():
                 self.struct(k)
-        if self.raw[c.extent.end.offset - 1:c.extent.end.offset] != b"}":
+        if self.raw[c.extent.end.offset - 1:c.extent.end.offset] != b"}" or c.extent.end.line in self.sin:
             return                                       # el struct entero sale de una macro
         cuerpo = "".join(f"this->{b}::__viz_fields(__w);" for b in bases)
         cuerpo += "".join(f'__w.vz_field("{f}",{f},"{nombre}");' for f in campos)
@@ -323,7 +355,10 @@ class Instrumentador:
         nombre = lambda_ or c.spelling.split("<")[0]
         if nombre.startswith(("operator new", "operator delete")):
             self.nuevo_propio = True
-        if cuerpo is None or not self.es_llave(cuerpo) or nombre.startswith("operator") or c.kind == K.DESTRUCTOR:
+        if cuerpo is None or nombre.startswith("operator") or c.kind == K.DESTRUCTOR:
+            return
+        if not self.es_llave(cuerpo) or self.ha_fallado(c):
+            self.a_ciegas.append(nombre)
             return
         if not lambda_ and re.search(rb"\b(constexpr|consteval)\b", self.raw[c.extent.start.offset:cuerpo.extent.start.offset]):
             return
@@ -365,32 +400,57 @@ class Instrumentador:
             return
         if cab:
             self.pon(b.extent.start.offset + 1, cab)
-        hijos, pos = list(b.get_children()), b.extent.start.offset + 1
-        for st in hijos:
+        hijos, pos, i = [h for h in b.get_children() if h.kind != K.NULL_STMT], b.extent.start.offset + 1, 0
+        while i < len(hijos):
+            st, juntas = hijos[i], [hijos[i]]
             if st.extent.start.offset >= pos:
-                self.instruccion(st, solo_pasos)
                 pos = max(pos, self.fin(st))
+                while i + 1 < len(hijos) and hijos[i + 1].extent.start.offset < pos:       # las que salen de la misma macro
+                    i += 1
+                    juntas.append(hijos[i])
+                    pos = max(pos, self.fin(hijos[i]))
+                if len(juntas) > 1:
+                    self.de_una_macro(juntas, solo_pasos)
+                else:
+                    self.instruccion(st, solo_pasos)
+            i += 1
         # Y otra al cerrar, para que se vea lo que ha hecho la última línea.
         if hijos and hijos[-1].kind not in SALTOS:
             self.pon(b.extent.end.offset - 1, f"__viz::vz_fin({hijos[-1].extent.end.line});{sale}")
 
+    def de_una_macro(self, juntas, solo_pasos: bool) -> None:
+        """#define LEE(x) int x; cin >> x;   o   #define CASOS int t; cin >> t; while (t--)   En medio no se puede poner nada: LEE(n) es un paso,
+        y las variables de CASOS se ven dentro del bucle."""
+        primera, ultima = juntas[0], juntas[-1]
+        self.pon(primera.extent.start.offset, f"__viz::vz_step({primera.extent.start.line});")
+        if solo_pasos or any(x.extent.start.offset != primera.extent.start.offset for x in juntas):       # if (x) DOS(a, b);  y la segunda va fuera
+            return
+        vars_ = [v for x in juntas if x.kind == K.DECL_STMT for v in self.declaradas(list(x.get_children()))]
+        if ultima.extent.end.offset <= self.fin_de_macro(primera.extent.start.offset):
+            self.pon(max(map(self.fin, juntas)), "".join(self.var(n, t) for n, t in vars_))
+        elif ultima.kind in BUCLES:
+            self.bucle(ultima, list(ultima.get_children()), vars_)
+
     def se_abre(self, b) -> bool:
         """¿Se puede poner algo al principio de este cuerpo?"""
-        return self.es_llave(b) if b.kind == K.COMPOUND_STMT else b.kind != K.NULL_STMT and not self.en_macro(b)
+        if b.kind in (K.COMPOUND_STMT, K.NULL_STMT):
+            return b.kind == K.COMPOUND_STMT and self.es_llave(b)
+        if not self.en_macro(b):
+            return True
+        if self.define(re.compile(rb"\w*").match(self.raw, b.extent.start.offset)[0], rb"[ \t]+else\b"):      # #define elif else if
+            return False
+        return b.kind in BUCLES or b.kind == K.IF_STMT or self.raw[:self.fin(b)].endswith(b";")
 
     def cuerpo(self, st, cab: str = "") -> None:
         """Cuerpo de un bucle o de un if: si es una sola instrucción, se le ponen llaves."""
         if st.kind == K.COMPOUND_STMT:
             self.bloque(st, cab)
-        elif st.kind != K.NULL_STMT and not self.en_macro(st):
+        elif self.se_abre(st):
             self.pon(st.extent.start.offset, "{" + cab)
             self.instruccion(st)
             self.pon(self.fin(st), "}" if st.kind in SALTOS else f"__viz::vz_fin({st.extent.end.line});}}")
         elif st.kind != K.NULL_STMT:
-            fin = self.fin(st)
-            if self.raw[fin - 1:fin] == b";":            # una macro con su ';': se puede rodear, no abrir
-                self.pon(st.extent.start.offset, "{" + cab + f"__viz::vz_step({st.extent.start.line});")
-                self.pon(fin, f"__viz::vz_fin({st.extent.end.line});}}")
+            self.partes(st)
 
     def instruccion(self, st, solo_pasos: bool = False) -> None:
         k = st.kind
@@ -405,6 +465,11 @@ class Instrumentador:
         if k != K.NULL_STMT and not (k == K.DECL_STMT and all(map(self.sin_valor, hijos))):
             sonda = "vz_if" if ramas and self.se_abre(ramas[0]) else "vz_break" if k == K.BREAK_STMT else "vz_vuelve" if k == K.RETURN_STMT else "vz_step"
             self.pon(st.extent.start.offset, f"__viz::{sonda}({st.extent.start.line});")
+        self.partes(st, solo_pasos)
+
+    def partes(self, st, solo_pasos: bool = False) -> None:
+        """Lo que una instrucción tiene dentro. Delante no pone nada."""
+        k, hijos = st.kind, list(st.get_children())
         if k == K.DECL_STMT:
             self.declaracion(st, hijos, solo_pasos)
         elif k == K.RETURN_STMT:
@@ -412,7 +477,7 @@ class Instrumentador:
         elif k in BUCLES and hijos:
             self.bucle(st, hijos)
         elif k == K.IF_STMT:
-            for i, b in enumerate(ramas):
+            for i, b in enumerate(self.ramas(st, hijos)):
                 cab = "__viz::vz_si();" if i == 0 and self.se_abre(b) else ""
                 if b.kind == K.IF_STMT and not self.en_macro(b):       # else if
                     self.pon(b.extent.start.offset, "{" + cab)
@@ -438,6 +503,12 @@ class Instrumentador:
             all(h.kind in (K.TYPE_REF, K.NAMESPACE_REF, K.TEMPLATE_REF) for h in d.get_children())
 
     def declaracion(self, st, hijos, solo_pasos: bool) -> None:
+        vars_ = self.declaradas(hijos)
+        if vars_ and not solo_pasos:
+            self.pon(self.fin(st), "".join(self.var(n, t) for n, t in vars_))
+
+    def declaradas(self, hijos) -> List[Tuple[str, object]]:
+        """Las variables de una declaración que se van a enseñar. De paso, mira dentro de sus lambdas."""
         vars_: List[Tuple[str, object]] = []
         for d in hijos:
             canon = d.type.get_canonical().spelling if d.kind == K.VAR_DECL else ""
@@ -452,8 +523,7 @@ class Instrumentador:
                 self.struct(d)
             elif d.kind == K.UNEXPOSED_DECL or d.kind == K.VAR_DECL:    # auto [a, b] = ...
                 vars_ += [(n, None) for n in self.enlaces(d)]
-        if vars_ and not solo_pasos:
-            self.pon(self.fin(st), "".join(self.var(n, t) for n, t in vars_))
+        return vars_
 
     def retorno(self, st, hijos) -> None:
         if not hijos and not self.en_macro(st):
@@ -473,18 +543,16 @@ class Instrumentador:
         self.pon(ini, f" __viz::vz_ret<{tipo.removeprefix('const ')}>({abre}")
         self.pon(fin - 1, f"{cierra},{st.extent.start.line})")
 
-    def bucle(self, st, hijos) -> None:
-        linea, propias = st.extent.start.line, []
-        if st.kind in (K.FOR_STMT, K.CXX_FOR_RANGE_STMT) and len(hijos) > 1:
-            primero = hijos[0]
-            for d in (list(primero.get_children()) if primero.kind == K.DECL_STMT else [primero]):
-                if d.kind == K.VAR_DECL and d.spelling and not d.spelling.startswith("["):
-                    if not (st.kind == K.CXX_FOR_RANGE_STMT and self.es_fila(d, hijos[1:-1])):
-                        propias.append((d.spelling, d.type))
-                elif d.kind in (K.VAR_DECL, K.UNEXPOSED_DECL):
-                    propias += [(n, None) for n in self.enlaces(d)]
-        b = hijos[0] if st.kind == K.DO_STMT else hijos[-1]
-        if b.extent.start.offset <= st.extent.start.offset or (b.kind == K.COMPOUND_STMT and not self.es_llave(b)):
+    def bucle(self, st, hijos, antes: Sequence[Tuple[str, object]] = ()) -> None:
+        """`antes`: variables que se declaran justo antes, en la misma macro."""
+        linea, ini = st.extent.start.line, st.extent.start.offset
+        propias = [*antes, *self.del_for(st, hijos)]
+        cuerpos = [hijos[0] if st.kind == K.DO_STMT else hijos[-1]]
+        while len(cuerpos) == 1 and cuerpos[0].extent.start.offset <= ini and cuerpos[0].kind in (*BUCLES - {K.DO_STMT}, K.IF_STMT):
+            dentro = list(cuerpos[0].get_children())     # #define CASILLAS(i, j) for (…) for (…)
+            propias += self.del_for(cuerpos[0], dentro)
+            cuerpos = dentro[1:] if cuerpos[0].kind == K.IF_STMT else dentro[-1:]
+        if any(b.extent.start.offset <= ini or b.kind == K.COMPOUND_STMT and not self.es_llave(b) for b in cuerpos):
             return
         # Al empezar cada vuelta y al salir del bucle, lo último que ha corrido es su condición.
         empieza, acaba = ("vz_vuelta", "vz_acaba") if st.kind == K.CXX_FOR_RANGE_STMT else ("vz_sigue", "vz_deja") if self.decide(st, hijos) else ("vz_linea", "vz_fuera")
@@ -493,14 +561,28 @@ class Instrumentador:
         cab = f"__viz::{empieza}({mira},{linea},{st.extent.end.line});" + "".join(self.var(n, t) for n, t in propias)
         if propias:
             cab += f"__viz::vz_fin({linea});"
-        self.cuerpo(b, cab)
+        for b in cuerpos:
+            self.cuerpo(b, cab)
         self.pon(self.fin(st), f"__viz::{acaba}({mira});")
+
+    def del_for(self, st, hijos) -> List[Tuple[str, object]]:
+        """Las variables que se declaran en su cabecera."""
+        res: List[Tuple[str, object]] = []
+        if st.kind in (K.FOR_STMT, K.CXX_FOR_RANGE_STMT) and len(hijos) > 1:
+            primero = hijos[0]
+            for d in (list(primero.get_children()) if primero.kind == K.DECL_STMT else [primero]):
+                if d.kind == K.VAR_DECL and d.spelling and not d.spelling.startswith("["):
+                    if not (st.kind == K.CXX_FOR_RANGE_STMT and self.es_fila(d, hijos[1:-1])):
+                        res.append((d.spelling, d.type))
+                elif d.kind in (K.VAR_DECL, K.UNEXPOSED_DECL):
+                    res += [(n, None) for n in self.enlaces(d)]
+        return res
 
     def decide(self, st, hijos) -> bool:
         """¿Dice algo que un while siga o no? «while (lo < hi)», sí; «while (t--)», «while (cin >> x)» o «while (true)», no. Y en
         «while (…) if (…)», en una línea, lo que interesa es el if."""
         b = hijos[-1]
-        return st.kind == K.WHILE_STMT and b.kind != K.NULL_STMT and self.se_abre(b) and not (b.kind == K.IF_STMT and b.extent.start.line == hijos[0].extent.end.line) and \
+        return st.kind == K.WHILE_STMT and not self.en_macro(st) and b.kind != K.NULL_STMT and self.se_abre(b) and not (b.kind == K.IF_STMT and b.extent.start.line == hijos[0].extent.end.line) and \
             not re.fullmatch(r"\s*(?:true|1|\w+\s*--(?:\s*>\s*0)?|--\s*\w+)\s*|.*\b(?:cin|scanf|getline|read)\b.*", self.texto(hijos[0]), re.S)
 
     @staticmethod
@@ -512,8 +594,10 @@ class Instrumentador:
 
     def ramas(self, st, hijos):
         """El «entonces» y el «si no» de un if: lo que hay detrás del paréntesis de la condición."""
-        prof, cierre = 0, None
-        for t in list(st.get_tokens())[1:]:
+        prof, cierre, archivo = 0, None, st.extent.start.file
+        donde = [ci.SourceLocation.from_offset(self.tu, archivo, x.offset) for x in (st.extent.start, st.extent.end)]
+        trozos = list(self.tu.get_tokens(extent=ci.SourceRange.from_locations(*donde)))[1:]      # como están escritos: si es una macro, sin expandir
+        for t in trozos if not self.en_macro(st) or trozos and trozos[0].spelling == "(" else ():
             if t.spelling == "(":
                 prof += 1
             elif t.spelling == ")":
@@ -530,7 +614,7 @@ class Instrumentador:
                 if n.kind == K.CALL_EXPR and n.spelling == "operator[]":
                     de, *_, i = n.get_children()
                     m = re.match(r"(?:const )?std::(?:__\w+::)?bitset<(\d+)", de.type.get_canonical().spelling)
-                    if m and not self.en_macro(n) and not self.en_macro(i) and self.raw[n.extent.end.offset - 1:n.extent.end.offset] == b"]":
+                    if m and n.extent.start.line not in self.sin and not self.en_macro(n) and not self.en_macro(i) and self.raw[n.extent.end.offset - 1:n.extent.end.offset] == b"]":
                         self.pon(i.extent.start.offset, f"__viz::vz_bit({m[1]},")
                         self.pon(n.extent.end.offset - 1, ")")
 
