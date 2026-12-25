@@ -12,6 +12,7 @@ from js_renderer import html_de_traza
 from tracker import StateTracker
 from traza import desde_snapshots, trazar
 from vistas.aprender import con_reglas
+from vistas.reglas import DIBUJOS
 
 AQUI = Path(__file__).resolve().parent
 
@@ -45,8 +46,7 @@ class Visor(unittest.TestCase):
     def test_se_usan_todos_los_dibujos(self):
         """El corpus tiene al menos un ejemplo de cada dibujo que se elige solo."""
         usados = {d for r in self.r.values() for d in r["usados"]}
-        self.assertEqual({"lista", "texto", "cola", "pila", "prioridad", "mapa", "tabla", "rejilla", "grafo", "arbol", "bosque", "fenwick", "segmentos", "monticulo", "trie",
-                          "nodos"} - usados, set())
+        self.assertEqual({*DIBUJOS, "nodos"} - {"oculta"} - usados, set())
 
     def test_python_y_javascript_eligen_lo_mismo(self):
         """Lo que se guarda en una ficha (Python) tiene que ser lo que se ha visto (JavaScript)."""

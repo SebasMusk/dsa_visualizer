@@ -70,7 +70,7 @@ def senales(info: Dict[str, Any], uso: Optional[Uso], muestra: Dict[str, Any]) -
         s.add("fija")
     if muestra["forma"] == "1d" and not muestra["enteros"]:
         s.add("no_enteros")
-    if muestra["forma"] == "2d_desigual" and (muestra["no_nodos"] or uso and not s & {"vecinos", "fila_crece", "recorre_fila", "bipartito", "matriz"}):
+    if muestra["forma"] == "2d_desigual" and (muestra["no_nodos"] or "intercambia" in s and "vecinos" not in s or uso and not s & {"vecinos", "fila_crece", "recorre_fila", "bipartito", "matriz"}):
         s.add("no_nodos")                                 # lo que hay en sus filas no puede ser un vértice, o nadie lo usa como tal
     if muestra["parejas"]:
         s.add("parejas")                                  # cada elemento son dos números: puede ser un punto
@@ -96,6 +96,8 @@ def regla(nombre: str, senal: Set[str]) -> Tuple[Optional[str], str]:
             return "bosque", "busca_raiz"
         if "todos_saltan" in s:
             return "funcional", "salta"
+    if lista and "pila_a_mano" in s:
+        return "pila", "pila_a_mano"
     if "aristas" in s and s & {"2d", "structs"}:
         return "aristas", "aristas"
     if "intervalos" in s and s & {"2d", "structs"}:
@@ -138,11 +140,11 @@ def por_forma(nombre: str, senal: Set[str]) -> str:
     corto = nombre.split(".")[-1]
     if "texto" in s:
         return "texto"
-    if "structs" in s:
+    if "structs" in s and not s & {"stack", "deque", "heap"}:
         return "tabla"
-    if "stack" in s or corto in ("stack", "st", "pila"):
+    if "stack" in s or corto in ("stack", "st", "pila") and "mengua" in s:
         return "pila"
-    if "deque" in s or corto in ("queue", "q", "dq", "deque", "cola"):
+    if "deque" in s or corto in ("queue", "q", "dq", "deque", "cola") and "mengua" in s:
         return "cola"
     if "heap" in s:
         return "prioridad"

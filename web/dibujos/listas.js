@@ -1,6 +1,6 @@
 /* Celdas en fila: lista, texto, cola, pila, mapa y barras. */
 {
-const {RC, CELDA, GRIS, tinta, texto, corta, papel, tienePapel, etiqueta, esSimple, rotulador, sitioRotulo} = Visor.util;
+const {RC, CELDA, GRIS, tinta, texto, corta, papel, tienePapel, etiqueta, esSimple, rotulador, sitioRotulo, evalua} = Visor.util;
 const MAX = 120;
 const celda = v => corta(texto(v), 9);
 
@@ -13,18 +13,24 @@ function medidas(v, W, inf, extra) {
   return {cw, porFila, filas: Math.max(1, Math.ceil(n / porFila)), n};
 }
 const FILA = 76;
+/** De una pila o una cola hechas a mano en un array, qué tramo tiene algo de verdad: [desde, hasta). null si no lo es. */
+function tramoVivo(v, info, paso) {
+  if (!info.vivo) return null;
+  const {desde, hasta, incluido} = info.vivo, a = desde ? evalua(desde, paso) : 0, b = evalua(hasta, paso);
+  return typeof b === 'number' && typeof a === 'number' ? [Math.max(0, a), Math.max(0, Math.min(v.length, b + (incluido ? 1 : 0)))] : null;
+}
 
 function pintaCeldas(L, v, ctx, o = {}) {
   const {hl, info} = ctx, claves = o.claves, m = medidas(v, L.W, info, claves);
   if (!v.length) return L.aviso(o.vacio || '[ vacía ]');
-  const rotulo = rotulador(info, ctx.infoDe, v.length);
+  const rotulo = rotulador(info, ctx.infoDe, v.length), vivo = tramoVivo(v, info, ctx.paso);
   const libres = m.filas === 1 ? Math.max(4, (L.W - m.n * m.cw) / 2) : 4, y0 = o.y0 || 0;
   for (let i = 0; i < m.n; i++) {
     const f = Math.floor(i / m.porFila), x = libres + (i % m.porFila) * m.cw, y = y0 + f * FILA, k = claves ? claves[i] : i;
     const r = papel(hl, k), actual = tienePapel(hl, k, 'current'), val = v[i];
     let fondo = r && r !== 'current' ? RC[r] : o.fondo || CELDA;
     if (typeof val === 'boolean' && fondo === CELDA) fondo = val ? '#00a857' : '#333350';
-    else if (val === null || val === '¿?') fondo = '#333350';
+    else if (val === null || val === '¿?' || vivo && (i < vivo[0] || i >= vivo[1])) fondo = '#333350';
     let cab = claves ? corta(claves[i], Math.floor(m.cw / 7)) : rotulo(i), color = GRIS;
     if (o.cabeza) [cab, color] = o.cabeza(i, v.length, cab);
     L.rect('r' + i, x, y + 17, m.cw - 4, 38, fondo, actual ? {stroke: RC.frontier, 'stroke-width': 3} : {});
@@ -59,8 +65,9 @@ Visor.dibujo({id: 'mapa', nombre: 'Mapa', vale: v => v && typeof v === 'object' 
 // La pila crece hacia arriba: el tope, siempre a la vista.
 const HP = 26;
 Visor.dibujo({id: 'pila', nombre: 'Pila', indices: true, vale: plana,
-  alto: v => 16 + HP * Math.max(3, Math.min(8, v.length)) + (v.length > 8 ? 18 : 0),
-  pinta(L, v, {hl}) {
+  alto(v, W, inf, ctx) { const n = (tramoVivo(v, inf, ctx.paso) || [0, v.length])[1]; return 16 + HP * Math.max(3, Math.min(8, n)) + (n > 8 ? 18 : 0); },
+  pinta(L, v, {hl, info, paso}) {
+    v = v.slice(0, (tramoVivo(v, info, paso) || [0, v.length])[1]);
     if (!v.length) return L.aviso('[ pila vacía ]');
     const n = v.length, ven = Math.min(n, 8), w = Math.min(150, L.W * 0.5), x = (L.W - w) / 2;
     for (let f = 0; f < ven; f++) {

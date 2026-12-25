@@ -20,6 +20,7 @@ aquí se miran esos sucesos y se apuntan hechos de cada estructura, da igual có
     geometria       el programa multiplica diferencias de coordenadas
     heapq           heappush(X, …)              crece / mengua push_back / pop_back
     salta           x = X[x]                    comprime       X[x] = busca(X[x])
+    pila_a_mano     X[n++] = x  y  X[--n]       cola_a_mano    X[fin++] = x  y  X[ini++], con ini < fin
     identidad       X[i] = i                    cuenta         X[i] += …
     seguidos        X[i] y X[i+1] a la vez      da_la_vuelta   X[(i+1) % n]
     intercambia     swap(X[i], X[j])            ordena_a_mano  además, compara X[i] con X[j]
@@ -297,7 +298,8 @@ def _dsu(p: _Programa) -> None:
                 for s in p.asigna.get(v, []):
                     if a not in s.dentro or s.op != "=":
                         continue
-                    baja = s.que == "asigna" and v == x and re.fullmatch(rf"{_CASILLA}|[\w.>\-]*\[{_CASILLA}\]", s.texto)
+                    baja = s.que == "asigna" and v == x and re.fullmatch(rf"{_CASILLA}|[\w.>\-]*\[{_CASILLA}\]", s.texto) and \
+                        re.match(rf"([\w.>\-]*[.>])?{re.escape(clave.split('.')[-1])}\[", s.texto)          # en x = Y[X[x]] el que salta es Y
                     recursiva = s.que == "llama" and s.linea == a.funcion[0] and re.fullmatch(_CASILLA, s.texto)
                     if baja or recursiva:
                         p.apunta(clave, "salta", f"{v} = {s.texto}" if baja else s.texto)
@@ -667,7 +669,7 @@ def _vistos(p: _Programa) -> None:
         dentro = {s.acceso.funcion for s in p.sobre[clave] if s.que == "recorre"} or {a.funcion for a in p.accesos[clave]}      # las funciones que miran los vecinos
         lineas = [li for i, li in enumerate(p.lineas, 1) if any(a <= i <= b for a, b in dentro)]
         for otra, w in p.usos.items():
-            if otra == clave or w.hechos.keys() & {*grafos, "dos_indices"}:
+            if otra == clave or w.hechos.keys() & {*grafos, "dos_indices", "fila_crece", "recorre_fila"}:
                 continue
             corto = rf"(?<![\w.]){re.escape(otra.split('.')[-1])}"
             x = rf"{corto}\[{v}\]"
@@ -691,9 +693,27 @@ def _vistos(p: _Programa) -> None:
                     continue
                 otro_color = re.fullmatch(rf"(?:[13]?-|!|not ){corto}\[\w+\]|{corto}\[\w+\]\^1|1\^{corto}\[\w+\]", k)
                 llega = [a.texto for a in p.asigna.get(k, []) if a.que == "llama"]
-                if otro_color or NOMBRE.fullmatch(k) and k not in verts and (                 # k es un parámetro que se pasa tal cual, o un contador
-                        llega and not any(re.search(rf"\b{k}\+(?!\+)|(?<!\+)\+{k}\b|\[", t) for t in llega) or p.es_contador(k) and not llega):
+                # k es un parámetro que a los vecinos se les pasa tal cual (o cambiado de color), o un contador de grupos, que no es un reloj
+                sigue = any(re.fullmatch(rf"{k}|[13]-{k}|!{k}|not {k}|{k}\^1", t) for t in llega) if NOMBRE.fullmatch(k) else False
+                reloj = p.es_contador(k) and any(z.que == "asigna" and z.acceso and (k in (z.texto.strip("+"),) and (z.texto != k or z.acceso.clave != otra)) for z in p.sucesos)
+                if otro_color or NOMBRE.fullmatch(k) and k not in verts and (sigue or p.es_contador(k) and not llega and not reloj):
                     u.datos.setdefault("grupo", otra)
+
+
+def _a_mano(p: _Programa) -> None:
+    """Una pila o una cola dentro de un array: lo que hay de verdad es solo lo que queda entre sus índices."""
+    todo = "\n".join(p.lineas)
+    for clave, sobre in p.sobre.items():
+        for s in sobre:
+            m = re.fullmatch(r"(\+\+)?(\w+?)(\+\+)?", s.acceso.indices[0]) if s.que == "asigna" and s.op == "=" and len(s.acceso.indices) == 1 else None
+            if not m or bool(m.group(1)) == bool(m.group(3)):             # X[fin++] = x, o X[++fin] = x
+                continue
+            fin, incluido = m.group(2), bool(m.group(1))
+            leidos = {q.strip("+") for a in p.accesos[clave] for q in a.indices[:1] if re.fullmatch(r"\+*\w+\+*", q) and _pisan([a.bucle], [s.acceso.bucle])} - {fin}      # se saca mientras se mete
+            ini = next((q for q in sorted(leidos) if re.search(rf"(?<!\w){q}(<=?|!=){fin}(?!\w)", todo) and re.search(rf"(?<!\w)(\+\+{q}|{q}\+\+|{q}\+=1)(?!\w)", todo)), None)
+            if ini or re.search(rf"(?<!\w)(--{fin}|{fin}--|{fin}-=1)(?!\w)", todo):
+                p.apunta(clave, "cola_a_mano" if ini else "pila_a_mano", f"[{s.acceso.indices[0]}] = {s.texto}")
+                p.usos[clave].datos.setdefault("vivo", {"desde": ini, "hasta": fin, "incluido": incluido})
 
 
 def _cubetas(p: _Programa) -> None:
@@ -718,7 +738,7 @@ def _pisan(a: Iterable[Rango], b: Iterable[Rango]) -> bool:
 def reunir(sucesos: List[Suceso], codigo: str = "") -> Dict[str, Uso]:
     """Sucesos (y el código, por si hay algo que solo se ve leyéndolo entero) → qué se sabe de cada estructura."""
     p = _Programa(sucesos, codigo)
-    for detector in (_indices, _seguidos, _letras, _dsu, _arbol_en_lista, _dos_dimensiones, _trie_de_structs, _otros, _ordena_a_mano, _grafos, _aristas, _intervalos, _matrices, _cubetas, _vistos):
+    for detector in (_indices, _seguidos, _letras, _dsu, _arbol_en_lista, _dos_dimensiones, _trie_de_structs, _otros, _ordena_a_mano, _grafos, _aristas, _intervalos, _matrices, _cubetas, _vistos, _a_mano):
         detector(p)
     m = _COORDENADAS.search(_junto(codigo))
     for u in p.usos.values() if m else ():

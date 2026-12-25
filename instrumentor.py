@@ -777,6 +777,8 @@ class CodeInstrumentor:
         if fid == self._module and self._globals is not None:       # in Python 3.12+, inside a comprehension f_locals only has its variables
             names = {**self._globals, **names}
         current = self._visible(names, fid)
+        if frame.f_back is not None and '.sort(' in self._src(frame.f_back.f_lineno):      # while it is being sorted, Python shows the list empty
+            current.update({k: self._prev[k] for k, v in current.items() if isinstance(v, list) and not v and self._prev.get(k)})
         back, fresh = [], []
         for k, v in current.items():
             owner = self._owner.get(k)

@@ -131,7 +131,8 @@ class _Lector:
         elif k == K.CXX_FOR_RANGE_STMT:
             h = list(c.get_children())
             m = re.match(rb"for\s*\(([^:]*?):(?!:)", self.raw[c.extent.start.offset:c.extent.end.offset])
-            quien = re.sub(r"\b(const|auto|int|ll|long|char|pair|pii|vector|string)\b|<.*?>|[&*\[\]]", " ", m.group(1).decode(errors="replace")).replace(",", " ").split() if m else []
+            declara = m.group(1).decode(errors="replace") if m else ""
+            quien = re.findall(r"\w+", declara[declara.index("["):]) if "[" in declara else re.findall(r"\w+", declara)[-1:]      # auto [a, b], o lo último: const Punto& q
             for x in h[1:-1] or h[:-1]:
                 a = self.acceso(x) or (self.en(self.clave(x), []) if self.clave(x) else None)
                 if a:

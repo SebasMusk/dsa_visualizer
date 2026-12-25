@@ -117,6 +117,7 @@ quita la cola repetida: de un `int a[200005]` con 6 valores, viajan esos 6. El t
 | `simetrica` | `true` si una matriz de adyacencia se rellena en los dos sentidos |
 | `visto` | en un grafo, dónde apunta el programa a qué vértices ha llegado, y qué vale donde aún no: `{"lista": "dist", "vacio": -1}`. `"fuera"` si basta con estar (un `set`), y `null` si es el valor con el que nace |
 | `grupo` | en un grafo, la lista que dice de qué grupo es cada vértice: su componente, su color… |
+| `vivo` | en una pila o una cola hechas a mano dentro de un array, entre qué índices está lo que hay: `{"desde": "ini", "hasta": "fin", "incluido": false}` |
 | `pareja` | en un emparejamiento, la lista que dice con quién va cada uno del lado derecho |
 | `tramo` | en una lista de intervalos, dónde están el principio y el final, y la variable con la que se comparan: `{"campos": [[1], [0]], "nombres": ["l", "r"], "raya": "fin"}` |
 

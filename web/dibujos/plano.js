@@ -46,6 +46,14 @@ Visor.dibujo({id: 'puntos', nombre: 'Puntos en el plano', entero: true, indices:
       const q = Array.isArray(x) && x.length === 2 ? punto(x) : n.endsWith('.x') && esNum(x) && esNum(vars[n.slice(0, -1) + 'y']) ? [x, vars[n.slice(0, -1) + 'y']] : null;
       if (q) (sueltos[q] = sueltos[q] || []).push(n.replace(/\.x$/, ''));
     }
+    // Y los que no están en la lista, si caen dentro del dibujo: el punto por el que se pregunta, el origen…
+    const enLista = new Set(ps.map(String));
+    for (const [q, nombres] of Object.entries(sueltos)) {
+      const [x, y] = q.split(',').map(Number);
+      if (enLista.has(q) || !(info.senales || []).includes('geometria') || x < M.x0 - .5 || x > M.x1 + .5 || y < M.y0 - .5 || y > M.y1 + .5) continue;
+      L.pon('circle', 's' + q, {cx: X(x), cy: Y(y), r: 6, fill: '#141414', stroke: RC.current, 'stroke-width': 2.5, class: 'suave'});
+      L.texto('es' + q, X(x), Y(y) - 11, corta(nombres.join(','), 12), RC.frontier, {'font-weight': 700, class: 'halo'});
+    }
     ps.forEach((q, i) => {
       const r = papel(hl, i), act = tienePapel(hl, i, 'current'), nombres = [...new Set([...(etiqueta(hl, i) || '').split(',').filter(Boolean), ...sueltos[q] || []])], vivo = act || (sueltos[q] || []).length > 0;
       L.pon('circle', 'p' + i, {cx: X(q[0]), cy: Y(q[1]), r: vivo ? 7 : 5, fill: vivo ? RC.current : r ? RC[r] : '#00d4d4', stroke: vivo ? '#fff' : 'none', 'stroke-width': 1.5, class: 'suave'});

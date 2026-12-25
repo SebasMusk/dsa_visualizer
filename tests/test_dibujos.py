@@ -84,6 +84,20 @@ caso('par más cercano', 'python',
      'print(mejor)\n',
      '', pts='puntos')
 
+caso('pila y cola en un array', 'cpp',
+     'int st[50], n = 0, c[50], h = 0, t = 0;\n'
+     'int main(){ for(int i=1;i<5;i++) st[n++]=i;\n'
+     ' while(n>0){ int x=st[--n]; if(x==3) st[n++]=9; }\n'
+     ' c[t++]=1; while(h<t){ int u=c[h++]; if(u<6) c[t++]=u+1; } cout<<t; }',
+     '', st='pila', c='lista')
+caso('llamarse st no basta', 'cpp', 'int main(){ vector<int> st(8), q; st[3]=2; for(int i=0;i<4;i++) q.push_back(i); cout<<st[q[3]]; }', '', st='lista', q='lista')
+caso('flujo con números de arista', 'cpp',
+     'struct E{int v,cap;}; vector<E> es; vector<int> ady[9]; int niv[9];\n'
+     'void une(int a,int b,int c){ ady[a].push_back(es.size()); es.push_back({b,c}); ady[b].push_back(es.size()); es.push_back({a,0}); }\n'
+     'int dfs(int u){ int r=1;\n for(int i:ady[u]) if(es[i].cap>0&&!niv[es[i].v]){\n niv[es[i].v]=1; es[i].cap--; es[i^1].cap++; r+=dfs(es[i].v); }\n return r; }\n'
+     'int main(){ une(1,2,3); une(2,3,1); une(1,3,2); niv[1]=1; cout<<dfs(1); }',
+     '', ady='grafo', es='tabla')
+
 
 @unittest.skipUnless(shutil.which("node"), "hace falta node")
 class Dibujos(unittest.TestCase):

@@ -36,7 +36,7 @@ function numero(s) {
   return FAMOSOS[s] || (m ? m[1] + 'e' + m[2].length : s);
 }
 function texto(v) {                         // un valor dentro de una celda
-  if (typeof v === 'number') return numero(String(v));
+  if (typeof v === 'number') return Number.isInteger(v) ? numero(String(v)) : String(+v.toPrecision(4));
   if (typeof v === 'string') return /^-?\d{16,}$/.test(v) ? numero(v) : v;
   if (v === null || v === undefined) return '∅';
   if (v === true) return '✓';
@@ -252,11 +252,12 @@ function porForma(nombre, v, inf) {
   if (typeof v === 'string') return inf.tipo === 'str' && v.length > 0 && v.length <= 120 ? 'texto' : null;
   if (Array.isArray(v)) {
     if (v.some(esRef) && v.every(x => x === null || esRef(x))) return null;      // punteros: sus nombres van en el panel de nodos
-    if (inf.tipo === 'stack' || PILAS.has(n)) return 'pila';
-    if (inf.tipo === 'deque' || COLAS.has(n)) return 'cola';
+    if (inf.tipo === 'structs') return 'tabla';
+    const mengua = !inf.indices || (inf.senales || []).includes('mengua');       // si se ha leído el código, llamarse «st» no basta
+    if (inf.tipo === 'stack' || PILAS.has(n) && mengua) return 'pila';
+    if (inf.tipo === 'deque' || COLAS.has(n) && mengua) return 'cola';
     if (inf.tipo === 'heap') return 'prioridad';
     if (inf.tipo === 'set') return 'lista';
-    if (inf.tipo === 'structs') return 'tabla';
     if (esPonderada(v, inf)) return 'grafo';
     if (!v.length || inf.tipo === 'tuple_list' || v.every(esSimple)) return 'lista';
     if (v.length <= 300 && v.every(x => Array.isArray(x) && x.every(y => typeof y === 'number')) && pareceAdyacencia(v)) return 'grafo';

@@ -148,12 +148,24 @@ function vistos({lista, vacio}, p, claves, pasos, infoDe) {
   const nada = y => vacio === 0 ? !y || y === '¿?' : vacio === -1 ? y === -1 : igual(y, primerValor(lista, pasos)) || esInfinito(y);
   return x.map((y, i) => nada(y) ? null : String(i)).filter(k => k !== null && claves.has(k));
 }
-/** De qué grupo es cada vértice. Una lista en la que nunca hay dos iguales no son grupos: es un orden. */
+/** De qué grupo es cada vértice, numerados según aparecen. Una lista en la que nunca hay dos iguales no son grupos: es un orden. */
 function grupos(lista, p, pasos) {
-  const lleno = x => Array.isArray(x) ? x.filter(y => esEntero(y) && y > 0 || y === true) : [];
-  if (!GRUPOS.has(lista)) GRUPOS.set(lista, pasos.some(q => { const y = lleno(Cuentas.busca(q.vars, lista)); return new Set(y).size < y.length; }));
-  const x = Cuentas.busca(p.vars, lista);
-  return GRUPOS.get(lista) && Array.isArray(x) ? Object.fromEntries(x.map((y, i) => [i, +y]).filter(q => q[1] > 0)) : null;
+  const lleno = y => esEntero(y) && y > 0 || y === true;
+  if (!GRUPOS.has(lista)) {
+    const orden = new Map();
+    let repite = false, ultimo = null;
+    for (const q of pasos) {
+      const x = Cuentas.busca(q.vars, lista);
+      if (!Array.isArray(x) || x === ultimo) continue;
+      ultimo = x;
+      const y = x.filter(lleno);
+      repite = repite || new Set(y).size < y.length;
+      for (const z of y) if (!orden.has(z)) orden.set(z, orden.size + 1);
+    }
+    GRUPOS.set(lista, repite ? orden : null);
+  }
+  const x = Cuentas.busca(p.vars, lista), orden = GRUPOS.get(lista);
+  return orden && Array.isArray(x) ? Object.fromEntries(x.flatMap((y, i) => lleno(y) ? [[i, orden.get(y)]] : [])) : null;
 }
 function enGrafo(hl, claves, panel, p, pasos, infoDe) {
   const {nombre, tipo} = panel, {vars} = p, inf = infoDe(nombre), listas = Object.entries(vars).filter(([, x]) => Array.isArray(x));
