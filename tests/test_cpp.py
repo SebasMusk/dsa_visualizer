@@ -155,6 +155,30 @@ class Cpp(unittest.TestCase):
         t = trazar("cpp", H + "struct DSU { vector<int> p; };")
         self.assertIsNone(t["error"])
 
+    def test_lo_que_devuelve_una_lambda(self):
+        """Sin -> tipo, el que tenga lo que devuelve. Lo que no se puede copiar sin más, no se toca."""
+        t = trazar("cpp", H + """int main() {
+vector<int> a = {3, 1, 2};
+auto menor = [&](int i, int j) { return a[i] < a[j]; };
+auto nombre = [&](int i) { string s = "n"; s += to_string(i); return s; };
+auto copia = [&]() { vector<int> b = a; return b; };
+const int K = 5;
+auto fija = [&]() { return K; };
+auto solo = [&](int i) { auto p = make_unique<int>(i); return p; };
+auto sitio = [&](int i) -> int& { return a[i]; };
+function<int(int)> fib = [&](int n) { if (n < 2) return n; return fib(n - 1) + fib(n - 2); };
+sitio(0) = 7;
+cout << menor(0, 1) << nombre(3) << copia().size() << fija() << *solo(4) << fib(2);
+}""")
+        self.assertEqual((t["error"], t["salida"]), (None, "0n33541"))
+        sale = [p["llamada"]["texto"] for p in t["pasos"] if (p.get("llamada") or {}).get("tipo") == "sale"]
+        self.assertEqual(sale, ["sitio(i=0)", "menor(i=0, j=1) → false", 'nombre(i=3) → "n3"', "copia() → [7,1,2]", "fija() → 5", "solo(i=4)", "fib(n=1) → 1", "fib(n=0) → 0", "fib(n=2) → 1"])
+
+    def test_declarar_sin_valor_no_es_un_paso(self):
+        t = trazar("cpp", H + "int main() {\nint n;\ncin >> n;\nlong long total;\ntotal = 0;\nint a = 1, b;\nvector<int> v;\nfor (int i = 0; i < n; i++) {\nint x;\ncin >> x;\ntotal += x + a;\n}\n}", "1\n4\n")
+        self.assertEqual([p["tras"] - 2 for p in t["pasos"][:-1]], [3, 5, 6, 7, 8, 10, 11])
+        self.assertEqual([p["cambia"] for p in t["pasos"][:4]], [{"n": 1, "total": "¿?"}, {"total": 0}, {"a": 1, "b": "¿?"}, {"v": []}])
+
     def test_iteradores(self):
         """Se dice a qué elemento apunta cada uno. Si ese elemento deja de existir, el iterador también se quita de la vista."""
         t = trazar("cpp", H + 'int main(){\nvector<int> v={1,3,5,7};\nauto it=lower_bound(v.begin(),v.end(),4);\nit=v.end();\nset<int> s={1,2,9};\nauto c=s.lower_bound(5);\ns.insert(4);\ns.erase(c);\n'

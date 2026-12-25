@@ -289,9 +289,10 @@ class Instrumentador:
     # ── funciones ────────────────────────────────────────────────────────────
     def devuelve(self, c) -> Optional[str]:
         """Tipo con el que se puede envolver el return, o None si es mejor no tocarlo."""
-        if c.kind in (K.CONSTRUCTOR, K.DESTRUCTOR):
-            return None
-        t = c.result_type
+        return None if c.kind in (K.CONSTRUCTOR, K.DESTRUCTOR) else self.se_envuelve(c.result_type)
+
+    @staticmethod
+    def se_envuelve(t) -> Optional[str]:
         canon = t.get_canonical()
         if canon.kind in NUMEROS or canon.spelling in ("std::string", "std::basic_string<char>"):
             return canon.spelling if canon.kind != TK.ENUM else t.spelling
@@ -340,13 +341,11 @@ class Instrumentador:
         return dueno is not None and dueno.kind in STRUCTS and not re.search(r"\bstatic\b", cabeza.split("(")[0])
 
     def devuelve_lambda(self, c) -> Optional[str]:
-        t = c.type.get_canonical().get_result() if c.type.get_canonical().kind == TK.FUNCTIONPROTO else None
-        for k in c.get_children():                       # el operator() de la lambda no se ve: se mira su -> tipo
-            pass
-        m = re.search(r"\)\s*(?:mutable\s*)?->\s*([\w: ]+?)\s*\{", self.texto(c).split("{", 1)[0] + "{")
-        if m and m.group(1).strip() in ("int", "long long", "ll", "bool", "double", "char", "string", "long", "ld"):
-            return m.group(1).strip()
-        return t.spelling if t is not None and t.kind in NUMEROS else None
+        """El -> tipo de la lambda. Si no lo pone, "auto": el que tenga lo que devuelve."""
+        m = re.search(r"->\s*([^{]+?)\s*$", self.texto(c).split("{", 1)[0])
+        if not m:
+            return "auto"
+        return m.group(1) if m.group(1) in ("int", "long long", "ll", "bool", "double", "char", "string", "long", "ld") else None
 
     def bloque(self, b, cab: str = "", solo_pasos: bool = False, sale: str = "") -> None:
         """Un { ... }: una sonda delante de cada instrucción."""
@@ -391,7 +390,7 @@ class Instrumentador:
                 self.instruccion(hijos[-1], solo_pasos)
             return
         ramas = self.ramas(st, hijos) if k == K.IF_STMT else []
-        if k != K.NULL_STMT:
+        if k != K.NULL_STMT and not (k == K.DECL_STMT and all(map(self.sin_valor, hijos))):
             sonda = "vz_if" if ramas and self.se_abre(ramas[0]) else "vz_break" if k == K.BREAK_STMT else "vz_step"
             self.pon(st.extent.start.offset, f"__viz::{sonda}({st.extent.start.line});")
         if k == K.DECL_STMT:
@@ -421,6 +420,11 @@ class Instrumentador:
                         if b.kind == K.COMPOUND_STMT:
                             self.bloque(b)
 
+    def sin_valor(self, d) -> bool:
+        """int n;  No hace nada que se pueda ver: no es un paso."""
+        return d.kind == K.VAR_DECL and d.type.get_canonical().kind in NUMEROS and d.storage_class != ci.StorageClass.STATIC and \
+            all(h.kind in (K.TYPE_REF, K.NAMESPACE_REF, K.TEMPLATE_REF) for h in d.get_children())
+
     def declaracion(self, st, hijos, solo_pasos: bool) -> None:
         vars_: List[Tuple[str, object]] = []
         for d in hijos:
@@ -449,9 +453,12 @@ class Instrumentador:
         ini = st.extent.start.offset + len("return")
         if self.raw[st.extent.start.offset:ini] != b"return" or self.raw[fin - 1:fin] != b";" or e.extent.start.offset < ini:
             return
+        tipo = self.se_envuelve(e.type) if self.ret == "auto" else self.ret
+        if not tipo:
+            return
         # Entre paréntesis por si lleva comas: return x = 1, y = 0, a;   Pero return {a, b}; no los admite.
         abre, cierra = ("", "") if self.raw[ini:fin].lstrip().startswith(b"{") else ("(", ")")
-        self.pon(ini, f" __viz::vz_ret<{self.ret}>({abre}")
+        self.pon(ini, f" __viz::vz_ret<{tipo.removeprefix('const ')}>({abre}")
         self.pon(fin - 1, f"{cierra},{st.extent.start.line})")
 
     def bucle(self, st, hijos) -> None:

@@ -47,7 +47,7 @@ print(a)
 
 Cada paso guarda **solo lo que cambia** respecto al anterior. `tras` es la línea que acaba de hacer
 esos cambios y `linea`, la siguiente que va a correr. Se cuentan desde 1. Si una línea no cambia nada
-(un `if`, por ejemplo), no hay paso.
+(un `if`, por ejemplo), no hay paso. Tampoco si solo declara una variable sin darle valor, como `int n;`.
 
 | Campo | |
 |---|---|

@@ -425,6 +425,7 @@ void pregunta(int linea) { if (!dentro && !marcos().empty()) marcos().back().dud
 void entra() { if (!dentro && !marcos().empty()) decide(marcos().back(), true); }
 
 void paso(int linea, const char* llamada, bool detras) {
+  static const size_t NADA = std::hash<std::string>{}(VZ_NADA) | 1;
   Traza& t = traza();
   if (dentro) return;
   struct Guarda { Interno i; size_t fijas = vivas().size(); Guarda() { dentro = true; } ~Guarda() { recoge(fijas); dentro = false; } } guarda;
@@ -486,6 +487,8 @@ void paso(int linea, const char* llamada, bool detras) {
     cual[e.clave] = i;                   // si varias llamadas tienen una lista con el mismo nombre, la de la última
   }
   static std::vector<const void*> ya_tienen; ya_tienen.clear();
+  static std::vector<size_t> nacen; nacen.clear();             // las que se acaban de declarar y aún no valen nada
+  bool algo = false;                     // ¿ha cambiado algo más?
   for (size_t i = 0; i < V.size(); ++i) {
     if (auto it = cual.find(V[i].clave); it == cual.end() || it->second != i) continue;
     const Viva e = V[i];
@@ -493,6 +496,13 @@ void paso(int linea, const char* llamada, bool detras) {
     const bool sale = e.fn(val, e.p);
     letras = 0;
     if (!sale) { cual.erase(e.clave); continue; }
+    if (!*e.tipo && !*e.clase && val == VZ_NADA)
+      if (auto a = t.antes.find(e.clave); a == t.antes.end() || a->second.id != e.id) {
+        if (e.huella == NADA) { con_coma(vuelven); esc(vuelven, e.clave); }
+        con_coma(cambia); esc(cambia, e.clave); cambia += ":" VZ_NADA;
+        nacen.push_back(i);
+        continue;
+      }
     auto [it, nueva] = t.antes.try_emplace(e.clave);
     const bool igual = !nueva && it->second.valor == val, misma = !nueva && it->second.id == e.id;
     it->second.id = e.id;
@@ -512,7 +522,7 @@ void paso(int linea, const char* llamada, bool detras) {
         else ya_tienen.push_back(e.p);
       }
     }
-    it->second.valor = val;
+    it->second.valor = val; algo = true;
     con_coma(cambia); esc(cambia, e.clave); cambia += ':'; cambia += val;
     if (*e.tipo || *e.clase) {
       const size_t n = largo, m = ancho;
@@ -540,10 +550,11 @@ void paso(int linea, const char* llamada, bool detras) {
     for (int id : borrados()) { con_coma(red); red += '"' + std::to_string(id) + "\":null"; }
     borrados().clear();
   }
-  if (!llamada && cambia.empty() && red.empty() && alias.empty() && sal == t.salida) {          // nada nuevo: no hay paso
+  if (!llamada && !algo && red.empty() && alias.empty() && sal == t.salida) {          // nada nuevo: no hay paso. «int n;» a secas tampoco lo es: se cuenta con lo siguiente que pase
     if (!detras && t.abierto && t.abierto == marcos().size()) { t.abierto = 0; t.escribe("{\"sigue\":" + std::to_string(linea) + "}\n"); }
     return;
   }
+  for (const size_t i : nacen) { V[i].huella = NADA; t.antes[V[i].clave] = {VZ_NADA, V[i].id}; }
   t.abierto = detras ? marcos().size() : 0;
   for (auto it = t.antes.begin(); it != t.antes.end();) {       // lo que deja de existir se cuenta con el siguiente cambio: solo, no merece un paso
     if (cual.count(it->first)) { ++it; continue; }
