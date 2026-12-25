@@ -1,6 +1,6 @@
-/* El plano y la recta: puntos (geometría) e intervalos. */
+/* El plano y la recta: puntos (geometría), intervalos y rectas (la envolvente, Li Chao). */
 {
-const {RC, GRIS, papel, tienePapel, etiqueta, corta, igual, evalua, activos} = Visor.util;
+const {RC, GRIS, papel, tienePapel, etiqueta, corta, igual, evalua, activos, texto} = Visor.util;
 const esNum = x => typeof x === 'number' && Number.isFinite(x);
 /** El punto que hay en un valor: un par, una terna que empieza por dos números o un struct {x, y}. */
 function punto(p) {
@@ -83,5 +83,63 @@ Visor.dibujo({id: 'intervalos', nombre: 'Intervalos', entero: true, indices: tru
       L.texto('i' + i, izq - 8, y + 13, (e ? e + ' ' : '') + i, e || act ? RC.frontier : GRIS, {'text-anchor': 'end', 'font-size': 11, 'font-weight': e || act ? 700 : 400});
     });
     if (raya !== null) { L.linea('raya', X(raya), 2, X(raya), H, RC.current, {'stroke-width': 2, 'stroke-dasharray': '5 4'}); const t = (de.raya.length > 12 ? 'hasta ' : de.raya + ' = ') + raya; L.texto('traya', Math.min(X(raya), L.W - 4 - 3.7 * t.length), H + 15, t, RC.current, {'font-size': 12, 'font-weight': 700, class: 'halo'}); }
+  }});
+
+// ── Rectas y = k·x + b: la envolvente (CHT) y lo que hay en un árbol de Li Chao ──
+const ALTOR = 250, COLOR = ['#00d4d4', '#8a63d2', '#d0824a', '#4a86d8', '#c0a040', '#b25c86', '#5fa84f', '#7d8f96'];
+let cuadros = new Map();
+/** [k, b] de lo que hay en una casilla, o null. Una recta con b enorme es que ahí aún no hay ninguna. */
+function recta(q, inf) {
+  if (!q || typeof q !== 'object' || !inf.rectas) return null;
+  const r = inf.rectas.campos.map(c => Array.isArray(q) || !Number.isInteger(c) ? q[c] : Object.values(q)[c]).map(x => typeof x === 'string' && /^-?\d+$/.test(x) ? Number(x) : x);
+  return r.every(esNum) ? r : null;
+}
+const nula = ([k, b]) => Math.abs(b) >= 1e14 || Math.abs(k) >= 1e14;
+/** Lo que hay que enseñar para que quepan todas en todos los pasos: de la menor a la mayor x por la que se pregunta. */
+function cuadro(ctx) {
+  if (cuadros.has(ctx.nombre)) return cuadros.get(ctx.nombre);
+  const xs = ctx.pasos.map(p => evalua(ctx.info.rectas.x, p)).filter(x => esNum(x) && Math.abs(x) < 1e14);
+  let x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Infinity, y1 = -Infinity, ultimo = null;
+  if (!xs.length) { x0 = 0; x1 = 10; }
+  if (x0 === x1) { x0--; x1++; }
+  for (const p of ctx.pasos) {
+    const v = p.vars[ctx.nombre];
+    if (!Array.isArray(v) || v === ultimo) continue;
+    ultimo = v;
+    for (const q of v) { const r = recta(q, ctx.info); if (r && !nula(r)) for (const x of [x0, x1]) { y0 = Math.min(y0, r[0] * x + r[1]); y1 = Math.max(y1, r[0] * x + r[1]); } }
+  }
+  if (!(y0 < y1)) { y0 = Number.isFinite(y0) ? y0 - 1 : 0; y1 = y0 + 2; }
+  const c = {x0, x1, y0, y1};
+  cuadros.set(ctx.nombre, c);
+  return c;
+}
+Visor.dibujo({id: 'rectas', nombre: 'Rectas', entero: true, indices: true,
+  alCargar() { cuadros = new Map(); },
+  vale: (v, inf) => !!(inf && inf.rectas) && Array.isArray(v) && v.length > 0 && v.length <= 200 && v.every(q => recta(q, inf)),
+  alto: () => ALTOR,
+  pinta(L, v, ctx) {
+    const {hl, info, vars, paso: p} = ctx, {x0, x1, y0, y1} = cuadro(ctx), izq = 46, der = 74, arr = 20, aba = 24, X = x => izq + (x - x0) / (x1 - x0) * (L.W - izq - der), Y = y => ALTOR - aba - (y - y0) / (y1 - y0) * (ALTOR - arr - aba);
+    const sx = Math.max(paso(x1 - x0, 8), 1), sy = paso(y1 - y0, 4), x = evalua(info.rectas.x, p), aqui = esNum(x) && x >= x0 && x <= x1;
+    for (let g = Math.ceil(x0 / sx) * sx; g <= x1 + 1e-9; g += sx) { L.linea('gx' + g, X(g), arr, X(g), ALTOR - aba, '#26262c', {'stroke-width': 1}); if (!aqui || Math.abs(X(g) - X(x)) > 30) L.texto('tx' + g, X(g), ALTOR - 8, g, GRIS, {'font-size': 11}); }
+    for (let g = Math.ceil(y0 / sy) * sy; g <= y1 + 1e-9; g += sy) { L.linea('gy' + g, izq, Y(g), L.W - der, Y(g), Math.abs(g) < 1e-9 ? '#44444e' : '#26262c', {'stroke-width': 1}); L.texto('ty' + g, izq - 6, Y(g) + 4, corta(texto(g), 6), GRIS, {'font-size': 11, 'text-anchor': 'end'}); }
+    const rs = v.map(q => recta(q, info)), hay = rs.map((r, i) => [r, i]).filter(q => !nula(q[0]));
+    // La que se está evaluando: el objeto en cuyo método se está, o la casilla que señala el código.
+    const [ck, cb] = info.rectas.campos, evaluada = r => vars['this.' + ck] === r[0] && vars['this.' + cb] === r[1] || vars['self.' + ck] === r[0] && vars['self.' + cb] === r[1];
+    const nombres = hay.map(([r, i]) => ({i, r, y: Y(r[0] * x1 + r[1]), e: etiqueta(hl, i), act: evaluada(r) || tienePapel(hl, i, 'current'), nueva: papel(hl, i) === 'updated'})).sort((a, b) => a.y - b.y);
+    for (const n of nombres) L.linea('r' + n.i, X(x0), Y(n.r[0] * x0 + n.r[1]), X(x1), n.y, n.act ? RC.current : n.nueva ? RC.updated : COLOR[n.i % COLOR.length], {'stroke-width': n.act || n.nueva ? 3 : 2, class: 'suave'});
+    let libre = arr - 6;                                 // los números, a la derecha, sin pisarse
+    nombres.forEach((n, k) => {
+      const y = Math.max(libre, Math.min(n.y + 4, ALTOR - aba + 4 - 13 * (nombres.length - 1 - k))); libre = y + 13;
+      if (nombres.length <= 16) L.texto('n' + n.i, L.W - der + 6, y, corta((n.e ? n.e + ' ' : '') + n.i, 9), n.e || n.act ? RC.frontier : COLOR[n.i % COLOR.length], {'font-size': 12, 'font-weight': 700, 'text-anchor': 'start'});
+    });
+    if (aqui) {
+      L.linea('x', X(x), arr - 6, X(x), ALTOR - aba, RC.frontier, {'stroke-width': 1.5, 'stroke-dasharray': '5 4'});
+      L.texto('tx', X(x), ALTOR - 8, corta(info.rectas.x, 8) + ' = ' + x, RC.frontier, {'font-size': 12, 'font-weight': 700, class: 'halo'});
+      for (const n of nombres) {
+        const y = n.r[0] * x + n.r[1];
+        L.pon('circle', 'c' + n.i, {cx: X(x), cy: Y(y), r: n.act ? 6 : 4, fill: n.act ? RC.current : COLOR[n.i % COLOR.length], stroke: n.act ? '#fff' : 'none', 'stroke-width': 1.5, class: 'suave'});
+        if (n.act) L.texto('v' + n.i, X(x) + (X(x) > L.W - 130 ? -10 : 10), Y(y) + (Y(y) < 40 ? 16 : -8), texto(y), '#fff', {'font-size': 13, 'font-weight': 700, 'text-anchor': X(x) > L.W - 130 ? 'end' : 'start', class: 'halo'});
+      }
+    }
   }});
 }

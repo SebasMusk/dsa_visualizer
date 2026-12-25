@@ -19,7 +19,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
-from .hechos import Uso, sin_fallar
+from .hechos import Uso, rectas_de, sin_fallar
 from .juntas import junta
 from .reglas import muestras, por_forma, regla, senales
 
@@ -219,8 +219,13 @@ def completa(traza: Dict[str, Any], usos: Dict[str, Uso], consejero: Optional[Co
     for n, u in propios.items():
         if n not in ms and variables[n].get("tipo") == "list" and not variables[n].get("suelta"):      # una lista de punteros sale con sus nodos, pero también se recorre
             variables[n]["indices"] = {k: _junta(r) for k, r in sorted(u.senala(quietas)["indices"].items())}
+    codigo = "\n".join(traza["codigo"])
     for n, m in ms.items():
         d, u = variables[n], propios.get(n)
+        if m["campos"] and (r := rectas_de(codigo, m["campos"])):         # struct Recta {k, b} con su k * x + b
+            u = propios[n] = Uso({"rectas": f"{r['campos'][0]} * {r['x']} + {r['campos'][1]}"}, datos={"rectas": r}) if u is None else u
+            u.hechos.setdefault("rectas", f"{r['campos'][0]} * {r['x']} + {r['campos'][1]}")
+            u.datos.setdefault("rectas", r)
         s = senales(d, u, m)
         d.update(c.propone(n, d.get("clase", ""), s, u))
         gemela = n.startswith(("self.", "this.")) and any(k != n and k.split(".")[-1] == n[5:] and variables[k].get("clase") == d.get("clase") for k in ms)

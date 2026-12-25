@@ -133,6 +133,7 @@ quita la cola repetida: de un `int a[200005]` con 6 valores, viajan esos 6. El t
 | `grupo` | en un grafo, la lista que dice de qué grupo es cada vértice: su componente, su color… |
 | `vivo` | en una pila, una cola o un montículo hechos a mano dentro de un array, entre qué índices está lo que hay: `{"desde": "ini", "hasta": "fin", "incluido": false}`. Con `"lineas": [3, 16]`, si esos nombres solo valen ahí (la `n` de una función); fuera, vale lo último que se supo. Con `"vuelta": true`, la cola es circular: del final del array se pasa al principio, y `cuantos` es la variable que lleva la cuenta, si la hay |
 | `pareja` | en un emparejamiento, la lista que dice con quién va cada uno del lado derecho |
+| `rectas` | si cada elemento es la recta y = k·x + b, qué campos son k y b, y dónde se la evalúa: `{"campos": ["k", "b"], "x": "x"}` |
 | `tramo` | en una lista de intervalos, dónde están el principio y el final, y la variable con la que se comparan: `{"campos": [[1], [0]], "nombres": ["l", "r"], "raya": "fin"}` |
 
 Los índices son expresiones del programa, con las funciones de una línea ya abiertas: de `h[izq(i)]` queda `2*i+1`. Las calcula `web/cuentas.js`, que entiende cuentas con enteros y

@@ -7,7 +7,7 @@ autor: ejemplo
 vistas:
   s: lista  # 1d list
   f: lista  # 1d list
-  rectas: tabla  # crece deque mengua parejas structs
+  rectas: rectas  # crece deque mengua parejas rectas structs
 entrada: |
   5 100
   20 30 40 50 90

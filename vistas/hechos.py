@@ -18,6 +18,7 @@ aquí se miran esos sucesos y se apuntan hechos de cada estructura, da igual có
     matriz          X[u][v] dice si hay arista entre u y v
     cubetas         X[h(x)].push_back(x): una tabla hash
     intervalos      for (l, r) in X: if (l >= fin) fin = r
+    rectas          X[i].k * x + X[i].b: cada elemento es la recta y = k·x + b
     geometria       el programa multiplica diferencias de coordenadas
     heapq           heappush(X, …)              crece / mengua push_back / pop_back
     salta           x = X[x]                    comprime       X[x] = busca(X[x])
@@ -585,6 +586,9 @@ def _parece_vertice(p: _Programa, clave: str, v: str, rangos: Set[Rango]) -> boo
     idx = {n for a in p.accesos[clave] if a.indices for n in nombres(a.indices[0])}
     if any(re.fullmatch(rf"\(?{re.escape(v)}\)?", s.texto) for n in idx for s in p.asigna.get(n, []) if s.que == "llama"):
         return True
+    saca = {m.group(1) for n in idx for s in p.asigna.get(n, []) for m in [re.match(r"\(?(\w+)\.(?:front|top|back|popleft|pop)\(", s.texto)] if m}      # u = q.front() … q.push(v)
+    if any(c.split(".")[-1] in saca and any(s.que == "metodo" and s.texto and v in nombres(re.sub(r"[{}()]", " ", s.texto)) for s in ss) for c, ss in p.sobre.items()):
+        return True
     return any(otra != clave and v in w.indices and _pisan(w.indices[v], rangos) and set(w.indices) & idx for otra, w in p.usos.items())
 
 
@@ -769,7 +773,7 @@ def _flujos(p: _Programa) -> None:
     todo = "\n".join(p.lineas)
     for clave, u in p.usos.items():
         corto = re.escape(clave.split(".")[-1])
-        m = re.search(rf"(?<!\w){corto}\[\(?\w+\)?\^1\]\.(\w+)(\+=|-=|\+\+|--)|(?<!\w){corto}\[(\w+)\.\w+\]\[\3\.\w+\]\.(\w+)(\+=|-=|\+\+|--)", todo)
+        m = re.search(rf"(?<!\w){corto}\[\(?[\w.\[\]]+\)?\^1\]\.(\w+)(\+=|-=|\+\+|--)|(?<!\w){corto}\[(\w+)\.\w+\]\[\3\.\w+\]\.(\w+)(\+=|-=|\+\+|--)", todo)
         if not m:
             continue
         campo, sube = m.group(1) or m.group(4), (m.group(2) or m.group(5))[0] == "+"
@@ -814,6 +818,47 @@ def _intervalos(p: _Programa) -> None:
                     p.usos[clave].datos.setdefault("tramo", {"campos": [empieza, acaba], "nombres": [ini, fin], "raya": m.group(2)})
                     p.usos[clave].recorre.setdefault(ini, set()).add(bucle)
                     p.usos[otra].datos.setdefault("tramo", {"campos": [[0], [1]] if re.search(r"(second|\[1\])$", m.group(2)) else [empieza, acaba]})
+
+
+_X = r"[A-Za-z_]\w*(?:\[[^\[\]]*\]|\([^()]*\))?"           # x, s[i], f(i)
+_DE = r"(?:[A-Za-z_]\w*(?:\[[^\[\]]*\]|\.back\(\)|\.front\(\))?)"          # de quién son los campos: r, X[i], X.back()
+_RECTA = re.compile(rf"(?<![\w.\])*/%-])(?:(?P<de>{_DE})(?P<k>\.\w+|\[\d\])\*(?P<x>{_X})\+(?P=de)(?P<b>\.\w+|\[\d\])|(?P<k2>[A-Za-z_]\w*)\*(?P<x2>{_X})\+(?P<b2>[A-Za-z_]\w*))(?![\w.\[(*/%])")
+
+
+def rectas(codigo: str) -> List[Tuple[str, str, str, str]]:
+    """Dónde se hace k * x + b: (de quién son k y b, k, b, x). Sin dueño, k y b son campos del objeto en cuyo método se está, o dos nombres sueltos."""
+    res = []
+    for m in _RECTA.finditer(codigo):
+        de, k, x, b = (m["de"], m["k"].strip(".[]"), m["x"], m["b"].strip(".[]")) if m["de"] else ("", m["k2"], m["x2"], m["b2"])
+        if k != b:
+            res.append((de, k, b, x))
+    return res
+
+
+def rectas_de(codigo: str, campos: Iterable[str]) -> Optional[Dict[str, Any]]:
+    """Si un struct con estos campos se usa como una recta: qué campos son k y b, y dónde se la evalúa."""
+    hay = set(campos)
+    for _, k, b, x in rectas(_junto(codigo).replace("this->", "").replace("self.", "").replace("->", ".")):
+        for u, v in ((k, x), (x, k)):                                     # m * x + b, o x * m + b
+            if {u, b} <= hay and v not in hay and u != b:
+                return {"campos": [u, b], "x": v}
+    return None
+
+
+def _rectas(p: _Programa) -> None:
+    """Rectas guardadas en un par: hull[i].first * x + hull[i].second, o auto [m, b] = hull[i]; … m * x + b. Las de un struct se ven en rectas_de()."""
+    for de, k, b, x in rectas("\n".join(p.lineas)):
+        corto, van = re.match(r"\w*", de).group(), []                      # (lista, campos)
+        orden = {"first": 0, "second": 1, "0": 0, "1": 1}
+        if de and k in orden and b in orden:
+            claves = {c for c in p.usos if c.split(".")[-1] == corto} | {a.clave for s in p.asigna.get(corto, []) for a in s.dentro if s.que == "llama" or s.op == "="} | \
+                {c for c, ss in p.sobre.items() if any(s.que == "recorre" and s.nombres == [corto] and not s.acceso.indices for s in ss)}
+            van = [(c, [orden[k], orden[b]], x) for c in claves]
+        for u, v in ((k, x), (x, k)) if not de else ():
+            van += [(a.clave, [s.nombres.index(u), s.nombres.index(b)], v) for s in p.asigna.get(u, []) if u in s.nombres and b in s.nombres and u != b for a in s.dentro]
+        for clave, campos, donde in van:
+            p.apunta(clave, "rectas", f"{de}{k}*{x}+{b}")
+            p.usos[clave].datos.setdefault("rectas", {"campos": campos, "x": donde})
 
 
 def _matrices(p: _Programa) -> None:
@@ -1224,7 +1269,7 @@ def reunir(sucesos: List[Suceso], codigo: str = "") -> Dict[str, Uso]:
     """Sucesos (y el código, por si hay algo que solo se ve leyéndolo entero) → qué se sabe de cada estructura."""
     sin_fallar(_desenvuelve, sucesos, codigo)
     p = _Programa(sucesos, codigo)
-    for detector in (_indices, _seguidos, _letras, _dsu, _arbol_en_lista, _dos_dimensiones, _trie_de_structs, _otros, _ordena_a_mano, _grafos, _aristas, _flujos, _intervalos, _matrices, _cubetas, _repartidas, _vistos, _padres, _a_mano):
+    for detector in (_indices, _seguidos, _letras, _dsu, _arbol_en_lista, _dos_dimensiones, _trie_de_structs, _otros, _ordena_a_mano, _grafos, _aristas, _flujos, _intervalos, _rectas, _matrices, _cubetas, _repartidas, _vistos, _padres, _a_mano):
         sin_fallar(detector, p)
     m = _COORDENADAS.search(_junto(codigo))
     for u in p.usos.values() if m else ():

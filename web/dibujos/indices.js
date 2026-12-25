@@ -42,18 +42,19 @@ function uso(ctx) {                           // casillas que en algún momento 
   tocadas.set(n, r);
   return r;
 }
+const enNodo = x => !Array.isArray(x) ? texto(x) : x.length && x.every(Array.isArray) ? x.map(y => y.map(texto).join('-')).join(' ') : x.map(texto).join(' ');      // si en cada nodo hay una lista
 Visor.dibujo({id: 'segmentos', nombre: 'Árbol de segmentos', entero: true, indices: true,
   alCargar() { tocadas = new Map(); },
   vale: v => Array.isArray(v) && v.length > 2 && v.every(x => esSimple(x) || Array.isArray(x) || !('@' in x)),
   medida(v, ctx) { const base = ctx.info.base === 0 ? 0 : 1, tope = Math.min(255, v.length - 1, Math.max(uso(ctx).tope, Math.min(v.length - 1, 3))); return {base, tope, niv: Math.floor(Math.log2(tope + 1 - base)) + 1}; },
   alto(v, W, inf, ctx) { return this.medida(v, ctx).niv * 38 + 18; },
   pinta(L, v, ctx) {
-    const {hl} = ctx, {base, tope} = this.medida(v, ctx), W = L.W - 12, {t} = uso(ctx);
+    const {hl} = ctx, {base, tope} = this.medida(v, ctx), W = L.W - 12, {t} = uso(ctx), desigual = v.some(x => Array.isArray(x) && x.length !== v[0].length);
     for (let i = base; i <= tope; i++) {
       const k = i + 1 - base, d = Math.floor(Math.log2(k)), s = k - (1 << d), w = W / (1 << d), x = 6 + s * w, y = 4 + d * 38, libre = t.size > 0 && !t.has(i), f = fondo(hl, i, libre ? '#1b2a30' : '#1f7f86'), e = etiqueta(hl, i);
       L.rect('r' + i, x + 1, y, w - 2, 34, f, marco(hl, i));
       const ancho = Math.max(1, Math.floor((w - 6) / 8));
-      if (w >= 15) L.texto('v' + i, x + w / 2, y + (w >= 34 ? 26 : 22), corta(texto(v[i]), ancho), libre && f === '#1b2a30' ? '#7d8f96' : tinta(f), {'font-weight': 700, 'font-size': 13});
+      if (w >= 15) L.texto('v' + i, x + w / 2, y + (w >= 34 ? 26 : 22), corta(desigual ? enNodo(v[i]) : texto(v[i]), ancho), libre && f === '#1b2a30' ? '#7d8f96' : tinta(f), {'font-weight': 700, 'font-size': 13});
       if (w >= 34) L.texto('i' + i, x + w / 2, y + 11.5, e && w >= 60 ? e + ' = ' + i : i, tinta(f), {'font-size': 11, opacity: e ? 1 : .8, 'font-weight': e ? 700 : 400});
     }
   }});

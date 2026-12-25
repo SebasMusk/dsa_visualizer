@@ -11,7 +11,7 @@ from .hechos import Uso
 
 # Los dibujos que puede tener una variable. Los nombres son los de web/dibujos/*.js.
 DIBUJOS = ["lista", "barras", "texto", "cola", "pila", "prioridad", "mapa", "tabla", "rejilla", "grafo", "arbol", "bosque", "fenwick",
-           "segmentos", "monticulo", "trie", "aristas", "matriz", "bipartito", "funcional", "cubetas", "puntos", "intervalos", "oculta"]
+           "segmentos", "monticulo", "trie", "aristas", "matriz", "bipartito", "funcional", "cubetas", "puntos", "intervalos", "rectas", "oculta"]
 DIRECCIONES = {"dx", "dy", "dr", "dc", "di", "dj", "dirs", "dir", "moves", "deltas", "dirx", "diry", "movs"}
 
 
@@ -60,7 +60,7 @@ def muestras(pasos: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
     res: Dict[str, Dict[str, Any]] = {}
     for p in pasos:
         for n, v in p.get("cambia", {}).items():
-            m = res.setdefault(n, {"forma": "suelta", "cambios": 0, "largo": 0, "enteros": True, "no_nodos": False, "parejas": False, "todos": False, "padres": False, "claves": False})
+            m = res.setdefault(n, {"forma": "suelta", "cambios": 0, "largo": 0, "enteros": True, "no_nodos": False, "parejas": False, "todos": False, "padres": False, "claves": False, "campos": ()})
             f = forma(v)
             t = len(v) if isinstance(v, (list, dict, str)) else 0
             if f != "suelta" and (t >= m["largo"] or m["forma"] == "suelta"):
@@ -76,6 +76,8 @@ def muestras(pasos: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
             if f == "1d" and t > 2 and m["enteros"] and "¿?" not in v:             # ¿lleva cada posición a otra? (de 1 a n, o de 0 a n-1)
                 m["todos"] = all(1 <= x < t for x in v[1:]) and v[1:] != list(range(1, t)) or v[0] > 0 and all(0 <= x < t for x in v)
                 m["padres"] = -1 in v and all(-1 <= x < t for x in v) and sum(x >= 0 for x in v) > 1 and _acaban(v)
+            if not m["campos"] and isinstance(v, list) and v and all(isinstance(x, dict) and "@" not in x for x in v):
+                m["campos"] = tuple(v[0])                 # los de un struct
             m["cambios"] += 1
     return {n: m for n, m in res.items() if m["forma"] not in ("suelta", "puntero", "punteros")}
 
@@ -127,6 +129,8 @@ def regla(nombre: str, senal: Set[str]) -> Tuple[Optional[str], str]:
         return "aristas", "aristas"
     if "intervalos" in s and s & {"2d", "structs"}:
         return "intervalos", "intervalos"
+    if "rectas" in s and not s & {"hijos0", "hijos1"}:       # en un árbol de Li Chao, cada nodo del árbol tiene la suya
+        return "rectas", "rectas"
     if {"geometria", "parejas"} <= s and not s & {"deque", "heap", "set", "heapq"}:
         return "puntos", "geometria"
     if "structs" in s and {"salta2", "crea_nodo"} <= s:
@@ -135,6 +139,10 @@ def regla(nombre: str, senal: Set[str]) -> Tuple[Optional[str], str]:
         for h in ("hijos1", "hijos0"):
             if h in s:
                 return ("monticulo" if "1d" in s and s & {"intercambia", "por_niveles"} else "segmentos"), h
+    if "2d_desigual" in s and not s & {"vecinos", "bipartito", "matriz"}:      # una lista en cada nodo: ordenada, o las aristas que viven en su tramo
+        for h in ("hijos1", "hijos0"):
+            if h in s:
+                return "segmentos", h
     if "grupos" in s:
         return ("cubetas" if s & {"fila_crece", "recorre_fila", "crece"} else "mapa"), "grupos"
     if lista and "ordena_a_mano" in s and "no_enteros" not in s:

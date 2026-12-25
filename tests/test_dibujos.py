@@ -191,6 +191,46 @@ for ch in input():
 }
 
 
+caso("rectas de un struct", "cpp", """struct R { long long m, c; long long en(long long x) const { return x * m + c; } };
+int main() {
+    vector<R> v = {{2, 1}, {-1, 9}};
+    deque<R> cola;
+    for (R r : v) cola.push_back(r);
+    for (int x = 0; x < 5; x++) {
+        while (cola.size() > 1 && cola[0].en(x) > cola[1].en(x)) cola.pop_front();
+        cout << cola[0].en(x);
+    }
+}
+""", v="rectas", cola="rectas")
+caso("rectas en Python", "python", """def en(r, x):
+    return r[0] * x + r[1]
+rectas = [(2, 1), (-1, 9), (0, 4)]
+for x in range(5):
+    print(min(en(r, x) for r in rectas))
+i = 0
+while i < 2:
+    print(en(rectas[i], 3))
+    i += 1
+""", rectas="rectas")
+caso("un árbol de segmentos con una lista en cada nodo", "cpp", """int a[4] = {3, 1, 4, 2};
+vector<int> t[16];
+void crea(int p, int l, int r) {
+    if (l == r) { t[p] = {a[l]}; return; }
+    int m = (l + r) / 2;
+    crea(2 * p, l, m);
+    crea(2 * p + 1, m + 1, r);
+    merge(t[2 * p].begin(), t[2 * p].end(), t[2 * p + 1].begin(), t[2 * p + 1].end(), back_inserter(t[p]));
+}
+int cuenta(int p, int l, int r, int x, int y, int k) {
+    if (y < l || r < x) return 0;
+    if (x <= l && r <= y) return upper_bound(t[p].begin(), t[p].end(), k) - t[p].begin();
+    int m = (l + r) / 2;
+    return cuenta(2 * p, l, m, x, y, k) + cuenta(2 * p + 1, m + 1, r, x, y, k);
+}
+int main() { crea(1, 0, 3); cout << cuenta(1, 0, 3, 1, 3, 2); }
+""", t="segmentos")
+
+
 @unittest.skipUnless(shutil.which("node"), "hace falta node")
 class Dibujos(unittest.TestCase):
     def test_automata_de_sufijos(self):

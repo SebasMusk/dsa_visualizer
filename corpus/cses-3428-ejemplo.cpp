@@ -5,7 +5,7 @@ tema: geometria
 nivel: 3
 autor: ejemplo
 vistas:
-  t: segmentos  # hijos1 intercambia parejas structs
+  t: segmentos  # hijos1 intercambia parejas rectas structs
 entrada: |
   3 6
   0 6 3 0

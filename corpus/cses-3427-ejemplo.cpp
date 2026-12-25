@@ -5,8 +5,8 @@ tema: geometria
 nivel: 3
 autor: ejemplo
 vistas:
-  v: tabla  # parejas structs
-  pila: tabla  # crece mengua parejas seguidos structs
+  v: rectas  # parejas rectas structs
+  pila: rectas  # crece mengua parejas rectas seguidos structs
 entrada: |
   4 5
   8 3

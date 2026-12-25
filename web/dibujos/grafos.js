@@ -10,7 +10,7 @@ const relleno = (hl, id) => { const r = papel(hl, id), g = hl.grupo && hl.grupo[
 const DESTINO = ['to', 'v', 'dest', 'destino', 'hasta', 'hacia', 'node', 'nodo', 'b', 'y', 'j'], APARTE = /^(rev|inv|id|idx|i|from|u|desde|origen|a)$/i;
 const CAPACIDAD = /^(c|cap|capacity|capacidad|ca)$/i, FLUJO = /^(f|flow|flujo|fl)$/i;
 const buscaCampo = (nombres, suyo, re) => nombres.includes(suyo) ? suyo : nombres.find(q => re.test(q));      // el que dice el código o, si no, por su nombre
-const campoDe = (x, inf) => inf.campo in x ? inf.campo : DESTINO.find(d => esEntero(x[d]));
+const campoDe = (x, inf) => inf.campo in x ? inf.campo : esEntero(inf.campo) ? Object.keys(x)[inf.campo] : DESTINO.find(d => esEntero(x[d]));
 /** Lo que hay en una fila de la lista de adyacencia: a quién lleva, con qué peso, si por ahí ya no se puede pasar y, en un flujo, el coste. */
 function vecino(x, inf) {
   if (esSimple(x)) return [x, ''];
@@ -56,15 +56,15 @@ function plano(ctx, forma) {
   const n = ctx.nombre + ':' + forma;
   if (cache.has(n)) return cache.get(n);
   const claves = new Set(), pares = new Map(), residuo = new Set(), inicial = new Map(), inf = ctx.info;
-  let ultimo = null, lista = true;
+  let ultimo = null, lista = true, largo = 0;          // `largo`: letras del rótulo más largo de una arista
   for (const p of ctx.pasos) {
     if (!p.vars[ctx.nombre] || !inf.aristas_en && p.vars[ctx.nombre] === ultimo || typeof p.vars[ctx.nombre] !== 'object' || !DIBUJO[forma].vale(p.vars[ctx.nombre], inf)) continue;
     const g = resuelve(p.vars[ctx.nombre], inf, p.vars);
     ultimo = inf.aristas_en ? g : p.vars[ctx.nombre]; lista = Array.isArray(g);
     for (const k of nodosDe[forma](g, inf)) claves.add(k);
-    for (const [a, b, t, tenue] of FORMAS[forma](g, inf)) if (forma !== 'grafo' || !lista || +b >= 0 && +b < cuantos(g, inf)) {
+    for (const [a, b, t, tenue, mas] of FORMAS[forma](g, inf)) if (forma !== 'grafo' || !lista || +b >= 0 && +b < cuantos(g, inf)) {
       const k = a + '>' + b;
-      claves.add(a); claves.add(b);
+      claves.add(a); claves.add(b); largo = Math.max(largo, String(t).length + (mas ? 3 + mas.length : 0));
       if (!pares.has(k)) { pares.set(k, [a, b]); inicial.set(k, t); if (tenue) residuo.add(k); }        // nace vacía: es la vuelta de una arista de flujo
     }
   }
@@ -75,7 +75,7 @@ function plano(ctx, forma) {
   const simetrica = v => v.every((f, i) => f.every((x, j) => i === j || !v[j] || hayArista(x) === hayArista(v[j][i])));
   const dirigido = forma === 'funcional' || (forma === 'aristas' ? !!(inf.aristas && inf.aristas.dirigida) : forma === 'matriz' ? !inf.simetrica && !!ultimo && !simetrica(ultimo)
     : forma !== 'bipartito' && [...pares].some(([k, [a, b]]) => !residuo.has(k) && (!pares.has(b + '>' + a) || residuo.has(b + '>' + a))));
-  const r = {ids, dirigido, residuo, inicial, bloques: ids.length > TOPE ? null : forma === 'bipartito' ? [lados(ids)] : Colocar.grafo(ids, [...pares.values()], dirigido)};
+  const r = {ids, dirigido, residuo, inicial, largo: residuo.size ? 2 * largo : largo, bloques: ids.length > TOPE ? null : forma === 'bipartito' ? [lados(ids)] : Colocar.grafo(ids, [...pares.values()], dirigido)};
   cache.set(n, r);
   return r;
 }
@@ -84,7 +84,12 @@ function lados(ids) {
   for (const [x, col] of [[0, izq], [2.6, der]]) col.forEach((id, i) => pos.set(id, {x, y: (alto - col.length) / 2 + i}));
   return {pos, w: 2.6, h: alto - 1};
 }
-const encaja = (P, W, forma) => Colocar.encajar(P.bloques, W, {dx: 86, dy: forma === 'bipartito' ? 46 : 66, r: 18, maxH: 330});
+function encaja(P, W, forma) {                 // si hay sitio, los nodos se separan lo que pida el rótulo más largo
+  for (const dx of [Math.min(190, 52 + 7.4 * P.largo), 86]) if (dx >= 86) {
+    const E = Colocar.encajar(P.bloques, W, {dx, dy: forma === 'bipartito' ? 46 : 66 * Math.min(1.3, dx / 86), r: 18, maxH: 330});
+    if (E.f === 1 || dx === 86) return E;
+  }
+}
 
 // ── Pintar ────────────────────────────────────────────────────────────────────
 const altoGrafo = (P, W, forma) => P.bloques && P.ids.length ? Math.max(110, encaja(P, W, forma).alto) : 90;

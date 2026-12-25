@@ -21,7 +21,7 @@ SITIO = Path(__file__).resolve().parent / "_sitio"
 NOMBRES = {"lista": "Lista", "barras": "Barras", "texto": "Texto", "cola": "Cola", "pila": "Pila", "prioridad": "Cola de prioridad", "mapa": "Mapa", "tabla": "Tabla",
            "rejilla": "Rejilla", "grafo": "Grafo", "arbol": "Árbol binario", "bosque": "DSU", "fenwick": "Fenwick", "segmentos": "Árbol de segmentos",
            "monticulo": "Montículo", "trie": "Trie", "aristas": "Lista de aristas", "matriz": "Matriz de adyacencia", "bipartito": "Emparejamiento",
-           "funcional": "Grafo funcional", "cubetas": "Tabla hash", "puntos": "Geometría", "intervalos": "Intervalos", "nodos": "Punteros"}
+           "funcional": "Grafo funcional", "cubetas": "Tabla hash", "puntos": "Geometría", "intervalos": "Intervalos", "rectas": "Rectas", "nodos": "Punteros"}
 
 
 def etiquetas(t: Dict[str, Any], f: contribuir.Ficha) -> List[str]:
