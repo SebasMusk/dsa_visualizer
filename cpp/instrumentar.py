@@ -78,14 +78,14 @@ def cabeceras_propias() -> List[str]:
 class Instrumentador:
     """Un analizador que se reutiliza: ~30 ms por programa. La librería estándar la lee ya digerida (ver cabeceras.py)."""
 
-    def __init__(self, std: str = "c++20", extra: Sequence[str] = (), donde: Optional[Path] = None):
+    def __init__(self, std: str = "c++20", extra: Sequence[str] = (), donde: Optional[Path] = None, previo: Sequence[str] = ()):
         # Se incluye siempre la librería entera: muchos jueces perdonan que falte un #include, y viz.hpp también la trae.
         args = [f"-std={std}", "-DONLINE_JUDGE", "-I", str(AQUI), *cabeceras_propias(), *extra, "-Wno-narrowing", "-ferror-limit=0"]
         self.index = ci.Index.create()
         self.tu = None
         self.ruta = str((donde or taller()) / "main.cpp")
         base = base_de_libclang(self.index, args)
-        self.args = ["-x", "c++", *(base or ["-include", "bits/stdc++.h"]), *args]
+        self.args = ["-x", "c++", *(base or ["-include", "bits/stdc++.h"]), *args, *previo]
         # Sin eso, se le pide que guarde el preámbulo: más lento, y solo le sirve mientras no cambien las primeras líneas.
         self.opciones = 0 if base else 0x04 | 0x100 | 0x40 | 0x800
 
@@ -120,15 +120,15 @@ class Instrumentador:
                 yield c
 
     # ── instrumentación ──────────────────────────────────────────────────────
-    def instrumentar(self, src: str, retornos: bool = True) -> str:
-        """`retornos=False`: no toca los return. Es el plan B si lo instrumentado no compila."""
+    def instrumentar(self, src: str, retornos: bool = True, previo: str = "") -> str:
+        """`retornos=False`: no toca los return. Es el plan B si lo instrumentado no compila. `previo`: lo que va por delante del programa."""
         self.analizar(src)
         self.retornos = retornos
         self.raw = src.encode()
         self.ins: List[Tuple[int, int, str]] = []        # (posición, orden, texto)
         self.n = 0
         self.nuevo_propio = False
-        self.nodos = _PIDE_MEMORIA.search(self.raw) is not None
+        self.nodos = _PIDE_MEMORIA.search(self.raw) is not None or "*" in previo
         self.enlazados = self.recursivos()
         self.hay_this = False
         for c in self.propios():
@@ -139,7 +139,18 @@ class Instrumentador:
             ultimo = pos
         trozos.append(self.raw[ultimo:])
         memoria = MEMORIA if self.nodos and not self.nuevo_propio else ""
-        return f'#include "viz.hpp"\n{memoria}\n#line 1 "main.cpp"\n' + b"".join(trozos).decode()
+        return f'#include "viz.hpp"\n{memoria}\n{previo}#line 1 "main.cpp"\n' + b"".join(trozos).decode()
+
+    def firmas(self, clase: str) -> Dict[str, Tuple[List[Tuple[str, str]], str]]:
+        """Los métodos públicos de una clase: nombre → ([(parámetro, tipo), …], tipo que devuelve)."""
+        res: Dict[str, Tuple[List[Tuple[str, str]], str]] = {}
+        for c in self.propios():
+            if c.kind in STRUCTS and c.spelling == clase and c.is_definition():
+                for m in c.get_children():
+                    if m.kind in (K.CXX_METHOD, K.CONSTRUCTOR) and m.access_specifier == ci.AccessSpecifier.PUBLIC and not m.spelling.startswith("operator"):
+                        ps = [(p.spelling or f"p{i}", p.type.get_canonical().spelling) for i, p in enumerate(q for q in m.get_children() if q.kind == K.PARM_DECL)]
+                        res.setdefault(m.spelling, (ps, m.result_type.get_canonical().spelling))
+        return res
 
     def pon(self, pos: int, texto: str) -> None:
         self.n += 1
@@ -213,7 +224,7 @@ class Instrumentador:
                     a = lleva.setdefault(k.spelling, set())
                     for f in k.get_children():
                         if f.kind in (K.FIELD_DECL, K.CXX_BASE_SPECIFIER):
-                            a.update(re.findall(r"\w+", f.type.spelling + " " + f.type.get_canonical().spelling))
+                            a.update(re.findall(r"(?:\w+::)*(\w+)", f.type.spelling + " " + f.type.get_canonical().spelling))      # de Arbol::Nodo, Nodo
                     mira(k)
                 elif k.kind in (K.NAMESPACE, K.LINKAGE_SPEC, K.UNEXPOSED_DECL, K.DECL_STMT, K.COMPOUND_STMT) or k.kind in FUNCIONES:
                     mira(k)

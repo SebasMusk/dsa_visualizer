@@ -91,9 +91,10 @@ async function lanza(vivo) {
   recibe(r, vivo, suyas);
 }
 function recibe(r, vivo, suyas) {            // `suyas`: las líneas del programa que se mandó
-  lineaMal = marca(0, 'linea-mal', lineaMal);
+  lineaMal = marca(0, 'linea-mal', lineaMal); $('entrada').classList.remove('pide');
   const viejo = si => { for (const e of [$('right'), cm.getWrapperElement()]) e.classList.toggle('viejo', si); };
   if (r.fallo) { viejo(true); return di(r.fallo, 'mal'); }
+  if (r.falta) { viejo(true); $('entrada').classList.add('pide'); return di(r.falta, 'ojo'); }      // una clase de LeetCode sin nada que darle
   if (r.no_compila) {
     const {mensaje, original} = r.no_compila, linea = ahora(r.no_compila.linea, suyas), aMedias = vivo && cm.hasFocus() && Math.abs(linea - 1 - cm.getCursor().line) <= 1;
     viejo(true);
@@ -112,7 +113,7 @@ function recibe(r, vivo, suyas) {            // `suyas`: las líneas del program
   const cuenta = Casos.recibe({salida: t.salida, error: t.error}, r.casos), van = cuenta.bien + cuenta.mal;
   if (t.error) {
     lineaMal = marca(ahora(t.error.linea), 'linea-mal', lineaMal);
-    di('Línea ' + t.error.linea + ': ' + t.error.mensaje + (Visor.pista() ? '. ' + Visor.pista() : ''), t.error.tipo === 'timeout' || t.error.tipo === 'TimeoutError' ? 'ojo' : 'mal');
+    di((t.error.linea ? 'Línea ' + t.error.linea + ': ' : '') + t.error.mensaje + (Visor.pista() ? '. ' + Visor.pista() : ''), ['timeout', 'TimeoutError', 'entrada'].includes(t.error.tipo) ? 'ojo' : 'mal');
     if (t.error.original) $('estado').title += '\n' + t.error.original;
   } else if (t.truncada) di('Se ven los ' + t.pasos.length + ' primeros pasos: prueba con una entrada más pequeña', 'ojo');
   else if (cuenta.mal) di(van === 1 ? 'La salida no es la esperada' : cuenta.bien + ' de ' + van + ' casos bien', 'mal');

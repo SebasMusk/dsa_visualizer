@@ -34,7 +34,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 from urllib.parse import quote
 
-from traza import LENGUAJES, NoCompila, trazar
+from traza import LENGUAJES, FaltaEntrada, NoCompila, trazar
 from vistas.aprender import Consejero, Ejemplo
 from vistas.reglas import DIBUJOS
 
@@ -189,6 +189,8 @@ def comprueba(f: Ficha, traza: Optional[Dict[str, Any]] = None) -> List[str]:
         t = traza or ejecuta(f)
     except NoCompila as e:
         return [f"no compila: {e}"]
+    except FaltaEntrada as e:
+        return [str(e)]
     if t["error"]:
         return [f"falla al ejecutarse, línea {t['error']['linea']}: {t['error']['mensaje']}"]
     if t["truncada"]:
@@ -269,6 +271,8 @@ def main(args: List[str]) -> int:
             mal = [str(e)]
         except NoCompila as e:
             mal = [f"no compila: {e}"]
+        except FaltaEntrada as e:
+            mal = [str(e)]
         fallos += bool(mal)
         print(f"{'MAL' if mal else 'bien'}  {p.name}" + "".join(f"\n       {m}" for m in mal))
     print(f"\n{len(rutas) - fallos} de {len(rutas)} bien")

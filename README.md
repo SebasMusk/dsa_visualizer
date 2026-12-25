@@ -53,6 +53,9 @@ enseña el programa desde el primer paso, y con las flechas del teclado avanzas 
 una estructura no se dibuja como debería, elige otro dibujo en el desplegable que tiene encima: la
 próxima vez se acordará. El botón **?** explica los colores.
 
+Las clases que se entregan en LeetCode también valen, sin `main`: pega tu `class Solution` y pon la
+entrada como sale en el enunciado, `nums = [2,7,11,15], target = 9`.
+
 En **Ejercicios** están las soluciones del club. Ábrelas para ver cómo funcionan, o pulsa
 **Resolverlo yo** y escribe la tuya. Lo que escribes se guarda solo, en *Mis programas*.
 
@@ -99,6 +102,7 @@ otras personas, y te lo recuerda al abrirlas.
 | `traza.py` | ejecuta un programa y devuelve su traza |
 | `cpp/` | el trazador de C++: mete sondas en el código con libclang y lo compila |
 | `instrumentor.py`, `tracker.py`, `errores_python.py` | el trazador de Python |
+| `leetcode.py` | el juez de una clase `Solution` sin `main`; la parte de C++, en `cpp/leetcode.hpp` |
 | `vistas/` | qué dibujo le toca a cada variable |
 | `web/` | el editor, el visor y los dibujos, sin dependencias ni compilación |
 | `corpus/` | las soluciones, una por archivo |

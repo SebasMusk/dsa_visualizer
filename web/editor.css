@@ -43,6 +43,7 @@ div.CodeMirror span.CodeMirror-matchingbracket{color:var(--verde);outline:1px so
 #casos button{background:#1e1e1e;border:1px solid #333;border-radius:4px;color:#c9c9c9;font:12.5px/1 var(--mono);padding:5px 9px;cursor:pointer;white-space:nowrap}#casos button:hover{background:#2a2a2a}
 #casos button[aria-selected=true]{border-color:#7a7a7a;color:#fff;background:#2c2c2c}#casos .bien,#veredicto.bien{color:var(--verde)}#casos .falla,#veredicto.falla{color:var(--rosa)}#caso-menos{margin-left:auto;font-family:var(--sans)!important}
 #cajas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:8px}#cajas label{display:block;min-width:0}#cajas .sec-title{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#veredicto{margin-left:6px}
+#entrada.pide{border-color:var(--naranja)}
 #entrada,#esperada{width:100%;height:78px;resize:vertical;background:#121212;border:1px solid var(--borde);border-radius:4px;padding:6px 8px;font:13px/1.45 var(--mono);color:var(--texto);display:block}
 #sep{width:9px;margin:0 -9px;flex-shrink:0;cursor:col-resize;z-index:1;touch-action:none}#sep:hover,#sep:focus-visible{background:#2f2f2f;outline:0}
 .sin-codigo #sep{display:none}

@@ -15,7 +15,7 @@ from typing import Any, Dict, List
 
 import contribuir
 from js_renderer import WEB, archivos_js
-from traza import NoCompila
+from traza import FaltaEntrada, NoCompila
 
 SITIO = Path(__file__).resolve().parent / "_sitio"
 NOMBRES = {"lista": "Lista", "barras": "Barras", "texto": "Texto", "cola": "Cola", "pila": "Pila", "prioridad": "Cola de prioridad", "mapa": "Mapa", "tabla": "Tabla",
@@ -45,7 +45,7 @@ def construye(destino: Path = SITIO, artefacto: bool = False) -> int:
     for f in sorted(contribuir.todas(), key=lambda f: f.orden):
         try:
             t = contribuir.ejecuta(f, consejero)
-        except NoCompila as e:
+        except (NoCompila, FaltaEntrada) as e:
             print(f"  se salta {f.archivo}: {e}", file=sys.stderr)
             continue
         for n, v in f.vistas.items():                        # en la galería manda lo que dijo quien la envió

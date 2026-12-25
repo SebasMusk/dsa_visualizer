@@ -25,6 +25,7 @@ def main(lenguaje: str) -> None:
     except (ImportError, ValueError, OSError):               # macOS no lo admite: queda el límite de tiempo
         pass
     from contribuir import CORPUS, consejero
+    from leetcode import FaltaEntrada
     from traza import NoCompila, prueba, trazar
 
     def version() -> float:
@@ -57,6 +58,8 @@ def main(lenguaje: str) -> None:
             di(r)
         except NoCompila as e:
             di({"no_compila": {"linea": e.linea, "mensaje": e.mensaje, "original": e.original}})
+        except FaltaEntrada as e:
+            di({"falta": str(e)})
         except Exception:
             di({"fallo": traceback.format_exc()[-1500:]})
 

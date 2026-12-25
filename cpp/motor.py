@@ -16,6 +16,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import clang.cindex as ci
 
+import leetcode
+from traza import se_llama
 from vistas import usos_cpp
 from vistas.hechos import Uso, sin_fallar
 
@@ -218,6 +220,8 @@ class Motor:
                 if self.std == "c++17" or std:
                     raise
         self.inst = Instrumentador(self.std, self.extra, self.dir)
+        self.inst_leetcode: Optional[Instrumentador] = None
+        self.falta = ""
         # En Linux, lld enlaza en la mitad de tiempo; si no está, se usa el enlazador normal.
         self.enlaza = ["-fuse-ld=lld"] if self.con.es_clang and sys.platform != "darwin" and shutil.which("ld.lld") else []
 
@@ -258,11 +262,12 @@ class Motor:
             salida = f.read(MAX_SALIDA + 1)
         return pasos, salida[:MAX_SALIDA].decode(errors="ignore"), stderr, rc
 
-    def _analiza(self, codigo: str, a_medias: bool) -> Tuple[str, str]:
+    def _analiza(self, codigo: str, a_medias: bool, inst: Optional[Instrumentador] = None, previo: str = "") -> Tuple[str, str]:
         """(código, código con sondas). Si el análisis se queja de algo que tiene arreglo, lo arregla y repite."""
+        inst = inst or self.inst
         for intento in range(12):
             try:
-                return codigo, self.inst.instrumentar(codigo)
+                return codigo, inst.instrumentar(codigo, previo=previo)
             except ErrorDeCompilacion as e:
                 nuevo = arregla(codigo, e, a_medias) if intento < 11 else None
                 if nuevo is None:
@@ -277,25 +282,45 @@ class Motor:
         Lanza ErrorDeCompilacion si no compila. `a_medias`: aún se está escribiendo (ver arreglos.py)."""
         with self.cerrojo:
             t0 = time.perf_counter()
-            if not re.search(r"\bmain\s*\(", codigo):      # aún no hay main: no hay nada que ejecutar
+            clase, inst, previo, juez, self.falta = leetcode.de_cpp(codigo, entrada), self.inst, "", "", ""
+            if clase:                                     # una clase Solution, como se entrega en LeetCode
+                inst, previo = self._de_leetcode(codigo)
+                codigo_c = codigo
+            elif not re.search(r"\bmain\s*\(", codigo):    # aún no hay main: no hay nada que ejecutar
                 codigo_c = codigo + "\nint main() {}\n"
             else:
                 codigo_c = codigo
-            codigo_c, instrumentado = self._analiza(codigo_c, a_medias)
-            usos = {k.replace(SUFIJO, ""): u.sin(SUFIJO) for k, u in sin_fallar(usos_cpp.usos, self.inst, si_falla={}).items()}
+            codigo_c, instrumentado = self._analiza(codigo_c, a_medias, inst, previo)
+            if clase:
+                juez, self.falta = leetcode.juez_cpp(codigo, clase, inst.firmas(clase), entrada)
+            usos = {k.replace(SUFIJO, ""): u.sin(SUFIJO) for k, u in sin_fallar(usos_cpp.usos, inst, si_falla={}).items()}
             try:
-                exe = self.compilar(instrumentado)
-            except ErrorDeCompilacion:                    # el análisis no vio ningún error: será cosa de las sondas
-                exe = self.compilar(self.inst.instrumentar(codigo_c, retornos=False))
+                exe = self.compilar(instrumentado + juez)
+            except ErrorDeCompilacion as e:               # el análisis no vio ningún error: será cosa de las sondas
+                if "LEETCODE_TIPO" in e.mensaje:
+                    raise leetcode.FaltaEntrada("No sé leer de la entrada, o escribir, algún tipo de los que usa ese método.") from None
+                exe = self.compilar(inst.instrumentar(codigo_c, retornos=False, previo=previo) + juez)
             self.ultimo = exe
             crudos, salida, stderr, rc = self.ejecutar(exe, entrada, max_pasos, limite)
+            if rc == 77 and "LEETCODE falta" in stderr:
+                raise leetcode.FaltaEntrada(self.falta)
             ms = (time.perf_counter() - t0) * 1000
         return a_traza(codigo, entrada, crudos, salida, stderr, rc, ms), usos
+
+    def _de_leetcode(self, codigo: str) -> Tuple[Instrumentador, str]:
+        """El analizador para una clase suelta, con lo que LeetCode pone por delante (ListNode, TreeNode…), y eso mismo para compilar."""
+        delante = self.dir / "previo.hpp"
+        delante.write_text(leetcode.previo_cpp(codigo), encoding="utf-8")
+        if self.inst_leetcode is None:
+            self.inst_leetcode = Instrumentador(self.std, self.extra, self.dir, ["-include", str(delante)])
+        return self.inst_leetcode, f'#include "{AQUI / "leetcode.hpp"}"\n' + leetcode.previo_cpp(codigo, sondas=True)
 
     def repite(self, codigo: str, entrada: str, limite: float = 3.0) -> Dict[str, Any]:
         """El último programa trazado, con otra entrada y sin dibujar nada: solo interesa qué escribe y si falla."""
         with self.cerrojo:
             crudos, salida, stderr, rc = self.ejecutar(self.ultimo, entrada, 0, limite)
+        if rc == 77 and "LEETCODE falta" in stderr:
+            return {"salida": "", "error": {"tipo": "entrada", "mensaje": self.falta, "linea": 0}}
         return a_traza(codigo, entrada, crudos, salida, stderr, rc, 0)
 
 
@@ -327,7 +352,7 @@ def a_traza(codigo: str, entrada: str, crudos: List[Dict[str, Any]], salida: str
         alias += p.pop("alias", [])
         van.append(len(pasos))
         for viejo, nuevo, desde in p.pop("eran", []):
-            _se_llama(pasos, p, info, viejo, nuevo, van[desde - 1])
+            se_llama(pasos, p, info, viejo, nuevo, van[desde - 1])
         if p.get("cambia") == {} and not {"quita", "nodos", "llamada", "si", "vueltas"} & p.keys() and p["salida"] == antes:
             pasos[-1]["linea"] = pasos[-1]["linea"] if "llamada" in pasos[-1] else p["linea"]      # solo traía el nombre
             continue
@@ -341,7 +366,9 @@ def a_traza(codigo: str, entrada: str, crudos: List[Dict[str, Any]], salida: str
         pasos[-1]["linea"] = 0
     if error is None and rc != 0:
         linea = ultima
-        if rc == -9:
+        if rc == 78 and "LEETCODE metodo " in stderr:
+            error = {"tipo": "entrada", "mensaje": leetcode.no_tiene(stderr.rsplit("LEETCODE metodo ", 1)[1].strip()), "linea": 0}
+        elif rc == -9:
             error = {"tipo": "timeout", "mensaje": _AL_EJECUTAR["largo" if truncada else "timeout"], "linea": linea}
         elif rc > 0:
             error = {"tipo": "salida", "mensaje": f"main ha devuelto {rc}, y un programa que acaba bien devuelve 0", "linea": linea}
@@ -354,33 +381,6 @@ def a_traza(codigo: str, entrada: str, crudos: List[Dict[str, Any]], salida: str
     _rellena_colas(pasos, info)
     return {"formato": 1, "lenguaje": "cpp", "codigo": lineas, "entrada": entrada, "salida": salida, "variables": info,
             "pasos": pasos, "error": error, "truncada": truncada, "ms": round(ms), "alias": alias}
-
-
-def _se_llama(pasos: List[Dict[str, Any]], ahora: Dict[str, Any], info: Dict[str, Dict[str, Any]], viejo: str, nuevo: str, desde: int) -> None:
-    """Mientras se construía, el campo de un objeto era «this.x». Ahora que el objeto tiene nombre, se le pone también en esos pasos."""
-    pone = {viejo + m: nuevo + m for m in ("", "\1")}     # suelto o, con la marca, como estructura: ver traza.nombra
-    valor: Dict[str, Any] = {}
-    for p in pasos[desde:]:
-        for c in ("quita", "vuelven"):
-            if c in p:
-                p[c] = [pone.get(k, k) for k in p[c]]
-        if "cambia" in p:
-            p["cambia"] = {pone.get(k, k): v for k, v in p["cambia"].items()}
-            for v in p["cambia"].values():
-                if isinstance(v, dict) and isinstance(v.get("@"), list):
-                    v["@"][0] = pone.get(v["@"][0], v["@"][0])
-            valor.update({k: v for k, v in p["cambia"].items() if k in pone.values()})
-    for a, b in pone.items():
-        if a in ahora.get("quita", ()):                   # no se va: es el mismo
-            ahora["quita"].remove(a)
-            if b in ahora["cambia"] and ahora["cambia"][b] == valor.get(b):
-                del ahora["cambia"][b]
-        if a in info:
-            info[b] = {**info[a], **info.get(b, {})}
-            if not any(a in p.get("cambia", ()) for p in pasos):
-                del info[a]
-    if not ahora.get("quita", True):
-        del ahora["quita"]
 
 
 def _rellena_colas(pasos: List[Dict[str, Any]], info: Dict[str, Dict[str, Any]]) -> None:

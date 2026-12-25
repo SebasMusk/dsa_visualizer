@@ -159,4 +159,5 @@ paso enseña cómo estaba todo al fallar, con las variables de la función que h
 pasos de los que caben (1500): el resto se ejecuta, pero no se dibuja.
 
 Un programa que no compila no tiene traza: `trazar` lanza `NoCompila`, con `linea`, `mensaje` y el
-mensaje `original` del compilador.
+mensaje `original` del compilador. Y si es una clase de LeetCode y en la entrada no está lo que recibe
+su método, `FaltaEntrada`, con lo que hay que escribir.

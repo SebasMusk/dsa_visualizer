@@ -10,7 +10,7 @@ let lista = [{entrada: '', esperada: ''}], cual = 0, dio = [], avisa = () => {};
 
 /** null si coinciden, dato a dato; si no, el primero que falla: {da, espera}. Los decimales, con un margen de una millonésima. */
 function compara(da, espera) {
-  const a = da.trim().split(/\s+/).filter(Boolean), b = espera.trim().split(/\s+/).filter(Boolean);
+  const datos = s => (/^\s*\[/.test(s) ? s.replace(/\s+/g, '') : s).trim().split(/\s+/).filter(Boolean), a = datos(da), b = datos(espera);      // [0, 1] es [0,1]
   const igual = (x, y) => x === y || x !== undefined && y !== undefined && /^-?\d*\.?\d+(e-?\d+)?$/i.test(x) && /^-?\d*\.\d+(e-?\d+)?$/i.test(y) && Math.abs(x - y) <= 1e-6 * Math.max(1, Math.abs(y));
   for (let i = 0; i < Math.max(a.length, b.length); i++) if (!igual(a[i], b[i])) return {da: a[i], espera: b[i]};
   return null;
@@ -19,7 +19,7 @@ function compara(da, espera) {
 function veredicto(i) {
   const c = lista[i], r = dio[i];
   if (!r) return {bien: null, texto: ''};
-  if (r.error) return {bien: false, texto: 'Falla en la línea ' + r.error.linea};
+  if (r.error) return {bien: false, texto: r.error.linea ? 'Falla en la línea ' + r.error.linea : 'No se puede ejecutar'};
   if (!c.esperada.trim()) return {bien: null, texto: ''};
   if (!r.salida.trim()) return {bien: null, texto: 'Aún no escribe nada'};
   const d = compara(r.salida, c.esperada), dato = x => '«' + corta(x, 24) + '»';

@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Optional, Sequence
 
 from errores_python import explica
 from instrumentor import CodeInstrumentor, tipo_de
+from leetcode import FaltaEntrada, de_cpp, de_python, juez_python, sin_clase
 from tracker import Snapshot, StateTracker
 from vistas import usos_python
 from vistas.aprender import Consejero, completa
@@ -73,6 +74,33 @@ def lineas(codigo: Sequence[str]) -> List[str]:
     return list(codigo[:n])
 
 
+def se_llama(pasos: List[Dict[str, Any]], ahora: Dict[str, Any], info: Dict[str, Dict[str, Any]], viejo: str, nuevo: str, desde: int) -> None:
+    """Mientras se construía, el campo de un objeto era «this.x» o «self.x». Ahora que el objeto tiene nombre, se le pone también en esos pasos."""
+    pone = {viejo + m: nuevo + m for m in ("", MARCA)}     # suelto o, con la marca, como estructura: ver traza.nombra
+    valor: Dict[str, Any] = {}
+    for p in pasos[desde:]:
+        for c in ("quita", "vuelven"):
+            if c in p:
+                p[c] = [pone.get(k, k) for k in p[c]]
+        if "cambia" in p:
+            p["cambia"] = {pone.get(k, k): v for k, v in p["cambia"].items()}
+            for v in p["cambia"].values():
+                if isinstance(v, dict) and isinstance(v.get("@"), list):
+                    v["@"][0] = pone.get(v["@"][0], v["@"][0])
+            valor.update({k: v for k, v in p["cambia"].items() if k in pone.values()})
+    for a, b in pone.items():
+        if a in ahora.get("quita", ()):                   # no se va: es el mismo
+            ahora["quita"].remove(a)
+            if b in ahora.get("cambia", ()) and ahora["cambia"][b] == valor.get(b):
+                del ahora["cambia"][b]
+        if a in info:
+            info[b] = {**info[a], **info.get(b, {})}
+            if not any(a in p.get("cambia", ()) for p in pasos):
+                del info[a]
+    if not ahora.get("quita", True):
+        del ahora["quita"]
+
+
 def nombra(traza: Dict[str, Any]) -> None:
     """Quita la marca del nombre de las estructuras. Si mientras se ve la lista «v» hay también un número «v»
     (el parámetro de una función, por ejemplo), la lista pasa a llamarse «v[]»."""
@@ -105,7 +133,7 @@ def nombra(traza: Dict[str, Any]) -> None:
 
 
 def desde_snapshots(snaps: Sequence[Snapshot], codigo: Sequence[str] = (), salida: str = "", entrada: str = "",
-                    alias: Sequence = (), consejero: Optional[Consejero] = None) -> Dict[str, Any]:
+                    alias: Sequence = (), consejero: Optional[Consejero] = None, cambian: Sequence = ()) -> Dict[str, Any]:
     """Los Snapshot de StateTracker (los de instrumentor.py o unos hechos a mano) → la traza común."""
     js, variables, pasos, antes = _largo_js(salida), {}, [], {}
     for s in snaps:
@@ -155,6 +183,9 @@ def desde_snapshots(snaps: Sequence[Snapshot], codigo: Sequence[str] = (), salid
             variables.setdefault(k, {})["n"] = max(n, variables.get(k, {}).get("n", 0))
         antes = texto
         pasos.append(p)
+    for ahora, viejo, nuevo, desde in cambian:
+        if ahora < len(pasos):
+            se_llama(pasos[:ahora], pasos[ahora], variables, viejo, nuevo, desde)
     for d in variables.values():
         d.setdefault("tipo", "")
     traza = {"formato": 1, "lenguaje": "python", "codigo": lineas(codigo), "entrada": entrada, "salida": salida, "variables": variables, "pasos": pasos,
@@ -192,19 +223,22 @@ def trazar_python(codigo: str, entrada: str = "", max_pasos: int = 1500, limite:
     t0 = time.perf_counter()
     tracker = StateTracker()
     ins = CodeInstrumentor(tracker, max_snapshots=max_pasos, timeout_seconds=limite)
-    ins.run(codigo, entrada, measure=medir)
+    juez = juez_python(codigo, entrada) if de_python(codigo) else None
+    ins.run(codigo, entrada, measure=medir, judge=juez)
     e = ins.error_info
     if e and e["type"] == "SyntaxError":
         raise NoCompila(e["line"] or 0, explica("SyntaxError", e["msg"]), e["msg"])
-    t = desde_snapshots(tracker.snapshots, codigo.split("\n"), ins.output, entrada, sorted(ins.alias), consejero)
+    t = desde_snapshots(tracker.snapshots, codigo.split("\n"), ins.output, entrada, sorted(ins.alias), consejero, ins.renames)
     if e:                                                    # los nombres del programa, por si uno está mal escrito
         dice = explica(e["type"], e["msg"], set(re.findall(r"[^\W\d]\w*", codigo)) - set(keyword.kwlist))
-        t["error"] = {"tipo": e["type"], "mensaje": dice, "linea": e["line"] or 0, **({"original": f"{e['type']}: {e['msg']}"} if dice != e["msg"] else {})}
+        t["error"] = {"tipo": "entrada", "mensaje": dice, "linea": 0} if e["type"] == "FaltaEntrada" else {"tipo": e["type"], "mensaje": dice, "linea": e["line"] or 0, **({"original": f"{e['type']}: {e['msg']}"} if dice != e["msg"] else {})}
         t["pasos"][-1]["error"] = dice
     t.update(truncada=ins.truncated,
              ms=round((time.perf_counter() - t0) * 1000))
     if ins.exec_time_ms is not None:
         t["ms_programa"] = round(ins.exec_time_ms, 3)
+    if juez:
+        sin_clase(t)
     return t
 
 
@@ -219,6 +253,8 @@ def trazar_cpp(codigo: str, entrada: str = "", max_pasos: int = 1500, limite: fl
     t["codigo"] = lineas(t["codigo"])
     nombra(t)
     completa(t, usos, consejero)
+    if de_cpp(codigo, entrada):
+        sin_clase(t)
     return t
 
 
@@ -243,7 +279,11 @@ def prueba(lenguaje: str, codigo: str, entradas: Sequence[str], limite: float = 
             res.append({"salida": t["salida"], "error": t["error"]})
         else:
             ins = CodeInstrumentor(StateTracker(), max_snapshots=2, timeout_seconds=limite)
-            ins.run(codigo, e, measure=False)
+            try:
+                ins.run(codigo, e, measure=False, judge=juez_python(codigo, e) if de_python(codigo) else None)
+            except FaltaEntrada as falta:
+                res.append({"salida": "", "error": {"tipo": "entrada", "mensaje": str(falta), "linea": 0}})
+                continue
             err = ins.error_info
             res.append({"salida": ins.output, "error": {"tipo": err["type"], "mensaje": err["msg"], "linea": err["line"] or 0} if err else None})
     return res

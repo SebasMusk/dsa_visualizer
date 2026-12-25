@@ -41,6 +41,7 @@ import weakref
 from collections import deque
 from typing import Any, Callable, Dict, Iterator, List, Optional, Set, Tuple
 
+import leetcode
 from tracker import StateTracker
 
 
@@ -284,6 +285,11 @@ def _fields(obj: Any) -> Iterator[Tuple[str, Any]]:
                 yield k, getattr(obj, k)
 
 
+def _is_call(frame) -> bool:
+    """Not the module, a <lambda>, a <genexpr> or the body of a class, which also runs in a frame of its own."""
+    return not frame.f_code.co_name.startswith('<') and bool(frame.f_code.co_flags & 0x1)       # CO_OPTIMIZED: only functions are
+
+
 def _only_numbers(v: Optional[ast.AST]) -> bool:
     """[0], [-1] * n, [0 for _ in range(n)], list(range(n)): positions, not other objects."""
     if isinstance(v, ast.BinOp):
@@ -493,7 +499,12 @@ class CodeInstrumentor:
         self._owner: Dict[str, int] = {}   # var name → id() of the frame that last set it
         self._classes: Dict[str, str] = {} # 'dsu.parent' → 'DSU'
         self.alias: Set[Tuple[str, str]] = set()   # (visible name, other name of the same object)
+        self._objects: Dict[str, Tuple[Any, int]] = {}       # 's', 's.queue' → the object opened up under that name, and the frame that shows it
+        self._selfs: Dict[int, list] = {}          # id(obj) → [obj, first and last step in which it was only «self», its fields then]
+        self.renames: List[Tuple[int, str, str, int]] = []   # step, 'self.top', 's.top', since which step
         self._node_cls: Set[str] = set()
+        self._judge: Optional[Callable[[Dict[str, Any]], str]] = None
+        self._given: Dict[str, Any] = {}   # names that the program finds already defined
         self._nodes: Dict[int, list] = {}  # id(obj) → [number, ref to the object, class, last fields shown]
         self._node_count = 0
         self._deadline = 0.0
@@ -536,7 +547,7 @@ class CodeInstrumentor:
         name = frame.f_code.co_name
         if name == '<module>':
             self._module = id(frame)
-        if self._stopped or name.startswith('<'):    # module, <lambda>, <genexpr>
+        if self._stopped or not _is_call(frame):
             return self._line_hook
         if len(self.tracker) >= self.max_snapshots - 1:
             self.truncated = True
@@ -592,7 +603,7 @@ class CodeInstrumentor:
         self._ran[id(frame)] = lineno
         out_len = self._out_len()
         name = frame.f_code.co_name
-        is_func_return = event == 'return' and not name.startswith('<')
+        is_func_return = event == 'return' and _is_call(frame)
 
         # One slot is always reserved for the final "Fin del programa" step.
         limit = self.max_snapshots - 1
@@ -793,6 +804,8 @@ class CodeInstrumentor:
         fid, names = id(frame), frame.f_locals
         if fid == self._module and self._globals is not None:       # in Python 3.12+, inside a comprehension f_locals only has its variables
             names = {**self._globals, **names}
+        if self._given:
+            names = {k: v for k, v in names.items() if self._given.get(k, self) is not v}
         current = self._visible(names, fid)
         if frame.f_back is not None and '.sort(' in self._src(frame.f_back.f_lineno):      # while it is being sorted, Python shows the list empty
             current.update({k: self._prev[k] for k, v in current.items() if isinstance(v, list) and not v and self._prev.get(k)})
@@ -872,7 +885,7 @@ class CodeInstrumentor:
             del self.tracker.snapshots[self._raised:]      # what came after was only leaving the functions: the last step shows how things were when it failed
         self.tracker.replace_watched()
         self._owner = {}
-        raw = {} if error and self._raised is not None and self.tracker.snapshots else self._visible({k: v for k, v in list((self._globals or {}).items()) if k not in _SAFE_MODULES}, 0)
+        raw = {} if error and self._raised is not None and self.tracker.snapshots else self._visible({k: v for k, v in list((self._globals or {}).items()) if k not in _SAFE_MODULES and self._given.get(k, self) is not v}, 0)
         if raw:
             self.tracker.replace_watched(**raw)
             kinds = {k: kd for k, v in raw.items() if (kd := tipo_de(v)) is not None}
@@ -959,7 +972,12 @@ class CodeInstrumentor:
                 if traced:
                     self._deadline = t0 + self.timeout
                     sys.settrace(self._call_hook)
+                if self._judge:            # what LeetCode has already imported, with the same import as any program
+                    exec(compile(leetcode.PREVIO, '<leetcode>', 'exec'), sandbox_globals)  # noqa: S102
+                    self._given = {k: v for k, v in sandbox_globals.items() if not k.startswith('__')}
                 exec(compiled, sandbox_globals)  # noqa: S102
+                if self._judge:
+                    fake_sys.stdout.write(self._judge(sandbox_globals) + '\n')
             except SystemExit:
                 pass  # sys.exit() / exit() → normal termination
             except _Timeout:
@@ -1008,11 +1026,12 @@ class CodeInstrumentor:
 
     # ── Public API ────────────────────────────────────────────────────────────
 
-    def run(self, code: str, stdin_text: str = "", measure: bool = True) -> Optional[str]:
+    def run(self, code: str, stdin_text: str = "", measure: bool = True, judge: Optional[Callable[[Dict[str, Any]], str]] = None) -> Optional[str]:
         """
         Instrument and execute code string with `stdin_text` as standard input.
         Returns None on success, or an error message string on failure/timeout.
         measure=False skips the second, untraced run (exec_time_ms stays None).
+        judge: a class without a program, as LeetCode takes it. It gets its names, calls it and says what to print.
         """
         self._src_lines = code.splitlines()
         self._prev      = {}
@@ -1049,7 +1068,9 @@ class CodeInstrumentor:
             return f"SyntaxError (línea {e.lineno}): {e.msg}"
 
         tree = ast.parse(code)
-        self._node_cls = _node_classes(tree)
+        self._judge = judge
+        self._given = {}
+        self._node_cls = _node_classes(tree) | ({'ListNode', 'TreeNode'} if judge else set())
         self._ifs = _tests_of(tree)
         self._loops = _loops_of(tree)
         self._global_names = {k for n in ast.walk(tree) if isinstance(n, ast.Global) for k in n.names}
