@@ -1246,6 +1246,35 @@ def _a_mano(p: _Programa) -> None:
             p.usos[clave].datos.setdefault("vivo", vivo)
 
 
+_DESHACE = re.compile(r"-=|\^=|--|\.(?:erase|remove|discard|pop)\(|,-1\)|-1$")
+
+
+def _ventanas(p: _Programa) -> None:
+    """El tramo de X que se está mirando, si avanza: entra X[i] y sale X[i-k], o entra X[r] y sale X[l++], o se mide con r-l+1."""
+    copia = {s.linea for s in p.sucesos if s.que == "asigna" and s.acceso and any(d.clave == s.acceso.clave for d in s.dentro)}      # dp[i] = dp[i-w]: no sale nada
+    for clave, xs in p.accesos.items():
+        corto, uno = re.escape(clave.split(".")[-1]), [a for a in xs if len(a.indices) == 1 and 0 < a.bucle[0] and a.linea]
+        van = {(a.indices[0], a.bucle) for a in uno if NOMBRE.fullmatch(a.indices[0])}
+        for a in uno:                                                     # de ancho fijo
+            m, li = re.fullmatch(r"([A-Za-z_]\w*)([-+])([A-Za-z_]\w*)", a.indices[0]), p.lineas[a.linea - 1]
+            if not m or (m.group(1), a.bucle) not in van or a.linea in copia:
+                continue
+            i, signo, k = m.groups()
+            sale = re.escape(f"{corto}[{a.indices[0] if signo == '-' else i}]".replace("\\", ""))
+            if signo == "-" and (_DESHACE.search(li) or re.search(rf"(?<![-+*/%&|^<>=!])=\*?{sale};?$", li)) or signo == "+" and re.search(rf"\+=.*-{sale}", li):
+                p.usos[clave].datos.setdefault("ventana", {"desde": f"{i}-{k}+1" if signo == "-" else f"{i}+1", "hasta": i if signo == "-" else f"{i}+{k}", "lineas": list(a.bucle)})
+        for r, (f, g) in van:                                             # de ancho variable
+            cuerpo = p.lineas[f - 1:g]
+            if not any((c := _avanza(li, r)) and c[0] == 1 or re.search(rf"for {r}(?:,\w+)? in (?:range|enumerate)", li) for li in cuerpo):
+                continue
+            ls = {m.group(1) for li in cuerpo for m in re.finditer(rf"(?<![\w.]){r}-([A-Za-z_]\w*)\+1(?![\w.])", li)} | \
+                {m.group(1) for li in cuerpo if _DESHACE.search(re.sub(r"for\([^)]*\)", "", li)) for m in re.finditer(rf"(?<!\w){corto}\[([A-Za-z_]\w*)(?:\+\+)?\]", li)}
+            for n in sorted(ls - {r}):
+                sube = [c[0] for li in cuerpo for c in [_avanza(li, n)] if c]
+                if (1 in sube or any(re.search(rf"(?<![\w.]){n}=(?:max\(|[^=;]*\+1)", li) for li in cuerpo)) and -1 not in sube and not any(re.search(rf"for\([^;]*(?<!\w){n}=|for {n} in ", li) for li in cuerpo):
+                    p.usos[clave].datos.setdefault("ventana", {"desde": n, "hasta": r, "lineas": [f, g]})
+
+
 def _cubetas(p: _Programa) -> None:
     """X[x % M].push_back(x), o con la cuenta hecha antes o en una función."""
     resto = {n for n, ss in p.asigna.items() for s in ss if s.op == "=" and "%" in s.texto}
@@ -1269,7 +1298,7 @@ def reunir(sucesos: List[Suceso], codigo: str = "") -> Dict[str, Uso]:
     """Sucesos (y el código, por si hay algo que solo se ve leyéndolo entero) → qué se sabe de cada estructura."""
     sin_fallar(_desenvuelve, sucesos, codigo)
     p = _Programa(sucesos, codigo)
-    for detector in (_indices, _seguidos, _letras, _dsu, _arbol_en_lista, _dos_dimensiones, _trie_de_structs, _otros, _ordena_a_mano, _grafos, _aristas, _flujos, _intervalos, _rectas, _matrices, _cubetas, _repartidas, _vistos, _padres, _a_mano):
+    for detector in (_indices, _seguidos, _letras, _dsu, _arbol_en_lista, _dos_dimensiones, _trie_de_structs, _otros, _ordena_a_mano, _grafos, _aristas, _flujos, _intervalos, _rectas, _matrices, _cubetas, _repartidas, _vistos, _padres, _a_mano, _ventanas):
         sin_fallar(detector, p)
     m = _COORDENADAS.search(_junto(codigo))
     for u in p.usos.values() if m else ():

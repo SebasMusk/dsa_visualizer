@@ -31,6 +31,15 @@ function tramoVivo(v, info, paso, pasos, casillas) {
   return typeof b === 'number' && typeof a === 'number' ? [Math.max(0, a), Math.max(0, Math.min(v.length, b + (incluido ? 1 : 0)))] : null;
 }
 
+/** La ventana que se desliza: [primera, última] casilla de las que se están mirando, si el código tiene una y no está vacía. */
+function ventana(info, paso, pasos, n) {
+  const q = info.ventana, esta = p => [p.aqui, p.linea].some(l => l >= q.lineas[0] && l <= q.lineas[1]);
+  if (!q || !paso) return null;
+  while (!esta(paso) && paso.nivel && paso.i) paso = pasos[paso.i - 1];       // dentro de otra función, como estaba al llamarla
+  if (!esta(paso)) return null;
+  const a = evalua(q.desde, paso), b = evalua(q.hasta, paso);
+  return Number.isInteger(a) && Number.isInteger(b) && a <= b && b >= 0 && b < n ? [Math.max(0, a), b] : null;
+}
 function pintaCeldas(L, v, ctx, o = {}) {
   const {hl, info} = ctx, claves = o.claves, m = medidas(v, L.W, info, claves);
   if (!v.length) return L.aviso(o.vacio || '[ vacía ]');
@@ -45,10 +54,15 @@ function pintaCeldas(L, v, ctx, o = {}) {
     let cab = claves ? corta(claves[i], Math.floor(m.cw / 7)) : rotulo(i), color = GRIS;
     if (o.cabeza) [cab, color] = o.cabeza(i, v.length, cab);
     L.rect('r' + i, x, y + 17, m.cw - 4, 38, fondo, actual ? {stroke: RC.frontier, 'stroke-width': 3} : {});
-    L.texto('i' + i, x + m.cw / 2 - 2, y + 12, cab, color, {'font-size': 11});
+    L.texto('i' + i, x + m.cw / 2 - 2, y + 11, cab, color, {'font-size': 11});
     L.texto('v' + i, x + m.cw / 2 - 2, y + 41, celda(val), tinta(fondo), {'font-size': 13, 'font-weight': 700});
     const e = etiqueta(hl, k), t = e && corta(e, sitioRotulo(i, m.cw, f * m.porFila, Math.min(m.n, (f + 1) * m.porFila), q => etiqueta(hl, claves ? claves[q] : q))), medio = 3.7 * t.length + 2;
-    if (e) L.texto('e' + i, Math.max(medio, Math.min(L.W - medio, x + m.cw / 2 - 2)), y + 69, t, RC.frontier, {'font-size': 12, 'font-weight': 700});
+    if (e) L.texto('e' + i, Math.max(medio, Math.min(L.W - medio, x + m.cw / 2 - 2)), y + 70, t, RC.frontier, {'font-size': 12, 'font-weight': 700});
+  }
+  const ven = claves ? null : ventana(info, ctx.paso, ctx.pasos, m.n);
+  if (ven) for (let f = Math.floor(ven[0] / m.porFila); f <= Math.floor(ven[1] / m.porFila); f++) {      // el marco de la ventana, fila a fila
+    const a = Math.max(ven[0], f * m.porFila), b = Math.min(ven[1], (f + 1) * m.porFila - 1), x = libres + (a % m.porFila) * m.cw;
+    L.rect('ven' + f, x - 4, y0 + f * FILA + 14, (b - a + 1) * m.cw + 4, 44, 'none', {rx: 8, stroke: RC.updated, 'stroke-width': 2});
   }
   if (v.length > MAX) L.texto('mas', L.W / 2, L.H - 4, 'y ' + (v.length - MAX) + ' más', GRIS, {'font-size': 11});
 }

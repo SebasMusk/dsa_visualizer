@@ -107,6 +107,12 @@ cpp("lo que aún cabe en cada arista", "struct E{int a,queda;}; vector<E> es; ve
     ady=["vecinos", {"aristas_en": "es", "campo": "a", "capacidad": "queda", "flujo": None}])
 cpp("el camino guarda por qué arista se llegó", "struct E{int a,sitio;}; vector<E> es; vector<int> ady[9]; int por[9]; int main(){ ady[1].push_back(es.size()); es.push_back({2,3}); queue<int> q; q.push(1); while(!q.empty()){ int u=q.front(); q.pop(); for(int i:ady[u]){ auto [v,sitio]=es[i]; if(sitio&&!por[v]){ por[v]=i; q.push(v); } } } for(int v=2;v!=1;v=es[por[v]^1].a){ es[por[v]].sitio--; es[por[v]^1].sitio++; } }",
     ady=["vecinos", {"aristas_en": "es", "campo": 0, "capacidad": "sitio"}])
+cpp("una ventana de ancho fijo", "int main(){ vector<int> v(9); map<int,int> c; int k=3,s=0;\nfor(int i=0;i<9;i++){\ns+=v[i]; c[v[i]]++;\nif(i>=k){\ns-=v[i-k];\nint sale=v[i-k];\nc[sale]--; } } }", v=[{"ventana": {"desde": "i-k+1", "hasta": "i"}}])
+cpp("una ventana con dos punteros", "int main(){ vector<int> v(9); int s=0,l=0,x=5;\nfor(int r=0;r<9;r++){\ns+=v[r];\nwhile(s>x)\ns-=v[l++];\n} }", v=[{"ventana": {"desde": "l", "hasta": "r"}}])
+cpp("una ventana que se mide", "int main(){ vector<int> v(9); map<int,int> u; int l=0,m=0;\nfor(int r=0;r<9;r++){\nif(u.count(v[r])) l=max(l,u[v[r]]+1);\nu[v[r]]=r;\nm=max(m,r-l+1); } }", v=[{"ventana": {"desde": "l", "hasta": "r"}}])
+cpp("ni una mochila ni un prefijo son ventanas", "int main(){ vector<int> dp(99),h(99); int w=3,m=4; long long t=0;\nfor(int i=w;i<99;i++)\ndp[i]=max(dp[i],dp[i-w]+1);\nfor(int i=0;i+m<99;i++)\nif(h[i+m]-h[i]==5) t++;\nfor(int s=0;s<9;s++){\nt+=dp[s-w];\ndp[s]++; } }",
+    dp=[{"ventana": None}], h=[{"ventana": None}])
+cpp("una búsqueda binaria no es una ventana", "int main(){ vector<int> v(9); int l=0,r=8;\nwhile(r-l+1>1){\nint m=(l+r)/2;\nif(v[m]<v[r]) r=m;\nelse l=m+1; } }", v=[{"ventana": None}])
 cpp("rectas en pares, con una función", "long long en(pair<int,int> r,int x){ return r.first*x+r.second; } int main(){ vector<pair<int,int>> h={{1,2}}; vector<int> q={3}; int i=0; cout<<en(h[i],q[0]); }", h=["rectas", {"rectas": {"campos": [0, 1], "x": "x"}}])
 cpp("rectas en pares, sin función", "int main(){ vector<pair<int,int>> h={{1,2}}; int x=3; for(int i=0;i<1;i++) x=max(x,h[i].first*x+h[i].second); auto [m,b]=h[0]; cout<<m*x+b; }", h=["rectas", {"rectas": {"campos": [0, 1], "x": "x"}}])
 cpp("un punto no es una recta", "int main(){ vector<pair<int,int>> h={{1,2}}; int k=5; for(int i=0;i<1;i++) cout<<h[i].first*k+h[i].first<<h[i].first*h[i].second; }", h=["-rectas"])
@@ -151,7 +157,8 @@ class Hechos(unittest.TestCase):
             hay = usos[clave].hechos if clave in usos else {}
             for h in hechos:
                 if isinstance(h, dict):                                     # lo que el dibujo necesita saber
-                    self.assertEqual({k: usos[clave].datos.get(k) for k in h}, h, clave)
+                    sabe = {k: usos[clave].datos.get(k) for k in h}
+                    self.assertEqual({k: {q: v.get(q) for q in h[k]} if isinstance(v, dict) and isinstance(h[k], dict) else v for k, v in sabe.items()}, h, clave)
                 elif h[0] == "-":
                     self.assertNotIn(h[1:], hay, clave)
                 else:
