@@ -131,7 +131,7 @@ function apunta(traza, pasos, info, numero) {
     if (c && c.valor !== undefined) pon(p.linea, i, {que: '', op: '→', v: esRef(c.valor) ? nombre(c.valor, ctx) : c.valor, de: 'da'});
     if (!q.tras) return;
     for (const [n, v] of Object.entries(q.cambia || {})) {
-      if (ya.has(n) || v === NADA || Array.isArray(v) && v.length && v.every(x => x === NADA)) continue;
+      if (ya.has(n) || v === NADA || v === '' && !py && !(n in antes.vars) || Array.isArray(v) && v.length && v.every(x => x === NADA)) continue;
       for (const x of cambios(comoAhi(n, q.tras), v, antes.vars[n], info(n), ctx)) pon(q.tras, i, x);
     }
     for (const [id, n] of Object.entries(q.nodos || {})) {      // un nodo nuevo ya se ve en el puntero que lo estrena

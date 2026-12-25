@@ -29,7 +29,8 @@ def etiquetas(t: Dict[str, Any], f: contribuir.Ficha) -> List[str]:
     e = [v.dibujo for v in f.vistas.values() if v.dibujo != "oculta"]
     if any(p.get("nodos") for p in t["pasos"]):
         e.insert(0, "nodos")
-    if any(all(t["variables"].get(x, {}).get("tipo") == "list" for x in par) for par in (("izq", "der"), ("left", "right"), ("lc", "rc"), ("l", "r"))):
+    if any(all(t["variables"].get(x, {}).get("tipo") == "list" for x in par) and any("salta" in t["variables"][x].get("senales", ()) for x in par)
+           for par in (("izq", "der"), ("left", "right"), ("lc", "rc"), ("l", "r"))):
         e.insert(0, "arbol")                                 # el visor junta las dos listas en un árbol binario
     propias = [x for x in dict.fromkeys(e) if x not in ("lista", "texto")]
     return propias or list(dict.fromkeys(e))[:1]

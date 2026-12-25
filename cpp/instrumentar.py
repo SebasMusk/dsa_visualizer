@@ -385,7 +385,7 @@ class Instrumentador:
     def es_fila(d, donde) -> bool:
         """for (auto& fila : m): es un trozo de m, que ya se ve."""
         t = d.type.get_canonical()
-        return t.kind == TK.LVALUEREFERENCE and re.match(r"(const )?std::(vector|array|deque)<", t.get_pointee().spelling) is not None and \
+        return t.kind == TK.LVALUEREFERENCE and (t.get_pointee().kind == TK.CONSTANTARRAY or re.match(r"(const )?std::(vector|array|deque)<", t.get_pointee().spelling)) and \
             any(x.kind in (K.DECL_REF_EXPR, K.MEMBER_REF_EXPR) for x in donde)
 
     def ramas(self, st, hijos):

@@ -4,7 +4,7 @@ problema: https://cses.fi/problemset/task/1645
 tema: estructuras
 autor: ejemplo
 vistas:
-  a: lista  # 1d list
+  a: barras  # 1d list
   res: lista  # 1d list
   st: pila  # 1d mengua stack
 entrada: |

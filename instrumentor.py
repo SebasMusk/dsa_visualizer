@@ -529,7 +529,7 @@ class CodeInstrumentor:
             self._record(caller, self._last_line, out_len, force=True, depth=self._depth() - 1, ran=self._ran.get(id(caller), 0))
         self._last_line = frame.f_lineno
         if len(self.tracker) < self.max_snapshots - 1:
-            self._record(frame, frame.f_lineno, out_len, ran=self._ran.get(id(caller), 0),
+            self._record(frame, frame.f_lineno, out_len, force=True, ran=self._ran.get(id(caller), 0),
                          call={'kind': 'call', 'name': name, 'text': text, 'ret': None, 'args': args})
         self._ran[id(frame)] = frame.f_lineno
         return self._line_hook
