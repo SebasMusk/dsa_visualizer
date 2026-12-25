@@ -9,12 +9,13 @@ const relleno = (hl, id) => { const r = papel(hl, id), g = hl.grupo && hl.grupo[
 // ── Cada forma de guardarlo → [[u, v, rótulo, ¿tenue?, más rótulo], …] ────────
 const DESTINO = ['to', 'v', 'dest', 'destino', 'hasta', 'hacia', 'node', 'nodo', 'b', 'y', 'j'], APARTE = /^(rev|inv|id|idx|i|from|u|desde|origen|a)$/i;
 const CAPACIDAD = /^(c|cap|capacity|capacidad|ca)$/i, FLUJO = /^(f|flow|flujo|fl)$/i;
+const buscaCampo = (nombres, suyo, re) => nombres.includes(suyo) ? suyo : nombres.find(q => re.test(q));      // el que dice el código o, si no, por su nombre
 const campoDe = (x, inf) => inf.campo in x ? inf.campo : DESTINO.find(d => esEntero(x[d]));
 /** Lo que hay en una fila de la lista de adyacencia: a quién lleva, con qué peso, si por ahí ya no se puede pasar y, en un flujo, el coste. */
 function vecino(x, inf) {
   if (esSimple(x)) return [x, ''];
   if (Array.isArray(x)) { const k = esEntero(inf.campo) ? inf.campo : 0; return [x[k], x.filter((_, i) => i !== k).map(texto).join(',')]; }
-  const k = campoDe(x, inf), otros = Object.keys(x).filter(q => q !== k && !APARTE.test(q)), c = otros.find(q => CAPACIDAD.test(q)), f = otros.find(q => FLUJO.test(q));
+  const k = campoDe(x, inf), otros = Object.keys(x).filter(q => q !== k && !APARTE.test(q)), c = buscaCampo(otros, inf.capacidad, CAPACIDAD), f = buscaCampo(otros, inf.flujo, FLUJO);
   return c ? [x[k], f ? texto(x[f]) + '/' + texto(x[c]) : texto(x[c]), !x[c], otros.filter(q => q !== c && q !== f).map(q => texto(x[q])).join(',')] : [x[k], otros.map(q => texto(x[q])).join(',')];
 }
 /** Si las filas guardan números de arista, en su lugar, las aristas: los que dicen a dónde van son esos. */
@@ -35,7 +36,7 @@ const hayArista = x => x === true || typeof x === 'number' && x !== 0 && Math.ab
 const FORMAS = {
   grafo: (v, inf) => Object.entries(v).flatMap(([u, vs]) => vs.map(x => { const [b, ...mas] = vecino(x, inf); return [u, String(b), ...mas]; })),
   aristas(v, inf) {
-    const [a, b] = extremos(inf), c = v[0] && !Array.isArray(v[0]) && Object.keys(v[0]).findIndex(q => CAPACIDAD.test(q)), hayCap = esEntero(c) && c >= 0;
+    const [a, b] = extremos(inf), c = v[0] && !Array.isArray(v[0]) && Object.keys(v[0]).indexOf(buscaCampo(Object.keys(v[0]), inf.capacidad, CAPACIDAD)), hayCap = esEntero(c) && c >= 0;
     const de = x => { const cap = hayCap && Object.values(x)[c]; return hayCap ? [texto(cap), !cap, resto(x, [a, b, esEntero(b[0]) ? [c] : [Object.keys(x)[c]]]).join(',')] : [resto(x, [a, b]).join(',')]; };
     return v.map(x => [String(llega(x, a)), String(llega(x, b)), ...de(x)]).filter(e => e[0] !== '0' || e[1] !== '0');      // 0–0: aún sin leer
   },

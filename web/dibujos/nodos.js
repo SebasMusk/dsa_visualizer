@@ -88,19 +88,19 @@ function colocados(cuantos, nodos, vars, W, letras) {
   const largo = i => { const v = new Set(); for (let k = i; k && !v.has(k); k = hijosDe(k)[0]) v.add(k); return v.size; };
   let raices = ids.filter(i => !entrantes.has(i));
   if (enlazada) raices.sort((a, b) => !!nodos[a].fuera - !!nodos[b].fuera || !ref[a] - !ref[b] || largo(b) - largo(a));      // primero, las cadenas que alguien tiene cogidas
-  const bloques = [], visto = new Set();
+  const bloques = [], visto = new Set(), bloqueDe = {};
   const pon = i => {
     const b = binario.size ? Colocar.binario(i, k => (C[k].hijos.find(x => IZQ.test(x[0])) || [])[1], k => (C[k].hijos.find(x => DER.test(x[0])) || [])[1]) : Colocar.arbol(i, hijosDe);
     const nuevos = [...b.pos.keys()].filter(k => !visto.has(k)).sort((p, q) => b.pos.get(p).y - b.pos.get(q).y);
     if (!nuevos.length) return;
     if (enlazada) { const m = Math.max(2, Math.floor((W - 20) / (w + 34))); nuevos.forEach((k, j) => b.pos.set(k, {x: j % m, y: Math.floor(j / m)})); b.w = Math.min(m, nuevos.length) - 1; b.h = Math.floor((nuevos.length - 1) / m); }
-    for (const k of [...b.pos.keys()]) if (visto.has(k)) b.pos.delete(k); else visto.add(k);
+    for (const k of [...b.pos.keys()]) if (visto.has(k)) b.pos.delete(k); else { visto.add(k); bloqueDe[k] = bloques.length; }
     bloques.push(b);
   };
   raices.forEach(pon);
   for (const i of ids) if (!visto.has(i)) pon(i);
   const E = Colocar.encajar(bloques, W, {dx: enlazada ? w + 34 : binario.size ? w * .62 + 12 : w + 14, dy: h + (enlazada ? 34 : 30), r: w / 2, fijo: true, maxH: 460, arriba: 22, abajo: h / 2 - w / 2 + 14, hueco: enlazada ? 46 : 20, minimo: .5});
-  return {ids, C, ref, cajas, w, h, E, enlazada, binario: binario.size > 0};
+  return {ids, C, ref, cajas, w, h, E, enlazada, binario: binario.size > 0, bloqueDe};
 }
 
 Visor.dibujo({id: 'nodos', nombre: 'Nodos', entero: true, interno: true, vale: () => false,
@@ -108,7 +108,7 @@ Visor.dibujo({id: 'nodos', nombre: 'Nodos', entero: true, interno: true, vale: (
   pinta(L, v, ctx) {
     const {prev, paso, infoDe} = ctx, vars = apuntan(ctx, v);
     if (Object.keys(v).length > 90) return L.aviso('Son ' + Object.keys(v).length + ' nodos: demasiados para dibujarlos.');
-    const {ids, C, ref, cajas, w, h, E, enlazada, binario, tabla} = disposicion(v, vars, L.W, ctx.letras), aristas = [], ida = new Set(), celdas = [];
+    const {ids, C, ref, cajas, w, h, E, enlazada, binario, tabla, bloqueDe} = disposicion(v, vars, L.W, ctx.letras), aristas = [], ida = new Set(), celdas = [];
     if (tabla) {
       const indices = (infoDe && infoDe(tabla.nombre) || {}).indices, quien = {};
       for (const n of activos(indices, paso)) { const k = evalua(n, paso); if (Number.isInteger(k)) (quien[k] = quien[k] || []).push(n); }
@@ -119,7 +119,7 @@ Visor.dibujo({id: 'nodos', nombre: 'Nodos', entero: true, interno: true, vale: (
       }
       for (const k in ref) if (!(ref[k] = ref[k].filter(n => !n.startsWith(tabla.nombre + '['))).length) delete ref[k];
     }
-    for (const i of ids) for (const [k, x, campo] of C[i].hijos) if (x !== null && v[x]) { ida.add(x + '>' + i); aristas.push({id: i + k + x, a: i, b: x, flecha: true, texto: campo && (enlazada || binario) ? '' : k}); }
+    for (const i of ids) for (const [k, x, campo] of C[i].hijos) if (x !== null && v[x]) { ida.add(x + '>' + i); aristas.push({id: i + k + x, a: i, b: x, flecha: true, texto: campo && (enlazada || binario) ? '' : k, tenue: binario && bloqueDe[i] !== bloqueDe[x]}); }      // en un árbol persistente, lo que se comparte con otra versión
     for (const i of ids) for (const [k, x] of C[i].vuelta) if (v[x] && !ida.has(i + '>' + x)) aristas.push({id: i + k + x, a: i, b: x, flecha: true, tenue: true, curva: 26});
     L.red(celdas.concat(ids.map(i => {
       const a = prev && prev.nodos[i], cambia = prev && (!a || a !== v[i] && !igual(a, v[i]));

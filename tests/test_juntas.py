@@ -87,6 +87,26 @@ int e[99], l[99], r[99], n;
 void mete(int k, int x) { e[n] = x; l[n] = k; r[n] = r[k]; l[r[k]] = n; r[k] = n++; }
 int main() { r[0] = 1; l[1] = 0; n = 2; mete(0, 7); mete(2, 4); mete(2, 5); for (int i = r[0]; i != 1; i = r[i]) cout << e[i]; for (int i = l[1]; i; i = l[i]) cout << e[i]; }
 """
+PERSISTENTE = H + """
+struct N { int l = 0, r = 0, s = 0; };
+vector<N> t(1);
+int pon(int v, int a, int b, int x) {
+    int p = t.size();
+    t.push_back(t[v]);
+    t[p].s++;
+    if (a == b) return p;
+    int m = (a + b) / 2;
+    if (x <= m) {
+        int h = pon(t[v].l, a, m, x);
+        t[p].l = h;
+    } else {
+        int h = pon(t[v].r, m + 1, b, x);
+        t[p].r = h;
+    }
+    return p;
+}
+int main() { int z = pon(0, 1, 2, 1); z = pon(z, 1, 2, 2); }
+"""
 CENTINELA = H + """
 int valor[99], antes[99], despues[99], n;
 void pon(int k, int x) { int i = ++n; valor[i] = x; antes[i] = k; despues[i] = despues[k]; antes[despues[k]] = i; despues[k] = i; }
@@ -173,6 +193,8 @@ class Juntas(unittest.TestCase):
         self.assertEqual({i: (c["suma"], (c["izq"] or {}).get("@"), (c["der"] or {}).get("@")) for i, c in n.items()}, {1: (2, 2, 3), 3: (1, 4, None), 4: (1, None, None), 2: (2, None, None)} if n[1]["der"] and n[1]["izq"]["@"] == 2 and n[2]["suma"] == 2 else
                          {1: (2, 4, 2), 2: (1, 3, None), 3: (1, None, None), 4: (1, 5, None), 5: (1, None, None)})
         self.assertEqual((t["variables"]["raiz"]["nodo"], t["variables"]["p"]["nodo"]), ([[0, 10**9]], [[5, 11]]))
+        _, _, n = self.acaba("cpp", PERSISTENTE)
+        self.assertEqual({i: (c["s"], c["izq"], c["der"]) for i, c in n.items()}, {1: (1, {"@": 2}, None), 2: (1, None, None), 3: (2, {"@": 2}, {"@": 4}), 4: (1, None, None)}, "la segunda versión comparte un hijo con la primera")
         t, _, n = self.acaba("cpp", SPLAY)
         self.assertEqual({i: (c["v"], c["izq"], c["der"], c["padre"]) for i, c in n.items()}, {1: (5, {"@": 2}, {"@": 3}, None), 2: (2, None, None, {"@": 1}), 3: (8, None, None, {"@": 1})})
 

@@ -661,9 +661,12 @@ def _grafos(p: _Programa) -> None:
             p.apunta(clave, "vecinos", prueba)
             continue
         partes = {n: {s.acceso.bucle} for s in p.sobre[clave] if s.que == "recorre" and s.acceso.indices for n in s.nombres}      # (l, id) de una consulta
+        # for ((b, k) : consultas[i]) res[k] = pre[b] - pre[i]: lo que hay son consultas, con su número
+        resuelve = {n for n, r in partes.items() if any(s.que == "asigna" and s.acceso and s.acceso.indices == [n] and _pisan([s.acceso.bucle], r) for s in p.sucesos)}
         for otra, w in p.usos.items():
-            if otra != clave and set(w.indices) & rec and any(_pisan(w.indices[n], u.recorre[n]) for n in set(w.indices) & rec):
-                if set(w.indices) & idx:
+            suyos = {n for n in set(w.indices) & rec if otra != clave and _pisan(w.indices[n], u.recorre[n])}
+            if suyos:
+                if set(w.indices) & idx and not (resuelve and not suyos & resuelve):
                     p.apunta(clave, "vecinos", prueba)
                 ajena = True
             ajena |= otra != clave and any(n in partes and _pisan(w.indices[n], partes[n]) for n in w.indices)
@@ -722,20 +725,29 @@ def _elementos(p: _Programa, clave: str) -> Iterable[Tuple[Rango, Any]]:
 def _aristas(p: _Programa) -> None:
     """for (auto [a, b, w] : X) con a y b en el mismo papel: dist[a] y dist[b], une(a, b), find(a) != find(b)…"""
     llamadas: Dict[Tuple[int, str], List[Tuple[str, Rango]]] = defaultdict(list)       # (función, parámetro) → con qué se llama
+    hasta = {a.funcion[0]: a.funcion[1] for w in p.accesos.values() for a in w}
     for s in p.sucesos:
         if s.que == "llama":
             llamadas[s.linea, s.nombre].append((s.texto, (s.desde, s.desde)))
+            hasta[s.funcion[0]] = s.funcion[1]
+
+    def van_igual(f: int, x: str, y: str) -> bool:
+        """En la función que empieza en f, ¿se usan x e y para lo mismo? g[x].push_back(y), h[x] < h[y], raiz(x) != raiz(y)…"""
+        dentro = lambda r: _pisan([r], [(f, hasta.get(f, f))])      # noqa: E731
+        return any({x, y} <= {n for a in w if a.indices and dentro((a.linea, a.linea)) for n in nombres(a.indices[0])} for w in p.accesos.values()) or \
+            any({x, y} <= {t for t, r in ts if dentro(r)} for ts in llamadas.values()) or \
+            any(s.que == "metodo" and s.acceso.indices and dentro((s.linea or s.acceso.linea,) * 2) and {x, y} <= nombres(s.acceso.indices[0]) | nombres(s.texto) for s in p.sucesos)
     bajan = {q[0] for ss in _saltos(p).values() for _, q, que, _ in ss if que == "llama"}      # recorre(t[u].izq), recorre(t[u].der): es un árbol
     for clave in [k for k in p.sobre if k not in bajan]:
         for bucle, camino in _elementos(p, clave):
             papeles = [[a.indices[0] for a in w if a.indices and _pisan([a.bucle], [bucle])] for k, w in p.accesos.items() if k != clave] + \
                 [[t for t, r in ts if _pisan([r], [bucle])] for ts in llamadas.values()]
             juntos = defaultdict(list)                                    # une(a, b): dos vértices en una misma llamada
-            for (f, _), ts in llamadas.items():
+            for (f, x), ts in llamadas.items():
                 for t, r in ts:
                     if _pisan([r], [bucle]) and camino(t):
-                        juntos[f, r].append(t)
-            for grupo in papeles + [ts for ts in juntos.values() if len(ts) == 2]:
+                        juntos[f, r].append((x, t))
+            for grupo in papeles + [[t for _, t in ts] for (f, _), ts in juntos.items() if len(ts) == 2 and van_igual(f, ts[0][0], ts[1][0])]:
                 hay = {str(camino(t)): t for t in grupo if camino(t)}
                 if len(hay) != 2:
                     continue
@@ -750,6 +762,26 @@ def _aristas(p: _Programa) -> None:
                 for n in (a, b):
                     p.usos[clave].recorre.setdefault(n, set()).add(bucle)
                 break
+
+
+def _flujos(p: _Programa) -> None:
+    """Una red de flujo: qué campo de la arista dice cuánto cabe aún. e[i].queda -= x y e[i^1].queda += x, o g[e.to][e.rev].cap += x."""
+    todo = "\n".join(p.lineas)
+    for clave, u in p.usos.items():
+        corto = re.escape(clave.split(".")[-1])
+        m = re.search(rf"(?<!\w){corto}\[\(?\w+\)?\^1\]\.(\w+)(\+=|-=|\+\+|--)|(?<!\w){corto}\[(\w+)\.\w+\]\[\3\.\w+\]\.(\w+)(\+=|-=|\+\+|--)", todo)
+        if not m:
+            continue
+        campo, sube = m.group(1) or m.group(4), (m.group(2) or m.group(5))[0] == "+"
+        datos = {"capacidad": campo}
+        if not sube:                                                       # la vuelta baja: lo que se guarda es el flujo que pasa, y lo que cabe es otro campo
+            otro = re.search(rf"\.(\w+)(?:-|>=?|==|!=)[\w.\[\]]*\.{campo}(?!\w)|\.{campo}(?:<=?|==|!=)[\w.\[\]]*\.(\w+)", todo)
+            if not otro:
+                continue
+            datos = {"capacidad": otro.group(1) or otro.group(2), "flujo": campo}
+        for w in p.usos.values():
+            if w is u or w.datos.get("aristas_en") == clave:
+                w.datos.update(datos)
 
 
 def _intervalos(p: _Programa) -> None:
@@ -906,7 +938,10 @@ def _son_dos_lados(p: _Programa, ss: List[Tuple[str, Pieza, str, Acceso]], una: 
         if bool(una[1]) != bool(otra[1]) or {una, otra} not in juntos.values() and not (rehace(una) and rehace(otra)):
             return False
     fija = lambda v: not NOMBRE.fullmatch(v) or all(re.fullmatch(r"-?\d+|None|nullptr|NULL", s.texto) for s in p.asigna.get(v, []))      # noqa: E731    # NIL
-    return all(fija(v) for _, v in _guardado(p, una) & _guardado(p, otra))
+    def cambia(v: str) -> bool:                                            # int h = pon(…); t[p].izq = h;  y en el else, otra h
+        donde = [s.linea for s in p.sobre[una[0]] if s.texto == v and s.que in ("asigna", "campo")]
+        return una[0] == otra[0] and any(min(donde) < s.linea <= max(donde) for s in p.asigna.get(v, []) if s.que == "asigna")
+    return all(fija(v) or cambia(v) for _, v in _guardado(p, una) & _guardado(p, otra))
 
 
 def _es_un_lado(p: _Programa, clave: str, resto: str) -> bool:
@@ -1189,7 +1224,7 @@ def reunir(sucesos: List[Suceso], codigo: str = "") -> Dict[str, Uso]:
     """Sucesos (y el código, por si hay algo que solo se ve leyéndolo entero) → qué se sabe de cada estructura."""
     sin_fallar(_desenvuelve, sucesos, codigo)
     p = _Programa(sucesos, codigo)
-    for detector in (_indices, _seguidos, _letras, _dsu, _arbol_en_lista, _dos_dimensiones, _trie_de_structs, _otros, _ordena_a_mano, _grafos, _aristas, _intervalos, _matrices, _cubetas, _repartidas, _vistos, _padres, _a_mano):
+    for detector in (_indices, _seguidos, _letras, _dsu, _arbol_en_lista, _dos_dimensiones, _trie_de_structs, _otros, _ordena_a_mano, _grafos, _aristas, _flujos, _intervalos, _matrices, _cubetas, _repartidas, _vistos, _padres, _a_mano):
         sin_fallar(detector, p)
     m = _COORDENADAS.search(_junto(codigo))
     for u in p.usos.values() if m else ():
