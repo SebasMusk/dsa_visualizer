@@ -205,7 +205,7 @@ def _tanda(d: Dict[str, Any], otro: Optional[Dict[str, Any]], semilla: str, cuan
 
 def medir(d: Dict[str, Any]) -> Dict[str, Any]:
     """Cuánto tarda el programa con una entrada de tamaño n: {"ms"}, o {"error"} si se rompe o tarda demasiado. {"mal"}: no se puede hacer
-    una entrada así de grande. Si no se sabe agrandar la del ejemplo, se mide con esa: {"fija": true}. Con "solucion": archivo, se mide la de ese
+    una entrada así de grande. "letras": lo que ocupa la entrada. Si no se sabe agrandar la del ejemplo, se mide con esa: {"fija": true}. Con "solucion": archivo, se mide la de ese
     ejercicio con la misma entrada."""
     genera, n = str(d.get("genera") or "") or deducir(d)["genera"], min(max(int(d.get("n") or 0), 1), MAX_N)
     if d.get("solucion"):
@@ -222,7 +222,7 @@ def medir(d: Dict[str, Any]) -> Dict[str, Any]:
             return {"mal": mal}
         entrada = r["salidas"][0]["salida"]
     r = OBREROS[len_].pide({"codigo": codigo, "mide": entrada, "limite": 2.0}, 6.0)
-    return {**r["mide"], "fija": fija} if "mide" in r else r
+    return {**r["mide"], "fija": fija, "letras": len(entrada)} if "mide" in r else r
 
 
 def pagina(d: Dict[str, Any]) -> Dict[str, Any]:

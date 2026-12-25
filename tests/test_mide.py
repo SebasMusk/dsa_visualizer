@@ -15,8 +15,8 @@ const {Mide} = mundo, res = {};
 for (const [nombre, f] of Object.entries(JSON.parse(process.argv[2]))) {
   const p = [], ruido = i => 1 + .07 * Math.sin(i * 7.3), cuentas = new Function('n', 'return ' + f);
   for (let n = Mide.siguiente(p); n; n = Mide.siguiente(p)) {
-    const c = cuentas(n), ms = 1.5 + c / 1e6 * ruido(p.length);
-    p.push(c === -1 ? {n, ms: null, roto: true, por: 'Línea 7'} : {n, ms: ms > 2000 ? null : ms, ...(ms > 2000 ? {por: 'tarda más de 2 s'} : {})});
+    const c = cuentas(n), ms = 1.5 + c / 1e6 * ruido(p.length), letras = nombre === 'mapa' ? n * (n + 1) : 7 * n;
+    p.push(c === -1 ? {n, ms: null, roto: true, por: 'Línea 7'} : {n, letras, ms: ms > 2000 ? null : ms, ...(ms > 2000 ? {por: 'tarda más de 2 s'} : {})});
     if (c === -1) break;
   }
   p.sort((a, b) => a.n - b.n);
@@ -45,12 +45,14 @@ class Mide(unittest.TestCase):
 
     def test_con_que_tamanos(self):
         """Hasta 28 de cuatro en cuatro, que es donde se notan los que prueban todo; luego deprisa, y doblando cuando ya se puede medir. No más de TOPE."""
-        r = self.mide(lineal="200 * n", cuadrado="n * n", subconjuntos="n * 2 ** n", malo="1e12", pequeno="n > 100 ? -1 : n")
+        r = self.mide(lineal="200 * n", cuadrado="n * n", subconjuntos="n * 2 ** n", malo="1e12", pequeno="n > 100 ? -1 : n", mapa="2 * n * n")
         self.assertEqual(r["lineal"]["n"], [8, 12, 16, 20, 24, 28, 64, 256, 1024, 4096, 8192, 16384, 32768, 65536, 131072, 200000])
         self.assertEqual(r["cuadrado"]["n"][-4:], [4096, 8192, 16384, 32768])
         self.assertLess(max(r["subconjuntos"]["n"]), 30)
         self.assertEqual(r["malo"]["dice"], ["No acaba ni con n = 8", "tarda más de 2 s"])
         self.assertEqual(r["pequeno"]["dice"], ["Con n = 256 se rompe", "Línea 7"])
+        self.assertEqual(r["mapa"]["n"][-3:], [256, 1024, 2048])                # con 4096 × 4096 la entrada ya sería demasiado grande
+        self.assertEqual(r["mapa"]["dice"][0], "Con n = 2048 tarda 10 ms")
         self.assertTrue(all(len(v["n"]) <= 26 and max(v["n"]) <= 200000 for v in r.values()))
 
 

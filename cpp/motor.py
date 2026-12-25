@@ -7,6 +7,7 @@ import os
 import re
 import resource
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -195,6 +196,11 @@ def _al_ejecutar(que: str, stderr: str, linea: str = "") -> str:
     return _AL_EJECUTAR.get(que, que)
 
 
+# Con qué señal muere un programa sin sondas, y lo que suele ser. Ver Motor.mide.
+_POR_QUE = {signal.SIGSEGV: "Suele ser un array que se queda pequeño, o demasiadas llamadas unas dentro de otras.", signal.SIGBUS: "Suele ser un array que se queda pequeño, o demasiadas llamadas unas dentro de otras.",
+            signal.SIGFPE: "Suele ser una división entre cero.", signal.SIGABRT: "Suele ser que pide más memoria de la que hay, o un .at() fuera de sitio.", signal.SIGKILL: "Pide más memoria de la que hay."}
+
+
 class Motor:
     """Compilador y analizador ya calientes. Uno por proceso; un trabajo cada vez."""
 
@@ -344,7 +350,7 @@ class Motor:
                 return {"ms": None, "error": {"tipo": "timeout", "mensaje": f"Tarda más de {limite:g} segundos.", "linea": 0}}
             ahora = resource.getrusage(resource.RUSAGE_CHILDREN)
         if p.returncode < 0:
-            return {"ms": None, "error": {"tipo": "roto", "mensaje": "Suele ser un array que se queda pequeño, o demasiadas llamadas unas dentro de otras.", "linea": 0}}
+            return {"ms": None, "error": {"tipo": "roto", "mensaje": _POR_QUE.get(-p.returncode, "El programa no llega al final."), "linea": 0}}
         return {"ms": round((ahora.ru_utime + ahora.ru_stime - antes.ru_utime - antes.ru_stime) * 1000, 2), "error": None}
 
     def repite(self, codigo: str, entrada: str, limite: float = 3.0) -> Dict[str, Any]:

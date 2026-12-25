@@ -5,18 +5,20 @@
  */
 const Mide = (() => {
 'use strict';
-const $ = id => document.getElementById(id), TOPE = 200000, SEGUNDO = 1000, FIABLE = 5, MAXIMO = 26, FILAS = 10;      // FIABLE: con menos milisegundos, lo que se mide es ruido
+const $ = id => document.getElementById(id), TOPE = 200000, SEGUNDO = 1000, FIABLE = 5, MAXIMO = 26, FILAS = 10, LETRAS = 8e6;      // FIABLE: con menos milisegundos, lo que se mide es ruido. LETRAS: lo más que ocupa una entrada
 const PRIMERAS = [8, 12, 16, 20, 24, 28, 64, 256, 1024, 4096];                  // hasta 28, despacio: si prueba todos los subconjuntos, se nota ahí
 const FALLO = 'El visualizador no responde. ¿Sigue abierto en la terminal?';
 let de, turno = 0;
 
-/** Con qué n se sigue, o 0 si ya se sabe bastante. `p`: lo medido, en orden: [{n, ms}], con ms null si no ha llegado a acabar. */
+/** Con qué n se sigue, o 0 si ya se sabe bastante. `p`: lo medido, en orden: [{n, ms, letras}], con ms null si no ha llegado a acabar. */
 function siguiente(p) {
   if (!p.length) return PRIMERAS[0];
-  const bien = p.filter(x => x.ms !== null), u = bien[bien.length - 1], mal = Math.min(...p.filter(x => x.ms === null).map(x => x.n), Infinity);
+  const bien = p.filter(x => x.ms !== null), [a, u] = [null, null, ...bien].slice(-2), mal = Math.min(...p.filter(x => x.ms === null).map(x => x.n), Infinity);
   if (!u || p.length >= MAXIMO || u.ms > .7 * SEGUNDO || u.n >= TOPE) return 0;
-  const n = mal <= 64 ? u.n + (mal - u.n > 2 ? 2 : 1) : (u.ms < FIABLE || u.n < 28) && mal === Infinity && PRIMERAS.find(x => x > u.n) || Math.min(TOPE, 2 * u.n);      // si con tan pocos no acaba, de dos en dos
-  return n < mal ? n : 0;
+  if (mal <= 64) return mal - u.n > 1 ? u.n + (mal - u.n > 2 ? 2 : 1) : 0;              // con tan pocos ya no acaba: de dos en dos
+  const cabe = n => !(a && u.letras * Math.pow(n / u.n, Math.log(u.letras / a.letras) / Math.log(u.n / a.n)) > LETRAS);      // un mapa de n × n ocupa mucho más que una lista
+  const prisa = (u.ms < FIABLE || u.n < 28) && mal === Infinity && PRIMERAS.find(x => x > u.n);
+  return [prisa, Math.min(TOPE, 2 * u.n)].find(n => n && n < mal && cabe(n)) || 0;
 }
 /** Cómo crece, por los que han tardado lo bastante para fiarse: {que: 'n²', veces: por cuánto se multiplica al doblar n}. null si no se sabe. */
 function crece(p) {
@@ -28,7 +30,7 @@ function crece(p) {
     return uno < 1.2 ? null : {que: uno < 1.8 ? uno.toFixed(1).replace('.', ',') + 'ⁿ' : uno < 2.6 ? '2ⁿ' : uno < 3.6 ? '3ⁿ' : 'n!', veces: 0, uno};
   }
   const e = Math.log(b.ms / a.ms) / Math.log(b.n / a.n), veces = Math.pow(2, e);
-  return {que: e < .3 ? '' : e < .75 ? '√n' : e < 1.32 ? 'n, o como n log n' : e < 1.72 ? 'n√n' : e < 2.6 ? 'n²' : e < 3.5 ? 'n³' : 'n' + '⁰¹²³⁴⁵⁶⁷⁸⁹'[Math.min(9, Math.round(e))], veces, e};
+  return {que: e < .3 ? '' : e < .75 ? '√n' : e < 1.4 ? 'n, o como n log n' : e < 1.72 ? 'n√n' : e < 2.6 ? 'n²' : e < 3.5 ? 'n³' : 'n' + '⁰¹²³⁴⁵⁶⁷⁸⁹'[Math.min(9, Math.round(e))], veces, e};
 }
 const numero = x => { const s = String(Math.round(x)); return s.length < 5 ? s : s.replace(/\B(?=(\d{3})+$)/g, '\u202f'); };      // 16 384, con un espacio fino
 const redondo = x => { const p = Math.pow(10, Math.floor(Math.log10(x / 3))); return Math.floor(x / p) * p; };      // 143 210 → 140 000; 71 300 → 70 000
@@ -62,7 +64,7 @@ async function abre() {
     if (r.no_compila || r.fallo || r.falta) { $('d-mide').close(); return de.falla(r); }
     if (r.fija) return pinta(p, false, ['Con la entrada que hay ' + (r.error ? 'no acaba bien' : 'tarda ' + tiempo(r.ms)), r.error ? razon(r.error) : 'No sé hacer otras más grandes. Se puede escribir cómo son, y medir otra vez.']);
     if (r.mal) { if (p.length > 1) break; return pinta(p, false, ['No se puede hacer una entrada con n = ' + n, r.mal]); }
-    p.push({n, ms: r.ms, ...(r.error ? {por: razon(r.error), roto: !/^time/i.test(r.error.tipo)} : {})});
+    p.push({n, ms: r.ms, letras: r.letras, ...(r.error ? {por: razon(r.error), roto: !/^time/i.test(r.error.tipo)} : {})});
     pinta(enOrden(), true);
     if (p[p.length - 1].roto) break;
   }
