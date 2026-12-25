@@ -20,6 +20,11 @@ salida: |
   3
 ---"""
 # formas(u): caminos desde u hasta n. Guardando cada respuesta, cada nodo se calcula una sola vez.
+import sys
+
+sys.setrecursionlimit(10**6)
+input = sys.stdin.readline
+MOD = 10**9 + 7
 n, m = map(int, input().split())
 adj = [[] for _ in range(n + 1)]
 for _ in range(m):
@@ -27,10 +32,15 @@ for _ in range(m):
     adj[a].append(b)
 memo = {n: 1}
 
+
 def formas(u):
     if u in memo:
         return memo[u]
-    memo[u] = sum(formas(v) for v in adj[u])
+    total = 0
+    for v in adj[u]:
+        total += formas(v)
+    memo[u] = total % MOD
     return memo[u]
 
-print(formas(1) % (10 ** 9 + 7))
+
+print(formas(1))

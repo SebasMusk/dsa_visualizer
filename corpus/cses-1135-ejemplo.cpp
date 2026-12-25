@@ -29,10 +29,9 @@ salida: |
 #include <bits/stdc++.h>
 using namespace std;
 
-const int LOG = 4;
-int n, q;
+int n, q, LOG;
 vector<vector<int>> adj;
-vector<array<int, LOG>> sube;               // sube[u][j]: el antepasado 2^j más arriba
+vector<vector<int>> sube;                   // sube[u][j]: el antepasado 2^j más arriba
 vector<int> hondo;
 
 void dfs(int u, int p) {
@@ -57,8 +56,9 @@ int lca(int a, int b) {
 
 int main() {
     cin >> n >> q;
+    LOG = __lg(n) + 1;                      // más de n niveles no hay
     adj.resize(n + 1);
-    sube.resize(n + 1);
+    sube.assign(n + 1, vector<int>(LOG));
     hondo.resize(n + 1);
     for (int i = 1; i < n; i++) {
         int a, b;

@@ -21,6 +21,10 @@ salida: |
   6 5 3 1 2 4
 ---"""
 # Un nodo se apunta cuando ya se ha acabado con todo lo que va detrás de él: leído al revés, es el orden.
+import sys
+
+sys.setrecursionlimit(10**6)
+input = sys.stdin.readline
 n, m = map(int, input().split())
 adj = [[] for _ in range(n + 1)]
 for _ in range(m):
@@ -28,6 +32,7 @@ for _ in range(m):
     adj[a].append(b)
 estado = [0] * (n + 1)          # 0: sin ver, 1: en curso, 2: acabado
 orden = []
+
 
 def dfs(u):
     estado[u] = 1
@@ -39,6 +44,7 @@ def dfs(u):
     estado[u] = 2
     orden.append(u)
     return True
+
 
 if all(estado[u] or dfs(u) for u in range(1, n + 1)):
     print(*reversed(orden))

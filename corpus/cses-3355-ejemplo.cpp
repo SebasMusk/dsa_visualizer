@@ -6,7 +6,7 @@ tema: numeros
 nivel: 2
 autor: ejemplo
 vistas:
-  dos: mapa  # geometria grupos map mapa_listas
+  dos: mapa  # geometria map mapa_listas
 entrada: |
   3
   30
@@ -18,7 +18,7 @@ salida: |
   0 4 0 0
 --- */
 // Lagrange asegura que siempre se puede. Se guardan las sumas de dos cuadrados, y se busca una que con otra dé n: es lo mismo que
-// encontrar dos que suman x.
+// encontrar dos que suman x. Si n es múltiplo de 4 apenas hay maneras, pero vale la de n / 4 con todo el doble.
 #include <bits/stdc++.h>
 using namespace std;
 
@@ -26,8 +26,9 @@ int main() {
     int t;
     cin >> t;
     while (t--) {
-        int n;
+        int n, por = 1;
         cin >> n;
+        while (n % 4 == 0) n /= 4, por *= 2;
         unordered_map<int, pair<int, int>> dos;
         bool listo = false;
         for (int a = 0; a * a <= n && !listo; a++)
@@ -36,7 +37,8 @@ int main() {
                 dos[s] = {a, b};
                 auto it = dos.find(n - s);
                 if (it != dos.end()) {
-                    cout << a << " " << b << " " << it->second.first << " " << it->second.second << "\n";
+                    auto [c, d] = it->second;
+                    cout << a * por << " " << b * por << " " << c * por << " " << d * por << "\n";
                     listo = true;
                     break;
                 }

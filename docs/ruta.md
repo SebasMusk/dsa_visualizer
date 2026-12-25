@@ -104,7 +104,7 @@ En el libro: capítulos 7 y 10.
 
 1. [Fibonacci sin repetir cuentas](../corpus/fibonacci-sin-repetir-cuentas-ejemplo.py). Guardar lo que ya se ha calculado.
 2. [De cuántas maneras suman n unos dados](../corpus/cses-1633-ejemplo.cpp). Sumar las maneras de llegar desde cada paso anterior.
-3. [Monedas: DP en una lista](../corpus/cses-1634-ejemplo.py). Lo mismo, pero quedándose con lo mejor.
+3. [Monedas: DP en una lista](../corpus/cses-1634-ejemplo.cpp). Lo mismo, pero quedándose con lo mejor.
 4. [Caminos en una rejilla con trampas](../corpus/cses-1638-ejemplo.cpp). Una tabla de dos dimensiones.
 5. [El tramo que más suma](../corpus/cses-1643-ejemplo.py). Seguir con lo que había o empezar de nuevo.
 6. [Mochila](../corpus/cses-1158-ejemplo.cpp). La mochila: cada cosa se coge o se deja.
