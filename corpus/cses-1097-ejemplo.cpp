@@ -1,6 +1,7 @@
 /* ---
 titulo: Quitar de los extremos
 problema: https://cses.fi/problemset/task/1097
+original: Removal Game
 tema: dp
 nivel: 2
 autor: ejemplo

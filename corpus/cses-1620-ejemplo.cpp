@@ -1,6 +1,7 @@
 /* ---
 titulo: Máquinas de una fábrica: buscar la respuesta
 problema: https://cses.fi/problemset/task/1620
+original: Factory Machines
 tema: ordenar
 nivel: 2
 autor: ejemplo

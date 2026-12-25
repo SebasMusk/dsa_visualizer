@@ -1,6 +1,7 @@
 /* ---
 titulo: Orden topológico
 problema: https://cses.fi/problemset/task/1679
+original: Course Schedule
 tema: dirigidos
 nivel: 2
 autor: ejemplo

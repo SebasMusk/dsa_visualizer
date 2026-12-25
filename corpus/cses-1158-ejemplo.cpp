@@ -1,6 +1,7 @@
 /* ---
 titulo: Mochila
 problema: https://cses.fi/problemset/task/1158
+original: Book Shop
 tema: dp
 nivel: 2
 autor: ejemplo

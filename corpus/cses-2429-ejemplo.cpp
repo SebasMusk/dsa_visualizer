@@ -1,6 +1,7 @@
 /* ---
 titulo: Completar un tablero con una A y una B por fila y columna
 problema: https://cses.fi/problemset/task/2429
+original: Grid Completion
 tema: combinatoria
 nivel: 3
 autor: ejemplo

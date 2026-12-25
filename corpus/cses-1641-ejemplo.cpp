@@ -1,6 +1,7 @@
 /* ---
 titulo: Tres que sumen x
 problema: https://cses.fi/problemset/task/1641
+original: Sum of Three Values
 tema: ordenar
 nivel: 2
 autor: ejemplo

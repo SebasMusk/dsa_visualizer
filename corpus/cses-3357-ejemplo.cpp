@@ -1,6 +1,7 @@
 /* ---
 titulo: ¿Se puede ir en exactamente x pasos?
 problema: https://cses.fi/problemset/task/3357
+original: Fixed Length Walk Queries
 tema: grafos
 nivel: 3
 autor: ejemplo

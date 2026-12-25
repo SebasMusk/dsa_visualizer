@@ -1,6 +1,7 @@
 /* ---
 titulo: Las dos funciones de una cadena: Z y π
 problema: https://cses.fi/problemset/task/2107
+original: String Functions
 tema: cadenas
 nivel: 2
 autor: ejemplo

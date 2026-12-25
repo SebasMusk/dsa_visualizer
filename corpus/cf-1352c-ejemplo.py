@@ -1,6 +1,7 @@
 """---
 titulo: El k-ésimo que no es múltiplo de n
 problema: https://codeforces.com/problemset/problem/1352/C
+original: K-th Not Divisible by n
 tema: numeros
 nivel: 1
 autor: ejemplo

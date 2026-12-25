@@ -1,6 +1,7 @@
 /* ---
 titulo: El ciclo más corto
 problema: https://cses.fi/problemset/task/1707
+original: Graph Girth
 tema: grafos
 nivel: 2
 autor: ejemplo

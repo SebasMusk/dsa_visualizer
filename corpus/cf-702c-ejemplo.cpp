@@ -1,6 +1,7 @@
 /* ---
 titulo: Antenas para todos los pueblos
 problema: https://codeforces.com/problemset/problem/702/C
+original: Cellular Network
 tema: ordenar
 nivel: 2
 autor: ejemplo

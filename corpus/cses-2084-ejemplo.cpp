@@ -1,6 +1,7 @@
 /* ---
 titulo: El juego de los monstruos: truco de la envolvente
 problema: https://cses.fi/problemset/task/2084
+original: Monster Game I
 tema: dp
 nivel: 3
 autor: ejemplo

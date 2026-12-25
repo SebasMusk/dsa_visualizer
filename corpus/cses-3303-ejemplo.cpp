@@ -1,6 +1,7 @@
 /* ---
 titulo: La tienda más cercana, sin contar la de casa
 problema: https://cses.fi/problemset/task/3303
+original: Nearest Shops
 tema: grafos
 nivel: 2
 autor: ejemplo

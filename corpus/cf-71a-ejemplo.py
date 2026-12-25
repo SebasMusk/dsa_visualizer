@@ -1,6 +1,7 @@
 """---
 titulo: Abreviar palabras largas
 problema: https://codeforces.com/problemset/problem/71/A
+original: Way Too Long Words
 tema: cadenas
 nivel: 1
 autor: ejemplo

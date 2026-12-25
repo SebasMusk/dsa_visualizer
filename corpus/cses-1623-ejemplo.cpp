@@ -1,6 +1,7 @@
 /* ---
 titulo: Repartir manzanas en dos montones
 problema: https://cses.fi/problemset/task/1623
+original: Apple Division
 tema: completa
 nivel: 1
 autor: ejemplo

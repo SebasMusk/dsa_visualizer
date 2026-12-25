@@ -1,6 +1,7 @@
 /* ---
 titulo: Cuadrados con todas las letras
 problema: https://cses.fi/problemset/task/3415
+original: All Letter Subgrid Count I
 tema: dp
 nivel: 3
 autor: ejemplo

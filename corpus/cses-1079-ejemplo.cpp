@@ -1,6 +1,7 @@
 /* ---
 titulo: Números combinatorios con factoriales
 problema: https://cses.fi/problemset/task/1079
+original: Binomial Coefficients
 tema: combinatoria
 nivel: 2
 autor: ejemplo

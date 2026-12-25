@@ -1,6 +1,7 @@
 """---
 titulo: Cuántos divisores tiene
 problema: https://cses.fi/problemset/task/1713
+original: Counting Divisors
 tema: numeros
 nivel: 1
 autor: ejemplo

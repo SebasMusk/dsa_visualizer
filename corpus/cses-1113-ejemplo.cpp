@@ -1,6 +1,7 @@
 /* ---
 titulo: Deshacer la transformada de Burrows-Wheeler
 problema: https://cses.fi/problemset/task/1113
+original: String Transform
 tema: cadenas
 nivel: 3
 autor: ejemplo

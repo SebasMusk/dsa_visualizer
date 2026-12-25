@@ -1,6 +1,7 @@
 """---
 titulo: La subida o bajada más larga mide k
 problema: https://cses.fi/problemset/task/2215
+original: Monotone Subsequences
 tema: combinatoria
 nivel: 2
 autor: ejemplo

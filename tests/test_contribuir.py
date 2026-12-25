@@ -15,9 +15,9 @@ def una(**k):
 class Formato(unittest.TestCase):
     def test_ida_y_vuelta(self):
         for len_ in MARCAS:
-            f = una(lenguaje=len_, entrada="3\n  con sangría\n\núltima\n", salida="1\n", vistas={"uf.e": Vista("bosque", ("1d", "comprime"), "UF"), "g": Vista("lista")})
+            f = una(lenguaje=len_, entrada="3\n  con sangría\n\núltima\n", salida="1\n", original="News Distribution", vistas={"uf.e": Vista("bosque", ("1d", "comprime"), "UF"), "g": Vista("lista")})
             g = lee(escribe(f), f.nombre)
-            for c in ("lenguaje", "codigo", "titulo", "problema", "tema", "nivel", "autor", "entrada", "salida", "vistas"):
+            for c in ("lenguaje", "codigo", "titulo", "problema", "original", "tema", "nivel", "autor", "entrada", "salida", "vistas"):
                 self.assertEqual(getattr(f, c), getattr(g, c), c)
 
     def test_nombres(self):

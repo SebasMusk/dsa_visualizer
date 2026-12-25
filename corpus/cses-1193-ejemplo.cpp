@@ -1,6 +1,7 @@
 /* ---
 titulo: Laberinto
 problema: https://cses.fi/problemset/task/1193
+original: Labyrinth
 tema: grafos
 nivel: 1
 autor: ejemplo

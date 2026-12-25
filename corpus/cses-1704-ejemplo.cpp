@@ -1,6 +1,7 @@
 /* ---
 titulo: Las menos conexiones para que nada se corte
 problema: https://cses.fi/problemset/task/1704
+original: Network Renovation
 tema: arboles
 nivel: 2
 autor: ejemplo

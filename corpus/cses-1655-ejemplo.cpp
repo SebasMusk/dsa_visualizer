@@ -1,6 +1,7 @@
 /* ---
 titulo: El XOR más grande de un tramo
 problema: https://cses.fi/problemset/task/1655
+original: Maximum Xor Subarray
 tema: bits
 nivel: 3
 autor: ejemplo

@@ -1,6 +1,7 @@
 /* ---
 titulo: Componentes fuertes con Tarjan
 problema: https://cses.fi/problemset/task/1683
+original: Planets and Kingdoms
 tema: dirigidos
 nivel: 3
 autor: ejemplo

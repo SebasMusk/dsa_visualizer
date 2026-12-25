@@ -1,6 +1,7 @@
 /* ---
 titulo: Quitar una moneda de cada montón que se quiera
 problema: https://cses.fi/problemset/task/2208
+original: Another Game
 tema: combinatoria
 nivel: 2
 autor: ejemplo

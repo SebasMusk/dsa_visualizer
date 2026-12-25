@@ -1,6 +1,7 @@
 """---
 titulo: La mayor distancia de Manhattan, punto a punto
 problema: https://cses.fi/problemset/task/3410
+original: Maximum Manhattan Distances
 tema: geometria
 nivel: 2
 autor: ejemplo

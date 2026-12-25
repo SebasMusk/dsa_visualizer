@@ -1,6 +1,7 @@
 /* ---
 titulo: Sin vecinos seguidos
 problema: https://cses.fi/problemset/task/1070
+original: Permutations
 tema: pasos
 nivel: 1
 autor: ejemplo

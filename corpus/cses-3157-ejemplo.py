@@ -1,6 +1,7 @@
 """---
 titulo: En cuántas pasadas se recogen
 problema: https://cses.fi/problemset/task/3157
+original: Collecting Numbers Distribution
 tema: dp
 nivel: 2
 autor: ejemplo

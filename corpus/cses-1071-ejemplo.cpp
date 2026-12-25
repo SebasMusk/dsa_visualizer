@@ -1,6 +1,7 @@
 /* ---
 titulo: Una espiral de números
 problema: https://cses.fi/problemset/task/1071
+original: Number Spiral
 tema: pasos
 nivel: 1
 autor: ejemplo

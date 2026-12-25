@@ -1,6 +1,7 @@
 /* ---
 titulo: Reconstruir un árbol desde dos recorridos
 problema: https://cses.fi/problemset/task/1702
+original: Tree Traversals
 tema: arboles
 nivel: 2
 autor: ejemplo

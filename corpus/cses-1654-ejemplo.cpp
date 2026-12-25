@@ -1,6 +1,7 @@
 /* ---
 titulo: Sumas sobre subconjuntos (SOS)
 problema: https://cses.fi/problemset/task/1654
+original: SOS Bit Problem
 tema: bits
 nivel: 3
 autor: ejemplo

@@ -1,6 +1,7 @@
 """---
 titulo: Elevar a una potencia elevada a otra
 problema: https://cses.fi/problemset/task/1712
+original: Exponentiation II
 tema: numeros
 nivel: 2
 autor: ejemplo

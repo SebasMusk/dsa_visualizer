@@ -1,6 +1,7 @@
 /* ---
 titulo: Llenar el tablero de piezas en L
 problema: https://cses.fi/problemset/task/2423
+original: Filling Trominos
 tema: combinatoria
 nivel: 3
 autor: ejemplo

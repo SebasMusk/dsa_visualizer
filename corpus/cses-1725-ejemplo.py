@@ -1,6 +1,7 @@
 """---
 titulo: Probabilidad de que n dados sumen entre a y b
 problema: https://cses.fi/problemset/task/1725
+original: Dice Probability
 tema: combinatoria
 nivel: 2
 autor: ejemplo

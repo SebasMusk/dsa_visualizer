@@ -1,6 +1,7 @@
 /* ---
 titulo: Recoger monedas: DP sobre las componentes
 problema: https://cses.fi/problemset/task/1686
+original: Coin Collector
 tema: dirigidos
 nivel: 3
 autor: ejemplo

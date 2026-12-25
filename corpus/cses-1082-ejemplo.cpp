@@ -1,6 +1,7 @@
 /* ---
 titulo: La suma de los divisores de todos hasta n
 problema: https://cses.fi/problemset/task/1082
+original: Sum of Divisors
 tema: numeros
 nivel: 2
 autor: ejemplo

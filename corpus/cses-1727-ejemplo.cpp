@@ -1,6 +1,7 @@
 /* ---
 titulo: El mayor de n caramelos, de media
 problema: https://cses.fi/problemset/task/1727
+original: Candy Lottery
 tema: combinatoria
 nivel: 2
 autor: ejemplo

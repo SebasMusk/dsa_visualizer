@@ -1,6 +1,7 @@
 """---
 titulo: XOR de un tramo
 problema: https://cses.fi/problemset/task/1650
+original: Range Xor Queries
 tema: rangos
 nivel: 1
 autor: ejemplo

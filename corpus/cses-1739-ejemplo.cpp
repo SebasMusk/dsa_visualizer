@@ -1,6 +1,7 @@
 /* ---
 titulo: El bosque que cambia: Fenwick en dos dimensiones
 problema: https://cses.fi/problemset/task/1739
+original: Forest Queries II
 tema: rangos
 nivel: 3
 autor: ejemplo

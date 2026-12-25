@@ -1,6 +1,7 @@
 /* ---
 titulo: Dar la vuelta a trozos de un texto: treap con avisos
 problema: https://cses.fi/problemset/task/2073
+original: Substring Reversals
 tema: arboles
 nivel: 3
 autor: ejemplo

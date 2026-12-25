@@ -1,6 +1,7 @@
 /* ---
 titulo: La cifra número k de 123456789101112…
 problema: https://cses.fi/problemset/task/2431
+original: Digit Queries
 tema: pasos
 nivel: 2
 autor: ejemplo

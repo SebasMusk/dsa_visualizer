@@ -1,6 +1,7 @@
 /* ---
 titulo: Multiplicar polinomios: NTT
 problema: https://cses.fi/problemset/task/2111
+original: Apples and Bananas
 tema: numeros
 nivel: 3
 autor: ejemplo

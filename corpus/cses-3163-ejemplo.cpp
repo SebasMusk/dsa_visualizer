@@ -1,6 +1,7 @@
 /* ---
 titulo: Cuántos valores entre c y d hay en un tramo
 problema: https://cses.fi/problemset/task/3163
+original: Range Interval Queries
 tema: rangos
 nivel: 2
 autor: ejemplo

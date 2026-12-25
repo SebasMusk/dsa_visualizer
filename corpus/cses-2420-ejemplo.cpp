@@ -1,6 +1,7 @@
 /* ---
 titulo: ¿Sigue siendo un palíndromo?
 problema: https://cses.fi/problemset/task/2420
+original: Palindrome Queries
 tema: cadenas
 nivel: 3
 autor: ejemplo

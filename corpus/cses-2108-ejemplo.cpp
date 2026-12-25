@@ -1,6 +1,7 @@
 /* ---
 titulo: El trozo número k por orden alfabético
 problema: https://cses.fi/problemset/task/2108
+original: Substring Order I
 tema: cadenas
 nivel: 3
 autor: ejemplo

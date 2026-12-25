@@ -1,6 +1,7 @@
 /* ---
 titulo: Cuántas cadenas de bits hay
 problema: https://cses.fi/problemset/task/1617
+original: Bit Strings
 tema: pasos
 nivel: 1
 autor: ejemplo

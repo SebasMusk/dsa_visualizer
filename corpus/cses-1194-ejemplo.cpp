@@ -1,6 +1,7 @@
 /* ---
 titulo: Huir de los monstruos: BFS con varias salidas
 problema: https://cses.fi/problemset/task/1194
+original: Monsters
 tema: grafos
 nivel: 3
 autor: ejemplo

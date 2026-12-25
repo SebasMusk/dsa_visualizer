@@ -1,6 +1,7 @@
 """---
 titulo: Qué cantidades se pueden pagar
 problema: https://cses.fi/problemset/task/1745
+original: Money Sums
 tema: dp
 nivel: 2
 autor: ejemplo

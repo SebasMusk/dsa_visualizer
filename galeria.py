@@ -53,7 +53,7 @@ def construye(destino: Path = SITIO, artefacto: bool = False) -> int:
             t["variables"].setdefault(n, {})["vista"] = v.dibujo
         clave = f.archivo.replace(".", "-")
         trazas.setdefault(f.tema, {})[clave] = t
-        indice.append({"id": clave, "archivo": f.archivo, "titulo": f.titulo, "autor": f.autor, "problema": f.problema, "tema": f.tema, "nivel": f.nivel, "lenguaje": f.lenguaje, "idea": f.idea,
+        indice.append({"id": clave, "archivo": f.archivo, "titulo": f.titulo, "original": f.original, "autor": f.autor, "problema": f.problema, "tema": f.tema, "nivel": f.nivel, "lenguaje": f.lenguaje, "idea": f.idea,
                        "pasos": len(t["pasos"]), "etiquetas": etiquetas(t, f)})
     datos = {"repo": contribuir.REPO, "nombres": NOMBRES, "temas": list(contribuir.TEMAS.items()), "niveles": contribuir.NIVELES, "saber": {t: r["texto"] for t, r in ruta.items()}, "soluciones": indice}
     for tema, suyas in trazas.items():                       # un archivo por tema: al ir bajando por la página no hace falta pedir cada miniatura

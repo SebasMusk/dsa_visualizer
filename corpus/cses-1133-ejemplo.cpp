@@ -1,6 +1,7 @@
 /* ---
 titulo: La suma de distancias desde cada nodo
 problema: https://cses.fi/problemset/task/1133
+original: Tree Distances II
 tema: arboles
 nivel: 3
 autor: ejemplo

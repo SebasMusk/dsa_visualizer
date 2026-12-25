@@ -1,6 +1,7 @@
 /* ---
 titulo: Cuántos caminos mínimos hay
 problema: https://cses.fi/problemset/task/1202
+original: Investigation
 tema: caminos
 nivel: 3
 autor: ejemplo

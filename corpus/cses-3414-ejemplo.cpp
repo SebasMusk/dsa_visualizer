@@ -1,6 +1,7 @@
 /* ---
 titulo: Rectángulos de una sola letra
 problema: https://cses.fi/problemset/task/3414
+original: Filled Subgrid Count II
 tema: dp
 nivel: 3
 autor: ejemplo

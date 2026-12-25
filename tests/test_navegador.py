@@ -163,7 +163,7 @@ class Navegador(unittest.TestCase):
         p.click("#l-python")
         self.escribe(p, "# Lo mío\nprint(1)\n")
         p.click("#b-ejemplos")
-        p.fill("#busca", "El número que falta")
+        p.fill("#busca", "missing number")                      # también por su nombre original
         p.click("#lista [data-a]")
         self.espera(p, "#estado", "La salida coincide")
         hecho = p.evaluate("document.querySelector('.CodeMirror').CodeMirror.getValue()")

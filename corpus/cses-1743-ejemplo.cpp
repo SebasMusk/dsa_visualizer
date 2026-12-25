@@ -1,6 +1,7 @@
 /* ---
 titulo: Reordenar sin dos letras iguales seguidas
 problema: https://cses.fi/problemset/task/1743
+original: String Reorder
 tema: voraces
 nivel: 2
 autor: ejemplo

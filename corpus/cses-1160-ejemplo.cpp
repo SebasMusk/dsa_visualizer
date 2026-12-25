@@ -1,6 +1,7 @@
 /* ---
 titulo: De un planeta a otro
 problema: https://cses.fi/problemset/task/1160
+original: Planets Queries II
 tema: dirigidos
 nivel: 3
 autor: ejemplo

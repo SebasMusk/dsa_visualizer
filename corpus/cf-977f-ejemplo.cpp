@@ -1,6 +1,7 @@
 /* ---
 titulo: La subsecuencia más larga de números seguidos
 problema: https://codeforces.com/problemset/problem/977/F
+original: Consecutive Subsequence
 tema: dp
 nivel: 2
 autor: ejemplo

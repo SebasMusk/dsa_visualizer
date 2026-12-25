@@ -1,6 +1,7 @@
 /* ---
 titulo: Todos los xor de un tramo: la transformada de Walsh-Hadamard
 problema: https://cses.fi/problemset/task/3233
+original: All Subarray Xors
 tema: bits
 nivel: 3
 autor: ejemplo

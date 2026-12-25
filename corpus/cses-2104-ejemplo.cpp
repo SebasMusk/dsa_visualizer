@@ -1,6 +1,7 @@
 /* ---
 titulo: Dónde aparece cada palabra por primera vez
 problema: https://cses.fi/problemset/task/2104
+original: Pattern Positions
 tema: cadenas
 nivel: 3
 autor: ejemplo

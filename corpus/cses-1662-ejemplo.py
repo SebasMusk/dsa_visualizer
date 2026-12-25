@@ -1,6 +1,7 @@
 """---
 titulo: Tramos divisibles entre n
 problema: https://cses.fi/problemset/task/1662
+original: Subarray Divisibility
 tema: ordenar
 nivel: 2
 autor: ejemplo

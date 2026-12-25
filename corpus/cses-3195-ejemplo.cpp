@@ -1,6 +1,7 @@
 /* ---
 titulo: Una fila cualquiera de una pirámide de xor
 problema: https://cses.fi/problemset/task/3195
+original: Xor Pyramid Row
 tema: bits
 nivel: 2
 autor: ejemplo

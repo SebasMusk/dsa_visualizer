@@ -1,6 +1,7 @@
 """---
 titulo: La cadena más larga de reenvíos
 problema: https://codeforces.com/problemset/problem/522/A
+original: Reposts
 tema: estructuras
 nivel: 1
 autor: ejemplo

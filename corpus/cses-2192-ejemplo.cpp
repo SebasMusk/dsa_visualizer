@@ -1,6 +1,7 @@
 /* ---
 titulo: ¿Está dentro del polígono?
 problema: https://cses.fi/problemset/task/2192
+original: Point in Polygon
 tema: geometria
 nivel: 2
 autor: ejemplo

@@ -1,6 +1,7 @@
 /* ---
 titulo: Que de cada nodo salga un número par
 problema: https://cses.fi/problemset/task/2179
+original: Even Outdegree Edges
 tema: dirigidos
 nivel: 3
 autor: ejemplo

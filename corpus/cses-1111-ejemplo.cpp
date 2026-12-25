@@ -1,6 +1,7 @@
 /* ---
 titulo: El palíndromo más largo: Manacher
 problema: https://cses.fi/problemset/task/1111
+original: Longest Palindrome
 tema: cadenas
 nivel: 3
 autor: ejemplo

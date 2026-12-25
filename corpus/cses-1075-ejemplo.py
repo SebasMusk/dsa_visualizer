@@ -1,6 +1,7 @@
 """---
 titulo: Permutaciones sin vecinos consecutivos
 problema: https://cses.fi/problemset/task/1075
+original: Counting Permutations
 tema: combinatoria
 nivel: 3
 autor: ejemplo

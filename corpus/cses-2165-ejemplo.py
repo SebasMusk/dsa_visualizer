@@ -1,6 +1,7 @@
 """---
 titulo: Las torres de Hanói
 problema: https://cses.fi/problemset/task/2165
+original: Tower of Hanoi
 tema: completa
 nivel: 2
 autor: ejemplo

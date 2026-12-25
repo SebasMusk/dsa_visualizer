@@ -1,6 +1,7 @@
 /* ---
 titulo: Caminos en una rejilla con trampas
 problema: https://cses.fi/problemset/task/1638
+original: Grid Paths I
 tema: dp
 nivel: 1
 autor: ejemplo

@@ -1,6 +1,7 @@
 """---
 titulo: Fenwick en Python
 problema: https://cses.fi/problemset/task/1646
+original: Static Range Sum Queries
 tema: rangos
 nivel: 2
 autor: ejemplo

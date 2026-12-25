@@ -1,6 +1,7 @@
 /* ---
 titulo: Torres de ancho 2 hechas con rectángulos
 problema: https://cses.fi/problemset/task/2413
+original: Counting Towers
 tema: dp
 nivel: 2
 autor: ejemplo

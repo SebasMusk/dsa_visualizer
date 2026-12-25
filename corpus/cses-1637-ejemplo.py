@@ -1,6 +1,7 @@
 """---
 titulo: Quitar cifras hasta llegar a cero
 problema: https://cses.fi/problemset/task/1637
+original: Removing Digits
 tema: dp
 nivel: 1
 autor: ejemplo

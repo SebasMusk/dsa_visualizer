@@ -1,6 +1,7 @@
 /* ---
 titulo: ¿Pueden estar todas estas aristas a la vez?
 problema: https://cses.fi/problemset/task/3408
+original: MST Edge Set Check
 tema: conexion
 nivel: 3
 autor: ejemplo

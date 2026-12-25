@@ -1,6 +1,7 @@
 /* ---
 titulo: El palíndromo más largo que acaba en cada letra
 problema: https://cses.fi/problemset/task/3138
+original: All Palindromes
 tema: cadenas
 nivel: 3
 autor: ejemplo

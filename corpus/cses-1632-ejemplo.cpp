@@ -1,6 +1,7 @@
 /* ---
 titulo: Películas para k amigos
 problema: https://cses.fi/problemset/task/1632
+original: Movie Festival II
 tema: voraces
 nivel: 2
 autor: ejemplo

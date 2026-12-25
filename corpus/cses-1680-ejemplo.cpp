@@ -1,6 +1,7 @@
 /* ---
 titulo: La ruta con más ciudades
 problema: https://cses.fi/problemset/task/1680
+original: Longest Flight Route
 tema: dirigidos
 nivel: 2
 autor: ejemplo

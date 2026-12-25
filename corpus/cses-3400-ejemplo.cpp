@@ -1,6 +1,7 @@
 /* ---
 titulo: Cuántas partidas acaban a a b
 problema: https://cses.fi/problemset/task/3400
+original: Raab Game II
 tema: combinatoria
 nivel: 3
 autor: ejemplo

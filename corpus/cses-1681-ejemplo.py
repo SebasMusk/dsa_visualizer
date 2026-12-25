@@ -1,6 +1,7 @@
 """---
 titulo: De cuántas maneras se llega al final
 problema: https://cses.fi/problemset/task/1681
+original: Game Routes
 tema: dirigidos
 nivel: 2
 autor: ejemplo

@@ -1,6 +1,7 @@
 /* ---
 titulo: Paréntesis que empiezan de una manera dada
 problema: https://cses.fi/problemset/task/2187
+original: Bracket Sequences II
 tema: combinatoria
 nivel: 3
 autor: ejemplo

@@ -1,6 +1,7 @@
 """---
 titulo: El menor y el mayor número con esas cifras
 problema: https://codeforces.com/problemset/problem/489/C
+original: Given Length and Sum of Digits...
 tema: voraces
 nivel: 2
 autor: ejemplo

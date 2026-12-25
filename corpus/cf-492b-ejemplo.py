@@ -1,6 +1,7 @@
 """---
 titulo: Farolas que alumbran toda la calle
 problema: https://codeforces.com/problemset/problem/492/B
+original: Vanya and Lanterns
 tema: ordenar
 nivel: 1
 autor: ejemplo

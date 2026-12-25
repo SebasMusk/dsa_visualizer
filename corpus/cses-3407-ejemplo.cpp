@@ -1,6 +1,7 @@
 /* ---
 titulo: ¿Puede estar esta arista en un árbol mínimo?
 problema: https://cses.fi/problemset/task/3407
+original: MST Edge Check
 tema: conexion
 nivel: 2
 autor: ejemplo

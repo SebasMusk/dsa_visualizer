@@ -1,6 +1,7 @@
 """---
 titulo: Un torneo en el que cada uno juega lo que quiere
 problema: https://cses.fi/problemset/task/1697
+original: Chess Tournament
 tema: voraces
 nivel: 2
 autor: ejemplo

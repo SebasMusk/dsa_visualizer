@@ -1,6 +1,7 @@
 /* ---
 titulo: Todos los palos igual de largos
 problema: https://cses.fi/problemset/task/1074
+original: Stick Lengths
 tema: ordenar
 nivel: 1
 autor: ejemplo

@@ -1,6 +1,7 @@
 """---
 titulo: Reordenar una suma
 problema: https://codeforces.com/problemset/problem/339/A
+original: Helpful Maths
 tema: ordenar
 nivel: 1
 autor: ejemplo

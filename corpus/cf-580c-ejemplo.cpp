@@ -1,6 +1,7 @@
 /* ---
 titulo: Restaurantes sin demasiados gatos en el camino
 problema: https://codeforces.com/problemset/problem/580/C
+original: Kefa and Park
 tema: arboles
 nivel: 2
 autor: ejemplo

@@ -1,6 +1,7 @@
 """---
 titulo: Bordes de una cadena
 problema: https://cses.fi/problemset/task/1732
+original: Finding Borders
 tema: cadenas
 nivel: 2
 autor: ejemplo

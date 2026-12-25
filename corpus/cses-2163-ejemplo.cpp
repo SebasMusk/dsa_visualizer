@@ -1,6 +1,7 @@
 /* ---
 titulo: Josefo con un set que sabe contar
 problema: https://cses.fi/problemset/task/2163
+original: Josephus Problem II
 tema: estructuras
 nivel: 3
 autor: ejemplo

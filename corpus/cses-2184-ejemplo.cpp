@@ -1,6 +1,7 @@
 /* ---
 titulo: La suma que no sale, por tramos
 problema: https://cses.fi/problemset/task/2184
+original: Missing Coin Sum Queries
 tema: rangos
 nivel: 3
 autor: ejemplo

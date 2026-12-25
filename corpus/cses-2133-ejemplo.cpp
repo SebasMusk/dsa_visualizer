@@ -1,6 +1,7 @@
 /* ---
 titulo: Carreteras que se abren y se cierran
 problema: https://cses.fi/problemset/task/2133
+original: Dynamic Connectivity
 tema: conexion
 nivel: 3
 autor: ejemplo

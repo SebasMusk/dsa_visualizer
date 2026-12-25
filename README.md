@@ -65,7 +65,8 @@ cualquier navegador, sin instalar nada.
 Las clases que se entregan en LeetCode también valen, sin `main`: pega tu `class Solution` y pon la
 entrada como sale en el enunciado, `nums = [2,7,11,15], target = 9`.
 
-En **Ejercicios** están las soluciones del club, por temas. Ábrelas para ver cómo funcionan, o pulsa
+En **Ejercicios** están las soluciones del club, por temas; se buscan también por el nombre que
+tienen en su página («Counting Rooms»). Ábrelas para ver cómo funcionan, o pulsa
 **Resolverlo yo** y escribe la tuya; **Siguiente** lleva al que toca después. Lo que escribes se
 guarda solo, en *Mis programas*.
 

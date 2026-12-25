@@ -1,6 +1,7 @@
 /* ---
 titulo: Múltiplos de algún primo: inclusión-exclusión
 problema: https://cses.fi/problemset/task/2185
+original: Prime Multiples
 tema: numeros
 nivel: 3
 autor: ejemplo

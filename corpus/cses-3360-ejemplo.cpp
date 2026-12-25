@@ -1,6 +1,7 @@
 /* ---
 titulo: Cuatro esquinas con la misma letra
 problema: https://cses.fi/problemset/task/3360
+original: Corner Subgrid Check
 tema: completa
 nivel: 2
 autor: ejemplo

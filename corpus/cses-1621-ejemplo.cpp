@@ -1,6 +1,7 @@
 /* ---
 titulo: Cuántos distintos
 problema: https://cses.fi/problemset/task/1621
+original: Distinct Numbers
 tema: ordenar
 nivel: 1
 autor: ejemplo

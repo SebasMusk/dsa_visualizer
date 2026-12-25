@@ -1,6 +1,7 @@
 /* ---
 titulo: Los dos puntos más cercanos
 problema: https://cses.fi/problemset/task/2194
+original: Minimum Euclidean Distance
 tema: geometria
 nivel: 3
 autor: ejemplo

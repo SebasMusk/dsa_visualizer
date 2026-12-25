@@ -1,6 +1,7 @@
 """---
 titulo: Trozos sin nada repetido
 problema: https://cses.fi/problemset/task/3420
+original: Distinct Values Subarrays
 tema: ordenar
 nivel: 1
 autor: ejemplo

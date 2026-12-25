@@ -1,6 +1,7 @@
 /* ---
 titulo: Un sistema de ecuaciones, módulo un primo
 problema: https://cses.fi/problemset/task/3154
+original: System of Linear Equations
 tema: numeros
 nivel: 3
 autor: ejemplo

@@ -1,6 +1,7 @@
 """---
 titulo: Dos amigos y una sola copia de cada libro
 problema: https://cses.fi/problemset/task/1631
+original: Reading Books
 tema: voraces
 nivel: 1
 autor: ejemplo

@@ -1,6 +1,7 @@
 /* ---
 titulo: Ventana que se desliza: el xor
 problema: https://cses.fi/problemset/task/3426
+original: Sliding Window Xor
 tema: rangos
 nivel: 1
 autor: ejemplo

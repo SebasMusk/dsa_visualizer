@@ -1,6 +1,7 @@
 /* ---
 titulo: A cuántos se llega desde cada uno: bitset
 problema: https://cses.fi/problemset/task/2138
+original: Reachable Nodes
 tema: dirigidos
 nivel: 3
 autor: ejemplo

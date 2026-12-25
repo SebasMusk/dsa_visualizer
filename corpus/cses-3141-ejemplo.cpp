@@ -1,6 +1,7 @@
 /* ---
 titulo: Subconjuntos cuyo and es k
 problema: https://cses.fi/problemset/task/3141
+original: And Subset Count
 tema: bits
 nivel: 3
 autor: ejemplo

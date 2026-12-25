@@ -1,6 +1,7 @@
 """---
 titulo: Cuántos xor distintos se pueden sacar
 problema: https://cses.fi/problemset/task/3211
+original: Number of Subset Xors
 tema: bits
 nivel: 2
 autor: ejemplo

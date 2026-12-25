@@ -1,6 +1,7 @@
 /* ---
 titulo: El prefijo que más suma
 problema: https://cses.fi/problemset/task/2166
+original: Prefix Sum Queries
 tema: rangos
 nivel: 2
 autor: ejemplo

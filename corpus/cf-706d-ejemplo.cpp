@@ -1,6 +1,7 @@
 /* ---
 titulo: El XOR más grande de un grupo que cambia: trie de bits
 problema: https://codeforces.com/problemset/problem/706/D
+original: Vasiliy's Multiset
 tema: bits
 nivel: 3
 autor: ejemplo

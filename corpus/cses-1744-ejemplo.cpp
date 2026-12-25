@@ -1,6 +1,7 @@
 /* ---
 titulo: Cortar un rectángulo en cuadrados
 problema: https://cses.fi/problemset/task/1744
+original: Rectangle Cutting
 tema: dp
 nivel: 2
 autor: ejemplo

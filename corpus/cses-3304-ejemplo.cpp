@@ -1,6 +1,7 @@
 /* ---
 titulo: Edificios que se ven desde la izquierda
 problema: https://cses.fi/problemset/task/3304
+original: Visible Buildings Queries
 tema: rangos
 nivel: 3
 autor: ejemplo

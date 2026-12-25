@@ -1,6 +1,7 @@
 """---
 titulo: Alfiles que no se amenazan
 problema: https://cses.fi/problemset/task/2176
+original: Counting Bishops
 tema: dp
 nivel: 3
 autor: ejemplo

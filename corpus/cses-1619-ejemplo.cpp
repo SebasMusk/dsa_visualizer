@@ -1,6 +1,7 @@
 /* ---
 titulo: Clientes a la vez en un restaurante
 problema: https://cses.fi/problemset/task/1619
+original: Restaurant Customers
 tema: ordenar
 nivel: 2
 autor: ejemplo

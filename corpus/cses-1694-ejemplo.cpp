@@ -1,6 +1,7 @@
 /* ---
 titulo: Flujo máximo con BFS: Edmonds-Karp
 problema: https://cses.fi/problemset/task/1694
+original: Download Speed
 tema: flujos
 nivel: 2
 autor: ejemplo

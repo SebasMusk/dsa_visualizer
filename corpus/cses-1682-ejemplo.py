@@ -1,6 +1,7 @@
 """---
 titulo: Desde cualquier ciudad a cualquier otra
 problema: https://cses.fi/problemset/task/1682
+original: Flight Routes Check
 tema: dirigidos
 nivel: 2
 autor: ejemplo

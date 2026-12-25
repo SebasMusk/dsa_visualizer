@@ -1,6 +1,7 @@
 /* ---
 titulo: Árbol de segmentos perezoso
 problema: https://cses.fi/problemset/task/1735
+original: Range Updates and Sums
 tema: rangos
 nivel: 3
 autor: ejemplo

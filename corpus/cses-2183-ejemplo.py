@@ -1,6 +1,7 @@
 """---
 titulo: La menor suma que no se puede pagar
 problema: https://cses.fi/problemset/task/2183
+original: Missing Coin Sum
 tema: voraces
 nivel: 2
 autor: ejemplo

@@ -1,6 +1,7 @@
 /* ---
 titulo: Lo más lejos que se llega desde cada nodo
 problema: https://cses.fi/problemset/task/1132
+original: Tree Distances I
 tema: arboles
 nivel: 3
 autor: ejemplo

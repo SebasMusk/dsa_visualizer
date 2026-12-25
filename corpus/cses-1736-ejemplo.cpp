@@ -1,6 +1,7 @@
 /* ---
 titulo: Sumar 1, 2, 3… a un tramo
 problema: https://cses.fi/problemset/task/1736
+original: Polynomial Queries
 tema: rangos
 nivel: 3
 autor: ejemplo

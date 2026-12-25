@@ -1,6 +1,7 @@
 /* ---
 titulo: Lo que suma el camino hasta la raíz
 problema: https://cses.fi/problemset/task/1138
+original: Path Queries
 tema: arboles
 nivel: 2
 autor: ejemplo

@@ -1,6 +1,7 @@
 /* ---
 titulo: Viajes en ascensor
 problema: https://cses.fi/problemset/task/1653
+original: Elevator Rides
 tema: dp
 nivel: 3
 autor: ejemplo

@@ -1,6 +1,7 @@
 /* ---
 titulo: Caminos de exactamente k pasos
 problema: https://cses.fi/problemset/task/1723
+original: Graph Paths I
 tema: numeros
 nivel: 2
 autor: ejemplo

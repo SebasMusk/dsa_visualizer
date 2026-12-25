@@ -1,6 +1,7 @@
 """---
 titulo: La noria: parejas que no pasen de x
 problema: https://cses.fi/problemset/task/1090
+original: Ferris Wheel
 tema: ordenar
 nivel: 1
 autor: ejemplo

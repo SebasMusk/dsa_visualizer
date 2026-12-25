@@ -1,6 +1,7 @@
 /* ---
 titulo: La racha más larga
 problema: https://cses.fi/problemset/task/1069
+original: Repetitions
 tema: pasos
 nivel: 1
 autor: ejemplo

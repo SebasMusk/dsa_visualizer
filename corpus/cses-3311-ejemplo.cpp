@@ -1,6 +1,7 @@
 /* ---
 titulo: Volver a pintar una rejilla
 problema: https://cses.fi/problemset/task/3311
+original: Grid Coloring I
 tema: pasos
 nivel: 1
 autor: ejemplo

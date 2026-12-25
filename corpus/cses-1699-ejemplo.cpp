@@ -1,6 +1,7 @@
 /* ---
 titulo: Los vuelos justos para cumplir todas las peticiones
 problema: https://cses.fi/problemset/task/1699
+original: Flight Route Requests
 tema: dirigidos
 nivel: 3
 autor: ejemplo

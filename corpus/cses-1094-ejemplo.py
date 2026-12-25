@@ -1,6 +1,7 @@
 """---
 titulo: Que no baje nunca
 problema: https://cses.fi/problemset/task/1094
+original: Increasing Array
 tema: pasos
 nivel: 1
 autor: ejemplo

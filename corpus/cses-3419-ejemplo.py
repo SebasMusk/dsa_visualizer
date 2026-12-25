@@ -1,6 +1,7 @@
 """---
 titulo: La rejilla del menor que falta
 problema: https://cses.fi/problemset/task/3419
+original: Mex Grid Construction
 tema: pasos
 nivel: 1
 autor: ejemplo

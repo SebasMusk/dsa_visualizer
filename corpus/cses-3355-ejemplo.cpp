@@ -1,6 +1,7 @@
 /* ---
 titulo: Todo número es suma de cuatro cuadrados
 problema: https://cses.fi/problemset/task/3355
+original: Sum of Four Squares
 tema: numeros
 nivel: 2
 autor: ejemplo

@@ -1,6 +1,7 @@
 /* ---
 titulo: El siguiente primo
 problema: https://cses.fi/problemset/task/3396
+original: Next Prime
 tema: numeros
 nivel: 1
 autor: ejemplo

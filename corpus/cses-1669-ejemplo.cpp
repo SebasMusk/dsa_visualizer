@@ -1,6 +1,7 @@
 /* ---
 titulo: Encontrar un ciclo
 problema: https://cses.fi/problemset/task/1669
+original: Round Trip
 tema: grafos
 nivel: 2
 autor: ejemplo

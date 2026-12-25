@@ -1,6 +1,7 @@
 /* ---
 titulo: Partir una lista pagando lo que suma: Knuth
 problema: https://cses.fi/problemset/task/2088
+original: Knuth Division
 tema: dp
 nivel: 3
 autor: ejemplo

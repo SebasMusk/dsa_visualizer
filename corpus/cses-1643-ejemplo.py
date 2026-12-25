@@ -1,6 +1,7 @@
 """---
 titulo: El tramo que más suma
 problema: https://cses.fi/problemset/task/1643
+original: Maximum Subarray Sum
 tema: dp
 nivel: 1
 autor: ejemplo

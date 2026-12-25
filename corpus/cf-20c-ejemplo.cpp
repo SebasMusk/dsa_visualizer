@@ -1,6 +1,7 @@
 /* ---
 titulo: Dijkstra, y por dónde se va
 problema: https://codeforces.com/problemset/problem/20/C
+original: Dijkstra?
 tema: caminos
 nivel: 2
 autor: ejemplo

@@ -1,6 +1,7 @@
 """---
 titulo: El área de un polígono
 problema: https://cses.fi/problemset/task/2191
+original: Polygon Area
 tema: geometria
 nivel: 1
 autor: ejemplo

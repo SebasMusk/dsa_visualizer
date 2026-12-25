@@ -1,6 +1,7 @@
 /* ---
 titulo: Repartir un grafo sin ciclos en dos caminos
 problema: https://cses.fi/problemset/task/3358
+original: Split into Two Paths
 tema: dirigidos
 nivel: 3
 autor: ejemplo

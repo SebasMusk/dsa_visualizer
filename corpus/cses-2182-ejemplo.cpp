@@ -1,6 +1,7 @@
 /* ---
 titulo: Cuántos divisores, cuánto suman y cuánto dan multiplicados
 problema: https://cses.fi/problemset/task/2182
+original: Divisor Analysis
 tema: numeros
 nivel: 3
 autor: ejemplo

@@ -1,6 +1,7 @@
 /* ---
 titulo: Cuántos caminos pasan por cada nodo
 problema: https://cses.fi/problemset/task/1136
+original: Counting Paths
 tema: arboles
 nivel: 3
 autor: ejemplo

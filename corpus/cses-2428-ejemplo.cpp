@@ -1,6 +1,7 @@
 /* ---
 titulo: Trozos con como mucho k valores distintos
 problema: https://cses.fi/problemset/task/2428
+original: Distinct Values Subarrays II
 tema: ordenar
 nivel: 2
 autor: ejemplo

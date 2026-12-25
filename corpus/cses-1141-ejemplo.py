@@ -1,6 +1,7 @@
 """---
 titulo: Ventana sin repetidos
 problema: https://cses.fi/problemset/task/1141
+original: Playlist
 tema: ordenar
 nivel: 2
 autor: ejemplo

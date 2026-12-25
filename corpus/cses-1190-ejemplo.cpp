@@ -1,6 +1,7 @@
 /* ---
 titulo: El mejor tramo, con cambios
 problema: https://cses.fi/problemset/task/1190
+original: Subarray Sum Queries
 tema: rangos
 nivel: 3
 autor: ejemplo

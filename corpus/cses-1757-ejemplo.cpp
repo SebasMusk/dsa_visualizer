@@ -1,6 +1,7 @@
 /* ---
 titulo: El curso 1 cuanto antes, y luego el 2…
 problema: https://cses.fi/problemset/task/1757
+original: Course Schedule II
 tema: dirigidos
 nivel: 2
 autor: ejemplo

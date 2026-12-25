@@ -1,6 +1,7 @@
 /* ---
 titulo: Cuántas subsecuencias crecientes hay
 problema: https://cses.fi/problemset/task/1748
+original: Increasing Subsequence II
 tema: dp
 nivel: 3
 autor: ejemplo

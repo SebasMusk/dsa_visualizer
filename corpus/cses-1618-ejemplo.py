@@ -1,6 +1,7 @@
 """---
 titulo: Los ceros del final de un factorial
 problema: https://cses.fi/problemset/task/1618
+original: Trailing Zeros
 tema: pasos
 nivel: 1
 autor: ejemplo

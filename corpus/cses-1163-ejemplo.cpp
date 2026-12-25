@@ -1,6 +1,7 @@
 /* ---
 titulo: Semáforos en una calle
 problema: https://cses.fi/problemset/task/1163
+original: Traffic Lights
 tema: estructuras
 nivel: 2
 autor: ejemplo

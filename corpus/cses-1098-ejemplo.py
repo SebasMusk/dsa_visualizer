@@ -1,6 +1,7 @@
 """---
 titulo: Nim quitando como mucho tres
 problema: https://cses.fi/problemset/task/1098
+original: Nim Game II
 tema: combinatoria
 nivel: 1
 autor: ejemplo

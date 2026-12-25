@@ -1,6 +1,7 @@
 /* ---
 titulo: Quién baja antes del barco: ordenar a tu manera
 problema: https://codeforces.com/problemset/problem/63/A
+original: Sinking Ship
 tema: ordenar
 nivel: 1
 autor: ejemplo

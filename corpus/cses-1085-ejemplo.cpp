@@ -1,6 +1,7 @@
 /* ---
 titulo: Repartir una lista en k tramos
 problema: https://cses.fi/problemset/task/1085
+original: Array Division
 tema: ordenar
 nivel: 2
 autor: ejemplo

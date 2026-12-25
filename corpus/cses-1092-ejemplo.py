@@ -1,6 +1,7 @@
 """---
 titulo: Dos grupos que suman lo mismo
 problema: https://cses.fi/problemset/task/1092
+original: Two Sets
 tema: pasos
 nivel: 2
 autor: ejemplo

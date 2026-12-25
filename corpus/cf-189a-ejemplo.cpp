@@ -1,6 +1,7 @@
 /* ---
 titulo: Cortar una cinta en el mayor número de trozos
 problema: https://codeforces.com/problemset/problem/189/A
+original: Cut Ribbon
 tema: dp
 nivel: 1
 autor: ejemplo

@@ -1,6 +1,7 @@
 /* ---
 titulo: La pizza gigante: 2-SAT
 problema: https://cses.fi/problemset/task/1684
+original: Giant Pizza
 tema: dirigidos
 nivel: 3
 autor: ejemplo

@@ -1,6 +1,7 @@
 """---
 titulo: DSU en una clase
 problema: https://cses.fi/problemset/task/1676
+original: Road Construction
 tema: conexion
 nivel: 2
 autor: ejemplo

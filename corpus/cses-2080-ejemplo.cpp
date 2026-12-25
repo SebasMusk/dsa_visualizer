@@ -1,6 +1,7 @@
 /* ---
 titulo: Caminos de k aristas: descomposición en centroides
 problema: https://cses.fi/problemset/task/2080
+original: Fixed-Length Paths I
 tema: arboles
 nivel: 3
 autor: ejemplo

@@ -1,6 +1,7 @@
 /* ---
 titulo: Dos punteros: pareja que suma x
 problema: https://cses.fi/problemset/task/1640
+original: Sum of Two Values
 tema: ordenar
 nivel: 1
 autor: ejemplo

@@ -1,6 +1,7 @@
 /* ---
 titulo: El cartel más grande que cabe en cada trozo de valla
 problema: https://cses.fi/problemset/task/3227
+original: Sliding Window Advertisement
 tema: rangos
 nivel: 3
 autor: ejemplo

@@ -1,6 +1,7 @@
 /* ---
 titulo: Ventana que se desliza: el que más sale
 problema: https://cses.fi/problemset/task/3224
+original: Sliding Window Mode
 tema: rangos
 nivel: 2
 autor: ejemplo

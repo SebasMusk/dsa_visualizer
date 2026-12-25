@@ -1,6 +1,7 @@
 """---
 titulo: La suma de todas las distancias de Manhattan
 problema: https://cses.fi/problemset/task/3411
+original: All Manhattan Distances
 tema: geometria
 nivel: 2
 autor: ejemplo

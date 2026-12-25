@@ -1,6 +1,7 @@
 /* ---
 titulo: Filas y columnas que suman todas distinto
 problema: https://cses.fi/problemset/task/3424
+original: Distinct Sums Grid
 tema: combinatoria
 nivel: 3
 autor: ejemplo

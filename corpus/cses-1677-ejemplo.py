@@ -1,6 +1,7 @@
 """---
 titulo: La red que se va rompiendo
 problema: https://cses.fi/problemset/task/1677
+original: Network Breakdown
 tema: conexion
 nivel: 2
 autor: ejemplo

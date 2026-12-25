@@ -1,6 +1,7 @@
 /* ---
 titulo: Parejas en un árbol
 problema: https://cses.fi/problemset/task/1130
+original: Tree Matching
 tema: arboles
 nivel: 2
 autor: ejemplo

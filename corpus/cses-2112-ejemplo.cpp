@@ -1,6 +1,7 @@
 /* ---
 titulo: Distancias entre unos: multiplicar polinomios con una NTT
 problema: https://cses.fi/problemset/task/2112
+original: One Bit Positions
 tema: numeros
 nivel: 3
 autor: ejemplo

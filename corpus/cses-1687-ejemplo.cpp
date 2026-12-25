@@ -1,6 +1,7 @@
 /* ---
 titulo: El jefe que está k niveles por encima
 problema: https://cses.fi/problemset/task/1687
+original: Company Queries I
 tema: arboles
 nivel: 2
 autor: ejemplo

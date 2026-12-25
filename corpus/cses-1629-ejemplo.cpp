@@ -1,6 +1,7 @@
 /* ---
 titulo: Cuántas películas enteras
 problema: https://cses.fi/problemset/task/1629
+original: Movie Festival
 tema: voraces
 nivel: 1
 autor: ejemplo

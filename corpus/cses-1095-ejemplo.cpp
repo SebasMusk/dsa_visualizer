@@ -1,6 +1,7 @@
 /* ---
 titulo: Potencia rápida
 problema: https://cses.fi/problemset/task/1095
+original: Exponentiation
 tema: numeros
 nivel: 1
 autor: ejemplo

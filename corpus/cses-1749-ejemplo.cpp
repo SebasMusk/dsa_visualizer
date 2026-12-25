@@ -1,6 +1,7 @@
 /* ---
 titulo: Quitar el k-ésimo
 problema: https://cses.fi/problemset/task/1749
+original: List Removals
 tema: rangos
 nivel: 3
 autor: ejemplo

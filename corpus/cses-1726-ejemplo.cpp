@@ -1,6 +1,7 @@
 /* ---
 titulo: Casillas que se quedan vacías cuando todos se mueven
 problema: https://cses.fi/problemset/task/1726
+original: Moving Robots
 tema: combinatoria
 nivel: 2
 autor: ejemplo

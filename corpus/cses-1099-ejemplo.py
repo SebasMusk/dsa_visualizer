@@ -1,6 +1,7 @@
 """---
 titulo: El Nim de la escalera
 problema: https://cses.fi/problemset/task/1099
+original: Stair Game
 tema: combinatoria
 nivel: 3
 autor: ejemplo

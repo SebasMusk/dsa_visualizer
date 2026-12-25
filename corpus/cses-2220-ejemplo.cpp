@@ -1,6 +1,7 @@
 /* ---
 titulo: Números sin cifras iguales seguidas
 problema: https://cses.fi/problemset/task/2220
+original: Counting Numbers
 tema: dp
 nivel: 3
 autor: ejemplo

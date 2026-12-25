@@ -1,6 +1,7 @@
 /* ---
 titulo: KMP
 problema: https://cses.fi/problemset/task/1753
+original: String Matching
 tema: cadenas
 nivel: 2
 autor: ejemplo

@@ -1,6 +1,7 @@
 /* ---
 titulo: Cadenas que contienen un trozo dado
 problema: https://cses.fi/problemset/task/1112
+original: Required Substring
 tema: cadenas
 nivel: 3
 autor: ejemplo

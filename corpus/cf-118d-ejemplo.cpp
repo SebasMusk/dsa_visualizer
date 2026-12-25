@@ -1,6 +1,7 @@
 /* ---
 titulo: Filas sin demasiados iguales seguidos
 problema: https://codeforces.com/problemset/problem/118/D
+original: Caesar's Legions
 tema: dp
 nivel: 3
 autor: ejemplo

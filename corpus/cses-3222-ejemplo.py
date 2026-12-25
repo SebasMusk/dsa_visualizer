@@ -1,6 +1,7 @@
 """---
 titulo: Ventana que se desliza: cuántos distintos
 problema: https://cses.fi/problemset/task/3222
+original: Sliding Window Distinct Values
 tema: rangos
 nivel: 1
 autor: ejemplo

@@ -1,6 +1,7 @@
 /* ---
 titulo: El borde izquierdo de una pirámide de xor
 problema: https://cses.fi/problemset/task/3194
+original: Xor Pyramid Diagonal
 tema: bits
 nivel: 3
 autor: ejemplo

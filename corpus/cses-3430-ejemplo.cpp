@@ -1,6 +1,7 @@
 /* ---
 titulo: Rectas que solo valen en un tramo
 problema: https://cses.fi/problemset/task/3430
+original: Lines and Queries II
 tema: geometria
 nivel: 3
 autor: ejemplo

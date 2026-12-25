@@ -1,6 +1,7 @@
 """---
 titulo: Cuántas cadenas salen reordenando letras
 problema: https://cses.fi/problemset/task/1715
+original: Creating Strings II
 tema: combinatoria
 nivel: 2
 autor: ejemplo

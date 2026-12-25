@@ -1,6 +1,7 @@
 """---
 titulo: Cuántas permutaciones tienen k inversiones
 problema: https://cses.fi/problemset/task/2229
+original: Permutation Inversions
 tema: dp
 nivel: 2
 autor: ejemplo

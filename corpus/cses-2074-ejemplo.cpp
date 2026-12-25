@@ -1,6 +1,7 @@
 /* ---
 titulo: Dar la vuelta y sumar: un splay
 problema: https://cses.fi/problemset/task/2074
+original: Reversals and Sums
 tema: arboles
 nivel: 3
 autor: ejemplo

@@ -1,6 +1,7 @@
 /* ---
 titulo: ¿Son el mismo árbol, con la misma raíz?
 problema: https://cses.fi/problemset/task/1700
+original: Tree Isomorphism I
 tema: arboles
 nivel: 2
 autor: ejemplo

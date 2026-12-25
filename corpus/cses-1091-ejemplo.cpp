@@ -1,6 +1,7 @@
 /* ---
 titulo: Entradas para un concierto
 problema: https://cses.fi/problemset/task/1091
+original: Concert Tickets
 tema: estructuras
 nivel: 2
 autor: ejemplo

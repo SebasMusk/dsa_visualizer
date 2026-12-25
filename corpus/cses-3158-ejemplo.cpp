@@ -1,6 +1,7 @@
 /* ---
 titulo: Billetes que valen para toda una compañía
 problema: https://cses.fi/problemset/task/3158
+original: Bus Companies
 tema: caminos
 nivel: 2
 autor: ejemplo

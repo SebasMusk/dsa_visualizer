@@ -1,6 +1,7 @@
 /* ---
 titulo: Cuántas veces hay que barajar para volver al principio
 problema: https://cses.fi/problemset/task/3398
+original: Permutation Rounds
 tema: combinatoria
 nivel: 2
 autor: ejemplo

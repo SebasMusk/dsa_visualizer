@@ -1,6 +1,7 @@
 /* ---
 titulo: El trozo número k, contando los repetidos
 problema: https://cses.fi/problemset/task/2109
+original: Substring Order II
 tema: cadenas
 nivel: 3
 autor: ejemplo

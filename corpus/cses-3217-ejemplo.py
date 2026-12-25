@@ -1,6 +1,7 @@
 """---
 titulo: El salto del caballo
 problema: https://cses.fi/problemset/task/3217
+original: Knight Moves Grid
 tema: grafos
 nivel: 1
 autor: ejemplo

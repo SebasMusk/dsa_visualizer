@@ -1,6 +1,7 @@
 /* ---
 titulo: Ventana que se desliza: el or
 problema: https://cses.fi/problemset/task/3405
+original: Sliding Window Or
 tema: rangos
 nivel: 2
 autor: ejemplo

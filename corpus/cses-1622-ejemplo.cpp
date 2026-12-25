@@ -1,6 +1,7 @@
 /* ---
 titulo: Todos los anagramas
 problema: https://cses.fi/problemset/task/1622
+original: Creating Strings
 tema: completa
 nivel: 1
 autor: ejemplo

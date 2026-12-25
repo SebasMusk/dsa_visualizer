@@ -1,6 +1,7 @@
 /* ---
 titulo: Cuántos trozos distintos tiene: autómata de sufijos
 problema: https://cses.fi/problemset/task/2105
+original: Distinct Substrings
 tema: cadenas
 nivel: 3
 autor: ejemplo

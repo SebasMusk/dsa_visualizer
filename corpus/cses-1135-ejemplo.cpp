@@ -1,6 +1,7 @@
 /* ---
 titulo: Distancia entre dos nodos
 problema: https://cses.fi/problemset/task/1135
+original: Distance Queries
 tema: arboles
 nivel: 3
 autor: ejemplo

@@ -1,6 +1,7 @@
 /* ---
 titulo: Cuántos cruces hay: línea de barrido
 problema: https://cses.fi/problemset/task/1740
+original: Intersection Points
 tema: geometria
 nivel: 3
 autor: ejemplo

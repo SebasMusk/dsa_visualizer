@@ -1,6 +1,7 @@
 """---
 titulo: Dos caballos que no se atacan
 problema: https://cses.fi/problemset/task/1072
+original: Two Knights
 tema: pasos
 nivel: 1
 autor: ejemplo

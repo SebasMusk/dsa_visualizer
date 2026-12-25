@@ -1,6 +1,7 @@
 """---
 titulo: Bloques de raíz de n
 problema: https://cses.fi/problemset/task/1648
+original: Dynamic Range Sum Queries
 tema: rangos
 nivel: 2
 autor: ejemplo

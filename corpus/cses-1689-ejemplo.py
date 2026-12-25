@@ -1,6 +1,7 @@
 """---
 titulo: El caballo que pisa todas las casillas
 problema: https://cses.fi/problemset/task/1689
+original: Knight's Tour
 tema: completa
 nivel: 3
 autor: ejemplo

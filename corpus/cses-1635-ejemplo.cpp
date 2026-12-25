@@ -1,6 +1,7 @@
 /* ---
 titulo: De cuántas maneras se paga x, si importa el orden
 problema: https://cses.fi/problemset/task/1635
+original: Coin Combinations I
 tema: dp
 nivel: 1
 autor: ejemplo

@@ -1,6 +1,7 @@
 /* ---
 titulo: Caminos que pasan por todas las casillas
 problema: https://cses.fi/problemset/task/1625
+original: Grid Path Description
 tema: completa
 nivel: 3
 autor: ejemplo

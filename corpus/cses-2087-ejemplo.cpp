@@ -1,6 +1,7 @@
 /* ---
 titulo: Escuelas cerca de las casas: divide y vencerás
 problema: https://cses.fi/problemset/task/2087
+original: Houses and Schools
 tema: dp
 nivel: 3
 autor: ejemplo

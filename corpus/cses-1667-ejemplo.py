@@ -1,6 +1,7 @@
 """---
 titulo: BFS con diccionarios
 problema: https://cses.fi/problemset/task/1667
+original: Message Route
 tema: grafos
 nivel: 1
 autor: ejemplo

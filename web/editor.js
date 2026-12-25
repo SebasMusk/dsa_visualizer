@@ -183,7 +183,7 @@ for (const l of ['cpp', 'python']) $('l-' + l).onclick = () => {
 
 // ── El ejercicio que se tiene abierto ─────────────────────────────────────────
 // {archivo del corpus, titulo, problema: su enlace, idea: lo que explica el principio de la solución, intento: ¿lo está resolviendo él?}
-const deFicha = f => ({archivo: f.archivo, titulo: f.titulo, problema: f.problema, tema: f.tema, nivel: f.nivel, idea: f.idea});
+const deFicha = f => ({archivo: f.archivo, titulo: f.titulo, problema: f.problema, original: f.original, tema: f.tema, nivel: f.nivel, idea: f.idea});
 const intentado = e => Mios.todos().find(m => m.ejercicio && m.ejercicio.intento && m.ejercicio.archivo && m.ejercicio.archivo === e.archivo && m.id !== doc.id);
 function pintaEjercicio() {
   const e = doc.ejercicio;
@@ -192,7 +192,7 @@ function pintaEjercicio() {
   if (!e) return;
   const enlace = String(e.problema || '');
   $('e-titulo').textContent = e.titulo;
-  $('e-enunciado').hidden = !enlace.startsWith('https://'); $('e-enunciado').href = enlace.startsWith('https://') ? enlace : '#';
+  $('e-enunciado').hidden = !enlace.startsWith('https://'); $('e-enunciado').href = enlace.startsWith('https://') ? enlace : '#'; $('e-enunciado').title = e.original || '';
   const ver = !!e.idea && !e.intento && recuerda('idea', 'si') === 'si';              // con la solución delante se explica; si lo está resolviendo, es una pista
   $('e-pista').hidden = !e.idea; $('e-pista').textContent = e.intento ? 'Pista' : 'Idea'; $('e-idea').textContent = e.idea || ''; $('e-idea').hidden = !ver; $('e-pista').setAttribute('aria-expanded', String(ver));
   pintaSigue();
@@ -279,7 +279,7 @@ const borrados = new Map();
 function pintaLista() {
   const palabras = sinTildes($('busca').value).split(/\s+/).filter(Boolean), nombreTema = Object.fromEntries(temas), hechos = resueltos(), mios = Mios.todos(), cumple = t => palabras.every(p => sinTildes(t).includes(p)), len = l => l === 'cpp' ? 'C++' : 'Python';
   if (!borrados.size && (tema === 'mios' ? !mios.length : !fichas.some(f => f.tema === tema))) tema = (fichas[0] || {}).tema;
-  const texto = f => [f.titulo, f.autor, f.archivo, nombreTema[f.tema] || '', len(f.lenguaje), f.lenguaje, ...Object.values(f.vistas).map(v => NOMBRE[v] || '')].join(' ');
+  const texto = f => [f.titulo, f.original, f.autor, f.archivo, nombreTema[f.tema] || '', len(f.lenguaje), f.lenguaje, ...Object.values(f.vistas).map(v => NOMBRE[v] || '')].join(' ');
   const boton = (id, nombre, n, van) => '<button type="button" data-t="' + id + '" aria-pressed="' + (!palabras.length && id === tema) + '">' + esc(nombre) + '<i>' + (van ? van + ' de ' : '') + n + '</i></button>';
   $('temas').innerHTML = (mios.length || borrados.size ? boton('mios', 'Mis programas', mios.length) : '') +
     temas.map(([id, nombre]) => { const suyas = fichas.filter(f => f.tema === id); return suyas.length ? boton(id, nombre, suyas.length, suyas.filter(f => hechos.has(f.archivo)).length) : ''; }).join('');
@@ -287,7 +287,7 @@ function pintaLista() {
     '<li class="mio"><button type="button" data-m="' + esc(m.id) + '"><b>' + esc(Mios.titulo(m) || 'Sin título') + '</b><span class="len">' + len(m.lenguaje) + '</span><small>' + cuando(m.cuando) + (Mios.titulo(m) ? '' : ' <code>' + esc(Mios.muestra(m)) + '</code>') + '</small></button><button type="button" class="quita" data-q="' + esc(m.id) + '" title="Borrar" aria-label="Borrar ' + esc(Mios.titulo(m) || 'este programa') + '">✕</button></li>');
   const idos = palabras.length || tema !== 'mios' ? [] : [...borrados.values()].map(m => '<li class="ido">Borrado: ' + esc(Mios.titulo(m) || 'un programa sin título') + '<button type="button" class="b" data-v="' + esc(m.id) + '">Deshacer</button></li>');
   const {camino, resto, nota} = palabras.length ? {camino: [], resto: fichas.filter(f => cumple(texto(f))), nota: new Map()} : deTema(tema), r = ruta[tema];
-  const ficha = f => '<li><button type="button" data-a="' + esc(f.archivo) + '"><b>' + esc(f.titulo) + (hechos.has(f.archivo) ? '<i class="hecho" title="Ya te ha salido"> ✓</i>' : '') + '</b><span class="len">' + len(f.lenguaje) + '</span><small>' +
+  const ficha = f => '<li><button type="button" data-a="' + esc(f.archivo) + '"><b>' + esc(f.titulo) + (hechos.has(f.archivo) ? '<i class="hecho" title="Ya te ha salido"> ✓</i>' : '') + (f.original ? ' <span class="orig" lang="en">' + esc(f.original) + '</span>' : '') + '</b><span class="len">' + len(f.lenguaje) + '</span><small>' +
     (palabras.length ? esc(nombreTema[f.tema] || '') + '. ' : '') + '<i class="nivel n' + f.nivel + '" title="' + PUNTOS[f.nivel] + '">' + (nota.has(f.archivo) ? '' : PUNTOS[f.nivel]) + '</i>' + (nota.has(f.archivo) ? conCodigo(nota.get(f.archivo)) : '') + (f.autor === 'ejemplo' ? '' : ', de ' + esc(f.autor)) + '</small></button></li>';
   $('lista').innerHTML = [...(camino.length ? ['<li class="saber">' + r.texto.map(p => '<p>' + conCodigo(p) + '</p>').join('') + '<p>Para leer más, ' + esc(r.libro) + ' del <a href="https://cses.fi/book/" target="_blank" rel="noopener">libro de CSES</a>.</p></li>', '<li class="grupo">Para aprenderlo, en este orden</li>'] : []),
     ...camino.map(ficha), ...(camino.length && resto.length ? ['<li class="grupo">Para practicar</li>'] : []), ...idos, ...suyos, ...resto.map(ficha)].join('') || '<p>Nada con ese nombre.</p>';

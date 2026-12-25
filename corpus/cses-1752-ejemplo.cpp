@@ -1,6 +1,7 @@
 /* ---
 titulo: Las más oficinas posibles, a distancia d
 problema: https://cses.fi/problemset/task/1752
+original: Creating Offices
 tema: arboles
 nivel: 3
 autor: ejemplo

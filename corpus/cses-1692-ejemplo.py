@@ -1,6 +1,7 @@
 """---
 titulo: Una clave que contiene todas: De Bruijn
 problema: https://cses.fi/problemset/task/1692
+original: De Bruijn Sequence
 tema: flujos
 nivel: 3
 autor: ejemplo

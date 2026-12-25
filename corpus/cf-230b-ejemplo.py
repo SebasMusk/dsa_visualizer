@@ -1,6 +1,7 @@
 """---
 titulo: Números con justo tres divisores
 problema: https://codeforces.com/problemset/problem/230/B
+original: T-primes
 tema: numeros
 nivel: 1
 autor: ejemplo

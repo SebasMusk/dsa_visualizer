@@ -1,6 +1,7 @@
 /* ---
 titulo: Quién pasa a la siguiente ronda
 problema: https://codeforces.com/problemset/problem/158/A
+original: Next Round
 tema: pasos
 nivel: 1
 autor: ejemplo

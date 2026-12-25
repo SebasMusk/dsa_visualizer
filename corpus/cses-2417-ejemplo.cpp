@@ -1,6 +1,7 @@
 /* ---
 titulo: Parejas sin divisores comunes
 problema: https://cses.fi/problemset/task/2417
+original: Counting Coprime Pairs
 tema: numeros
 nivel: 3
 autor: ejemplo

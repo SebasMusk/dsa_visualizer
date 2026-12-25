@@ -1,6 +1,7 @@
 /* ---
 titulo: Por qué ciudades hay que pasar siempre
 problema: https://cses.fi/problemset/task/1703
+original: Critical Cities
 tema: dirigidos
 nivel: 3
 autor: ejemplo

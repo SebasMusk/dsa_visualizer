@@ -1,6 +1,7 @@
 /* ---
 titulo: El trozo que más suma dentro de un tramo
 problema: https://cses.fi/problemset/task/3226
+original: Subarray Sum Queries II
 tema: rangos
 nivel: 2
 autor: ejemplo

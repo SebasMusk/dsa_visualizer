@@ -1,6 +1,7 @@
 /* ---
 titulo: Sumas acumuladas
 problema: https://cses.fi/problemset/task/1646
+original: Static Range Sum Queries
 tema: rangos
 nivel: 1
 autor: ejemplo

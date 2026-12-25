@@ -1,6 +1,7 @@
 """---
 titulo: Collares distintos: Burnside
 problema: https://cses.fi/problemset/task/2209
+original: Counting Necklaces
 tema: combinatoria
 nivel: 3
 autor: ejemplo

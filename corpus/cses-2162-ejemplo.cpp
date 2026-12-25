@@ -1,6 +1,7 @@
 /* ---
 titulo: Josefo: uno sí y otro no
 problema: https://cses.fi/problemset/task/2162
+original: Josephus Problem I
 tema: estructuras
 nivel: 2
 autor: ejemplo

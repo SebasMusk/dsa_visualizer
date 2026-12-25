@@ -1,6 +1,7 @@
 /* ---
 titulo: Una tercera permutación, distinta de las otras dos en todo
 problema: https://cses.fi/problemset/task/3422
+original: Third Permutation
 tema: combinatoria
 nivel: 2
 autor: ejemplo

@@ -3,8 +3,9 @@
 Cada archivo es el programa tal cual, con una ficha en un comentario al principio:
 
     /* ---
-    titulo: News Distribution
+    titulo: Grupos de amigos
     problema: https://codeforces.com/problemset/problem/1167/C
+    original: News Distribution
     tema: conexion
     nivel: 1
     autor: SebasMusk
@@ -17,6 +18,7 @@ Cada archivo es el programa tal cual, con una ficha en un comentario al principi
       4 4 1 4 4 2 2
     --- */
 
+`original` es cómo se llama el problema en su página, si el título es otro: también se busca por ahí.
 `vistas` es lo que enseña al visualizador: qué dibujo tiene cada variable (lo revisa quien
 contribuye) y, detrás de la almohadilla, las señales que había en el código (lo escribe la app).
 
@@ -44,7 +46,7 @@ CORPUS = Path(__file__).resolve().parent / "corpus"
 RUTA = Path(__file__).resolve().parent / "docs" / "ruta.md"
 CASOS = Path(__file__).resolve().parent / "casos"
 MARCAS = {"cpp": ("/* ---", "--- */"), "python": ('"""---', '---"""')}
-CLAVES = ("titulo", "problema", "tema", "nivel", "autor", "vistas", "entrada", "salida")
+CLAVES = ("titulo", "problema", "original", "tema", "nivel", "autor", "vistas", "entrada", "salida")
 # El temario, en el orden en que se suele aprender. Es el del libro de CSES, con algunos capítulos juntos.
 TEMAS = {"pasos": "Primeros pasos", "ordenar": "Ordenar y buscar", "estructuras": "Estructuras de datos", "completa": "Búsqueda completa y vuelta atrás", "voraces": "Voraces",
          "dp": "Programación dinámica", "rangos": "Consultas por rangos", "bits": "Bits", "grafos": "Recorrer grafos", "caminos": "Caminos mínimos",
@@ -81,6 +83,7 @@ class Ficha:
     archivo: str = ""
     tema: str = ""
     nivel: int = 2
+    original: str = ""               # cómo se llama el problema donde está, si no es como el título
 
     @property
     def orden(self) -> Tuple[int, int, str]:
@@ -128,6 +131,8 @@ def escribe(f: Ficha) -> str:
     s = f"{ini}\ntitulo: {f.titulo}\n"
     if f.problema:
         s += f"problema: {f.problema}\n"
+    if f.original:
+        s += f"original: {f.original}\n"
     s += f"tema: {f.tema}\nnivel: {f.nivel}\nautor: {f.autor}\nvistas:\n"
     for n, v in f.vistas.items():
         nota = " ".join(([f"clase:{v.clase}"] if v.clase else []) + list(v.senales))
@@ -193,7 +198,7 @@ def repasa(f: Ficha) -> List[str]:
     if len(f.entrada) > MAX_ENTRADA:
         mal.append(f"la entrada pasa de {MAX_ENTRADA // 1000} KB: pon un caso pequeño, que se vea bien")
     fin = MARCAS[f.lenguaje][1][-2:]
-    if any(fin in x for x in (f.titulo, f.entrada, f.salida)):
+    if any(fin in x for x in (f.titulo, f.original, f.entrada, f.salida)):
         mal.append(f"el título, la entrada y la salida no pueden contener {fin}")
     for n, v in f.vistas.items():
         if v.dibujo not in DIBUJOS:

@@ -1,6 +1,7 @@
 /* ---
 titulo: Una permutación con justo k inversiones
 problema: https://cses.fi/problemset/task/2214
+original: Inverse Inversions
 tema: combinatoria
 nivel: 2
 autor: ejemplo

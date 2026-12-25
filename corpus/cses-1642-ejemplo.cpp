@@ -1,6 +1,7 @@
 /* ---
 titulo: Cuatro que suman x
 problema: https://cses.fi/problemset/task/1642
+original: Sum of Four Values
 tema: ordenar
 nivel: 2
 autor: ejemplo

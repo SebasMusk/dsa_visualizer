@@ -1,6 +1,7 @@
 """---
 titulo: Cuántas inversiones se esperan
 problema: https://cses.fi/problemset/task/1728
+original: Inversion Probability
 tema: combinatoria
 nivel: 2
 autor: ejemplo

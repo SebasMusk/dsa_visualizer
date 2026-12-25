@@ -1,6 +1,7 @@
 /* ---
 titulo: Cuántos intervalos tiene dentro cada uno
 problema: https://cses.fi/problemset/task/2169
+original: Nested Ranges Count
 tema: rangos
 nivel: 3
 autor: ejemplo

@@ -1,6 +1,7 @@
 /* ---
 titulo: Menor más cercano: pila monótona
 problema: https://cses.fi/problemset/task/1645
+original: Nearest Smaller Values
 tema: estructuras
 nivel: 2
 autor: ejemplo

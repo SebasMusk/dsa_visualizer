@@ -1,6 +1,7 @@
 /* ---
 titulo: Torres de cubos
 problema: https://cses.fi/problemset/task/1073
+original: Towers
 tema: voraces
 nivel: 2
 autor: ejemplo

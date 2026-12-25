@@ -1,6 +1,7 @@
 /* ---
 titulo: Muchos teletransportes: saltos de potencias de 2
 problema: https://cses.fi/problemset/task/1750
+original: Planets Queries I
 tema: dirigidos
 nivel: 3
 autor: ejemplo

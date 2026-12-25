@@ -1,6 +1,7 @@
 """---
 titulo: La punta de una pirámide de xor
 problema: https://cses.fi/problemset/task/2419
+original: Xor Pyramid Peak
 tema: bits
 nivel: 2
 autor: ejemplo

@@ -1,6 +1,7 @@
 /* ---
 titulo: Cuatro reinas: vuelta atrás
 problema: https://cses.fi/problemset/task/1624
+original: Chessboard and Queens
 tema: completa
 nivel: 2
 autor: ejemplo

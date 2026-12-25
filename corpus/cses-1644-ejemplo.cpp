@@ -1,6 +1,7 @@
 /* ---
 titulo: El trozo que más suma, con largo entre a y b
 problema: https://cses.fi/problemset/task/1644
+original: Maximum Subarray Sum II
 tema: ordenar
 nivel: 2
 autor: ejemplo

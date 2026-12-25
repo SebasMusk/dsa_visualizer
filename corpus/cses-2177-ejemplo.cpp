@@ -1,6 +1,7 @@
 /* ---
 titulo: Calles de un solo sentido, y poder ir a todas partes
 problema: https://cses.fi/problemset/task/2177
+original: Strongly Connected Edges
 tema: dirigidos
 nivel: 3
 autor: ejemplo

@@ -1,6 +1,7 @@
 /* ---
 titulo: ¿Se cortan dos segmentos?
 problema: https://cses.fi/problemset/task/2190
+original: Line Segment Intersection
 tema: geometria
 nivel: 2
 autor: ejemplo

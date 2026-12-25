@@ -1,6 +1,7 @@
 /* ---
 titulo: Ventana que se desliza: la suma
 problema: https://cses.fi/problemset/task/3220
+original: Sliding Window Sum
 tema: rangos
 nivel: 1
 autor: ejemplo

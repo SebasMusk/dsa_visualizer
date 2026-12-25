@@ -1,6 +1,7 @@
 /* ---
 titulo: Árbol de expansión mínimo con Prim
 problema: https://cses.fi/problemset/task/1675
+original: Road Reparation
 tema: conexion
 nivel: 2
 autor: ejemplo

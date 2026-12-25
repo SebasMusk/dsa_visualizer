@@ -1,6 +1,7 @@
 /* ---
 titulo: La más alta de muchas rectas, en cada x
 problema: https://cses.fi/problemset/task/3427
+original: Line Segments Trace I
 tema: geometria
 nivel: 3
 autor: ejemplo

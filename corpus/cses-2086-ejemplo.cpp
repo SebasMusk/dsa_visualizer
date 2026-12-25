@@ -1,6 +1,7 @@
 /* ---
 titulo: Partir una lista para que los cuadrados sumen poco
 problema: https://cses.fi/problemset/task/2086
+original: Subarray Squares
 tema: dp
 nivel: 3
 autor: ejemplo

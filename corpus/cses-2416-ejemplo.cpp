@@ -1,6 +1,7 @@
 /* ---
 titulo: Lo que cuesta que un tramo no baje
 problema: https://cses.fi/problemset/task/2416
+original: Increasing Array Queries
 tema: rangos
 nivel: 3
 autor: ejemplo

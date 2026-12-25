@@ -1,6 +1,7 @@
 """---
 titulo: Cuántos paréntesis correctos: Catalan
 problema: https://cses.fi/problemset/task/2064
+original: Bracket Sequences I
 tema: combinatoria
 nivel: 2
 autor: ejemplo

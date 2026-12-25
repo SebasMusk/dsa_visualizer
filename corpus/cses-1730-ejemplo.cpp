@@ -1,6 +1,7 @@
 /* ---
 titulo: El juego del Nim
 problema: https://cses.fi/problemset/task/1730
+original: Nim Game I
 tema: combinatoria
 nivel: 1
 autor: ejemplo

@@ -1,6 +1,7 @@
 /* ---
 titulo: De cuántas maneras se borra todo, de dos en dos
 problema: https://cses.fi/problemset/task/1080
+original: Empty String
 tema: dp
 nivel: 3
 autor: ejemplo

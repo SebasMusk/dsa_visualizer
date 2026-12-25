@@ -1,6 +1,7 @@
 /* ---
 titulo: Ir de a a b sin pisar c
 problema: https://cses.fi/problemset/task/1705
+original: Forbidden Cities
 tema: conexion
 nivel: 3
 autor: ejemplo

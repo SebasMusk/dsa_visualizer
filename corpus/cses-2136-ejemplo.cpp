@@ -1,6 +1,7 @@
 /* ---
 titulo: Las dos cadenas de bits más parecidas
 problema: https://cses.fi/problemset/task/2136
+original: Hamming Distance
 tema: bits
 nivel: 1
 autor: ejemplo

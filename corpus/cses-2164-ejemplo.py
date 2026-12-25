@@ -1,6 +1,7 @@
 """---
 titulo: Quién sale el número k del corro
 problema: https://cses.fi/problemset/task/2164
+original: Josephus Queries
 tema: numeros
 nivel: 2
 autor: ejemplo

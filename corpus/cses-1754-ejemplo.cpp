@@ -1,6 +1,7 @@
 /* ---
 titulo: Vaciar dos montones de monedas
 problema: https://cses.fi/problemset/task/1754
+original: Coin Piles
 tema: pasos
 nivel: 1
 autor: ejemplo

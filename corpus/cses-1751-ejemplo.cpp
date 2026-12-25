@@ -1,6 +1,7 @@
 /* ---
 titulo: Cuántos planetas se visitan
 problema: https://cses.fi/problemset/task/1751
+original: Planets Cycles
 tema: dirigidos
 nivel: 3
 autor: ejemplo

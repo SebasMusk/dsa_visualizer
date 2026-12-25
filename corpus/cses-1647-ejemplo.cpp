@@ -1,6 +1,7 @@
 /* ---
 titulo: Tabla dispersa: mínimos que no cambian
 problema: https://cses.fi/problemset/task/1647
+original: Static Range Minimum Queries
 tema: rangos
 nivel: 2
 autor: ejemplo

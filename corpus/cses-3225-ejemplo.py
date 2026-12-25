@@ -1,6 +1,7 @@
 """---
 titulo: Qué cadena tiene este orden de sufijos
 problema: https://cses.fi/problemset/task/3225
+original: Inverse Suffix Array
 tema: cadenas
 nivel: 3
 autor: ejemplo

@@ -1,6 +1,7 @@
 /* ---
 titulo: Proyectos que no se pisan
 problema: https://cses.fi/problemset/task/1140
+original: Projects
 tema: dp
 nivel: 3
 autor: ejemplo

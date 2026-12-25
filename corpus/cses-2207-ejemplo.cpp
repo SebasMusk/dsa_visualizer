@@ -1,6 +1,7 @@
 /* ---
 titulo: El juego de Grundy: partir montones
 problema: https://cses.fi/problemset/task/2207
+original: Grundy's Game
 tema: combinatoria
 nivel: 3
 autor: ejemplo

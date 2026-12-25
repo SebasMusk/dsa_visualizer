@@ -1,6 +1,7 @@
 /* ---
 titulo: Los k menores xor de un subconjunto
 problema: https://cses.fi/problemset/task/3192
+original: K Subset Xors
 tema: bits
 nivel: 3
 autor: ejemplo

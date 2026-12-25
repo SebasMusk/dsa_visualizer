@@ -116,6 +116,9 @@ class Servidor(unittest.TestCase):
         d = {**d, "problema": "https://cses.fi/problemset/task/1083", "codigo": "n = int(input())\na = input()\nprint(4)\n", "entrada": "5\n2 3 1 5\n", "vistas": {}}
         r = json.loads(self.pide("POST", "/api/ficha", d)[1])
         self.assertRegex(r["mal"][0], "^con la entrada «.*» da «4», y se espera «")
+        # Y si ya se sabe cómo se llama en su página, se pone solo.
+        r = json.loads(self.pide("POST", "/api/ficha", {**d, "codigo": "n = int(input())\na = list(map(int, input().split()))\nprint(n * (n + 1) // 2 - sum(a))\n"})[1])
+        self.assertIn("task/1083\noriginal: Missing Number\n", r["texto"])
 
     def test_corpus(self):
         """Los ejercicios llegan en el orden del temario."""

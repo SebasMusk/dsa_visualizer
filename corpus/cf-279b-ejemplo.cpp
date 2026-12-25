@@ -1,6 +1,7 @@
 /* ---
 titulo: Cuántos libros seguidos da tiempo a leer
 problema: https://codeforces.com/problemset/problem/279/B
+original: Books
 tema: ordenar
 nivel: 2
 autor: ejemplo

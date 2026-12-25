@@ -1,6 +1,7 @@
 """---
 titulo: Contar habitaciones
 problema: https://cses.fi/problemset/task/1192
+original: Counting Rooms
 tema: grafos
 nivel: 1
 autor: ejemplo

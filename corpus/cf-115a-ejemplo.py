@@ -1,6 +1,7 @@
 """---
 titulo: Jefes y empleados: cuántos niveles hay
 problema: https://codeforces.com/problemset/problem/115/A
+original: Party
 tema: arboles
 nivel: 1
 autor: ejemplo

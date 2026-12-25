@@ -1,6 +1,7 @@
 /* ---
 titulo: Sumar a un rango, preguntar por uno
 problema: https://cses.fi/problemset/task/1651
+original: Range Update Queries
 tema: rangos
 nivel: 2
 autor: ejemplo

@@ -1,6 +1,7 @@
 /* ---
 titulo: En cuántas tiendas me llega el dinero
 problema: https://codeforces.com/problemset/problem/706/B
+original: Interesting drink
 tema: ordenar
 nivel: 1
 autor: ejemplo

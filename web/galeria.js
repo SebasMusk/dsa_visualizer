@@ -27,7 +27,7 @@ async function mini(caja) {
 function pinta() {
   const q = llano($('busca').value.trim()), nombreTema = Object.fromEntries(I.temas);
   const v = I.soluciones.filter(s => (!filtro || s.etiquetas.includes(filtro) || s.lenguaje === filtro) &&
-    llano([s.titulo, s.autor, s.archivo, lenguaje(s), nombreTema[s.tema], ...s.etiquetas.map(e => I.nombres[e])].join(' ')).includes(q));
+    llano([s.titulo, s.original, s.autor, s.archivo, lenguaje(s), nombreTema[s.tema], ...s.etiquetas.map(e => I.nombres[e])].join(' ')).includes(q));
   const tarjeta = s => '<li><a href="#' + esc(s.id) + '"><div class="mini" data-id="' + esc(s.id) + '"></div><h3>' + esc(s.titulo) + '</h3><p><i class="nivel n' + s.nivel + '">' + esc(I.niveles[s.nivel] || '') + '</i><br>' +
     esc([lenguaje(s), s.etiquetas.map(e => I.nombres[e] || e).join(', ')].filter(Boolean).join(': ')) + (s.autor === 'ejemplo' ? '' : '<br>de ' + esc(s.autor)) + '</p></a></li>';
   const grupos = I.temas.map(([id, nombre]) => [id, nombre, v.filter(s => s.tema === id)]).filter(g => g[2].length);
@@ -57,7 +57,7 @@ async function abre() {
   $('d-sigue').hidden = !sigue;
   if (sigue) { $('d-sigue').href = '#' + encodeURIComponent(sigue.id); $('d-sigue').title = sigue.titulo; }
   $('d-datos').innerHTML = [s.autor === 'ejemplo' ? 'Ejemplo del proyecto' : 'De <a href="https://github.com/' + encodeURIComponent(s.autor) + '">' + esc(s.autor) + '</a>',
-    segura(s.problema) && '<a href="' + segura(s.problema) + '">Enunciado en ' + esc(JUEZ(s.problema)) + '</a>',
+    segura(s.problema) && '<a href="' + segura(s.problema) + '">Enunciado en ' + esc(JUEZ(s.problema)) + (s.original ? ': ' + esc(s.original) : '') + '</a>',
     '<a href="https://github.com/' + esc(I.repo) + '/blob/main/corpus/' + encodeURIComponent(s.archivo) + '">Ver o corregir en GitHub</a>'].filter(Boolean).join('. ') + '.';
   $('d-idea').textContent = s.idea || ''; $('d-idea').hidden = !s.idea;
   scrollTo(0, 0);

@@ -1,6 +1,7 @@
 /* ---
 titulo: Los vuelos que faltan para poder ir a cualquier sitio
 problema: https://cses.fi/problemset/task/1685
+original: New Flight Routes
 tema: dirigidos
 nivel: 3
 autor: ejemplo

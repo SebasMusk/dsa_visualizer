@@ -1,6 +1,7 @@
 /* ---
 titulo: Lo que tapan varios rectángulos
 problema: https://cses.fi/problemset/task/1741
+original: Area of Rectangles
 tema: geometria
 nivel: 3
 autor: ejemplo

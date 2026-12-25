@@ -1,6 +1,7 @@
 /* ---
 titulo: Rellenar los huecos de una lista
 problema: https://cses.fi/problemset/task/1746
+original: Array Description
 tema: dp
 nivel: 2
 autor: ejemplo

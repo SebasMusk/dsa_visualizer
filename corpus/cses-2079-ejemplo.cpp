@@ -1,6 +1,7 @@
 /* ---
 titulo: El centroide de un árbol
 problema: https://cses.fi/problemset/task/2079
+original: Finding a Centroid
 tema: arboles
 nivel: 2
 autor: ejemplo

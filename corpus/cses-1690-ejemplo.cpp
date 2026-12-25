@@ -1,6 +1,7 @@
 /* ---
 titulo: Visitar todas las ciudades una vez
 problema: https://cses.fi/problemset/task/1690
+original: Hamiltonian Flights
 tema: dp
 nivel: 3
 autor: ejemplo

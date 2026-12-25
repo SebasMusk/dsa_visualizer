@@ -1,6 +1,7 @@
 /* ---
 titulo: Árboles en un rectángulo del bosque
 problema: https://cses.fi/problemset/task/1652
+original: Forest Queries
 tema: rangos
 nivel: 2
 autor: ejemplo

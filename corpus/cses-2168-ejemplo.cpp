@@ -1,6 +1,7 @@
 /* ---
 titulo: Intervalos dentro de otros
 problema: https://cses.fi/problemset/task/2168
+original: Nested Ranges Check
 tema: ordenar
 nivel: 2
 autor: ejemplo

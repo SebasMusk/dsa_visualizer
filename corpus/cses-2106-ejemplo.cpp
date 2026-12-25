@@ -1,6 +1,7 @@
 /* ---
 titulo: El trozo más largo que se repite
 problema: https://cses.fi/problemset/task/2106
+original: Repeating Substring
 tema: cadenas
 nivel: 3
 autor: ejemplo

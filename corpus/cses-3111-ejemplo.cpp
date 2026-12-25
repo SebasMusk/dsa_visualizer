@@ -1,6 +1,7 @@
 /* ---
 titulo: La suma de la conexión más lenta de cada pareja
 problema: https://cses.fi/problemset/task/3111
+original: Transfer Speeds Sum
 tema: conexion
 nivel: 2
 autor: ejemplo

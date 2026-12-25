@@ -1,6 +1,7 @@
 /* ---
 titulo: Los k viajes más baratos
 problema: https://cses.fi/problemset/task/1196
+original: Flight Routes
 tema: caminos
 nivel: 2
 autor: ejemplo

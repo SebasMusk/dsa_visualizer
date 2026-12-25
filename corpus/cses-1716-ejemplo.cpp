@@ -1,6 +1,7 @@
 /* ---
 titulo: Repartir manzanas: estrellas y barras
 problema: https://cses.fi/problemset/task/1716
+original: Distributing Apples
 tema: combinatoria
 nivel: 1
 autor: ejemplo

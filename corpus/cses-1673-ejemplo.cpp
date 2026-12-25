@@ -1,6 +1,7 @@
 /* ---
 titulo: La mayor puntuación: ciclos que suman sin fin
 problema: https://cses.fi/problemset/task/1673
+original: High Score
 tema: caminos
 nivel: 3
 autor: ejemplo

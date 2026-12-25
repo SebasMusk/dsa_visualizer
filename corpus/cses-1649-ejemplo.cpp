@@ -1,6 +1,7 @@
 /* ---
 titulo: Árbol de segmentos iterativo
 problema: https://cses.fi/problemset/task/1649
+original: Dynamic Range Minimum Queries
 tema: rangos
 nivel: 2
 autor: ejemplo

@@ -1,6 +1,7 @@
 /* ---
 titulo: Cortar y pegar trozos de un texto: treap en arrays
 problema: https://cses.fi/problemset/task/2072
+original: Cut and Paste
 tema: arboles
 nivel: 3
 autor: ejemplo

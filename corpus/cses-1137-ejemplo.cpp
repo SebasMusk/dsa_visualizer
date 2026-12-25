@@ -1,6 +1,7 @@
 /* ---
 titulo: Sumas en un subárbol: recorrido de Euler
 problema: https://cses.fi/problemset/task/1137
+original: Subtree Queries
 tema: arboles
 nivel: 3
 autor: ejemplo

@@ -1,6 +1,7 @@
 /* ---
 titulo: LCA con saltos de potencias de 2
 problema: https://cses.fi/problemset/task/1688
+original: Company Queries II
 tema: arboles
 nivel: 3
 autor: ejemplo

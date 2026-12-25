@@ -1,6 +1,7 @@
 """---
 titulo: El giro más pequeño de una cadena
 problema: https://cses.fi/problemset/task/1110
+original: Minimal Rotation
 tema: cadenas
 nivel: 2
 autor: ejemplo

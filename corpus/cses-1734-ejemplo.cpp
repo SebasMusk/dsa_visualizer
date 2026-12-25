@@ -1,6 +1,7 @@
 /* ---
 titulo: Cuántos distintos hay en un rango
 problema: https://cses.fi/problemset/task/1734
+original: Distinct Values Queries
 tema: rangos
 nivel: 3
 autor: ejemplo

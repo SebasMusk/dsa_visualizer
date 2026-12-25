@@ -1,6 +1,7 @@
 """---
 titulo: Subsecuencias sin nada repetido
 problema: https://cses.fi/problemset/task/3421
+original: Distinct Values Subsequences
 tema: ordenar
 nivel: 1
 autor: ejemplo

@@ -1,6 +1,7 @@
 /* ---
 titulo: El mejor mínimo para cada tamaño de grupo
 problema: https://codeforces.com/problemset/problem/547/B
+original: Mike and Feet
 tema: estructuras
 nivel: 3
 autor: ejemplo

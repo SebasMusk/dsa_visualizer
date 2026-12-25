@@ -1,6 +1,7 @@
 """---
 titulo: Tramos que suman tanto como miden
 problema: https://codeforces.com/problemset/problem/1398/C
+original: Good Subarrays
 tema: ordenar
 nivel: 2
 autor: ejemplo

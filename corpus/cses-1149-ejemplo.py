@@ -1,6 +1,7 @@
 """---
 titulo: Cuántas cadenas distintas salen quitando letras
 problema: https://cses.fi/problemset/task/1149
+original: Distinct Subsequences
 tema: cadenas
 nivel: 2
 autor: ejemplo

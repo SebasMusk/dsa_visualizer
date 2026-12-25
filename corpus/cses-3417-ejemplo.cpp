@@ -1,6 +1,7 @@
 /* ---
 titulo: Cuadrados con el borde de una sola letra
 problema: https://cses.fi/problemset/task/3417
+original: Border Subgrid Count I
 tema: rangos
 nivel: 3
 autor: ejemplo

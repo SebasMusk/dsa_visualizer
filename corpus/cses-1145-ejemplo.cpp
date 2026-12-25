@@ -1,6 +1,7 @@
 /* ---
 titulo: Subsecuencia creciente más larga
 problema: https://cses.fi/problemset/task/1145
+original: Increasing Subsequence
 tema: dp
 nivel: 3
 autor: ejemplo

@@ -1,6 +1,7 @@
 """---
 titulo: Cuántos unos se escriben contando hasta n
 problema: https://cses.fi/problemset/task/1146
+original: Counting Bits
 tema: bits
 nivel: 2
 autor: ejemplo

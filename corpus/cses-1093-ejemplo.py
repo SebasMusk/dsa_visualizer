@@ -1,6 +1,7 @@
 """---
 titulo: De cuántas maneras se parten en dos grupos iguales
 problema: https://cses.fi/problemset/task/1093
+original: Two Sets II
 tema: dp
 nivel: 2
 autor: ejemplo

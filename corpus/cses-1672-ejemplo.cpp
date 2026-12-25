@@ -1,6 +1,7 @@
 /* ---
 titulo: Floyd-Warshall
 problema: https://cses.fi/problemset/task/1672
+original: Shortest Routes II
 tema: caminos
 nivel: 2
 autor: ejemplo

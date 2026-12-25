@@ -1,6 +1,7 @@
 /* ---
 titulo: Pasar una máscara por una señal: la FFT
 problema: https://cses.fi/problemset/task/2113
+original: Signal Processing
 tema: numeros
 nivel: 3
 autor: ejemplo

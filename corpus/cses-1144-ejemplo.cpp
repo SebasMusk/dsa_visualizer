@@ -1,6 +1,7 @@
 /* ---
 titulo: Sueldos en un rango: comprimir coordenadas
 problema: https://cses.fi/problemset/task/1144
+original: Salary Queries
 tema: rangos
 nivel: 3
 autor: ejemplo

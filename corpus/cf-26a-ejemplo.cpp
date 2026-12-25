@@ -1,6 +1,7 @@
 /* ---
 titulo: Casi primos: justo dos primos distintos
 problema: https://codeforces.com/problemset/problem/26/A
+original: Almost Prime
 tema: numeros
 nivel: 1
 autor: ejemplo

@@ -1,6 +1,7 @@
 /* ---
 titulo: La pizza más barata, contando el viaje
 problema: https://cses.fi/problemset/task/2206
+original: Pizzeria Queries
 tema: rangos
 nivel: 2
 autor: ejemplo

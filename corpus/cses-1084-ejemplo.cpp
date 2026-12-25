@@ -1,6 +1,7 @@
 /* ---
 titulo: Pisos y solicitantes
 problema: https://cses.fi/problemset/task/1084
+original: Apartments
 tema: ordenar
 nivel: 1
 autor: ejemplo

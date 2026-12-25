@@ -1,6 +1,7 @@
 /* ---
 titulo: Rectángulos con todas las letras
 problema: https://cses.fi/problemset/task/3416
+original: All Letter Subgrid Count II
 tema: rangos
 nivel: 3
 autor: ejemplo

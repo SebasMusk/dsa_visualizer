@@ -1,6 +1,7 @@
 """---
 titulo: Reordenar letras sin dos iguales seguidas
 problema: https://cses.fi/problemset/task/2421
+original: Counting Reorders
 tema: combinatoria
 nivel: 3
 autor: ejemplo

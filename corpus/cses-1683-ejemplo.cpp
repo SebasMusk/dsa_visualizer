@@ -1,6 +1,7 @@
 /* ---
 titulo: Reinos: componentes fuertes con Kosaraju
 problema: https://cses.fi/problemset/task/1683
+original: Planets and Kingdoms
 tema: dirigidos
 nivel: 3
 autor: ejemplo

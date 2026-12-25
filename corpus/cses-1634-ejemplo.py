@@ -1,6 +1,7 @@
 """---
 titulo: Monedas: DP en una lista
 problema: https://cses.fi/problemset/task/1634
+original: Minimizing Coins
 tema: dp
 nivel: 1
 autor: ejemplo

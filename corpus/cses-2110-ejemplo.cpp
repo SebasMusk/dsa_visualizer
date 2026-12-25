@@ -1,6 +1,7 @@
 /* ---
 titulo: Cuántos trozos distintos hay de cada largo
 problema: https://cses.fi/problemset/task/2110
+original: Substring Distribution
 tema: cadenas
 nivel: 3
 autor: ejemplo

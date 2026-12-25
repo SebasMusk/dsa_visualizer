@@ -1,6 +1,7 @@
 /* ---
 titulo: Muchos viajes sin repetir ningún puente
 problema: https://cses.fi/problemset/task/1711
+original: Distinct Routes
 tema: flujos
 nivel: 3
 autor: ejemplo

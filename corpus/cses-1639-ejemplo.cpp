@@ -1,6 +1,7 @@
 /* ---
 titulo: Distancia de edición
 problema: https://cses.fi/problemset/task/1639
+original: Edit Distance
 tema: dp
 nivel: 2
 autor: ejemplo

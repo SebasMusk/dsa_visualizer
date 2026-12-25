@@ -1,6 +1,7 @@
 """---
 titulo: Código Gray
 problema: https://cses.fi/problemset/task/2205
+original: Gray Code
 tema: bits
 nivel: 1
 autor: ejemplo

@@ -1,6 +1,7 @@
 """---
 titulo: Trozos que suman x: dos punteros
 problema: https://cses.fi/problemset/task/1660
+original: Subarray Sums I
 tema: ordenar
 nivel: 1
 autor: ejemplo

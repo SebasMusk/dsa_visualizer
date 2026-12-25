@@ -1,6 +1,7 @@
 """---
 titulo: Subgrafos con todos los grados pares
 problema: https://cses.fi/problemset/task/2078
+original: Eulerian Subgraphs
 tema: combinatoria
 nivel: 2
 autor: ejemplo

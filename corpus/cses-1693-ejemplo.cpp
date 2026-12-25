@@ -1,6 +1,7 @@
 /* ---
 titulo: Pasar por todos los teletransportes: camino de Euler
 problema: https://cses.fi/problemset/task/1693
+original: Teleporters Path
 tema: flujos
 nivel: 3
 autor: ejemplo

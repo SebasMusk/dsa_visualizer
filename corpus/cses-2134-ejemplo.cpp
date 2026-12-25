@@ -1,6 +1,7 @@
 /* ---
 titulo: El máximo de un camino: descomposición en caminos pesados
 problema: https://cses.fi/problemset/task/2134
+original: Path Queries II
 tema: arboles
 nivel: 3
 autor: ejemplo

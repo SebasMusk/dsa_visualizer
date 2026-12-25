@@ -1,6 +1,7 @@
 /* ---
 titulo: El segmento más alto, en cada x
 problema: https://cses.fi/problemset/task/3428
+original: Line Segments Trace II
 tema: geometria
 nivel: 3
 autor: ejemplo

@@ -1,6 +1,7 @@
 /* ---
 titulo: Cuadrados de una sola letra
 problema: https://cses.fi/problemset/task/3413
+original: Filled Subgrid Count I
 tema: dp
 nivel: 2
 autor: ejemplo

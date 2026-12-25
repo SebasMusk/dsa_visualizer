@@ -1,6 +1,7 @@
 /* ---
 titulo: Rectángulos con las cuatro esquinas negras
 problema: https://cses.fi/problemset/task/2137
+original: Corner Subgrid Count
 tema: bits
 nivel: 2
 autor: ejemplo

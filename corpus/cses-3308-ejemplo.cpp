@@ -1,6 +1,7 @@
 /* ---
 titulo: Los menos colores posibles
 problema: https://cses.fi/problemset/task/3308
+original: Graph Coloring
 tema: grafos
 nivel: 3
 autor: ejemplo

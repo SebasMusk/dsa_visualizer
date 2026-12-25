@@ -1,6 +1,7 @@
 /* ---
 titulo: Periodos de una cadena
 problema: https://cses.fi/problemset/task/1733
+original: Finding Periods
 tema: cadenas
 nivel: 2
 autor: ejemplo

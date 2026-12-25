@@ -1,6 +1,7 @@
 """---
 titulo: Tapar casillas sin partir el laberinto
 problema: https://codeforces.com/problemset/problem/377/A
+original: Maze
 tema: grafos
 nivel: 2
 autor: ejemplo

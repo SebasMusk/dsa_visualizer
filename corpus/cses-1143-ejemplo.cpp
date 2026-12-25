@@ -1,6 +1,7 @@
 /* ---
 titulo: El primer hotel donde caben
 problema: https://cses.fi/problemset/task/1143
+original: Hotel Queries
 tema: rangos
 nivel: 3
 autor: ejemplo

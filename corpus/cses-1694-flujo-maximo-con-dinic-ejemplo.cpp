@@ -1,6 +1,7 @@
 /* ---
 titulo: Flujo máximo con Dinic
 problema: https://cses.fi/problemset/task/1694
+original: Download Speed
 tema: flujos
 nivel: 3
 autor: ejemplo

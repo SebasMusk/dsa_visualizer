@@ -1,6 +1,7 @@
 /* ---
 titulo: Dos equipos: colorear un grafo
 problema: https://cses.fi/problemset/task/1668
+original: Building Teams
 tema: grafos
 nivel: 2
 autor: ejemplo

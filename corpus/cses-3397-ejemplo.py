@@ -1,6 +1,7 @@
 """---
 titulo: La permutación número k, y al revés
 problema: https://cses.fi/problemset/task/3397
+original: Permutation Order
 tema: combinatoria
 nivel: 2
 autor: ejemplo

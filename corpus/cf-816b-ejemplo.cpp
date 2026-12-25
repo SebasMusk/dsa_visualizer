@@ -1,6 +1,7 @@
 /* ---
 titulo: Temperaturas que gustan a bastantes: diferencias
 problema: https://codeforces.com/problemset/problem/816/B
+original: Karen and Coffee
 tema: rangos
 nivel: 2
 autor: ejemplo

@@ -1,6 +1,7 @@
 /* ---
 titulo: Caminos de entre a y b pasos: del pequeño al grande
 problema: https://cses.fi/problemset/task/2081
+original: Fixed-Length Paths II
 tema: arboles
 nivel: 3
 autor: ejemplo

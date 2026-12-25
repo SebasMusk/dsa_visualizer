@@ -1,6 +1,7 @@
 /* ---
 titulo: ¿Se puede llegar de a a b?
 problema: https://cses.fi/problemset/task/2143
+original: Reachability Queries
 tema: dirigidos
 nivel: 3
 autor: ejemplo

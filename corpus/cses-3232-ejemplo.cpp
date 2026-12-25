@@ -1,6 +1,7 @@
 /* ---
 titulo: Torneos según sus grupos
 problema: https://cses.fi/problemset/task/3232
+original: Tournament Graph Distribution
 tema: combinatoria
 nivel: 3
 autor: ejemplo

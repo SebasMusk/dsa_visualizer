@@ -1,6 +1,7 @@
 /* ---
 titulo: Parejas de baile: Kuhn
 problema: https://cses.fi/problemset/task/1696
+original: School Dance
 tema: flujos
 nivel: 2
 autor: ejemplo

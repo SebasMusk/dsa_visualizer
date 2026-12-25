@@ -1,6 +1,7 @@
 /* ---
 titulo: Dos permutaciones que suman primos
 problema: https://cses.fi/problemset/task/3423
+original: Permutation Prime Sums
 tema: numeros
 nivel: 2
 autor: ejemplo

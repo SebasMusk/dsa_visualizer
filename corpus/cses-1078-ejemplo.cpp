@@ -1,6 +1,7 @@
 /* ---
 titulo: Caminos en un tablero enorme con pocas trampas
 problema: https://cses.fi/problemset/task/1078
+original: Grid Paths II
 tema: combinatoria
 nivel: 3
 autor: ejemplo

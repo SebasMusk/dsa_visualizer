@@ -1,6 +1,7 @@
 /* ---
 titulo: Unir ciudades: componentes con DFS
 problema: https://cses.fi/problemset/task/1666
+original: Building Roads
 tema: grafos
 nivel: 1
 autor: ejemplo

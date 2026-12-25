@@ -1,6 +1,7 @@
 /* ---
 titulo: Carreteras imprescindibles: puentes
 problema: https://cses.fi/problemset/task/2076
+original: Necessary Roads
 tema: conexion
 nivel: 3
 autor: ejemplo

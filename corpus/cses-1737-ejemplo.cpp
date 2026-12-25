@@ -1,6 +1,7 @@
 /* ---
 titulo: Árbol de segmentos persistente
 problema: https://cses.fi/problemset/task/1737
+original: Range Queries and Copies
 tema: rangos
 nivel: 3
 autor: ejemplo

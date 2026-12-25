@@ -1,6 +1,7 @@
 /* ---
 titulo: Rectas que van llegando, y cuál gana en x
 problema: https://cses.fi/problemset/task/3429
+original: Lines and Queries I
 tema: geometria
 nivel: 3
 autor: ejemplo

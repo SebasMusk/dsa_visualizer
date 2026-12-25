@@ -1,6 +1,7 @@
 """---
 titulo: Puntos enteros de un polígono: Pick
 problema: https://cses.fi/problemset/task/2193
+original: Polygon Lattice Points
 tema: geometria
 nivel: 2
 autor: ejemplo

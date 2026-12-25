@@ -1,6 +1,7 @@
 /* ---
 titulo: De cuántas maneras suman n unos dados
 problema: https://cses.fi/problemset/task/1633
+original: Dice Combinations
 tema: dp
 nivel: 1
 autor: ejemplo

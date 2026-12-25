@@ -1,6 +1,7 @@
 /* ---
 titulo: Repartir paquetes al menor coste
 problema: https://cses.fi/problemset/task/2121
+original: Parcel Delivery
 tema: flujos
 nivel: 3
 autor: ejemplo

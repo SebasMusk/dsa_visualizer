@@ -1,6 +1,7 @@
 /* ---
 titulo: El camino más corto de exactamente k pasos
 problema: https://cses.fi/problemset/task/1724
+original: Graph Paths II
 tema: caminos
 nivel: 2
 autor: ejemplo

@@ -1,6 +1,7 @@
 /* ---
 titulo: El camino con la palabra más pequeña
 problema: https://cses.fi/problemset/task/3359
+original: Minimal Grid Path
 tema: dp
 nivel: 2
 autor: ejemplo

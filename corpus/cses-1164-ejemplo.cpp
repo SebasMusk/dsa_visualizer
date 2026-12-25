@@ -1,6 +1,7 @@
 /* ---
 titulo: Habitaciones de hotel
 problema: https://cses.fi/problemset/task/1164
+original: Room Allocation
 tema: voraces
 nivel: 3
 autor: ejemplo

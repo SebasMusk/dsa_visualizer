@@ -1,6 +1,7 @@
 """---
 titulo: El camino más largo: diámetro con dos BFS
 problema: https://cses.fi/problemset/task/1131
+original: Tree Diameter
 tema: arboles
 nivel: 2
 autor: ejemplo

@@ -1,6 +1,7 @@
 /* ---
 titulo: El mayor divisor común de una pareja
 problema: https://cses.fi/problemset/task/1081
+original: Common Divisors
 tema: numeros
 nivel: 2
 autor: ejemplo

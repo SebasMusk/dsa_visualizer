@@ -1,6 +1,7 @@
 """---
 titulo: Nadie se lleva su regalo: desarreglos
 problema: https://cses.fi/problemset/task/1717
+original: Christmas Party
 tema: combinatoria
 nivel: 2
 autor: ejemplo

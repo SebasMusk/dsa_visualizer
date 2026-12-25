@@ -1,6 +1,7 @@
 """---
 titulo: Quedarse con un número y perder sus vecinos
 problema: https://codeforces.com/problemset/problem/455/A
+original: Boredom
 tema: dp
 nivel: 2
 autor: ejemplo

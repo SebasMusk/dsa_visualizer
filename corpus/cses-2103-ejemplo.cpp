@@ -1,6 +1,7 @@
 /* ---
 titulo: Muchos patrones a la vez: Aho-Corasick
 problema: https://cses.fi/problemset/task/2103
+original: Counting Patterns
 tema: cadenas
 nivel: 3
 autor: ejemplo

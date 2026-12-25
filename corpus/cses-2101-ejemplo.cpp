@@ -1,6 +1,7 @@
 /* ---
 titulo: Desde qué día se puede ir de a a b
 problema: https://cses.fi/problemset/task/2101
+original: New Roads Queries
 tema: conexion
 nivel: 3
 autor: ejemplo

@@ -1,6 +1,7 @@
 /* ---
 titulo: Ventana que se desliza: el mínimo
 problema: https://cses.fi/problemset/task/3221
+original: Sliding Window Minimum
 tema: rangos
 nivel: 2
 autor: ejemplo

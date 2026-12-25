@@ -1,6 +1,7 @@
 """---
 titulo: Tareas y fechas de entrega
 problema: https://cses.fi/problemset/task/1630
+original: Tasks and Deadlines
 tema: voraces
 nivel: 1
 autor: ejemplo

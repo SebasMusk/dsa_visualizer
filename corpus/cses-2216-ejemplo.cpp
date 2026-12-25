@@ -1,6 +1,7 @@
 /* ---
 titulo: Recoger los números en orden
 problema: https://cses.fi/problemset/task/2216
+original: Collecting Numbers
 tema: ordenar
 nivel: 2
 autor: ejemplo

@@ -1,6 +1,7 @@
 /* ---
 titulo: Encontrarse a mitad de camino
 problema: https://cses.fi/problemset/task/1628
+original: Meet in the Middle
 tema: completa
 nivel: 3
 autor: ejemplo

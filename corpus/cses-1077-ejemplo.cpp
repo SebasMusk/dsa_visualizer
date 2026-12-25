@@ -1,6 +1,7 @@
 /* ---
 titulo: Ventana que se desliza: igualarlos con el menor coste
 problema: https://cses.fi/problemset/task/1077
+original: Sliding Window Cost
 tema: rangos
 nivel: 3
 autor: ejemplo

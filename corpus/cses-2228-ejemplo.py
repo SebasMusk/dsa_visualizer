@@ -1,6 +1,7 @@
 """---
 titulo: Sucesiones en las que salen todos
 problema: https://cses.fi/problemset/task/2228
+original: Counting Sequences
 tema: combinatoria
 nivel: 2
 autor: ejemplo

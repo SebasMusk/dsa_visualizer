@@ -1,6 +1,7 @@
 /* ---
 titulo: Un ciclo negativo
 problema: https://cses.fi/problemset/task/1197
+original: Cycle Finding
 tema: caminos
 nivel: 3
 autor: ejemplo

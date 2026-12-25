@@ -1,6 +1,7 @@
 /* ---
 titulo: Ventana que se desliza: las inversiones
 problema: https://cses.fi/problemset/task/3223
+original: Sliding Window Inversions
 tema: rangos
 nivel: 3
 autor: ejemplo

@@ -1,6 +1,7 @@
 """---
 titulo: Sumas de números triangulares
 problema: https://cses.fi/problemset/task/3406
+original: Triangle Number Sums
 tema: numeros
 nivel: 2
 autor: ejemplo

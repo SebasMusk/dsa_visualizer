@@ -1,6 +1,7 @@
 /* ---
 titulo: Subsecuencia común más larga
 problema: https://cses.fi/problemset/task/3403
+original: Longest Common Subsequence
 tema: dp
 nivel: 2
 autor: ejemplo

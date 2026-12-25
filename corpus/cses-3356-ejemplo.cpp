@@ -1,6 +1,7 @@
 /* ---
 titulo: ¿Son todos distintos? Con cambios
 problema: https://cses.fi/problemset/task/3356
+original: Distinct Values Queries II
 tema: rangos
 nivel: 3
 autor: ejemplo

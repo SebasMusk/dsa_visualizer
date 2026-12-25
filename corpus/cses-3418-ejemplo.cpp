@@ -1,6 +1,7 @@
 /* ---
 titulo: Rectángulos con el borde de una sola letra
 problema: https://cses.fi/problemset/task/3418
+original: Border Subgrid Count II
 tema: completa
 nivel: 3
 autor: ejemplo

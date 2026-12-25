@@ -1,6 +1,7 @@
 /* ---
 titulo: Bajar de montaña en montaña
 problema: https://cses.fi/problemset/task/3314
+original: Mountain Range
 tema: dp
 nivel: 3
 autor: ejemplo

@@ -1,6 +1,7 @@
 /* ---
 titulo: Repartir tareas con el menor coste: el algoritmo húngaro
 problema: https://cses.fi/problemset/task/2129
+original: Task Assignment
 tema: flujos
 nivel: 3
 autor: ejemplo

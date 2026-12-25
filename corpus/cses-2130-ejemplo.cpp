@@ -1,6 +1,7 @@
 /* ---
 titulo: k rutas sin repetir portal, y lo más cortas posible
 problema: https://cses.fi/problemset/task/2130
+original: Distinct Routes II
 tema: flujos
 nivel: 3
 autor: ejemplo

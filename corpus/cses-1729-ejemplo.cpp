@@ -1,6 +1,7 @@
 /* ---
 titulo: Quién gana con estos movimientos
 problema: https://cses.fi/problemset/task/1729
+original: Stick Game
 tema: combinatoria
 nivel: 1
 autor: ejemplo

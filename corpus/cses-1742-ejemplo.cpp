@@ -1,6 +1,7 @@
 /* ---
 titulo: El robot que se para al pisar por donde ya pasó
 problema: https://cses.fi/problemset/task/1742
+original: Robot Path
 tema: geometria
 nivel: 3
 autor: ejemplo

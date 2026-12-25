@@ -1,6 +1,7 @@
 /* ---
 titulo: Por qué ciudades pasan todas las rutas más baratas
 problema: https://cses.fi/problemset/task/1203
+original: Visiting Cities
 tema: caminos
 nivel: 3
 autor: ejemplo

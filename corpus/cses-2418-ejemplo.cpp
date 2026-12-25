@@ -1,6 +1,7 @@
 /* ---
 titulo: Un camino que pasa por toda la rejilla, de un sitio a otro
 problema: https://cses.fi/problemset/task/2418
+original: Grid Path Construction
 tema: combinatoria
 nivel: 3
 autor: ejemplo

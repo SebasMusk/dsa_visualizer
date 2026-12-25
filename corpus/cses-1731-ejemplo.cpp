@@ -1,6 +1,7 @@
 /* ---
 titulo: Trie en una matriz
 problema: https://cses.fi/problemset/task/1731
+original: Word Combinations
 tema: cadenas
 nivel: 3
 autor: ejemplo

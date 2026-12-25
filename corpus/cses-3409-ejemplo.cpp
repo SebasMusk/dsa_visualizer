@@ -1,6 +1,7 @@
 /* ---
 titulo: El árbol mínimo si esta arista tiene que estar
 problema: https://cses.fi/problemset/task/3409
+original: MST Edge Cost
 tema: conexion
 nivel: 3
 autor: ejemplo

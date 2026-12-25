@@ -1,6 +1,7 @@
 /* ---
 titulo: Del código de Prüfer al árbol
 problema: https://cses.fi/problemset/task/1134
+original: Prüfer Code
 tema: arboles
 nivel: 2
 autor: ejemplo

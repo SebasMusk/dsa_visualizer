@@ -1,6 +1,7 @@
 """---
 titulo: Ponerle sentido a las calles sin que haya vueltas
 problema: https://cses.fi/problemset/task/1756
+original: Acyclic Graph Edges
 tema: dirigidos
 nivel: 1
 autor: ejemplo

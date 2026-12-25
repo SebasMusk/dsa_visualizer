@@ -1,6 +1,7 @@
 /* ---
 titulo: Qué palabras aparecen en el texto
 problema: https://cses.fi/problemset/task/2102
+original: Finding Patterns
 tema: cadenas
 nivel: 3
 autor: ejemplo

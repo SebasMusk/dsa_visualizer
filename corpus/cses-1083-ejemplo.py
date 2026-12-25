@@ -1,6 +1,7 @@
 """---
 titulo: El número que falta
 problema: https://cses.fi/problemset/task/1083
+original: Missing Number
 tema: pasos
 nivel: 1
 autor: ejemplo

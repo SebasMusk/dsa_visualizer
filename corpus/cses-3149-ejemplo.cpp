@@ -1,6 +1,7 @@
 /* ---
 titulo: De a a b, recogiendo todas las monedas
 problema: https://cses.fi/problemset/task/3149
+original: Tree Coin Collecting II
 tema: arboles
 nivel: 3
 autor: ejemplo

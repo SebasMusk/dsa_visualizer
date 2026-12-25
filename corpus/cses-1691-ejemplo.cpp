@@ -1,6 +1,7 @@
 /* ---
 titulo: El cartero: circuito de Euler
 problema: https://cses.fi/problemset/task/1691
+original: Mail Delivery
 tema: flujos
 nivel: 2
 autor: ejemplo

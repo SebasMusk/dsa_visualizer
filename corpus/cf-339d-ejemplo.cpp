@@ -1,6 +1,7 @@
 /* ---
 titulo: Un torneo de OR y XOR que cambia
 problema: https://codeforces.com/problemset/problem/339/D
+original: Xenia and Bit Operations
 tema: rangos
 nivel: 2
 autor: ejemplo

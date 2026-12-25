@@ -1,6 +1,7 @@
 """---
 titulo: Unir archivos: Huffman
 problema: https://cses.fi/problemset/task/1161
+original: Stick Divisions
 tema: voraces
 nivel: 2
 autor: ejemplo

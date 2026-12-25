@@ -1,6 +1,7 @@
 /* ---
 titulo: Tramos que suman x
 problema: https://cses.fi/problemset/task/1661
+original: Subarray Sums II
 tema: ordenar
 nivel: 2
 autor: ejemplo

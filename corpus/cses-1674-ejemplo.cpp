@@ -1,6 +1,7 @@
 /* ---
 titulo: Subordinados: DFS en un árbol
 problema: https://cses.fi/problemset/task/1674
+original: Subordinates
 tema: arboles
 nivel: 1
 autor: ejemplo

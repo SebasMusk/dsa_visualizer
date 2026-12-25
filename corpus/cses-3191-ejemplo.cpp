@@ -1,6 +1,7 @@
 /* ---
 titulo: El XOR más grande de un subconjunto
 problema: https://cses.fi/problemset/task/3191
+original: Maximum Xor Subset
 tema: bits
 nivel: 3
 autor: ejemplo

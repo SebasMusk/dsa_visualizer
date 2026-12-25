@@ -1,6 +1,7 @@
 /* ---
 titulo: Cuántos distintos hay desde aquí hasta el final
 problema: https://codeforces.com/problemset/problem/368/B
+original: Sereja and Suffixes
 tema: rangos
 nivel: 1
 autor: ejemplo

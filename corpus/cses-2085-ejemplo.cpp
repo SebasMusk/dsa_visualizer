@@ -1,6 +1,7 @@
 /* ---
 titulo: El juego de los monstruos, sin ningún orden
 problema: https://cses.fi/problemset/task/2085
+original: Monster Game II
 tema: dp
 nivel: 3
 autor: ejemplo

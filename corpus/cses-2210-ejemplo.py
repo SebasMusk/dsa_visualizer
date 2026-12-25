@@ -1,6 +1,7 @@
 """---
 titulo: Cuadrículas distintas aunque se giren
 problema: https://cses.fi/problemset/task/2210
+original: Counting Grids
 tema: combinatoria
 nivel: 2
 autor: ejemplo

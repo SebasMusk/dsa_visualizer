@@ -1,6 +1,7 @@
 /* ---
 titulo: Grupos de amigos con DSU
 problema: https://codeforces.com/problemset/problem/1167/C
+original: News Distribution
 tema: conexion
 nivel: 1
 autor: ejemplo

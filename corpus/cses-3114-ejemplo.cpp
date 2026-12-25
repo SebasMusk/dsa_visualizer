@@ -1,6 +1,7 @@
 /* ---
 titulo: De a a b, pasando por alguna moneda
 problema: https://cses.fi/problemset/task/3114
+original: Tree Coin Collecting I
 tema: arboles
 nivel: 3
 autor: ejemplo

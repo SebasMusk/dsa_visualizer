@@ -1,6 +1,7 @@
 /* ---
 titulo: Colores distintos: el pequeño en el grande
 problema: https://cses.fi/problemset/task/1139
+original: Distinct Colors
 tema: arboles
 nivel: 3
 autor: ejemplo

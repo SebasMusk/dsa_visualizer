@@ -145,6 +145,7 @@ def ficha(d: Dict[str, Any]) -> Dict[str, Any]:
     if f.lenguaje not in OBREROS:
         return {"mal": ["No conozco ese lenguaje."]}
     f.tema, f.nivel = str(d.get("tema", "")), int(d["nivel"]) if str(d.get("nivel", "")).isdigit() else 2
+    f.original = next((x.original for x in contribuir.todas() if f.problema and x.problema == f.problema and x.original != f.titulo), "")
     f.vistas = {str(n): contribuir.Vista(str(v)) for n, v in (d.get("vistas") or {}).items()}
     mal = contribuir.repasa(f)
     if mal:
@@ -185,7 +186,7 @@ def corpus() -> Dict[str, Any]:
     fichas = contribuir.todas()
     casos = contribuir.casos(fichas)
     return {"temas": list(contribuir.TEMAS.items()), "ruta": contribuir.ruta(),
-            "fichas": [{"archivo": f.archivo, "titulo": f.titulo, "autor": f.autor, "problema": f.problema, "tema": f.tema, "nivel": f.nivel, "lenguaje": f.lenguaje,
+            "fichas": [{"archivo": f.archivo, "titulo": f.titulo, "original": f.original, "autor": f.autor, "problema": f.problema, "tema": f.tema, "nivel": f.nivel, "lenguaje": f.lenguaje,
                         "codigo": f.codigo, "idea": f.idea, "entrada": f.entrada, "salida": f.salida, "casos": len(casos.get(f.archivo, ())), "vistas": {n: v.dibujo for n, v in f.vistas.items()}} for f in sorted(fichas, key=lambda f: f.orden)]}
 
 

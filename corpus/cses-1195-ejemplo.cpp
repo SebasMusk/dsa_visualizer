@@ -1,6 +1,7 @@
 /* ---
 titulo: Un vale de medio precio: Dijkstra con estado
 problema: https://cses.fi/problemset/task/1195
+original: Flight Discount
 tema: caminos
 nivel: 3
 autor: ejemplo

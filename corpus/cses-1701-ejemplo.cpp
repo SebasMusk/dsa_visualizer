@@ -1,6 +1,7 @@
 /* ---
 titulo: ¿Son el mismo árbol, aunque no se sepa la raíz?
 problema: https://cses.fi/problemset/task/1701
+original: Tree Isomorphism II
 tema: arboles
 nivel: 3
 autor: ejemplo

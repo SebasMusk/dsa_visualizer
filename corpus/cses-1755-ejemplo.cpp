@@ -1,6 +1,7 @@
 /* ---
 titulo: Reordenar para que sea palíndromo
 problema: https://cses.fi/problemset/task/1755
+original: Palindrome Reorder
 tema: pasos
 nivel: 2
 autor: ejemplo

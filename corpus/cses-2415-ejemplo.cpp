@@ -1,6 +1,7 @@
 /* ---
 titulo: Grafos en los que de cada uno sale una flecha
 problema: https://cses.fi/problemset/task/2415
+original: Functional Graph Distribution
 tema: combinatoria
 nivel: 3
 autor: ejemplo

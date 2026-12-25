@@ -1,6 +1,7 @@
 /* ---
 titulo: Un juego de cartas con el marcador ya puesto
 problema: https://cses.fi/problemset/task/3399
+original: Raab Game I
 tema: pasos
 nivel: 2
 autor: ejemplo

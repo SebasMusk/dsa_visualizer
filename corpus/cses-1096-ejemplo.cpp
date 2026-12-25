@@ -1,6 +1,7 @@
 /* ---
 titulo: Tiradas de un dado que suman n, con n enorme
 problema: https://cses.fi/problemset/task/1096
+original: Throwing Dice
 tema: numeros
 nivel: 2
 autor: ejemplo

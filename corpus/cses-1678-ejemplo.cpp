@@ -1,6 +1,7 @@
 /* ---
 titulo: Un ciclo en un grafo dirigido
 problema: https://cses.fi/problemset/task/1678
+original: Round Trip II
 tema: dirigidos
 nivel: 2
 autor: ejemplo
