@@ -7,7 +7,8 @@ const INICIO = {
   cpp: '#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    int n;\n    cin >> n;\n    vector<int> a(n);\n    for (int i = 0; i < n; i++) cin >> a[i];\n    \n}\n',
   python: 'n = int(input())\na = list(map(int, input().split()))\n',
 };
-const ENTRADA = '6\n5 2 8 1 9 3\n';
+const VACIO = {cpp: '#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    \n}\n', python: ''};
+const CASOS = [{entrada: '6\n5 2 8 1 9 3\n', esperada: ''}];
 
 // Lo escrito se recuerda en este navegador; si no se puede guardar, no pasa nada.
 const guarda = (k, v) => { try { localStorage.setItem('viz.' + k, v); } catch (e) { /* modo privado */ } };
@@ -74,7 +75,7 @@ async function lanza(vivo) {
   enVuelo = true;
   const tarda = setTimeout(() => di('Calculando…'), 700), codigo = cm.getValue();
   let r;
-  try { r = await pide('/api/trazar', {lenguaje, codigo, entrada: $('entrada').value, vivo}); }
+  try { r = await pide('/api/trazar', {lenguaje, codigo, entrada: Casos.entrada(), casos: Casos.otras(), vivo}); }
   catch (e) { r = {fallo: 'El visualizador no responde. ¿Sigue abierto en la terminal?'}; }
   clearTimeout(tarda);
   enVuelo = false;
@@ -96,38 +97,76 @@ function recibe(r, vivo) {
   }
   const t = r.traza;
   viejo(false);
+  corregidas(t);
   cargando = true;
   Visor.cargar(t, vivo ? 'final' : 'inicio', elegidas);
   cargando = false;
+  const cuenta = Casos.recibe({salida: t.salida, error: t.error}, r.casos), van = cuenta.bien + cuenta.mal;
   if (t.error) {
     lineaMal = marca(t.error.linea, 'linea-mal', lineaMal);
     di('Línea ' + t.error.linea + ': ' + t.error.mensaje, t.error.tipo === 'timeout' || t.error.tipo === 'TimeoutError' ? 'ojo' : 'mal');
   } else if (t.truncada) di('Se ven los ' + t.pasos.length + ' primeros pasos: prueba con una entrada más pequeña', 'ojo');
-  else di('Listo en ' + t.ms + ' ms');
+  else if (cuenta.mal) di(van === 1 ? 'La salida no es la esperada' : cuenta.bien + ' de ' + van + ' casos bien', 'mal');
+  else di('Listo en ' + t.ms + ' ms' + (van > 1 ? '. Los ' + van + ' casos, bien' : van ? '. La salida coincide' : ''));
+}
+// Un dibujo cambiado a mano se recuerda para la próxima vez que una variable se llame igual y se use de la misma manera.
+let huellas = {};
+const huella = (n, d) => [n, d.clase || '', ...(d.senales || [])].join(' ');
+const correcciones = () => { try { return JSON.parse(recuerda('dibujos', '{}')) || {}; } catch (e) { return {}; } };
+function corregidas(t) {
+  const c = correcciones();
+  huellas = Object.fromEntries(Object.entries(t.variables).map(([n, d]) => [n, huella(n, d)]));
+  for (const n in huellas) if (!(n in elegidas) && Object.hasOwn(c, huellas[n])) elegidas[n] = c[huellas[n]];
+}
+function aprende(n, id) {
+  const c = correcciones();
+  if (!(n in huellas)) return;
+  if (n in elegidas) c[huellas[n]] = id; else delete c[huellas[n]];             // ha vuelto al que se proponía
+  guarda('dibujos', JSON.stringify(Object.fromEntries(Object.entries(c).slice(-300))));
 }
 function cambia() {
   clearTimeout(reloj);
-  guarda(lenguaje + '.codigo', cm.getValue()); guarda(lenguaje + '.entrada', $('entrada').value);
+  guarda(lenguaje + '.codigo', cm.getValue()); guarda(lenguaje + '.casos', JSON.stringify(Casos.todos()));
   if ($('vivo').checked && !ajeno && !poniendo) reloj = setTimeout(() => lanza(true), 350);
 }
 function empieza() { if ($('vivo').checked) lanza(true); else di('Pulsa Ejecutar'); }
 
 // ── Lenguaje, ejemplos y tamaño ───────────────────────────────────────────────
-function pon(len, codigo, entrada) {
+/** Los casos que se guardaron para ese lenguaje o, si no hay, los del principio. */
+function casosDe(len) { try { return JSON.parse(recuerda(len + '.casos', '')) || CASOS; } catch (e) { return CASOS; } }
+function pon(len, codigo, casos) {
   lenguaje = len; guarda('lenguaje', len); elegidas = {};
   for (const l of ['cpp', 'python']) $('l-' + l).setAttribute('aria-pressed', l === len);
   cm.setOption('mode', len === 'cpp' ? 'text/x-c++src' : 'python');
-  $('entrada').value = entrada;
+  Casos.pon(casos);
   poniendo = true; anota(new Map()); cm.setValue(codigo); poniendo = false;
   cm.clearHistory();
   if (codigo === INICIO.cpp) cm.setCursor(8, 4);
 }
-for (const l of ['cpp', 'python']) $('l-' + l).onclick = () => { if (l !== lenguaje) { ajeno = null; pon(l, recuerda(l + '.codigo', INICIO[l]), recuerda(l + '.entrada', ENTRADA)); empieza(); } };
+for (const l of ['cpp', 'python']) $('l-' + l).onclick = () => { if (l !== lenguaje) { ajeno = null; pon(l, recuerda(l + '.codigo', INICIO[l]), casosDe(l)); empieza(); } };
 
 // Los ejercicios, por temas. Al buscar se mira en todos.
 const NOMBRE = Object.fromEntries(Visor.dibujos().map(d => [d.id, d.nombre]));
 const sinTildes = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), PUNTOS = {1: 'Para empezar', 2: 'Intermedio', 3: 'Avanzado'};
 let fichas = [], temas = [], tema = recuerda('tema', 'pasos');
+
+// Lo que se estaba escribiendo antes de abrir un ejercicio, para poder volver.
+let prestado = recuerda('prestado', '') === 'si';                              // ¿lo que hay en el editor es un ejercicio?
+function aparta(ahora) {
+  const codigo = cm.getValue();
+  if (!prestado && codigo.trim() && codigo !== INICIO[lenguaje] && codigo !== VACIO[lenguaje]) guarda('mio', JSON.stringify({lenguaje, codigo, casos: Casos.todos()}));
+  prestado = ahora; guarda('prestado', ahora ? 'si' : 'no');
+  $('b-mio').hidden = !recuerda('mio', '');
+}
+$('b-mio').onclick = () => {
+  let m = null;
+  try { m = JSON.parse(recuerda('mio', '')); } catch (e) { /* no hay nada que se pueda leer */ }
+  guarda('mio', '');
+  $('b-mio').hidden = true;
+  if (!m) return;
+  prestado = false; guarda('prestado', 'no'); ajeno = null;
+  pon(m.lenguaje === 'python' ? 'python' : 'cpp', String(m.codigo), m.casos); empieza(); cm.focus();
+};
 function pintaLista() {
   const palabras = sinTildes($('busca').value).split(/\s+/).filter(Boolean), nombreTema = Object.fromEntries(temas);
   const texto = f => sinTildes([f.titulo, f.autor, f.archivo, nombreTema[f.tema] || '', f.lenguaje === 'cpp' ? 'c++ cpp' : 'python', ...Object.values(f.vistas).map(v => NOMBRE[v] || '')].join(' '));
@@ -145,20 +184,51 @@ $('b-ejemplos').onclick = async () => {
 };
 $('busca').oninput = pintaLista;
 $('temas').onclick = e => { const b = e.target.closest('button'); if (b) { tema = b.dataset.t; guarda('tema', tema); $('busca').value = ''; pintaLista(); $('lista').scrollTop = 0; } };
-$('b-blanco').onclick = () => { $('d-ejemplos').close(); ajeno = null; pon(lenguaje, INICIO[lenguaje], ENTRADA); empieza(); cm.focus(); };
+$('b-blanco').onclick = () => { $('d-ejemplos').close(); aparta(false); ajeno = null; pon(lenguaje, INICIO[lenguaje], CASOS); empieza(); cm.focus(); };
 $('lista').onclick = e => {
   const b = e.target.closest('button'), f = b && fichas.find(x => x.archivo === b.dataset.a);
   if (!f) return;
   $('d-ejemplos').close();
+  aparta(true);
   ajeno = f.autor === 'ejemplo' ? null : f.autor;                              // el código de otra persona no se ejecuta solo
-  pon(f.lenguaje, f.codigo, f.entrada);
-  elegidas = {};
+  pon(f.lenguaje, f.codigo, [{entrada: f.entrada, esperada: f.salida}]);
   if (!ajeno) return lanza(false);
   di('Sin ejecutar');
   $('right').classList.remove('viejo');
   $('right').innerHTML = '<div class="aviso"><h2>Este código es de ' + esc(ajeno) + '</h2><p>Se va a ejecutar en tu ordenador, con tus permisos. Léelo antes y, si te convence, adelante.</p><button type="button" class="b fuerte">Ejecutar</button></div>';
   $('right').querySelector('button').onclick = ejecuta;
 };
+
+// ── Problemas que llegan de la extensión Competitive Companion ────────────────
+// Se pregunta siempre: lo que llega solo cambia los casos (y el código, si se pide), y nunca se ejecuta nada ajeno.
+let llegado = null;
+async function escucha() {
+  for (;;) {
+    try {
+      const {problema, otra, fallo} = await pide('/api/problema');
+      if (fallo) return;
+      if (otra) await new Promise(ok => addEventListener('focus', ok, {once: true}));      // hay otra pestaña abierta: se le hace caso a la última que se mire
+      if (problema) {
+        llegado = problema;
+        $('llega-titulo').textContent = llegado.titulo;
+        $('llega-juez').textContent = ' ' + [llegado.juez, llegado.casos.length === 1 ? '1 ejemplo' : llegado.casos.length + ' ejemplos'].filter(Boolean).join(', ');
+        $('llega').hidden = false;
+      }
+    } catch (e) { await new Promise(ok => setTimeout(ok, 5000)); }              // el visualizador se ha cerrado: quizá vuelva
+  }
+}
+function acepta(deCero) {
+  const p = llegado;
+  $('llega').hidden = true;
+  if (!p) return;
+  $('f-titulo').value = p.titulo; $('f-problema').value = p.url;
+  if (deCero) { aparta(false); ajeno = null; pon(lenguaje, VACIO[lenguaje], p.casos); if (lenguaje === 'cpp') cm.setCursor(4, 4); cm.focus(); }
+  else Casos.pon(p.casos);
+  cambia();
+}
+$('llega-nuevo').onclick = () => acepta(true);
+$('llega-casos').onclick = () => acepta(false);
+$('llega-no').onclick = () => { $('llega').hidden = true; llegado = null; };
 
 const ancho = p => { $('main').style.setProperty('--izq', Math.max(20, Math.min(70, p)) + '%'); guarda('ancho', p); };
 $('sep').onpointerdown = e => {
@@ -172,7 +242,7 @@ $('sep').onkeydown = e => { const d = {ArrowLeft: -3, ArrowRight: 3}[e.key]; if 
 // ── Contribuir ────────────────────────────────────────────────────────────────
 let preparada = null;
 function datos() {
-  return {lenguaje, codigo: cm.getValue(), entrada: $('entrada').value, titulo: $('f-titulo').value, problema: $('f-problema').value.trim(), tema: $('f-tema').value, nivel: $('f-nivel').value, autor: $('f-autor').value.trim(),
+  return {lenguaje, codigo: cm.getValue(), entrada: Casos.entrada(), titulo: $('f-titulo').value, problema: $('f-problema').value.trim(), tema: $('f-tema').value, nivel: $('f-nivel').value, autor: $('f-autor').value.trim(),
     vistas: Object.fromEntries([...$('f-vistas').querySelectorAll('select')].map(s => [s.dataset.v, s.value]))};
 }
 $('b-contribuye').onclick = () => {
@@ -211,13 +281,13 @@ Visor.montar({
     lineaSigue = marca(p.fin || p.linea === p.aqui ? 0 : p.linea, 'linea-sigue', lineaSigue);
     if (!cargando && p.aqui) cm.scrollIntoView({line: p.aqui - 1, ch: 0}, 60);      // al recargar en vivo no se mueve el texto
   },
-  alElegir(n, id) { elegidas = Visor.elegidas(); },
+  alElegir(n, id) { elegidas = Visor.elegidas(); aprende(n, id); },
 });
 $('vivo').checked = recuerda('vivo', 'si') === 'si';
 $('vivo').onchange = () => { guarda('vivo', $('vivo').checked ? 'si' : 'no'); cambia(); };
 $('b-ejecuta').onclick = ejecuta;
-$('entrada').oninput = cambia;
-$('entrada').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ejecuta(); } };
+Casos.montar(ejecutar => { if (ejecutar) cambia(); else guarda(lenguaje + '.casos', JSON.stringify(Casos.todos())); });
+$('caja-entrada').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ejecuta(); } };
 cm.on('change', cambia);
 cm.on('cursorActivity', () => { lineaCursor = marca(cm.getCursor().line + 1, 'linea-cursor', lineaCursor); });
 cm.on('gutterClick', (c, l) => {             // pulsar un número de línea lleva a la siguiente vez que corre
@@ -228,7 +298,9 @@ cm.on('gutterClick', (c, l) => {             // pulsar un número de línea llev
 });
 if (recuerda('ancho', '')) ancho(parseFloat(recuerda('ancho', '45')));
 new MutationObserver(() => cm.refresh()).observe($('left'), {attributes: true, attributeFilter: ['hidden']});
-pon(lenguaje, recuerda(lenguaje + '.codigo', INICIO[lenguaje]), recuerda(lenguaje + '.entrada', ENTRADA));
+pon(lenguaje, recuerda(lenguaje + '.codigo', INICIO[lenguaje]), casosDe(lenguaje));
+$('b-mio').hidden = !recuerda('mio', '');
 empieza();
 cm.focus();
+escucha();
 })();

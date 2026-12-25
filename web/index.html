@@ -20,9 +20,15 @@
   <label class="inter" title="Vuelve a ejecutar el programa cada vez que paras de escribir"><input type="checkbox" id="vivo" role="switch" checked><span>En vivo</span></label>
   <button type="button" class="b fuerte" id="b-ejecuta" title="Ejecutar y ver desde el principio (Ctrl o ⌘ + Intro)">Ejecutar</button>
   <span class="hueco"></span>
+  <button type="button" class="b" id="b-mio" hidden>Volver a mi código</button>
   <button type="button" class="b" id="b-ejemplos">Ejemplos</button>
   <button type="button" class="b" id="b-contribuye">Contribuir</button>
 </header>
+
+<div id="llega" role="status" hidden>
+  <p>Ha llegado <b id="llega-titulo"></b><small id="llega-juez"></small></p>
+  <button type="button" class="b fuerte" id="llega-nuevo">Empezarlo</button><button type="button" class="b" id="llega-casos">Usar solo sus casos</button><button type="button" class="b" id="llega-no">Descartar</button>
+</div>
 
 <div id="app">
   <div id="bar">
@@ -37,8 +43,12 @@
     <div id="left">
       <textarea id="codigo" spellcheck="false" aria-label="Código"></textarea>
       <div id="caja-entrada">
-        <label class="sec-title" for="entrada">Entrada</label>
-        <textarea id="entrada" spellcheck="false" placeholder="Pega aquí el ejemplo del enunciado"></textarea>
+        <div id="casos"><span class="sec-title">Casos</span><div id="pestanas" role="tablist" aria-label="Casos de prueba"></div>
+          <button type="button" id="caso-mas" title="Añadir otro caso" aria-label="Añadir otro caso">+</button><button type="button" id="caso-menos" hidden>Quitar este</button></div>
+        <div id="cajas">
+          <label><span class="sec-title">Entrada</span><textarea id="entrada" spellcheck="false" placeholder="Pega aquí el ejemplo del enunciado"></textarea></label>
+          <label><span class="sec-title">Salida esperada <span id="veredicto" role="status"></span></span><textarea id="esperada" spellcheck="false" placeholder="Si la pones, se comprueba"></textarea></label>
+        </div>
       </div>
       <div id="meta-wrap">
         <div class="sec-title">Variables</div>
@@ -100,6 +110,7 @@
 <script src="/web/vendor/codemirror/matchbrackets.js"></script>
 <script src="/web/vendor/codemirror/comment.js"></script>
 {{VISOR}}
+<script src="/web/casos.js"></script>
 <script src="/web/editor.js"></script>
 </body>
 </html>

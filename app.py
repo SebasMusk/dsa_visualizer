@@ -17,14 +17,15 @@ import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Sequence
 
 import contribuir
+import recibidor
 from js_renderer import WEB, archivos_js
 from traza import LENGUAJES
 
 AQUI = Path(__file__).resolve().parent
-MAX_CUERPO = 1_000_000
+MAX_CUERPO, MAX_CASOS = 1_000_000, 8
 LIMITE = {"cpp": (0.3, 3.0), "python": (1.0, 8.0)}           # segundos de ejecución: en vivo, y al pulsar Ejecutar
 MARGEN = {"cpp": 25.0, "python": 4.0}                        # lo que además puede tardar en compilar y escribir la traza
 
@@ -67,7 +68,8 @@ class Obrero:
             self.p.stdout.close()
             self.p = None
 
-    def traza(self, codigo: str, entrada: str, vivo: bool) -> Dict[str, Any]:
+    def traza(self, codigo: str, entrada: str, vivo: bool, casos: Sequence[str] = ()) -> Dict[str, Any]:
+        """La traza con `entrada` y, si hay más casos, lo que escribe el programa con cada uno."""
         limite = LIMITE[self.lenguaje][0 if vivo else 1]
         with self.cerrojo:
             fallo = self.arranca()
@@ -75,15 +77,15 @@ class Obrero:
                 self.para()
                 return {"fallo": fallo}
             try:
-                self.p.stdin.write(json.dumps({"codigo": codigo, "entrada": entrada, "limite": limite, "vivo": vivo}) + "\n")
+                self.p.stdin.write(json.dumps({"codigo": codigo, "entrada": entrada, "limite": limite, "vivo": vivo, "casos": casos}) + "\n")
                 self.p.stdin.flush()
-                r = self.lee(limite + MARGEN[self.lenguaje])
+                r = self.lee(limite * (1 + len(casos)) + MARGEN[self.lenguaje])
             except OSError:
                 r = {}
             if not r:
                 self.para()
                 return {"fallo": "El programa ha tumbado el trazador: ¿usa muchísima memoria o no termina nunca?"}
-            if ((r.get("traza") or {}).get("error") or {}).get("tipo") == "TimeoutError":
+            if any(((x or {}).get("error") or {}).get("tipo") == "TimeoutError" for x in (r.get("traza"), *r.get("casos", []))):
                 self.para()                              # en Python puede quedar un hilo que no para nunca
             return r
 
@@ -95,7 +97,8 @@ def trazar(d: Dict[str, Any]) -> Dict[str, Any]:
     len_ = d.get("lenguaje")
     if len_ not in OBREROS:
         return {"fallo": "No conozco ese lenguaje."}
-    return OBREROS[len_].traza(str(d.get("codigo", "")), str(d.get("entrada", "")), bool(d.get("vivo")))
+    casos = d.get("casos") or []
+    return OBREROS[len_].traza(str(d.get("codigo", "")), str(d.get("entrada", "")), bool(d.get("vivo")), [str(c) for c in casos[:MAX_CASOS]] if isinstance(casos, list) else [])
 
 
 def ficha(d: Dict[str, Any]) -> Dict[str, Any]:
@@ -139,7 +142,7 @@ def guardar(d: Dict[str, Any]) -> Dict[str, Any]:
 def corpus() -> Dict[str, Any]:
     return {"temas": list(contribuir.TEMAS.items()),
             "fichas": [{"archivo": f.archivo, "titulo": f.titulo, "autor": f.autor, "problema": f.problema, "tema": f.tema, "nivel": f.nivel, "lenguaje": f.lenguaje,
-                        "codigo": f.codigo, "entrada": f.entrada, "vistas": {n: v.dibujo for n, v in f.vistas.items()}} for f in sorted(contribuir.todas(), key=lambda f: f.orden)]}
+                        "codigo": f.codigo, "entrada": f.entrada, "salida": f.salida, "vistas": {n: v.dibujo for n, v in f.vistas.items()}} for f in sorted(contribuir.todas(), key=lambda f: f.orden)]}
 
 
 def _pagina(llave: str) -> str:
@@ -172,7 +175,10 @@ class Manejador(BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'")
         self.end_headers()
-        self.wfile.write(cuerpo)
+        try:
+            self.wfile.write(cuerpo)
+        except OSError:                                          # la página se ha cerrado sin esperar la respuesta
+            self.close_connection = True
 
     def json(self, d: Dict[str, Any], codigo: int = 200) -> None:
         self.responde(codigo, json.dumps(d, ensure_ascii=False, separators=(",", ":")).encode(), "application/json; charset=utf-8")
@@ -192,6 +198,8 @@ class Manejador(BaseHTTPRequestHandler):
             return self.responde(200, _pagina(self.llave).encode(), "text/html; charset=utf-8")
         if ruta == "/api/corpus":
             return self.json(corpus())
+        if ruta == "/api/problema":                              # contesta cuando llega uno, o al rato
+            return self.json(recibidor.BUZON.espera(25))
         archivo = (WEB / ruta.removeprefix("/web/")).resolve()
         if ruta.startswith("/web/") and WEB in archivo.parents and archivo.is_file():
             tipo = mimetypes.guess_type(archivo.name)[0] or "application/octet-stream"
@@ -235,6 +243,7 @@ def main() -> None:
     o = a.parse_args()
     s = servidor(o.puerto)
     url = f"http://127.0.0.1:{s.server_port}"
+    recibidor.abre()
     for ob in OBREROS.values():                               # que estén calientes cuando llegue la primera tecla
         threading.Thread(target=ob.calienta, daemon=True).start()
     print(f"Visualizador en {url}   (Ctrl+C para parar)")

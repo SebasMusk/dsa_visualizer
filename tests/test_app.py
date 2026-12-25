@@ -5,6 +5,7 @@ import threading
 import unittest
 
 import app
+import recibidor
 
 
 class Servidor(unittest.TestCase):
@@ -52,6 +53,17 @@ class Servidor(unittest.TestCase):
         self.assertEqual(self.traza("x = = 1")["no_compila"]["linea"], 1)
         self.assertIn("fallo", json.loads(self.pide("POST", "/api/trazar", {"lenguaje": "cobol"})[1]))
         self.assertEqual(self.pide("POST", "/api/trazar", [1])[0], 400)
+
+    def test_casos(self):
+        """Además de dibujar una entrada, dice qué escribe con las otras y si falla."""
+        d = {"lenguaje": "python", "codigo": "n = int(input())\nprint(12 // n)\n", "entrada": "3\n", "casos": ["4\n", "0\n"]}
+        r = json.loads(self.pide("POST", "/api/trazar", d)[1])
+        self.assertEqual((r["traza"]["salida"], [c["salida"] for c in r["casos"]]), ("4\n", ["3\n", ""]))
+        self.assertEqual((r["casos"][0]["error"], r["casos"][1]["error"]["linea"]), (None, 2))
+
+    def test_problema(self):
+        recibidor.BUZON.mete({"titulo": "Suma", "casos": []})
+        self.assertEqual(json.loads(self.pide("GET", "/api/problema")[1])["problema"]["titulo"], "Suma")
 
     def test_se_recupera(self):
         """Un programa que cuelga o tumba al obrero no deja el editor sin servicio."""

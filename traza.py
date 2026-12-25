@@ -219,3 +219,19 @@ def trazar(lenguaje: str, codigo: str, entrada: str = "", a_medias: bool = False
     for n in mascaras(codigo) & {n for p in t["pasos"] for n, v in p.get("cambia", {}).items() if isinstance(v, int)}:
         t["variables"].setdefault(n, {})["bits"] = True
     return t
+
+
+def prueba(lenguaje: str, codigo: str, entradas: Sequence[str], limite: float = 3.0) -> List[Dict[str, Any]]:
+    """Lo que escribe el programa con otras entradas, sin dibujarlo: [{"salida", "error"}, …]. Se pide después de trazar()."""
+    codigo, res = codigo.replace("\r\n", "\n"), []
+    for e in entradas:
+        if lenguaje == "cpp":
+            from cpp import motor
+            t = motor().repite(codigo, e.replace("\r\n", "\n"), limite)
+            res.append({"salida": t["salida"], "error": t["error"]})
+        else:
+            ins = CodeInstrumentor(StateTracker(), max_snapshots=2, timeout_seconds=limite)
+            ins.run(codigo, e, measure=False)
+            err = ins.error_info
+            res.append({"salida": ins.output, "error": {"tipo": err["type"], "mensaje": err["msg"], "linea": err["line"] or 0} if err else None})
+    return res

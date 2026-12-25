@@ -1,0 +1,63 @@
+/* casos.js — los casos de prueba: varias entradas, cada una con la salida que se espera, y si el programa acierta.
+ *
+ * Se ve un caso cada vez, el que se dibuja; de los demás solo interesa si salen bien. No sabe nada del servidor:
+ * editor.js le pasa lo que ha escrito el programa con cada entrada.
+ */
+const Casos = (() => {
+'use strict';
+const $ = id => document.getElementById(id), {esc, corta} = Visor.util, MAXIMO = 9;
+let lista = [{entrada: '', esperada: ''}], cual = 0, dio = [], avisa = () => {};
+
+/** null si coinciden, dato a dato; si no, el primero que falla: {da, espera}. Los decimales, con un margen de una millonésima. */
+function compara(da, espera) {
+  const a = da.trim().split(/\s+/).filter(Boolean), b = espera.trim().split(/\s+/).filter(Boolean);
+  const igual = (x, y) => x === y || x !== undefined && y !== undefined && /^-?\d*\.?\d+(e-?\d+)?$/i.test(x) && /^-?\d*\.\d+(e-?\d+)?$/i.test(y) && Math.abs(x - y) <= 1e-6 * Math.max(1, Math.abs(y));
+  for (let i = 0; i < Math.max(a.length, b.length); i++) if (!igual(a[i], b[i])) return {da: a[i], espera: b[i]};
+  return null;
+}
+/** {bien: true, false o null si no se sabe, texto} */
+function veredicto(i) {
+  const c = lista[i], r = dio[i];
+  if (!r) return {bien: null, texto: ''};
+  if (r.error) return {bien: false, texto: 'Falla en la línea ' + r.error.linea};
+  if (!c.esperada.trim()) return {bien: null, texto: ''};
+  if (!r.salida.trim()) return {bien: null, texto: 'Aún no escribe nada'};
+  const d = compara(r.salida, c.esperada), dato = x => '«' + corta(x, 24) + '»';
+  return !d ? {bien: true, texto: 'Coincide'} : {bien: false, texto: d.da === undefined ? 'Falta ' + dato(d.espera) : d.espera === undefined ? 'Sobra ' + dato(d.da) : 'Sale ' + dato(d.da) + ' y se espera ' + dato(d.espera)};
+}
+function pinta() {
+  const vs = lista.map((_, i) => veredicto(i)), v = vs[cual];
+  $('pestanas').innerHTML = lista.map((_, i) => {
+    const b = vs[i].bien, dice = b === null ? '' : b ? ': bien' : ': ' + vs[i].texto;
+    return '<button type="button" role="tab" data-i="' + i + '" aria-selected="' + (i === cual) + '" class="' + (b === null ? '' : b ? 'bien' : 'falla') + '" title="' + esc('Caso ' + (i + 1) + dice) + '">' + (i + 1) + (b === null ? '' : b ? ' ✓' : ' ✗') + '</button>';
+  }).join('');
+  $('caso-menos').hidden = lista.length < 2; $('caso-mas').hidden = lista.length >= MAXIMO;
+  $('veredicto').textContent = v.texto; $('veredicto').className = v.bien === null ? '' : v.bien ? 'bien' : 'falla';
+  return vs;
+}
+function ve(i) { cual = i; $('entrada').value = lista[i].entrada; $('esperada').value = lista[i].esperada; pinta(); }
+
+function montar(alCambiar) {
+  avisa = alCambiar;
+  $('entrada').oninput = () => { lista[cual].entrada = $('entrada').value; dio[cual] = null; pinta(); avisa(true); };
+  $('esperada').oninput = () => { lista[cual].esperada = $('esperada').value; pinta(); avisa(false); };      // no hace falta volver a ejecutar
+  $('pestanas').onclick = e => { const b = e.target.closest('button'); if (b && +b.dataset.i !== cual) { ve(+b.dataset.i); avisa(true); } };
+  $('caso-mas').onclick = () => { lista.push({entrada: '', esperada: ''}); ve(lista.length - 1); $('entrada').focus(); avisa(true); };
+  $('caso-menos').onclick = () => { lista.splice(cual, 1); dio.splice(cual, 1); ve(Math.min(cual, lista.length - 1)); avisa(true); };
+}
+/** Cambia todos los casos. Acepta lo que haya guardado en el navegador, aunque esté mal. */
+function pon(casos) {
+  const s = x => typeof x === 'string' ? x : '';
+  lista = (Array.isArray(casos) ? casos : []).slice(0, MAXIMO).map(c => ({entrada: s(c && c.entrada), esperada: s(c && c.esperada)}));
+  if (!lista.length) lista = [{entrada: '', esperada: ''}];
+  dio = []; ve(0);
+}
+/** Lo que ha escrito el programa: con el caso que se ve y con los demás, en orden. Devuelve cuántos bien y cuántos mal. */
+function recibe(suya, otras) {
+  let k = 0;
+  dio = lista.map((_, i) => i === cual ? suya : (otras || [])[k++] || null);
+  const vs = pinta();
+  return {bien: vs.filter(v => v.bien === true).length, mal: vs.filter(v => v.bien === false).length};
+}
+return {montar, pon, recibe, compara, todos: () => lista, entrada: () => lista[cual].entrada, otras: () => lista.filter((_, i) => i !== cual).map(c => c.entrada)};
+})();

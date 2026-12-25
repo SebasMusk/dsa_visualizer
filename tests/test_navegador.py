@@ -12,6 +12,7 @@ from pathlib import Path
 
 import app
 import galeria
+import recibidor
 from cpp import falta
 
 try:
@@ -101,6 +102,54 @@ class Navegador(unittest.TestCase):
         self.espera(p, "#f-archivo", "ordenar-tres-numeros-sebasmusk.py")
         self.assertIn("a: barras", p.text_content("#f-texto"))
         self.assertIn("github.com", p.get_attribute("#f-enlace", "href"))
+        self.assertEqual(self.errores, [])
+
+    def test_casos(self):
+        """Varios casos con su salida esperada, un problema que llega de la extensión y volver a lo de antes."""
+        self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])
+        p = self.pagina(self.sirve(app.servidor(18820)))
+        p.click("#l-python")
+        self.escribe(p, "print(sorted(map(int, input().split()))[-1])\n")
+        p.fill("#entrada", "3 9 2")
+        p.fill("#esperada", "9")
+        self.espera(p, "#veredicto", "Coincide")
+        p.click("#caso-mas")
+        p.fill("#entrada", "4 1")
+        p.fill("#esperada", "5")
+        self.espera(p, "#veredicto", "Sale «4» y se espera «5»")
+        self.espera(p, "#pestanas", "1 ✓2 ✗")
+        self.espera(p, "#estado", "1 de 2 casos bien")
+
+        recibidor.BUZON.mete({"titulo": "Doble", "juez": "CSES", "url": "https://cses.fi/x", "casos": [{"entrada": "4\n", "esperada": "8\n"}]})
+        p.wait_for_selector("#llega:not([hidden])")
+        p.click("#llega-nuevo")
+        self.escribe(p, "print(2 * int(input()))\n")
+        self.espera(p, "#veredicto", "Coincide")
+        self.assertEqual(p.input_value("#f-titulo"), "Doble")
+
+        p.click("#b-ejemplos")                               # abrir un ejercicio no pierde lo que se estaba escribiendo
+        p.click("#lista button")
+        p.wait_for_selector("#b-mio:not([hidden])")
+        p.click("#b-mio")
+        self.espera(p, "#veredicto", "Coincide")
+        self.assertIn("2 * int(input())", p.evaluate("document.querySelector('.CodeMirror').CodeMirror.getValue()"))
+        self.assertEqual(self.errores, [])
+
+    def test_recuerda_los_dibujos(self):
+        """Un dibujo cambiado a mano vale también para la próxima vez que esa variable se use igual."""
+        self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])
+        p = self.pagina(self.sirve(app.servidor(18840)))
+        p.click("#l-python")
+        codigo = "h = [3, 1, 2]\nfor i in range(3):\n    h[i] += 1\n"
+        self.escribe(p, codigo)
+        p.wait_for_selector("[data-panel='h'] .vcomo")
+        p.select_option("[data-panel='h'] .vcomo", "barras")
+        self.escribe(p, "x = 1\n")
+        p.wait_for_selector("[data-panel='h']", state="detached")
+        p.reload()
+        self.escribe(p, "# otro programa\n" + codigo)
+        p.wait_for_selector("[data-panel='h'] .vcomo")
+        self.assertEqual(p.input_value("[data-panel='h'] .vcomo"), "barras")
         self.assertEqual(self.errores, [])
 
     def test_galeria(self):

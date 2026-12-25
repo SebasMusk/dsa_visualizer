@@ -5,6 +5,8 @@ obrero: el editor lo cambia por otro. Habla por líneas: un trabajo en JSON por 
 su resultado en JSON por la salida.
 
     {"codigo": …, "entrada": …, "limite": 0.3, "vivo": true}  →  {"traza": {…}} | {"no_compila": {…}} | {"fallo": "…"}
+
+Con "casos": ["…", …], otras entradas, la respuesta lleva también "casos": [{"salida": …, "error": …}, …].
 """
 from __future__ import annotations
 
@@ -23,7 +25,7 @@ def main(lenguaje: str) -> None:
     except (ImportError, ValueError, OSError):               # macOS no lo admite: queda el límite de tiempo
         pass
     from contribuir import CORPUS, consejero
-    from traza import NoCompila, trazar
+    from traza import NoCompila, prueba, trazar
 
     def version() -> float:
         return max((p.stat().st_mtime for p in [CORPUS, *CORPUS.glob("*")] if p.exists()), default=0.0)
@@ -48,7 +50,11 @@ def main(lenguaje: str) -> None:
         try:
             if version() != visto:                           # alguien ha contribuido: se vuelve a aprender
                 visto, consejos = version(), consejero()
-            di({"traza": trazar(lenguaje, t["codigo"], t.get("entrada", ""), limite=t.get("limite", 3.0), a_medias=bool(t.get("vivo")), consejero=consejos)})
+            limite, casos = t.get("limite", 3.0), t.get("casos") or []
+            r: dict = {"traza": trazar(lenguaje, t["codigo"], t.get("entrada", ""), limite=limite, a_medias=bool(t.get("vivo")), consejero=consejos)}
+            if casos:
+                r["casos"] = prueba(lenguaje, t["codigo"], casos, limite)
+            di(r)
         except NoCompila as e:
             di({"no_compila": {"linea": e.linea, "mensaje": e.mensaje, "original": e.original}})
         except Exception:

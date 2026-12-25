@@ -228,9 +228,16 @@ class Motor:
                 exe = self.compilar(instrumentado)
             except ErrorDeCompilacion:                    # el análisis no vio ningún error: será cosa de las sondas
                 exe = self.compilar(self.inst.instrumentar(codigo_c, retornos=False))
+            self.ultimo = exe
             crudos, salida, stderr, rc = self.ejecutar(exe, entrada, max_pasos, limite)
             ms = (time.perf_counter() - t0) * 1000
         return a_traza(codigo, entrada, crudos, salida, stderr, rc, ms), usos
+
+    def repite(self, codigo: str, entrada: str, limite: float = 3.0) -> Dict[str, Any]:
+        """El último programa trazado, con otra entrada y sin dibujar nada: solo interesa qué escribe y si falla."""
+        with self.cerrojo:
+            crudos, salida, stderr, rc = self.ejecutar(self.ultimo, entrada, 0, limite)
+        return a_traza(codigo, entrada, crudos, salida, stderr, rc, 0)
 
 
 def a_traza(codigo: str, entrada: str, crudos: List[Dict[str, Any]], salida: str, stderr: str, rc: int, ms: float) -> Dict[str, Any]:
