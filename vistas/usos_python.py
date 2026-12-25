@@ -94,6 +94,8 @@ class _Lector(ast.NodeVisitor):
             a = self.acceso(destino)
             if a:
                 self.anota("asigna", acceso=a, destino=texto(destino), **k)
+        elif isinstance(destino, ast.Attribute) and self.acceso(destino.value):
+            self.anota("campo", acceso=self.acceso(destino.value), destino=texto(destino), **k)
 
     def visit_ClassDef(self, n: ast.ClassDef) -> None:
         antes, self.clase = self.clase, n.name
@@ -194,7 +196,7 @@ class _Lector(ast.NodeVisitor):
         nom = f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else ""
         params, linea = self.params.get(nom, ([], 0))
         for p, v in zip(params, n.args):
-            self.anota("llama", nombre=p, op="=", texto=texto(v), dentro=self.dentro(v), linea=linea, desde=n.lineno)
+            self.anota("llama", nombre=p, op="=", texto=texto(v), dentro=self.dentro(v), linea=linea, desde=n.lineno, funcion=self.funcion)
         self.generic_visit(n)
 
 

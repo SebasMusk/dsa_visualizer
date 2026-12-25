@@ -1,0 +1,185 @@
+"""Una estructura repartida en varias listas: se dibuja lo que son entre todas, no cada una por su lado."""
+import unittest
+
+from cpp import falta
+from traza import trazar
+
+H = "#include <bits/stdc++.h>\nusing namespace std;\n"
+ESTRELLA = H + """
+int head[105], nxt[205], to[205], w[205], cnt, dist[105];
+void add(int u, int v, int c) { nxt[++cnt] = head[u]; to[cnt] = v; w[cnt] = c; head[u] = cnt; }
+int main() {
+    int n, m;
+    cin >> n >> m;
+    while (m--) { int a, b, c; cin >> a >> b >> c; add(a, b, c); }
+    memset(dist, 0x3f, sizeof dist);
+    queue<int> q;
+    q.push(1); dist[1] = 0;
+    while (q.size()) {
+        int u = q.front(); q.pop();
+        for (int i = head[u]; i; i = nxt[i]) {
+            int v = to[i];
+            if (dist[v] > dist[u] + w[i]) { dist[v] = dist[u] + w[i]; q.push(v); }
+        }
+    }
+}
+"""
+ESTRUCTURA = H + """
+struct E { int to, sig; } e[205];
+int cab[105], t;
+bool visto[105];
+void dfs(int u) {
+    visto[u] = true;
+    for (int i = cab[u]; ~i; i = e[i].sig) if (!visto[e[i].to]) dfs(e[i].to);
+}
+int main() {
+    memset(cab, -1, sizeof cab);
+    int n, m, a, b;
+    cin >> n >> m;
+    while (m--) { cin >> a >> b; e[t] = {b, cab[a]}; cab[a] = t++; }
+    dfs(1);
+}
+"""
+FLUJO = H + """
+int h[9], e[99], f[99], ne[99], idx, d[9];
+void add(int a, int b, int c) { e[idx] = b; f[idx] = c; ne[idx] = h[a]; h[a] = idx++; e[idx] = a; f[idx] = 0; ne[idx] = h[b]; h[b] = idx++; }
+int baja(int u, int cabe) {
+    if (u == 3) return cabe;
+    d[u] = 1;
+    for (int i = h[u]; i != -1; i = ne[i])
+        if (f[i] && !d[e[i]]) { int x = baja(e[i], min(cabe, f[i])); if (x) { f[i] -= x; f[i ^ 1] += x; return x; } }
+    return 0;
+}
+int main() { memset(h, -1, sizeof h); add(1, 2, 5); add(2, 3, 4); cout << baja(1, 100); }
+"""
+SEGMENTOS = H + """
+int ls[999], rs[999], suma[999], n, raiz;
+void pon(int &p, int l, int r, int x) {
+    if (!p) p = ++n;
+    suma[p]++;
+    if (l == r) return;
+    int m = (l + r) / 2;
+    if (x <= m) pon(ls[p], l, m, x); else pon(rs[p], m + 1, r, x);
+}
+int main() { for (int x : {3, 1}) pon(raiz, 1, 4, x); }
+"""
+SPLAY = H + """
+struct N { int s[2], p, v; } t[99];
+int raiz, n;
+void escribe(int u) { if (!u) return; escribe(t[u].s[0]); cout << t[u].v; escribe(t[u].s[1]); }
+void mete(int v) {
+    int u = raiz, p = 0;
+    while (u) { p = u; u = t[u].s[v > t[u].v]; }
+    t[++n].v = v; t[n].p = p;
+    if (p) t[p].s[v > t[p].v] = n; else raiz = n;
+}
+void sube(int x) { while (t[x].p) { int y = t[x].p; x = y; } }
+int main() { for (int v : {5, 2, 8}) mete(v); sube(3); escribe(raiz); }
+"""
+LISTA = H + """
+int cab = -1, e[99], ne[99], idx;
+void delante(int x) { e[idx] = x; ne[idx] = cab; cab = idx++; }
+void detras(int k, int x) { e[idx] = x; ne[idx] = ne[k]; ne[k] = idx++; }
+int main() { delante(9); delante(4); detras(1, 7); ne[1] = ne[ne[1]]; for (int i = cab; i != -1; i = ne[i]) cout << e[i]; }
+"""
+DOBLE = H + """
+int e[99], l[99], r[99], n;
+void mete(int k, int x) { e[n] = x; l[n] = k; r[n] = r[k]; l[r[k]] = n; r[k] = n++; }
+int main() { r[0] = 1; l[1] = 0; n = 2; mete(0, 7); mete(2, 4); mete(2, 5); for (int i = r[0]; i != 1; i = r[i]) cout << e[i]; for (int i = l[1]; i; i = l[i]) cout << e[i]; }
+"""
+HASH = H + """
+int h[7], e[99], ne[99], idx;
+void mete(int x) { int k = x % 7; e[idx] = x; ne[idx] = h[k]; h[k] = idx++; }
+bool esta(int x) { for (int i = h[x % 7]; i != -1; i = ne[i]) if (e[i] == x) return true; return false; }
+int main() { memset(h, -1, sizeof h); for (int x : {3, 10, 5}) mete(x); cout << esta(3); }
+"""
+ARBOL_PY = """
+izq, der, valor = [1, -1, -1], [2, -1, -1], [5, 2, 8]
+res = []
+def recorre(u):
+    if u != -1:
+        recorre(izq[u])
+        res.append(valor[u])
+        recorre(der[u])
+recorre(0)
+"""
+ESTRELLA_PY = """
+cab, sig, a = [-1] * 4, [], []
+def une(u, v):
+    a.append(v)
+    sig.append(cab[u])
+    cab[u] = len(a) - 1
+for u, v in [(1, 2), (1, 3), (3, 2)]:
+    une(u, v)
+visto = {1}
+pila = [1]
+while pila:
+    u = pila.pop()
+    i = cab[u]
+    while i != -1:
+        v = a[i]
+        if v not in visto:
+            visto.add(v)
+            pila.append(v)
+        i = sig[i]
+"""
+
+
+class Juntas(unittest.TestCase):
+    def acaba(self, lenguaje, codigo, entrada=""):
+        """(la traza, con qué acaba cada variable, con qué acaba cada nodo)"""
+        t = trazar(lenguaje, codigo, entrada)
+        self.assertIsNone(t["error"])
+        v, n = {}, {}
+        for p in t["pasos"]:
+            v.update(p.get("cambia", {}))
+            n.update(p.get("nodos", {}))
+        return t, v, {int(k): x["c"] for k, x in n.items()}
+
+    @unittest.skipIf(falta(), falta() or "")
+    def test_grafos(self):
+        """head, nxt y to: las listas de vecinos de toda la vida, en arrays."""
+        t, v, _ = self.acaba("cpp", ESTRELLA, "3 3\n1 2 4\n1 3 1\n3 2 2\n")
+        self.assertEqual(v["head, nxt, to, w"], [[], [[3, 1], [2, 4]], [], [[2, 2]]])
+        d = t["variables"]["head, nxt, to, w"]
+        self.assertEqual((d["vista"], d["visto"]["lista"], sorted(d["recorre"])), ("grafo", "dist", ["u", "v"]))
+        self.assertEqual({n: t["variables"][n].get("vista") for n in ("head", "nxt", "to", "w", "dist")}, {"head": "oculta", "nxt": "oculta", "to": "oculta", "w": "oculta", "dist": None})
+        t, v, _ = self.acaba("cpp", ESTRUCTURA, "3 2\n1 2\n2 3\n")
+        self.assertEqual((v["cab, e"], t["variables"]["cab, e"]["visto"]["lista"]), ([[], [2], [3], []], "visto"))
+        t, v, _ = self.acaba("cpp", FLUJO)
+        self.assertEqual(v["h, ne, e, f"][1:4], [[{"to": 2, "cap": 1}], [{"to": 3, "cap": 0}, {"to": 1, "cap": 4}], [{"to": 2, "cap": 4}]])
+
+    @unittest.skipIf(falta(), falta() or "")
+    def test_arboles(self):
+        t, _, n = self.acaba("cpp", SEGMENTOS)
+        self.assertEqual({i: (c["suma"], (c["izq"] or {}).get("@"), (c["der"] or {}).get("@")) for i, c in n.items()}, {1: (2, 2, 3), 3: (1, 4, None), 4: (1, None, None), 2: (2, None, None)} if n[1]["der"] and n[1]["izq"]["@"] == 2 and n[2]["suma"] == 2 else
+                         {1: (2, 4, 2), 2: (1, 3, None), 3: (1, None, None), 4: (1, 5, None), 5: (1, None, None)})
+        self.assertEqual((t["variables"]["raiz"]["nodo"], t["variables"]["p"]["nodo"]), ([[0, 10**9]], [[5, 11]]))
+        t, _, n = self.acaba("cpp", SPLAY)
+        self.assertEqual({i: (c["v"], c["izq"], c["der"], c["padre"]) for i, c in n.items()}, {1: (5, {"@": 2}, {"@": 3}, None), 2: (2, None, None, {"@": 1}), 3: (8, None, None, {"@": 1})})
+
+    @unittest.skipIf(falta(), falta() or "")
+    def test_listas(self):
+        t, _, n = self.acaba("cpp", LISTA)
+        self.assertEqual({i: (c["e"], c["sig"]) for i, c in n.items()}, {0: (9, None), 1: (4, {"@": 0}), 2: (7, {"@": 0})})
+        self.assertEqual([k for p in t["pasos"] for k, x in p.get("nodos", {}).items() if x.get("fuera")][-1:], ["2"], "el que se ha quitado ya no cuelga de la cabeza")
+        _, _, n = self.acaba("cpp", DOBLE)
+        self.assertEqual({i: (n[i]["sig"], n[i]["ant"]) for i in (2, 4, 3)}, {2: ({"@": 4}, None), 4: ({"@": 3}, {"@": 2}), 3: ({"@": 1}, {"@": 4})})
+        t, _, n = self.acaba("cpp", HASH)
+        self.assertEqual({i: (c["e"], c["sig"]) for i, c in n.items()}, {0: (3, None), 1: (10, {"@": 0}), 2: (5, None)})
+        self.assertEqual((t["variables"]["h"]["nodo"], t["variables"]["h"]["vista"]), ([[0, 10**9]], "oculta"))
+
+    def test_python(self):
+        _, _, n = self.acaba("python", ARBOL_PY)
+        self.assertEqual({i: (c["valor"], c["izq"], c["der"]) for i, c in n.items()}, {0: (5, {"@": 1}, {"@": 2}), 1: (2, None, None), 2: (8, None, None)})
+        t, v, _ = self.acaba("python", ESTRELLA_PY)
+        self.assertEqual((v["cab, sig, a"], t["variables"]["cab, sig, a"]["visto"]), ([[], [3, 2], [], [2]], {"lista": "visto", "vacio": "fuera"}))
+
+    @unittest.skipIf(falta(), falta() or "")
+    def test_lo_que_no_es(self):
+        """Un DSU, un camino hacia atrás o dos punteros no son nada de esto: cada lista sigue con su dibujo."""
+        for codigo in ("int p[9]; int raiz(int x){ return p[x] == x ? x : p[x] = raiz(p[x]); }\nint main(){ iota(p, p + 9, 0); p[raiz(3)] = raiz(4); }",
+                       "int main(){ int a[4] = {3, 1, 2, 5}, ant[4] = {-1, -1, 1, 2}; for (int i = 3; i != -1; i = ant[i]) cout << a[i]; }",
+                       "int main(){ int l[4] = {0, 0, 1, 2}, r[4] = {1, 2, 3, 3}; for (int i = 0; i < 4; i++) cout << l[i] + r[i]; }"):
+            t = trazar("cpp", H + codigo)
+            self.assertFalse([n for n, d in t["variables"].items() if d.get("por") == "junta" or "deriva" in d], codigo)

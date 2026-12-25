@@ -411,6 +411,7 @@ def _rellena_colas(pasos: List[Dict[str, Any]], info: Dict[str, Dict[str, Any]])
                     for f in v:
                         f += [f[-1]] * (ancho[n] - len(f))
                         del f[ancho[n]:]
+                info[n]["cola"] = v[-1]                    # lo que hay en lo que se quita, por si a alguien le hace falta (vistas/juntas.py)
                 v += [copy.copy(v[-1]) for _ in range(min(largo[n], info[n]["n"]) - len(v))]
                 del v[largo[n]:]
 

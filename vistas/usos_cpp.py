@@ -92,9 +92,11 @@ class _Lector:
         if d.kind == K.DECL_REF_EXPR:
             self.sucesos.append(Suceso("asigna", nombre=d.spelling, **k))
         else:
-            a = self.acceso(d)
+            a, de = self.acceso(d), list(d.get_children())
             if a:
                 self.sucesos.append(Suceso("asigna", acceso=a, destino=self.texto(d), **k))
+            elif d.kind == K.MEMBER_REF_EXPR and de and self.acceso(de[0]):
+                self.sucesos.append(Suceso("campo", acceso=self.acceso(de[0]), destino=self.texto(d), **k))
 
     def mira(self, c) -> None:
         k, linea = c.kind, c.extent.start.line
@@ -174,7 +176,7 @@ class _Lector:
             params = [p.spelling for p in d.get_children() if p.kind == K.PARM_DECL]
             for p, v in zip(params, args):
                 if p:
-                    self.sucesos.append(Suceso("llama", nombre=p, op="=", texto=self.texto(v), dentro=self.dentro(v), linea=d.extent.start.line, desde=c.extent.start.line))
+                    self.sucesos.append(Suceso("llama", nombre=p, op="=", texto=self.texto(v), dentro=self.dentro(v), linea=d.extent.start.line, desde=c.extent.start.line, funcion=self.funcion))
 
 
 def usos(inst) -> Dict[str, Uso]:

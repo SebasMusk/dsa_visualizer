@@ -37,6 +37,8 @@ button,select,input,textarea{font:inherit;color:inherit}
 .badges{display:flex;flex-wrap:wrap;gap:4px}
 .badge{background:#1e1e1e;border:1px solid #333;border-radius:4px;padding:2px 7px;max-width:100%;overflow-wrap:anywhere}
 .badge.bchg{border-color:#e6db74}
+.badge.boculta{cursor:pointer;border-style:dashed}
+.badge.boculta:hover{border-color:#00ff88}
 .bk{color:var(--rosa)}.beq,.bprev{color:var(--gris)}.bv{color:#e6db74}.bprev{font-size:12px}
 .mr{color:var(--gris);margin-top:3px}.mk{color:var(--naranja)}
 

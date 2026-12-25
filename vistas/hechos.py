@@ -23,6 +23,7 @@ aquí se miran esos sucesos y se apuntan hechos de cada estructura, da igual có
     leida           además, X viene de la entrada y el programa no tiene grafos: X es el árbol
     pila_a_mano     X[n++] = x  y  X[--n]       cola_a_mano    X[fin++] = x  y  X[ini++], con ini < fin
     identidad       X[i] = i                    cuenta         X[i] += …
+    estrella        for (i = X[u]; i; i = sig[i]) y a[i] es un vértice: las listas de vecinos, en arrays
     seguidos        X[i] y X[i+1] a la vez      da_la_vuelta   X[(i+1) % n]
     intercambia     swap(X[i], X[j])            ordena_a_mano  además, compara X[i] con X[j]
 
@@ -65,7 +66,7 @@ class Acceso:
 
 @dataclass
 class Suceso:
-    """Algo que hace el código. `que` es uno de: accede, asigna, compara, recorre, metodo, llama."""
+    """Algo que hace el código. `que` es uno de: accede, asigna, campo (X[i].sig = …), compara, recorre, metodo, llama."""
     que: str
     acceso: Optional[Acceso] = None              # sobre qué estructura
     nombre: str = ""                             # variable que recibe el valor, o método
@@ -76,6 +77,7 @@ class Suceso:
     nombres: List[str] = field(default_factory=list)       # en un recorrido, todos los que reciben algo: for (auto [a, b, w] : X)
     destino: str = ""                            # en una asignación, el lado izquierdo entero: X[v].next[c]
     desde: int = 0                               # en una llamada, la línea que llama
+    funcion: Rango = (0, 10**9)                  # y la función desde la que se llama
     hasta: int = 0                               # en un «for x in X», la última línea del bucle, si va elemento a elemento y en orden
     orden: Tuple[str, int] = ("0", 1)            # y en qué posición empieza (negativa, desde el final) y cuánto avanza: ("1", 1) en X[1:]
 
@@ -688,7 +690,8 @@ def _aristas(p: _Programa) -> None:
     for s in p.sucesos:
         if s.que == "llama":
             llamadas[s.linea, s.nombre].append((s.texto, (s.desde, s.desde)))
-    for clave in list(p.sobre):
+    bajan = {q[0] for ss in _saltos(p).values() for _, q, que, _ in ss if que == "llama"}      # recorre(t[u].izq), recorre(t[u].der): es un árbol
+    for clave in [k for k in p.sobre if k not in bajan]:
         for bucle, camino in _elementos(p, clave):
             papeles = [[a.indices[0] for a in w if a.indices and _pisan([a.bucle], [bucle])] for k, w in p.accesos.items() if k != clave] + \
                 [[t for t, r in ts if _pisan([r], [bucle])] for ts in llamadas.values()]
@@ -774,12 +777,187 @@ def _matrices(p: _Programa) -> None:
                 p.apunta(clave, "matriz", f"[{i}][{j}]")
 
 
+# ── Una estructura repartida en varias listas ─────────────────────────────────
+_PIEZA = re.compile(r"\(?(?:[\w.]+\.)?(\w+)\[([A-Za-z_]\w*)\]((?:\[\w+\]|\.\w+)*)\)?")
+Pieza = Tuple[str, str]                                                    # (estructura, cómo se sigue): ("ls", ""), ("ch", "[0]"), ("arista", ".sig")
+
+
+def _pieza(t: str, dentro: Iterable[Acceso]) -> Optional[Tuple[str, str, str, Acceso]]:
+    """'arista[i].sig' → ('arista', 'i', '.sig', su acceso)"""
+    m = _PIEZA.fullmatch(t)
+    a = m and next((a for a in dentro if a.clave.split(".")[-1] == m.group(1) and a.indices[:1] == [m.group(2)]), None)
+    return (a.clave, m.group(2), m.group(3), a) if a else None
+
+
+def _ruta(resto: str) -> List[Any]:
+    """'.s[0]' → ['s', 0]"""
+    return [a if a else int(b) if b.isdigit() else b for a, b in re.findall(r"\.(\w+)|\[(\w+)\]", resto)]
+
+
+Sitio = Tuple[Rango, str]                                                  # en esa función, esa variable: (3, 16), "p"
+
+
+def _piezas_de(p: _Programa, sitios: Set[Sitio], bucle: Optional[Rango] = None) -> List[Pieza]:
+    """Todo lo que se mira en la posición que dicen esas variables: ("val", ""), ("arista", ".peso")…"""
+    res: Dict[Pieza, None] = {}
+    for clave, accesos in p.accesos.items():
+        for a in accesos:
+            if not a.indices or (a.funcion, a.indices[0]) not in sitios or bucle and a.bucle != bucle:
+                continue
+            resto, desde, hasta = "".join(f"[{i}]" for i in a.indices[1:]), *(bucle or a.funcion)
+            de_struct = rf"(?<!\w){re.escape(clave.split('.')[-1])}\[{re.escape(a.indices[0])}\]\.(\w+)(?![\w(])"
+            campos = [] if resto else [m.group(1) for li in p.lineas[desde - 1:hasta] for m in re.finditer(de_struct, li)]
+            res.update({(clave, r): None for r in [f".{c}" for c in campos] or [resto]})
+    return list(res)
+
+
+_IZQUIERDA, _DERECHA = re.compile(r"l|i(?!d)", re.I), re.compile(r"r|d", re.I)
+
+
+def _saltos(p: _Programa) -> Dict[Rango, List[Tuple[str, Pieza, str, Acceso]]]:
+    """Cada u = izq[u], o recorre(izq[u]) dentro de recorre: función → (variable, pieza, asigna o llama, el acceso)."""
+    res: Dict[Rango, List[Tuple[str, Pieza, str, Acceso]]] = defaultdict(list)
+    for s in p.sucesos:
+        q = _pieza(s.texto, s.dentro) if s.que in ("asigna", "llama") and s.op == "=" and s.nombre else None
+        if q and (q[1] == s.nombre if s.que == "asigna" else s.linea == q[3].funcion[0]):
+            res[q[3].funcion].append((q[1], (q[0], q[2]), s.que, q[3]))
+    return res
+
+
+def _repartidas(p: _Programa) -> None:
+    """Un árbol en dos listas (izq[u] y der[u], o hijo[u][0] y hijo[u][1]); el grafo de head, nxt y to; una lista enlazada en ne."""
+    saltos: Dict[Rango, List[Tuple[str, Pieza, str, Acceso]]] = defaultdict(list)
+    todos = _saltos(p)
+    for f, ss in todos.items():
+        for v, q, que, a in ss:
+            suyos = p.usos[q[0]].hechos
+            # Un trie también baja por hijo[u][c], pero no va por los dos lados: el 0 y el 1
+            los_dos = {x[1][-3:] for tt in todos.values() for _, x, _, _ in tt if x[0] == q[0]} >= {"[0]", "[1]"} and any(s.que == "compara" and s.acceso.clave == q[0] or s.que == "campo" and s.acceso.clave == q[0] for s in p.sucesos)
+            if not suyos.keys() & {"busca_raiz", "salto_binario"} and ("crea_nodo" not in suyos or los_dos):
+                saltos[f].append((v, q, que, a))
+    _arbol_repartido(p, saltos)
+    _lista_repartida(p, saltos)
+
+
+def _arbol_repartido(p: _Programa, saltos: Dict[Rango, List[Tuple[str, Pieza, str, Acceso]]]) -> None:
+    for f, ss in list(saltos.items()):
+        piezas = list(dict.fromkeys(q for _, q, _, _ in ss))
+        if len(piezas) == 1:                                               # montículo izquierdista: solo baja por un lado, pero cambia un hijo por otro
+            for s in p.sucesos:
+                q = _pieza(s.texto, [a for k, w in p.accesos.items() if k.split(".")[-1] == s.texto.split("[")[0].split(".")[-1] for a in w if a.funcion == f]) if s.que == "metodo" and s.nombre == "swap" and s.acceso.funcion == f else None
+                cambia = [(s.acceso.clave, "".join(f"[{i}]" for i in s.acceso.indices[1:])), (q[0], q[2])] if q and q[1] == s.acceso.indices[0] else []
+                if piezas[0] in cambia and cambia[0] != cambia[1]:
+                    piezas = cambia
+                    ss = saltos[f] = ss + [(q[1], x, "asigna", q[3]) for x in cambia]
+                    break
+        suelta = next((q for q in piezas if re.fullmatch(r"(\.\w+)?\[[A-Za-z_]\w*\]", q[1])), None)      # u = hijo[u][c]
+        if suelta:
+            hijos = [(suelta[0], suelta[1][:suelta[1].index("[")] + f"[{k}]") for k in (0, 1)]
+        elif len(piezas) == 2 and (piezas[0][0] == piezas[1][0] or any({q for w, q, _, _ in ss if w == v} == set(piezas) for v, _, _, _ in ss)):
+            hijos = piezas
+        else:
+            continue
+        if any(not r and "dos_indices" in p.usos[k].hechos or re.search(r"\[[A-Za-z_]", r) for k, r in hijos):
+            continue
+        nombre = [r.strip(".") or k.split(".")[-1] for k, r in hijos]
+        if not suelta and (_DERECHA.match(nombre[0]) and _IZQUIERDA.match(nombre[1]) or hijos[0][1].endswith("[1]")):
+            hijos.reverse()
+        # Las variables que dicen un nodo: las que bajan por él, y las que lo reciben en las funciones a las que se les pasa
+        sitios = {(f, v) for f, tt in saltos.items() for v, q, _, _ in tt if q in hijos or q == suelta}
+        sitios |= {(a.funcion, a.indices[0]) for k in {k for k, _ in hijos} for a in p.accesos[k] if a.indices and NOMBRE.fullmatch(a.indices[0])}
+        empieza = {a.funcion[0]: a.funcion for w in p.accesos.values() for a in w}
+        for _ in range(3):
+            for s in p.sucesos:
+                if s.que == "llama" and s.linea in empieza and any(s.texto == v and f[0] <= s.desde <= f[1] for f, v in list(sitios)):
+                    sitios.add((empieza[s.linea], s.nombre))
+                elif s.que == "asigna" and s.nombre and s.op == "=" and NOMBRE.fullmatch(s.texto):      # p = u
+                    sitios |= {(f, x) for f, v in sitios if v in (s.nombre, s.texto) and f[0] <= s.linea <= f[1] for x in (s.nombre, s.texto)}
+        vuelve = _de_vuelta(p, sitios, [q for q in _piezas_de(p, sitios) if q not in hijos and q != suelta])
+        de_hijos = {(k, "." + str(_ruta(r)[0])) for k, r in hijos if r and isinstance(_ruta(r)[0], str)}      # el s de tr[u].s[0]
+        valen = [q for q in _piezas_de(p, sitios) if q not in hijos and q != suelta and q not in de_hijos and (q[0] not in {k for k, _ in hijos} or q[1][:1] == ".") and "[" not in q[1]]
+        miradas = {s.acceso.clave for s in p.sucesos if s.que == "compara" and (s.acceso.funcion, s.acceso.indices[0]) in sitios}
+        senalan: Dict[str, Set[Rango]] = defaultdict(set)
+        recibidas = {s.nombre for s in p.sucesos if s.que == "llama"}
+        for f, v in sitios:                                                # la raíz, que usan varias funciones y no recibe ninguna, es una global
+            senalan[v].add(f if v in recibidas or len({g for g, w in sitios if w == v}) < 2 else (0, 10**9))
+        for s in p.sucesos:                                                # inserta(raiz, …), desde fuera
+            m = re.fullmatch(r"([A-Za-z_][\w.]*)(\[[^\[\]]*\])?", s.texto) if s.que == "llama" and s.linea in empieza and (empieza[s.linea], s.nombre) in sitios else None
+            if m and m.group(1) not in {k.split(".")[-1] for k, _ in hijos} and not any(f[0] <= s.desde <= f[1] for f, _ in sitios):
+                senalan[m.group(1)].add(s.funcion if m.group(1) in {v for _, v in sitios} else (0, 10**9))
+        p.usos[hijos[0][0]].datos.setdefault("junta", {
+            "que": "arbol", "hijos": [[k, _ruta(r)] for k, r in hijos], "valores": [[k, _ruta(r)] for k, r in sorted(valen, key=lambda q: q[0] not in miradas) if (k, r) not in vuelve],
+            "vuelve": [[k, _ruta(r)] for k, r in vuelve],
+            "nombres": {n: [list(r) for r in sorted(rs)] for n, rs in sorted(senalan.items())}})
+        return
+
+
+def _de_vuelta(p: _Programa, sitios: Set[Sitio], piezas: List[Pieza]) -> List[Pieza]:
+    """Las que también llevan a otro nodo, pero hacia atrás: padre[u], ant[i]. Lo que hay en ellas se usa como una posición más."""
+    res = []
+    for q in piezas:
+        texto = {f"{q[0].split('.')[-1]}[{v}]{q[1]}" for _, v in sitios}
+        if any(s.que == "asigna" and s.op == "=" and s.texto in texto and any(v == s.nombre and f[0] <= s.linea <= f[1] for f, v in sitios) for ss in p.asigna.values() for s in ss):
+            res.append(q)
+    return res
+
+
+def _lista_repartida(p: _Programa, saltos: Dict[Rango, List[Tuple[str, Pieza, str, Acceso]]]) -> None:
+    for f, ss in saltos.items():
+        for i, sigue, que, salta in ss:
+            if que != "asigna" or "dos_indices" in p.usos[sigue[0]].hechos or sigue[1] and not re.fullmatch(r"\.\w+", sigue[1]):
+                continue
+            empieza = [s for s in p.asigna.get(i, []) if s.que == "asigna" and s.op == "=" and f[0] <= s.linea <= f[1] and s.texto != f"{sigue[0].split('.')[-1]}[{i}]{sigue[1]}"]
+            for s in empieza:
+                m = re.fullmatch(r"(?:[\w.]+\.)?(\w+)(\[.+\])?", s.texto)
+                cabeza = next((a for a in s.dentro if m.group(2) and a.clave.split(".")[-1] == m.group(1) and len(a.indices) == 1 and s.texto.endswith(f"[{a.indices[0]}]")), None) if m else None
+                if not m or m.group(1).isdigit() or m.group(2) and (cabeza is None or cabeza.clave == sigue[0]):
+                    continue
+                corto = m.group(1)
+                engancha = rf"(?:^|[{{(,])(?:[\w.]+\.)?{re.escape(corto)}" + (r"\[" if cabeza else r"(?:$|[}),])")
+                if not any(x.que in ("asigna", "campo", "metodo") and x.acceso and x.acceso.clave == sigue[0] and re.search(engancha, x.texto) for x in p.sucesos):      # nxt[++n] = head[u]
+                    continue
+                todas = [q for q in _piezas_de(p, {(f, i)}, salta.bucle) if q != sigue and "[" not in q[1] and (q[1] or not sigue[1] or q[0] != sigue[0])]
+                texto = lambda q: f"{q[0].split('.')[-1]}[{i}]{q[1]}"      # noqa: E731
+                u = nombres(cabeza.indices[0]) if cabeza else set()
+                vuelve = [] if cabeza else _de_vuelta(p, {(g, v) for g, tt in saltos.items() for v, _, _, _ in tt}, todas)
+                destino, recibe = _destino(p, cabeza, [(q, texto(q)) for q in todas], u, f) if cabeza else (None, set())
+                datos = {"que": "grafo" if destino else "lista", "cabeza": cabeza.clave if cabeza else s.texto, "sigue": [sigue[0], _ruta(sigue[1])],
+                         "valores": [[k, _ruta(r)] for k, r in todas if (k, r) != destino and (k, r) not in vuelve], "vuelve": [[k, _ruta(r)] for k, r in vuelve]}
+                donde = p.usos[cabeza.clave if cabeza else sigue[0]]
+                if destino:
+                    datos["destino"] = [destino[0], _ruta(destino[1])]
+                    for n in u | recibe:
+                        donde.recorre.setdefault(n, set()).add(cabeza.bucle)
+                    p.apunta(cabeza.clave, "estrella", f"{i} = {s.texto}")
+                    residuo = [q for q in todas if any(re.search(r"\^1$", a.indices[0]) for a in p.accesos[q[0]] if a.indices)]      # f[i] -= x, f[i^1] += x: lo que aún cabe
+                    if residuo:
+                        datos["residuo"] = [residuo[0][0], _ruta(residuo[0][1])]
+                else:
+                    datos["nombres"] = {i: [list(f)], cabeza.clave if cabeza else s.texto: [[0, 10**9]]}
+                donde.datos.setdefault("junta", datos)
+                return
+
+
+def _destino(p: _Programa, cabeza: Acceso, piezas: List[Tuple[Pieza, str]], u: Set[str], f: Rango) -> Tuple[Optional[Pieza], Set[str]]:
+    """De lo que se mira en cada arista, qué dice a qué vértice lleva: lo que se usa como u. Y con qué nombres."""
+    entra = {n: re.sub(r"[{}()]", " ", s.texto) for s in p.sucesos if s.que == "metodo" and not s.acceso.indices and s.texto for n in [s.acceso.clave.split(".")[-1]]}
+    for q, t in piezas:
+        recibe = {n for n, ss in p.asigna.items() for s in ss if s.que == "asigna" and s.op == "=" and s.texto == t and f[0] <= s.linea <= f[1]}
+        for v in recibe | {t}:
+            llama = any(s.que == "llama" and s.texto == v and f[0] <= s.desde <= f[1] for n in u for s in p.asigna.get(n, []))
+            indexa = any(clave != q[0] and any(a.indices[:1] == [v] and a.funcion == f for a in accesos) and any(a.indices[:1] and nombres(a.indices[0]) & u for a in accesos) for clave, accesos in p.accesos.items())
+            encola = any(re.search(rf"(?<!\w){re.escape(v)}(?![\w\[.])", x) and any(re.search(rf"(?<!\w){re.escape(c)}(\.|\[|\))", s.texto) for n in u for s in p.asigna.get(n, [])) for c, x in entra.items())
+            if llama or indexa or encola:
+                return q, recibe or {t}
+    return None, set()
+
+
 def _vistos(p: _Programa) -> None:
     """En qué lista apunta el programa a qué vértices ha llegado (vis[v], dist[v] == -1, v in vistos) y, si la hay, de qué
     grupo es cada uno (comp[u] = k, color[v] = 3 - color[u]). Se llamen como se llamen."""
-    grafos = {"vecinos", "matriz", "aristas"}
+    grafos = {"vecinos", "matriz", "aristas", "estrella"}
     for clave, u in p.usos.items():
-        verts = {n for n in u.recorre if NOMBRE.fullmatch(n)} | {n for par in u.pares for n in par if "matriz" in u.hechos}
+        verts = set(u.recorre) | {n for par in u.pares for n in par if "matriz" in u.hechos}
         if not verts or not u.hechos.keys() & grafos:
             continue
         v, mejor = "(?:" + "|".join(sorted(map(re.escape, verts))) + ")", (0, 0)      # (seguridad, lo pronto que sale)
@@ -811,7 +989,7 @@ def _vistos(p: _Programa) -> None:
                 otro_color = re.fullmatch(rf"(?:[13]?-|!|not ){corto}\[\w+\]|{corto}\[\w+\]\^1|1\^{corto}\[\w+\]", k)
                 llega = [a.texto for a in p.asigna.get(k, []) if a.que == "llama"]
                 # k es un parámetro que a los vecinos se les pasa tal cual (o cambiado de color), o un contador de grupos, que no es un reloj
-                sigue = any(re.fullmatch(rf"{k}|[13]-{k}|!{k}|not {k}|{k}\^1", t) for t in llega) if NOMBRE.fullmatch(k) else False
+                sigue = any(re.fullmatch(rf"{k}|[13]-{k}|!{k}|not {k}|{k}\^1", a.texto) for a in p.asigna.get(k, []) if a.que == "llama" and a.funcion[0] == a.linea) if NOMBRE.fullmatch(k) else False
                 reloj = p.es_contador(k) and any(z.que == "asigna" and z.acceso and (k in (z.texto.strip("+"),) and (z.texto != k or z.acceso.clave != otra)) for z in p.sucesos)
                 if otro_color or NOMBRE.fullmatch(k) and k not in verts and (sigue or p.es_contador(k) and not llega and not reloj):
                     u.datos.setdefault("grupo", otra)
@@ -871,7 +1049,7 @@ def reunir(sucesos: List[Suceso], codigo: str = "") -> Dict[str, Uso]:
     """Sucesos (y el código, por si hay algo que solo se ve leyéndolo entero) → qué se sabe de cada estructura."""
     sin_fallar(_desenvuelve, sucesos, codigo)
     p = _Programa(sucesos, codigo)
-    for detector in (_indices, _seguidos, _letras, _dsu, _arbol_en_lista, _dos_dimensiones, _trie_de_structs, _otros, _ordena_a_mano, _grafos, _aristas, _intervalos, _matrices, _cubetas, _vistos, _padres, _a_mano):
+    for detector in (_indices, _seguidos, _letras, _dsu, _arbol_en_lista, _dos_dimensiones, _trie_de_structs, _otros, _ordena_a_mano, _grafos, _aristas, _intervalos, _matrices, _cubetas, _repartidas, _vistos, _padres, _a_mano):
         sin_fallar(detector, p)
     m = _COORDENADAS.search(_junto(codigo))
     for u in p.usos.values() if m else ():

@@ -19,7 +19,8 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
-from .hechos import Uso
+from .hechos import Uso, sin_fallar
+from .juntas import junta
 from .reglas import muestras, por_forma, regla, senales
 
 MINIMO = 200          # variables etiquetadas que hacen falta para fiarse del modelo
@@ -181,6 +182,15 @@ def _junta(rangos) -> List[List[int]]:
     return res
 
 
+def _aparta_lo_que_sobra(traza: Dict[str, Any], ms: Dict[str, Dict[str, Any]]) -> None:
+    """Un array que se declara, lleno de ceros, y luego no se usa: solo quita sitio a los demás."""
+    escrito = Counter(re.findall(r"[^\W\d]\w*", re.sub(r"//.*|#(?!define).*|\"[^\"\n]*\"", "", "\n".join(traza["codigo"]))))
+    valor = {n: v for p in reversed(traza["pasos"]) for n, v in p.get("cambia", {}).items()}
+    sobran = [n for n, m in ms.items() if "." not in n and m["cambios"] == 1 and escrito[n.removesuffix("[]")] == 1 and isinstance(valor[n], list) and all(x == valor[n][0] for x in valor[n])]
+    for n in sobran if len(sobran) < len(ms) else ():
+        traza["variables"][n].update(vista="oculta", por="sin usar")
+
+
 def completa(traza: Dict[str, Any], usos: Dict[str, Uso], consejero: Optional[Consejero] = None) -> None:
     """Añade a traza['variables'] qué dibujo le toca a cada una, por qué, y qué nombres la señalan."""
     variables = traza["variables"]
@@ -228,6 +238,12 @@ def completa(traza: Dict[str, Any], usos: Dict[str, Uso], consejero: Optional[Co
             if "lowbit0" in u.hechos or "hijos0" in u.hechos:
                 d["base"] = 0
             d.update(u.datos)
+    _aparta_lo_que_sobra(traza, ms)
+    for n in list(variables):
+        if "junta" in variables[n]:
+            sin_fallar(junta, traza, n, variables[n].pop("junta"))
+    for d in variables.values():
+        d.pop("cola", None)
 
 
 def informe(ejemplos: Sequence[Ejemplo]) -> str:

@@ -183,6 +183,7 @@ def _recorta_colas(traza: Dict[str, Any], minimo: int = 64) -> None:
         for v in vs:
             if util < len(v):
                 traza["variables"].setdefault(n, {}).setdefault("n", len(v))
+                traza["variables"][n]["cola"] = v[-1]
                 del v[util:]
 
 

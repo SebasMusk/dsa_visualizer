@@ -135,12 +135,12 @@ function apunta(traza, pasos, info, numero) {
     if (c && c.valor !== undefined) pon(p.linea, i, {que: '', op: '→', v: esRef(c.valor) ? nombre(c.valor, ctx) : c.valor, de: 'da'});
     if (!q.tras) return;
     for (const [n, v] of Object.entries(q.cambia || {})) {
-      if (ya.has(n) || v === NADA || v === '' && !py && !(n in antes.vars) || Array.isArray(v) && v.length && v.every(x => x === NADA)) continue;
+      if (ya.has(n) || info(n).deriva || v === NADA || v === '' && !py && !(n in antes.vars) || Array.isArray(v) && v.length && v.every(x => x === NADA)) continue;
       for (const x of cambios(comoAhi(n, q.tras), v, antes.vars[n], info(n), ctx)) pon(q.tras, i, x);
     }
     for (const [id, n] of Object.entries(q.nodos || {})) {      // un nodo nuevo ya se ve en el puntero que lo estrena
       const m = antes.nodos[id];
-      if (n && m) for (const k in n.c) if (!igual(n.c[k], m.c[k])) for (const x of cambios(campo(id, k, p, ctx, traza.codigo[q.tras - 1] || ''), n.c[k], m.c[k], {}, ctx)) pon(q.tras, i, x);
+      if (n && m && !n.deriva) for (const k in n.c) if (!igual(n.c[k], m.c[k])) for (const x of cambios(campo(id, k, p, ctx, traza.codigo[q.tras - 1] || ''), n.c[k], m.c[k], {}, ctx)) pon(q.tras, i, x);
     }
     const escrito = traza.salida.slice(antes.salida, p.salida).replace(/[ \t]*\n/g, '⏎').trim();
     if (escrito) pon(q.tras, i, {que: 'escribe', op: '', v: corta(escrito, 24), de: 'escribe'});

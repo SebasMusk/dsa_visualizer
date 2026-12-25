@@ -292,7 +292,7 @@ function paneles(p) {
   const res = [], usadas = new Set(), vars = p.vars;
   for (const [a, b] of [['left', 'right'], ['l', 'r'], ['izq', 'der'], ['lc', 'rc']]) {
     const A = vars[a], B = vars[b], baja = [a, b].some(n => !info(n).senales || info(n).senales.includes('salta'));      // si se ha leído el código, tiene que hacer u = izq[u]
-    if (baja && Array.isArray(A) && Array.isArray(B) && A.length === B.length && A.length > 1 && A.every(refNodo) && B.every(refNodo) && !ELEGIDAS[a] && !ELEGIDAS[b]) {
+    if (baja && info(a).vista !== 'oculta' && Array.isArray(A) && Array.isArray(B) && A.length === B.length && A.length > 1 && A.every(refNodo) && B.every(refNodo) && !ELEGIDAS[a] && !ELEGIDAS[b]) {
       const vals = VALORES.map(n => vars[n]).find(x => Array.isArray(x) && x.length === A.length);
       res.push({nombre: 'arbol_' + a + '_' + b, titulo: 'árbol (' + a + ', ' + b + ')', tipo: 'arbol', valor: {izq: A, der: B, vals: vals || null}, fijo: true, de: [a, b]});
       usadas.add(a).add(b);
@@ -354,6 +354,7 @@ function pintaVariables(p, prev) {
       if (prev.vars[k] !== NADA && !(prev.vars[k] && typeof prev.vars[k] === 'object')) h += ' <span class="bprev">(antes <s>' + esc(valorSuelto(prev.vars[k])) + '</s>)</span>';
     }
     b.innerHTML = h;
+    if (t === 'oculta') { b.classList.add('boculta'); b.title = 'Dibujarla'; b.onclick = () => elige(k, porForma(k, v, {...info(k), suelta: false}) || (opcionesDe(k, v)[0] || {id: 'lista'}).id); }
     caja.appendChild(b);
   }
   const extra = $('metaextra');

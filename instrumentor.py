@@ -284,6 +284,17 @@ def _fields(obj: Any) -> Iterator[Tuple[str, Any]]:
                 yield k, getattr(obj, k)
 
 
+def _only_numbers(v: Optional[ast.AST]) -> bool:
+    """[0], [-1] * n, [0 for _ in range(n)], list(range(n)): positions, not other objects."""
+    if isinstance(v, ast.BinOp):
+        return _only_numbers(v.left) or _only_numbers(v.right)
+    if isinstance(v, ast.Call):
+        return ast.unparse(v).startswith(('list(range(', 'array('))
+    items = v.elts if isinstance(v, ast.List) else [v.elt] if isinstance(v, ast.ListComp) else []
+    number = lambda x: isinstance(x, ast.Constant) and x.value is not None or isinstance(x, ast.UnaryOp) and number(x.operand)      # noqa: E731
+    return bool(items) and all(map(number, items))
+
+
 def _node_classes(tree: Optional[ast.AST]) -> Set[str]:
     """Classes whose objects link to other objects: self.next = None, children = {}…"""
     res = set()
@@ -297,7 +308,7 @@ def _node_classes(tree: Optional[ast.AST]) -> Set[str]:
                 name = t.attr if own else t.id if isinstance(t, ast.Name) and n in c.body else ''
                 v = n.value
                 empty = v is None or isinstance(v, ast.Constant) and v.value is None or isinstance(v, (ast.Dict, ast.List, ast.ListComp, ast.Name, ast.Tuple, ast.Call, ast.BinOp))
-                if name.lower() in _LINK_NAMES and empty and not (name.lower() in ('parent', 'padre') and isinstance(v, (ast.ListComp, ast.List, ast.Call, ast.BinOp))):
+                if name.lower() in _LINK_NAMES and empty and not _only_numbers(v) and not (name.lower() in ('parent', 'padre') and isinstance(v, (ast.ListComp, ast.List, ast.Call, ast.BinOp))):
                     res.add(c.name)
     return res
 

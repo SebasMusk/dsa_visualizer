@@ -108,7 +108,9 @@ quita la cola repetida: de un `int a[200005]` con 6 valores, viajan esos 6. El t
 | `suelta` | `true` si se lee mejor como variable que como dibujo |
 | `alias` | con qué otros nombres la usa el código: los de los parámetros que la reciben por referencia |
 | `vista` | dibujo que se propone: uno de `DIBUJOS`, en `vistas/reglas.py`. Si no está, decide el visor por la forma del valor |
-| `por`, `motivo` | quién lo propone (`regla`, `memoria` o `modelo`) y por qué |
+| `por`, `motivo` | quién lo propone (`regla`, `memoria` o `modelo`) y por qué. Si la `vista` es `oculta`, `junta` (se ve en el dibujo que hacen varias listas juntas) o `sin usar` |
+| `deriva` | no es una variable del programa: es el grafo que hacen entre todas las que dice, `["head", "nxt", "to"]` |
+| `nodo` | dónde es la posición de un nodo guardado en unas listas, como la `p` de `izq[p]`: `[[3, 16]]`. Ahí se dibuja como si fuera un puntero |
 | `senales` | lo que hace el código con ella. Es lo que se guarda en el corpus |
 | `indices` | qué nombres la recorren, y en qué líneas: `{"i": [[4, 6]]}`. Si el código solo usa `X[i - 1]`, lo que señala es `"i-1"` |
 | `accesos` | qué casillas toca cada línea: `[[["i-1", "j-peso"], [14]], …]`, los índices y las líneas |
@@ -136,6 +138,19 @@ Los «campos» son caminos dentro del elemento: `[1, 0]` es el primero del segun
 
 Un trazador nuevo solo tiene que rellenar `tipo`, `clase` y `n`: el resto lo pone
 `vistas.aprender.completa()`, a partir de los sucesos que describe `vistas/hechos.py`.
+
+## Una estructura repartida en varias listas
+
+En los concursos muchas estructuras no usan punteros, sino posiciones: el grafo de `head`, `nxt` y `to`, el árbol de
+`izq` y `der`, la lista de `ne`. `vistas/juntas.py` las monta a partir de lo que valen esas listas en cada paso, y deja en la
+traza algo que el visor ya sabe dibujar:
+
+- de un **grafo**, una variable más, con los vecinos de cada vértice. Se llama como las listas de las que sale (`"head, nxt, to"`)
+  y las nombra en `deriva`;
+- de un **árbol** o una **lista**, `nodos`. Son como los de punteros, con `"deriva": true`; `"fuera": true` en los que ya no
+  cuelgan de la cabeza de la lista. Su número es la posición, y sale también como un campo, `nº`.
+
+Las listas de las que salen quedan con la vista `oculta`: en el visor se pueden volver a pedir pulsándolas.
 
 ## Si algo sale mal
 

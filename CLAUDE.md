@@ -20,6 +20,8 @@ python3 -m vistas.aprender                   # cuánto aciertan las reglas y el 
   se arregla el trazador, no el programa.
 - **Nada por nombres si se puede saber por el código.** Qué es una estructura se decide en
   `vistas/hechos.py` y `vistas/reglas.py` mirando qué hace el programa con ella.
+- **Una estructura hecha con varias listas** (`head`/`nxt`/`to`, `izq`/`der`) se reconoce en `hechos._repartidas` y se monta en
+  `vistas/juntas.py`: el visor no sabe que no eran punteros.
 - **El visor solo conoce la traza.** Nada de Python ni de C++ en `web/`. Lo que falte se añade al
   formato y se documenta.
 - **Un dibujo, un registro** en `web/dibujos/` con `Visor.dibujo({...})`. La geometría va en
