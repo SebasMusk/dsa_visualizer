@@ -32,12 +32,19 @@ async function pide(ruta, datos) {
 }
 function di(texto, clase) { const e = $('estado'); e.textContent = texto; e.className = clase || ''; e.title = texto; }
 
+// ── Las líneas del programa que se ve ─────────────────────────────────────────
+// Mientras se escribe, lo dibujado es de hace un momento: puede haber líneas de más, de menos o cambiadas de sitio.
+let asas = [];
+const lineas = () => { const a = []; cm.eachLine(h => { a.push(h); }); return a; };
+/** La línea `l` de ese programa → en cuál está ahora. 0 si se ha borrado. */
+function ahora(l, de = asas) { const n = l && de[l - 1] ? cm.getLineNumber(de[l - 1]) : null; return n === null ? 0 : n + 1; }
+
 // ── Valores junto a cada línea ────────────────────────────────────────────────
 // Van en marcas al final de la línea: se mueven con el texto mientras se escribe y no se copian con él.
 const notas = new Map();                     // línea de CodeMirror → {marca, el, html}
 const POCO = 14;
 function sitio(l) {                          // letras que caben a la derecha de esa línea
-  const letra = cm.defaultCharWidth(), codigo = cm.getLine(l - 1) || '', w = cm.getScrollInfo().clientWidth - cm.getGutterElement().offsetWidth - CodeMirror.countColumn(codigo, codigo.length, 4) * letra;
+  const letra = cm.defaultCharWidth(), codigo = cm.getLine(ahora(l) - 1) || '', w = cm.getScrollInfo().clientWidth - cm.getGutterElement().offsetWidth - CodeMirror.countColumn(codigo, codigo.length, 4) * letra;
   return Math.floor((w - 36) / (letra * .926));                                   // los valores van en letra algo más pequeña
 }
 const hueco = l => Math.max(POCO, sitio(l));
@@ -45,15 +52,15 @@ function anota(mapa) {
   cm.operation(() => {
     const vistas = new Set();
     for (const [l, html] of mapa) {
-      const h = cm.getLineHandle(l - 1);
-      if (!h) continue;
+      const line = ahora(l) - 1, h = asas[l - 1];
+      if (line < 0) continue;
       vistas.add(h);
       let z = notas.get(h);
       const donde = z && z.marca.find();
-      if (z && (!donde || donde.line !== l - 1 || donde.ch !== h.text.length)) { z.marca.clear(); z = null; }      // la línea se ha partido o borrado
+      if (z && (!donde || donde.line !== line || donde.ch !== h.text.length)) { z.marca.clear(); z = null; }      // la línea se ha partido o borrado
       if (!z) {
         const el = document.createElement('span');
-        notas.set(h, z = {el, html: '', marca: cm.setBookmark({line: l - 1, ch: h.text.length}, {widget: el, insertLeft: true, handleMouseEvents: true})});
+        notas.set(h, z = {el, html: '', marca: cm.setBookmark({line, ch: h.text.length}, {widget: el, insertLeft: true, handleMouseEvents: true})});
       }
       if (z.html !== html) { z.el.innerHTML = html; z.html = html; }
       z.el.className = sitio(l) < POCO ? 'valores encima' : 'valores';
@@ -74,21 +81,21 @@ function ejecuta() { ajeno = null; lanza(false); }
 async function lanza(vivo) {
   if (enVuelo) { pendiente = vivo; return; }
   enVuelo = true;
-  const tarda = setTimeout(() => di('Calculando…'), 700), codigo = cm.getValue();
+  const tarda = setTimeout(() => di('Calculando…'), 700), codigo = cm.getValue(), suyas = lineas();
   let r;
   try { r = await pide('/api/trazar', {lenguaje, codigo, entrada: Casos.entrada(), casos: Casos.otras(), vivo}); }
   catch (e) { r = {fallo: 'El visualizador no responde. ¿Sigue abierto en la terminal?'}; }
   clearTimeout(tarda);
   enVuelo = false;
   if (pendiente !== null) { const v = pendiente; pendiente = null; return lanza(v); }
-  recibe(r, vivo);
+  recibe(r, vivo, suyas);
 }
-function recibe(r, vivo) {
+function recibe(r, vivo, suyas) {            // `suyas`: las líneas del programa que se mandó
   lineaMal = marca(0, 'linea-mal', lineaMal);
   const viejo = si => { for (const e of [$('right'), cm.getWrapperElement()]) e.classList.toggle('viejo', si); };
   if (r.fallo) { viejo(true); return di(r.fallo, 'mal'); }
   if (r.no_compila) {
-    const {linea, mensaje, original} = r.no_compila, aMedias = vivo && cm.hasFocus() && Math.abs(linea - 1 - cm.getCursor().line) <= 1;
+    const {mensaje, original} = r.no_compila, linea = ahora(r.no_compila.linea, suyas), aMedias = vivo && cm.hasFocus() && Math.abs(linea - 1 - cm.getCursor().line) <= 1;
     viejo(true);
     if (aMedias) return di('Línea ' + linea + ' a medias');                    // aún la está escribiendo: sin alarmas
     lineaMal = marca(linea, 'linea-mal', lineaMal);
@@ -98,13 +105,13 @@ function recibe(r, vivo) {
   }
   const t = r.traza;
   viejo(false);
-  corregidas(t);
+  corregidas(t); asas = suyas;
   cargando = true;
   Visor.cargar(t, vivo ? 'final' : 'inicio', elegidas);
   cargando = false;
   const cuenta = Casos.recibe({salida: t.salida, error: t.error}, r.casos), van = cuenta.bien + cuenta.mal;
   if (t.error) {
-    lineaMal = marca(t.error.linea, 'linea-mal', lineaMal);
+    lineaMal = marca(ahora(t.error.linea), 'linea-mal', lineaMal);
     di('Línea ' + t.error.linea + ': ' + t.error.mensaje + (Visor.pista() ? '. ' + Visor.pista() : ''), t.error.tipo === 'timeout' || t.error.tipo === 'TimeoutError' ? 'ojo' : 'mal');
     if (t.error.original) $('estado').title += '\n' + t.error.original;
   } else if (t.truncada) di('Se ven los ' + t.pasos.length + ' primeros pasos: prueba con una entrada más pequeña', 'ojo');
@@ -353,9 +360,10 @@ Visor.montar({
   vacio: 'Todavía no hay nada que dibujar: sigue escribiendo.',
   hueco, alValorar: anota,
   alPintar(p) {
-    lineaPaso = marca(p.aqui, 'linea-paso', lineaPaso);
-    lineaSigue = marca(p.fin || p.linea === p.aqui ? 0 : p.linea, 'linea-sigue', lineaSigue);
-    if (!cargando && p.aqui) cm.scrollIntoView({line: p.aqui - 1, ch: 0}, 60);      // al recargar en vivo no se mueve el texto
+    const l = ahora(p.aqui);
+    lineaPaso = marca(l, 'linea-paso', lineaPaso);
+    lineaSigue = marca(p.fin || p.linea === p.aqui ? 0 : ahora(p.linea), 'linea-sigue', lineaSigue);
+    if (!cargando && l) cm.scrollIntoView({line: l - 1, ch: 0}, 60);      // al recargar en vivo no se mueve el texto
   },
   alElegir(n, id) { elegidas = Visor.elegidas(); aprende(n, id); },
 });
@@ -368,7 +376,7 @@ cm.on('change', cambia);
 cm.on('cursorActivity', () => { lineaCursor = marca(cm.getCursor().line + 1, 'linea-cursor', lineaCursor); });
 cm.on('gutterClick', (c, l) => {             // pulsar un número de línea lleva a la siguiente vez que corre
   if (!Visor.pasos().length) return;
-  const i = Visor.pasoEn(l + 1);
+  const i = Visor.pasoEn(asas.indexOf(cm.getLineHandle(l)) + 1);
   if (i < 0) return di('La línea ' + (l + 1) + ' no hace nada que se vea en esta ejecución', 'ojo');
   Visor.parar(); Visor.ir(i);
 });

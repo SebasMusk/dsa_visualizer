@@ -104,6 +104,25 @@ class Navegador(unittest.TestCase):
         self.assertIn("github.com", p.get_attribute("#f-enlace", "href"))
         self.assertEqual(self.errores, [])
 
+    def test_moverse_mientras_se_escribe(self):
+        """Lo dibujado es de hace un momento: las marcas siguen a sus líneas aunque se escriba encima o se borren."""
+        self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])
+        p = self.pagina(self.sirve(app.servidor(18810)))
+        p.click("#l-python")
+        self.escribe(p, "a = [1, 2]\nb = a[0]\nc = b + 1\nd = c + b\n")
+        self.espera(p, "#sccode, #estado", "Listo")
+        p.wait_for_function("Visor.pasos().length > 3 && Visor.pasos().at(-1).vars.d === 3")
+        p.uncheck("#vivo", force=True)
+        marcada = """i => { Visor.ir(i); const e = document.querySelector('.linea-paso pre.CodeMirror-line'); return e && e.textContent }"""
+        antes = p.evaluate(marcada, 1)
+        self.assertTrue(antes.startswith("b = a[0]"), antes)
+        p.evaluate("document.querySelector('.CodeMirror').CodeMirror.replaceRange('# nada\\n\\n', {line: 0, ch: 0})")
+        self.assertEqual(p.evaluate(marcada, 1), antes)       # dos líneas más abajo, con su valor al lado
+        p.evaluate("(cm => cm.replaceRange('', {line: 3, ch: 0}, {line: cm.lineCount(), ch: 0}))(document.querySelector('.CodeMirror').CodeMirror)")
+        for i in range(p.evaluate("Visor.pasos().length")):   # y si ya no está, no se marca nada
+            p.evaluate(marcada, i)
+        self.assertEqual(self.errores, [])
+
     def test_casos(self):
         """Varios casos con su salida esperada, un problema que llega de la extensión y volver a lo de antes."""
         self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])
