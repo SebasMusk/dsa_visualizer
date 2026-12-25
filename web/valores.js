@@ -133,7 +133,7 @@ function apunta(traza, pasos, info, numero) {
     const p = pasos[i], antes = i ? pasos[i - 1] : {vars: {}, nodos: {}, salida: 0}, ctx = {py, nodos: p.nodos, vars: p.vars, numero}, c = q.llamada, args = c && c.args || [], ya = new Set([...args, ...q.vuelven || [], 'self', 'this']);
     for (const [l, si] of q.si || []) pon(l, i, {que: '', op: '?', v: si ? '✓' : '✗', de: 'si'});
     if (c && c.tipo === 'entra') for (const n of args) if (n in p.vars && p.vars[n] !== NADA && n !== 'self' && n !== 'this') pon(p.linea, i, entera(n, p.vars[n], info(n), ctx, 20));
-    if (c && c.valor !== undefined) pon(p.linea, i, {que: '', op: '→', v: esRef(c.valor) ? nombre(c.valor, ctx) : c.valor, de: 'da'});
+    if (c && c.valor !== undefined) pon(p.linea, i, {que: '', op: '→', v: esRef(c.valor) ? nombre(c.valor, ctx) : (p.llamada || c).valor, de: 'da'});
     if (!q.tras) return;
     for (const [n, v] of Object.entries(q.cambia || {})) {
       if (ya.has(n) || info(n).deriva || v === NADA || v === '' && !py && !(n in antes.vars) || Array.isArray(v) && v.length && v.every(x => x === NADA)) continue;

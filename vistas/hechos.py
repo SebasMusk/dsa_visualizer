@@ -768,7 +768,8 @@ def _aristas(p: _Programa) -> None:
                 a, b = sorted(hay.values(), key=lambda t: str(camino(t)))
                 va = lambda x, y: any(s.acceso.indices[:1] == [y] and any(d.clave == s.acceso.clave and d.indices[:1] == [x] for d in s.dentro)      # noqa: E731
                                       for s in p.sucesos if s.que == "asigna" and s.acceso and len(s.acceso.indices) == 1)
-                ida, vuelta = va(a, b), va(b, a)                          # dist[b] = dist[a] + w: va de a a b
+                otros = any(s.que == "asigna" and s.op == "=" and not s.acceso and bucle[0] <= s.linea <= bucle[1] and not camino(s.texto) for n in (a, b) for s in p.asigna.get(n, []))
+                ida, vuelta = (False, False) if otros else (va(a, b), va(b, a))      # dist[b] = dist[a] + w: va de a a b. Con a = raiz(a), ya no son ellos
                 if vuelta and not ida:
                     a, b = b, a
                 p.apunta(clave, "aristas", f"{a} y {b}")

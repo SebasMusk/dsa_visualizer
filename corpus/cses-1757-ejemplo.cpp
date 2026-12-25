@@ -7,7 +7,7 @@ autor: ejemplo
 vistas:
   antes: grafo  # 2d_desigual fila_crece list recorre_fila vecinos
   faltan: lista  # 1d cuenta list
-  q: cola  # 1d heap mengua
+  q: prioridad  # 1d heap mengua
   orden: lista  # 1d crece list
 entrada: |
   5 4

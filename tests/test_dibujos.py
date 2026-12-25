@@ -263,6 +263,12 @@ class Dibujos(unittest.TestCase):
         r = dibuja({"t": trazar("python", "MOD = 10**9 + 7\na = [[MOD - 1, 5 * 10**8 + 4], [837261512, 4 * 10**18]]\nb = [-MOD, 10**5, 6800000, 1000001, 99]\nprint(a[0][1], b[2])\n")})["t"]
         self.assertEqual(r["textos"], {"a": ["1e9+6", "5e8+4", "837261512", "4e18"], "b": ["-1e9-7", "1e5", "68e5", "1e6+1", "99"]})
 
+    @unittest.skipIf(falta(), "hace falta g++ y libclang")
+    def test_cola_de_prioridad_llamada_q(self):
+        """El tipo manda sobre el nombre, y los infinitos de una lista devuelta se leen."""
+        r = dibuja({"t": trazar("cpp", H + "vector<long long> f(int n) { vector<long long> d(n, 4e18); d[0] = 0; return d; }\nint main() { priority_queue<int> q; q.push(3); q.push(5); q.pop(); set<int> st; st.insert(2); st.erase(2); auto a = f(2); cout << a[0]; }")})["t"]
+        self.assertEqual((r["vistas"]["q"], r["vistas"]["st"], r["llamadas"]), ("prioridad", "lista", ["f(n=2)", "f(n=2) → [0,4e18]"]))
+
     def test_a_que_nodo_lleva(self):
         """En las llamadas, de un puntero se dice qué hay en su nodo, y las letras de un trie se leen."""
         trazas = {"python": trazar("python", """

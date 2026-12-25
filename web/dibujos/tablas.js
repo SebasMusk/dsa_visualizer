@@ -43,7 +43,7 @@ Visor.dibujo({id: 'cubetas', nombre: 'Filas', entero: true, indices: true,
   vale: v => v !== null && typeof v === 'object' && !('@' in v) && Object.keys(v).length > 0 && Object.values(v).every(f => Array.isArray(f) && f.every(x => esSimple(x) || Array.isArray(x) && x.every(esSimple))),
   alto: v => { const n = Object.keys(v).length; return 10 + HF * Math.min(MAXF, n) + (n > MAXF ? 18 : 0); },
   pinta(L, v, {hl, antes}) {
-    const claro = x => Array.isArray(x) ? x.map(texto).join(': ') : texto(x), toca = new Set((hl.casilla || []).map(String));
+    const claro = x => Array.isArray(x) ? x.map(texto).join(x.length === 2 ? ': ' : ', ') : texto(x), toca = new Set((hl.casilla || []).map(String));
     const claves = Array.isArray(v) ? null : Object.keys(v), W0 = claves ? Math.max(30, Math.min(100, 14 + 7.5 * Math.max(...claves.map(k => k.length)))) : 30;      // un map de listas: a la izquierda, la clave
     if (claves) { antes = antes && claves.map(k => antes[k]); v = Object.values(v); }
     v.slice(0, MAXF).forEach((f, i) => {
@@ -54,7 +54,7 @@ Visor.dibujo({id: 'cubetas', nombre: 'Filas', entero: true, indices: true,
       let x = 40 + W0;
       for (let k = 0; k < f.length; k++) {
         const t = corta(claro(f[k]), 14), w = 16 + 8 * t.length;
-        if (x + 14 + w > L.W - 34 && k < f.length - 1) { L.texto('m' + i, x + 12, y + 16, '… y ' + (f.length - k) + ' más', GRIS, {'text-anchor': 'start', 'font-size': 11}); break; }
+        if (x + 14 + w > L.W - (k < f.length - 1 ? 34 : 2)) { L.texto('m' + i, x + 12, y + 16, '… y ' + (f.length - k) + ' más', GRIS, {'text-anchor': 'start', 'font-size': 11}); break; }
         const nuevo = a && (k >= a.length || !igual(a[k], f[k])), fondo = nuevo ? RC.updated : '#00a5a5';
         L.linea('l' + i + '-' + k, x, y + 12, x + 12, y + 12, '#50507c');
         L.rect('r' + i + '-' + k, x + 14, y, w, HF - 6, fondo, toca.has(i + ',' + k) ? {stroke: RC.frontier, 'stroke-width': 3} : {});

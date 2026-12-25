@@ -177,13 +177,15 @@ def por_forma(nombre: str, senal: Set[str]) -> str:
         return "texto"
     if "structs" in s and not s & {"stack", "deque", "heap"}:
         return "tabla"
+    if "heap" in s:
+        return "prioridad"
+    if "set" in s:
+        return "lista"
     if "stack" in s or corto in ("stack", "st", "pila") and "mengua" in s:
         return "pila"
     if "deque" in s or corto in ("queue", "q", "dq", "deque", "cola") and "mengua" in s:
         return "cola"
-    if "heap" in s:
-        return "prioridad"
-    if s & {"set", "tuple_list", "tuple"}:
+    if s & {"tuple_list", "tuple"}:
         return "lista"
     if "mapa_hijos" in s:
         return "arbol"

@@ -36,6 +36,7 @@ function numero(s) {
   const m = /^(-?)(\d{1,2}?)(0{5,}?)([1-9]\d?|)$/.exec(s);                  // 1000000006 → 1e9+6: lo que sale tanto al trabajar módulo un primo
   return FAMOSOS[s] || (m ? m[1] + m[2] + 'e' + (m[3] + m[4]).length + (m[4] && (m[1] || '+') + m[4]) : s);
 }
+const legible = t => t.replace(/"(-?\d{16,})"/g, (_, x) => numero(x));             // f(3) → ["4000000000000000000",0]: un long long enorme, dentro de una lista
 function texto(v) {                         // un valor dentro de una celda
   if (typeof v === 'number') return Number.isInteger(v) ? numero(String(v)) : String(+v.toPrecision(4));
   if (typeof v === 'string') return /^-?\d{16,}$/.test(v) ? numero(v) : v.replace(/\0/g, '');
@@ -233,7 +234,7 @@ function expandir(t) {
     previos.length = nivel; previos[nivel] = i;
     // `aqui`: la línea de la que habla el paso, que es la que acaba de correr. `linea`: la siguiente. `previo`: el paso anterior de esta misma llamada.
     return {i, linea, aqui: p.llamada ? linea : p.tras || linea, previo, py, nivel, salida: p.salida || 0, vars, nodos, vueltas: p.vueltas || [], tipoDe: n => info(n).tipo,
-            llamada: p.llamada || null, resalta: p.resalta || {}, extra: p.extra || null, tras: p.tras || 0,
+            llamada: p.llamada ? {...p.llamada, texto: legible(p.llamada.texto), ...typeof p.llamada.valor === 'string' ? {valor: legible(p.llamada.valor)} : {}} : null, resalta: p.resalta || {}, extra: p.extra || null, tras: p.tras || 0,
             sinCambio: new Set([...p.vuelven || [], ...p.llamada && p.llamada.args || []]),      // se vuelven a ver, o acaban de nacer
             fin: !!p.fin, error: p.error || null};
   });
@@ -272,13 +273,13 @@ function porForma(nombre, v, inf) {
     if (v.some(esRef) && v.every(x => x === null || esRef(x))) return null;      // punteros: sus nombres van en el panel de nodos
     if (inf.tipo === 'structs') return soloPunteros(v) ? null : 'tabla';
     const mengua = !inf.indices || (inf.senales || []).includes('mengua');       // si se ha leído el código, llamarse «st» no basta
-    if (inf.tipo === 'stack' || PILAS.has(n) && mengua) return 'pila';
-    if (inf.tipo === 'deque' || COLAS.has(n) && mengua) return 'cola';
     if (inf.tipo === 'heap') return 'prioridad';
     if (inf.tipo === 'set') return 'lista';
+    if (inf.tipo === 'stack' || PILAS.has(n) && mengua) return 'pila';
+    if (inf.tipo === 'deque' || COLAS.has(n) && mengua) return 'cola';
     if (esPonderada(v, inf)) return 'grafo';
     if (!v.length || inf.tipo === 'tuple_list' || v.every(esSimple)) return 'lista';
-    if (v.length <= 300 && v.every(x => Array.isArray(x) && x.every(y => typeof y === 'number')) && pareceAdyacencia(v)) return 'grafo';
+    if (v.length <= 300 && v.every(x => Array.isArray(x) && x.every(y => typeof y === 'number')) && pareceAdyacencia(v) && (!inf.senales || inf.senales.some(s => ['vecinos', 'fila_crece', 'recorre_fila', 'weighted_adj'].includes(s)))) return 'grafo';
     return Array.isArray(v[0]) ? 'rejilla' : 'lista';
   }
   if ('@' in v) return null;                                       // puntero: va al panel de nodos
