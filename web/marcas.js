@@ -16,7 +16,7 @@
  */
 const Marcas = (() => {
 'use strict';
-const {esEntero, esSimple, igual, evalua, activos, justoAntes} = Visor.util;
+const {esEntero, esSimple, igual, evalua, activos, estrena, justoAntes} = Visor.util;
 const NOM_NODO = ['u', 'v', 'node', 'cur', 'curr', 'nodo', 'start', 'src'];
 const NOM_VISITADO = ['visited', 'seen', 'vis', 'visitado', 'visitados', 'used', 'done'];
 const NOM_FRONTERA = ['queue', 'q', 'stack', 'st', 'pq', 'frontier', 'heap', 'cola', 'pila'];
@@ -51,7 +51,7 @@ function tocadas(inf, p, ha_cambiado) {
     const es = de(p.tras);
     if (es.length) return [es, justoAntes(p) || p];
   }
-  return [p.fin ? [] : de(p.linea), p];
+  return [p.fin ? [] : de(p.linea).filter(es => !estrena(p, es)), p];
 }
 /** Los «for x in X» que están corriendo: [{k: por qué elemento va (negativo, desde el final), n: cómo lo llama, valor, fila}]. */
 function vueltas(inf, p, pasos) {
@@ -78,7 +78,7 @@ function enLista(hl, v, inf, p, cambio, pasos) {
   for (const e of es) if (!punteros.includes(e[0])) marca(e[0], q);
   if (filas) {
     const casilla = (a, b, paso) => { const f = posicion(a, paso, v.length), c = f < 0 ? -1 : posicion(b, paso, v[f].length); if (c >= 0) pon(hl, 'casilla', [f, c]); };
-    for (const [a, b, rangos] of suyas) if (activos({x: rangos}, p).length) casilla(a, b, p);
+    for (const [a, b, rangos] of suyas) if (activos({[a + ',' + b]: rangos}, p).length) casilla(a, b, p);
     for (const e of es) if (e.length > 1) casilla(e[0], e[1], q);
   }
   for (const w of vueltas(inf, p, pasos)) {
@@ -100,7 +100,7 @@ function enMapa(hl, v, inf, p, cambio, pasos) {
 }
 function enRejilla(hl, v, nombre, inf, p, cambio, pasos, infoDe) {
   const {vars} = p, accesos = inf.accesos || [], [es, q] = tocadas(inf, p, cambio), ent = n => esEntero(vars[n]);
-  const suyos = inf.pares ? inf.pares.filter(x => activos({x: x[2]}, p).length).map(x => [x[0], x[1]]) : accesos.length ? [] : PARES;
+  const suyos = inf.pares ? inf.pares.filter(x => activos({[x[0] + ',' + x[1]]: x[2]}, p).length).map(x => [x[0], x[1]]) : accesos.length ? [] : PARES;
   const hay = new Set(suyos.map(x => x.join())), casilla = (a, b, paso) => { const f = posicion(a, paso, v.length), c = f < 0 ? -1 : posicion(b, paso, v[f].length); return c < 0 ? null : [f, c]; };
   const bautiza = ([f, c], a, b) => { rotula(hl, 'f' + f, a); rotula(hl, 'c' + c, b); };
   for (const [a, b] of [...suyos, ...suyos.map(([a, b]) => ['n' + a, 'n' + b])]) {

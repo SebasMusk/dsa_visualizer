@@ -375,8 +375,19 @@ const evalua = (expresion, p) => expresion in p.vars ? p.vars[expresion] : Cuent
 // Un nombre solo señala una estructura donde el código lo usa para eso: la `i` de un bucle no tiene por qué ser
 // la `i` del siguiente. Cuentan la línea que acaba de correr y la que viene.
 const dentro = (rangos, l) => rangos.some(([a, b]) => l >= a && l <= b);
+const sangria = l => /\S/.test(T.codigo[l - 1] || '') ? T.codigo[l - 1].search(/\S/) : Infinity;
+/** ¿Usa alguno de los nombres que la línea que viene va a estrenar? Antes de entrar en «for (int i = 1; …)», lo que valga i es de otro bucle. */
+function estrena(p, expresiones) {
+  if (!p.estrena) {
+    const l = p.linea, m = p.fin || p.aqui === l || p.nivel !== (PASOS[p.i + 1] || p).nivel ? null : /^\s*for\b\s*\(?(.*)$/.exec(T.codigo[l - 1] || '');
+    let vuelve = p.aqui > l;                   // ¿viene del final del propio bucle?
+    for (let k = l + 1; vuelve && k <= p.aqui; k++) vuelve = sangria(k) > sangria(l);
+    p.estrena = new Set(!m || vuelve ? [] : p.py ? nombresDe([m[1].split(/\bin\b/)[0]]) : [...m[1].split(';')[0].matchAll(/([A-Za-z_]\w*)\s*(?:=(?!=)|:(?!:))/g)].map(x => x[1]));
+  }
+  return p.estrena.size > 0 && nombresDe(expresiones).some(n => p.estrena.has(n));
+}
 /** De una tabla {nombre: [[desde, hasta], …]}, los nombres que valen en este paso. */
-const activos = (tabla, p) => Object.keys(tabla || {}).filter(n => dentro(tabla[n], p.linea) || dentro(tabla[n], p.aqui));
+const activos = (tabla, p) => Object.keys(tabla || {}).filter(n => dentro(tabla[n], p.aqui) || dentro(tabla[n], p.linea) && !estrena(p, [n]));
 const tituloNodos = nodos => [...new Set(Object.values(nodos).map(n => n.t === 'dict' ? 'diccionarios' : n.t))].join(', ');
 
 // ── Variables sueltas ─────────────────────────────────────────────────────────
@@ -1012,5 +1023,5 @@ function miniatura(traza, svg, W) {
 return {dibujo, montar, prepara, mira, cargar, ir, vistas, opciones, pista, miniatura, parar: para, colorea, examina, valores, modoValores, pasoEn,
         examen, lupa: p => { const l = lupa(p); return l && [Lupa.escribe(l.trozos, 0, String, String), l.fin]; }, decision,
         elegidas: () => ({...ELEGIDAS}), cargarElegidas: e => { ELEGIDAS = {...e}; ir(cur); }, paso: () => cur, pasos: () => PASOS, dibujos: () => [...DIBUJOS.values()],
-        util: {RC, BASE, CELDA, GRIS, ARISTA, esEntero, esSimple, igual, esc, corta, listaDeEnteros, tinta, texto, papel, tienePapel, etiqueta, esPonderada, evalua, activos, justoAntes, rotulador, sitioRotulo}};
+        util: {RC, BASE, CELDA, GRIS, ARISTA, esEntero, esSimple, igual, esc, corta, listaDeEnteros, tinta, texto, papel, tienePapel, etiqueta, esPonderada, evalua, activos, estrena, justoAntes, rotulador, sitioRotulo}};
 })();

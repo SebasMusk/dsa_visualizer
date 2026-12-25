@@ -52,6 +52,14 @@ class Casillas(unittest.TestCase):
         self.en_los_dos("a = [5, 6, 7]\nt = 0\nfor i in range(1, 4):\n    k = i\n    t += a[i - 1]\n", "vector<int> a = {5, 6, 7}; int t = 0;\nfor (int i = 1; i < 4; i++) {\nint k = i;\nt += a[i - 1];\n}",
                         ("k = i", "k = i;"), "a", [2], [], {"2": "i-1"})
 
+    @unittest.skipIf(falta(), "hace falta g++ y libclang")
+    def test_la_i_de_otro_bucle(self):
+        """Antes de entrar en un bucle, la i que hay es de otro: no señala nada de lo que se va a tocar. Al volver a su principio, sí es la suya."""
+        for cuerpo in ("{\n    p[i] = p[i - 1] + a[i];\n}", "p[i] = p[i - 1] + a[i];"):
+            codigo = H + "int main() {\nvector<int> a = {1, 2, 3}, p(3);\nfor (int i = 0; i < 3; i++) a[i]++;\nfor (int i = 1; i < 3; i++) " + cuerpo + "\n}\n"
+            self.assertEqual(self.marcas("cpp", codigo, "for (int i = 1", "p", cual="linea", vez=0), ([], [], {}))
+            self.assertEqual(self.marcas("cpp", codigo, "for (int i = 1", "p", cual="linea", vez=1), ([0, 1], [], {"0": "i-1", "1": "i"}))
+
     def test_letras(self):
         self.en_los_dos("s = 'cab'\nc = [0] * 4\nfor i in range(3):\n    c[ord(s[i]) - 97] += 1\n", "string s = \"cab\"; int c[4] = {};\nfor (int i = 0; i < 3; i++)\nc[s[i] - 'a']++;",
                         ("c[ord", "c[s[i]"), "c", [1], [], {"1": "s[i]"})
