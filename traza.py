@@ -20,7 +20,7 @@ from vistas.aprender import Consejero, completa
 from vistas.hechos import mascaras, sin_fallar
 
 LENGUAJES = {"cpp": ".cpp", "python": ".py"}
-_DE_QUE_SE_SABE_MAS = ["", "tuple", "map", "list", "tuple_list", "structs", "weighted_adj", "ptr", "str", "set", "deque"]
+_DE_QUE_SE_SABE_MAS = ["", "tuple", "map", "list", "tuple_list", "structs", "weighted_adj", "ptr", "iter", "str", "set", "deque"]
 _PROPIAS = {"line", "source", "out_len", "depth", "call", "final", "error", "error_msg"}
 MARCA = "\1"                                # la lleva detrás el nombre de las estructuras hasta que pasan por nombra()
 
@@ -85,6 +85,9 @@ def nombra(traza: Dict[str, Any]) -> None:
     for p in traza["pasos"]:
         if "cambia" in p:
             p["cambia"] = {pone.get(k, k): v for k, v in p["cambia"].items()}
+            for v in p["cambia"].values():       # un iterador lleva dentro el nombre de la estructura
+                if isinstance(v, dict) and isinstance(v.get("@"), list):
+                    v["@"][0] = pone.get(v["@"][0], v["@"][0])
         for c in ("quita", "vuelven"):
             if c in p:
                 p[c] = [pone.get(k, k) for k in p[c]]

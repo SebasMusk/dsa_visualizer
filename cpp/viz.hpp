@@ -35,7 +35,10 @@ bool sin_iniciar(const void* p, size_t n, char clase);                // ¿sigue
 bool legible(const void* p, size_t n);
 void cola_repetida(std::string& o, const std::vector<size_t>& marcas, size_t base, size_t n);
 bool nodo(std::string& o, const void* p, size_t tam, size_t alinea, void (*fn)(std::string&, const void*), const char* clase);
-void registra(const std::string& nombre, const void* p, Escribe fn, const char* tipo, const char* clase);
+// ¿Es `e` la dirección de un elemento de `c`? Escribe cuál: su posición o, en un mapa, su clave. Con `fin`, si es el final.
+using Donde = bool (*)(std::string& o, const void* c, const void* e, const std::type_info& t, bool fin);
+bool senala(std::string& o, const void* e, const std::type_info& t, bool dentro);      // un iterador → {"@": ["v", 2]}, o "v[2]" dentro de otra cosa
+void registra(const std::string& nombre, const void* p, Escribe fn, const char* tipo, const char* clase, Donde donde);
 size_t cuantas();
 void quita_desde(size_t marca);
 void paso(int linea, const char* llamada = nullptr, bool detras = false);
@@ -73,6 +76,14 @@ template <class T, class A> struct es_deque<std::deque<T, A>> : std::true_type {
 template <class T> struct listo : std::false_type {};                    // unique_ptr y shared_ptr
 template <class T, class D> struct listo<std::unique_ptr<T, D>> : std::true_type {};
 template <class T> struct listo<std::shared_ptr<T>> : std::true_type {};
+// De un iterador no se lee a qué apunta, que puede haberse borrado: se busca su dirección entre los elementos de lo que
+// hay a la vista. Los que van del revés no valen: para saber su dirección tienen que moverse.
+template <class T> struct del_reves : std::false_type {};
+template <class I> struct del_reves<std::reverse_iterator<I>> : std::true_type {};
+template <class T, class = void> struct es_iterador : std::false_type {};
+template <class T> struct es_iterador<T, std::enable_if_t<std::is_class_v<T> && !del_reves<T>::value && std::is_lvalue_reference_v<typename std::iterator_traits<T>::reference> &&
+                                                         std::is_base_of_v<std::forward_iterator_tag, typename std::iterator_traits<T>::iterator_category>>> : std::true_type {};
+template <class P> inline constexpr bool es_casilla = !std::is_same_v<P, char> && (std::is_arithmetic_v<P> || es_par<P>::value || es_tupla<P>::value || std::is_same_v<P, std::string>);      // int* p = lower_bound(a, a + n, x)
 // stack, queue y priority_queue guardan sus datos en el miembro protegido `c`.
 template <class A> struct Mira : A { static const typename A::container_type& ver(const A& a) { return a.*(&Mira::c); } };
 template <class T> struct adaptador : std::false_type { static constexpr const char* tipo = ""; };
@@ -154,6 +165,7 @@ template <class T> bool dump(std::string& o, const T& x, int prof) {
       esc(o, std::string_view(x, n)); return true;
     }
     else if constexpr (es_struct<P>::value) return nodo_de<P>(o, x);
+    else if constexpr (es_casilla<P>) return senala(o, x, typeid(P), prof);
     return false;
   }
   else if constexpr (listo<D>::value) { using P = std::remove_cv_t<typename D::element_type>; if constexpr (es_struct<P>::value) return nodo_de<P>(o, x.get()); return false; }
@@ -177,6 +189,7 @@ template <class T> bool dump(std::string& o, const T& x, int prof) {
     return dump_seq(o, std::begin(c), std::end(c), c.size(), prof);
   }
   else if constexpr (es_struct<D>::value) { dump_struct(o, x, prof); return true; }
+  else if constexpr (es_iterador<D>::value) return senala(o, std::addressof(*x), typeid(limpio<typename std::iterator_traits<D>::value_type>), prof);
   else if constexpr (es_mapa<D>::value) {
     o += '{'; int n = 0; std::string k;
     for (auto& kv : x) {
@@ -193,12 +206,30 @@ template <class T> bool dump(std::string& o, const T& x, int prof) {
   return false;
 }
 
+template <class T> bool donde(std::string& o, const void* c, const void* e, const std::type_info& t, bool fin) {
+  const T& x = *static_cast<const T*>(c);
+  auto b = std::begin(x); const auto f = std::end(x);
+  if (t != typeid(limpio<decltype(*b)>)) return false;
+  if (fin) { if (std::addressof(*f) != e) return false; o += "null"; return true; }
+  for (int k = 0; b != f && k < CAP; ++b, ++k) if (std::addressof(*b) == e) {
+    if constexpr (es_mapa<T>::value) { std::string s; if (!dump(s, b->first, 1)) return false; if (s[0] == '"') o += s; else esc(o, s); }
+    else o += std::to_string(k);
+    return true;
+  }
+  return false;
+}
+template <class T> constexpr Donde donde_de() {
+  if constexpr (es_rango<T>::value && !es_struct<T>::value) if constexpr (std::is_lvalue_reference_v<decltype(*std::begin(std::declval<const T&>()))>) return donde<T>;
+  return nullptr;
+}
+
 // Pista de tipo para el visor (mismo vocabulario que instrumentor._kind).
 template <class T> constexpr const char* tipo_de() {
   using D = limpio<T>;
   if constexpr (std::is_arithmetic_v<D> || std::is_enum_v<D>) return "";
   else if constexpr (es_texto<D>) return "str";
-  else if constexpr (std::is_pointer_v<D>) return std::is_same_v<std::remove_cv_t<std::remove_pointer_t<D>>, char> ? "str" : "ptr";
+  else if constexpr (std::is_pointer_v<D>) { using P = std::remove_cv_t<std::remove_pointer_t<D>>; return std::is_same_v<P, char> ? "str" : es_casilla<P> ? "iter" : "ptr"; }
+  else if constexpr (es_iterador<D>::value && !es_struct<D>::value) return "iter";
   else if constexpr (listo<D>::value) return "ptr";
   else if constexpr (adaptador<D>::value) return adaptador<D>::tipo;
   else if constexpr (es_deque<D>::value) return "deque";
@@ -227,7 +258,7 @@ template <class T> constexpr const char* tipo_de() {
 template <class T> void apunta(const std::string& nombre, const T& x, int prof, const char* clase) {
   using D = limpio<T>;
   if constexpr (es_struct<D>::value) { if (prof < 2) { W w{nombre + ".", prof + 1, nullptr}; x.__viz_fields(w); } }
-  else registra(nombre, (const void*)std::addressof(x), [](std::string& o, const void* p) { return dump(o, *static_cast<const T*>(p)); }, tipo_de<T>(), clase);
+  else registra(nombre, (const void*)std::addressof(x), [](std::string& o, const void* p) { return dump(o, *static_cast<const T*>(p)); }, tipo_de<T>(), clase, donde_de<T>());
 }
 template <class T> void W::vz_field(const char* n, const T& x, const char* clase) {
   if (!json) return apunta(pref + n, x, prof, clase);
@@ -265,6 +296,7 @@ template <class T> std::string corto(const T& x) {      // "3", "'a'", "[5]"…:
     return "puntero";
   }
   else if constexpr (listo<D>::value) return x ? "puntero" : "nullptr";
+  else if constexpr (es_iterador<D>::value && !es_struct<D>::value) { std::string s; return dump(s, x, 1) ? s.substr(1, s.size() - 2) : "iterador"; }
   else {
     std::string s; quedan = 12;
     if (!dump(s, x)) return "…";

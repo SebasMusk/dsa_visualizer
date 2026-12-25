@@ -124,6 +124,17 @@ class Cpp(unittest.TestCase):
         t = trazar("cpp", H + "struct DSU { vector<int> p; };")
         self.assertIsNone(t["error"])
 
+    def test_iteradores(self):
+        """Se dice a qué elemento apunta cada uno. Si ese elemento deja de existir, el iterador también se quita de la vista."""
+        t = trazar("cpp", H + 'int main(){\nvector<int> v={1,3,5,7};\nauto it=lower_bound(v.begin(),v.end(),4);\nit=v.end();\nset<int> s={1,2,9};\nauto c=s.lower_bound(5);\ns.insert(4);\ns.erase(c);\n'
+                              'map<string,int> m={{"b",2},{"a",1}};\nauto k=m.find("b");\nint* p=&v[1];\nint x=k->second+*p;\n}')
+        self.assertIsNone(t["error"])
+        dice = {(p["tras"], n): v["@"] for p in t["pasos"] for n, v in p.get("cambia", {}).items() if isinstance(v, dict) and "@" in v}
+        self.assertEqual(dice, {(5, "it"): ["v", 2], (6, "it"): ["v", None], (8, "c"): ["s", 2], (9, "c"): ["s", 3], (12, "k"): ["m", "b"], (13, "p"): ["v", 1]})
+        self.assertEqual([p.get("vuelven") for p in t["pasos"] if p.get("tras") == 9], [["c"]], "al meter el 4, c no se ha movido")
+        self.assertEqual([p.get("quita") for p in t["pasos"] if p.get("tras") == 10], [["c"]])
+        self.assertEqual(t["variables"]["it"]["tipo"], "iter")
+
     def test_memoria_liberada(self):
         t = trazar("cpp", H + "struct N{int v; N* n;};\nint main(){\n N* a=new N{1,nullptr};\n N* b=a;\n delete a;\n int k=0;\n k++;\n cout<<k; }")
         self.assertEqual([p["cambia"]["b"] for p in t["pasos"] if "b" in p.get("cambia", {})][-1], "memoria liberada")

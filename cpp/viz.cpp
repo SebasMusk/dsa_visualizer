@@ -91,18 +91,31 @@ void cola_repetida(std::string& o, const std::vector<size_t>& marcas, size_t bas
 // Estos registros no se destruyen nunca: el programa aún puede liberar memoria al salir.
 // `clave` es el nombre con el que sale en la traza: el de una estructura lleva detrás un \1, por si una
 // función tiene un entero que se llama igual (traza.nombra lo quita). `huella`: cómo estaba la última vez que se vio.
-struct Viva { std::string nombre, clave; const void* p; Escribe fn; const char *tipo, *clase; int marco; bool suelta; unsigned id; size_t huella = 0; };
+struct Viva { std::string nombre, clave; const void* p; Escribe fn; Donde donde; const char *tipo, *clase; int marco; bool suelta; unsigned id; size_t huella = 0; const void* destino = nullptr; };
 static std::vector<Viva>& vivas() { static auto& v = *new std::vector<Viva>; return v; }
 // `linea` es la última que ha corrido en esa llamada, `duda` un if del que aún no se sabe si ha entrado, y
 // `vueltas`, por cuál va cada for (x : v) que está abierto: (línea, número).
 struct Marco { const char* nombre; bool sale = false; std::string texto{}; int linea = 0, duda = 0; std::vector<std::pair<int, int>> vueltas{}; };
 static std::vector<Marco>& marcos() { static auto& v = *new std::vector<Marco>; return v; }
-static bool es_suelta(const char* t) { return !*t || !strcmp(t, "str") || !strcmp(t, "ptr"); }
+static bool es_suelta(const char* t) { return !*t || !strcmp(t, "str") || !strcmp(t, "ptr") || !strcmp(t, "iter"); }
 
-void registra(const std::string& nombre, const void* p, Escribe fn, const char* tipo, const char* clase) {
+void registra(const std::string& nombre, const void* p, Escribe fn, const char* tipo, const char* clase, Donde donde) {
   const bool s = es_suelta(tipo);
   static unsigned cuenta = 0;
-  vivas().push_back({nombre, s ? nombre : nombre + '\1', p, fn, tipo, clase, (int)marcos().size(), s, ++cuenta});
+  vivas().push_back({nombre, s ? nombre : nombre + '\1', p, fn, donde, tipo, clase, (int)marcos().size(), s, ++cuenta});
+}
+static const void* destino = nullptr;    // a dónde apuntaba el último iterador que se ha mirado
+bool senala(std::string& o, const void* e, const std::type_info& t, bool dentro) {
+  const auto& v = vivas();
+  destino = e;
+  std::string cual;
+  for (const bool fin : {false, true})   // el final de una puede ser el principio de otra: primero, los elementos
+    for (size_t i = v.size(); i--;) if (v[i].donde && v[i].donde(cual, v[i].p, e, t, fin)) {
+      if (dentro) esc(o, v[i].nombre + (fin ? ".end()" : "[" + cual + "]"));
+      else { o += "{\"@\":["; esc(o, v[i].clave); o += ','; o += cual; o += "]}"; }
+      return true;
+    }
+  return false;
 }
 size_t cuantas() { return vivas().size(); }
 void quita_desde(size_t marca) { vivas().erase(vivas().begin() + marca, vivas().end()); }
@@ -297,6 +310,8 @@ void paso(int linea, const char* llamada, bool detras) {
       bool tapada = !(e.marco == arriba || e.marco == 0 || (ptr && e.marco == 1));
       for (size_t j = i + 1; j < V.size() && !tapada; ++j)
         tapada = V[j].suelta && (V[j].marco == e.marco || V[j].marco == arriba) && V[j].nombre == e.nombre;
+      for (size_t j = 0; j < V.size() && !tapada && !strcmp(e.tipo, "iter"); ++j)
+        tapada = !V[j].suelta && V[j].nombre == e.nombre;                    // void f(int* a), con un array a: es el mismo, y ya se ve
       if (tapada) { if (ptr) { val.clear(); quedan = CELDAS; e.fn(val, e.p); } continue; }      // no se enseña, pero sus nodos sí
     } else if (auto [it, nueva] = vistas.emplace(e.p, e.nombre); !nueva) {                      // la misma, pasada por referencia
       if (it->second != e.nombre && t.dicha.insert(it->second + "=" + e.nombre).second) { con_coma(alias); alias += '['; esc(alias, it->second); alias += ','; esc(alias, e.nombre); alias += ']'; }
@@ -314,8 +329,9 @@ void paso(int linea, const char* llamada, bool detras) {
     it->second.id = e.id;
     if (igual && (misma || e.huella)) continue;
     const size_t huella = std::hash<std::string>{}(val) | 1;
-    if (e.huella == huella) { con_coma(vuelven); esc(vuelven, e.clave); }      // no ha cambiado: es que se vuelve a ver
-    V[i].huella = huella;
+    const bool quieto = !strcmp(e.tipo, "iter") && e.destino == destino;       // al meter algo en un set, los iteradores no se mueven, pero su posición sí
+    if (e.huella == huella || quieto) { con_coma(vuelven); esc(vuelven, e.clave); }      // no ha cambiado: es que se vuelve a ver
+    V[i].huella = huella; V[i].destino = destino;
     it->second.valor = val;
     con_coma(cambia); esc(cambia, e.clave); cambia += ':'; cambia += val;
     if (*e.tipo || *e.clase) {
@@ -402,6 +418,7 @@ void vz_frame::vz_entra(int linea) {
     x += e.nombre;
     if (!e.suelta) continue;
     v.clear(); quedan = 12;
+    if (!strcmp(e.tipo, "iter")) continue;
     if (!strcmp(e.tipo, "ptr")) { const void* q; memcpy(&q, e.p, sizeof q); if (!q) x += "=nullptr"; }
     else if (e.fn(v, e.p)) { x += '='; x += v.size() <= 18 ? v : v.substr(0, 14) + "…"; }
   }

@@ -45,6 +45,10 @@ function junta(partes, max, entre) {
   return s;
 }
 function nombre(ref, ctx) {
+  if (Cuentas.esIterador(ref)) {
+    const a = Cuentas.apuntado(ref, ctx.vars || {});
+    return a.fin ? 'end()' : (a.clave === undefined ? '' : a.clave + ': ') + (a.valor === undefined ? a.donde : dentro(a.valor, ctx, 16, true));
+  }
   const n = ctx.nodos[ref['@']];
   if (!n) return 'fuera de la vista';
   if (n.t === 'dict') return '{' + corta(Object.keys(n.c).join(','), 10) + '}';
@@ -125,7 +129,7 @@ function apunta(traza, pasos, info, numero) {
   const pon = (l, i, c) => { if (l) { if (!lineas.has(l)) lineas.set(l, []); lineas.get(l).push({i, ...c}); } };
   const comoAhi = (n, l) => llamada(n, traza.codigo[l - 1] || '', info(n).alias || []);
   traza.pasos.forEach((q, i) => {
-    const p = pasos[i], antes = i ? pasos[i - 1] : {vars: {}, nodos: {}, salida: 0}, ctx = {py, nodos: p.nodos, numero}, c = q.llamada, args = c && c.args || [], ya = new Set([...args, ...q.vuelven || [], 'self']);
+    const p = pasos[i], antes = i ? pasos[i - 1] : {vars: {}, nodos: {}, salida: 0}, ctx = {py, nodos: p.nodos, vars: p.vars, numero}, c = q.llamada, args = c && c.args || [], ya = new Set([...args, ...q.vuelven || [], 'self']);
     for (const [l, si] of q.si || []) pon(l, i, {que: '', op: '?', v: si ? '✓' : '✗', de: 'si'});
     if (c && c.tipo === 'entra') for (const n of args) if (n in p.vars && p.vars[n] !== NADA && n !== 'self') pon(p.linea, i, entera(n, p.vars[n], info(n), ctx, 20));
     if (c && c.valor !== undefined) pon(p.linea, i, {que: '', op: '→', v: esRef(c.valor) ? nombre(c.valor, ctx) : c.valor, de: 'da'});
@@ -153,7 +157,7 @@ function alinea(ev, pasos, info, base) {
     for (b = a; b < ev.length && ev[b].i === ev[a].i;) b++;
     const tanda = ev.slice(a, b), p = pasos[ev[a].i];
     if (tanda.some(e => e.de === 'suelta')) for (const n of sueltas)
-      if (n in p.vars && p.vars[n] !== NADA && !tanda.some(e => e.que === n)) tanda.push({i: p.i, ...entera(n, p.vars[n], info(n), {...base, nodos: p.nodos})});
+      if (n in p.vars && p.vars[n] !== NADA && !tanda.some(e => e.que === n)) tanda.push({i: p.i, ...entera(n, p.vars[n], info(n), {...base, nodos: p.nodos, vars: p.vars})});
     res.push(...tanda);
   }
   return res;

@@ -83,6 +83,7 @@ llamadas abiertas tienen una lista con el mismo nombre, se ve la de la última.
 | `map`, `dict` | objeto. Las claves, siempre como cadena |
 | struct dentro de una lista | objeto con sus campos |
 | puntero u objeto enlazado | `{"@": id}`, con el nodo en `nodos`. Nulo: `null` |
+| iterador de C++ | `{"@": ["v", 2]}`: el elemento 2 de `v`. En un mapa, la clave: `{"@": ["m", "ana"]}`. En `v.end()`, `{"@": ["v", null]}`. Dentro de otra cosa, un texto: `"v[2]"` |
 | variable de C++ sin inicializar | `"¿?"` |
 | puntero a memoria ya liberada | `"memoria liberada"` |
 
@@ -95,7 +96,7 @@ quita la cola repetida: de un `int a[200005]` con 6 valores, viajan esos 6. El t
 
 | Campo | |
 |---|---|
-| `tipo` | `list`, `tuple_list`, `structs`, `weighted_adj`, `set`, `map`, `deque`, `stack`, `heap`, `str`, `ptr`, `tuple`, o `""` si es un número |
+| `tipo` | `list`, `tuple_list`, `structs`, `weighted_adj`, `set`, `map`, `deque`, `stack`, `heap`, `str`, `ptr`, `iter`, `tuple`, o `""` si es un número |
 | `clase` | struct o clase a la que pertenece: `UF` |
 | `n` | tamaño real, si se ha recortado |
 | `suelta` | `true` si se lee mejor como variable que como dibujo |

@@ -27,7 +27,15 @@ function busca(vars, n) {
   const k = Object.keys(vars).filter(x => x.endsWith('.' + n));
   return k.length === 1 ? vars[k[0]] : undefined;
 }
+const esIterador = v => esObjeto(v) && Array.isArray(v['@']);
+/** A qué apunta un iterador, {'@': ['v', 2]}: dónde, qué valor hay y, en un mapa, con qué clave. `fin`: es v.end(). */
+function apuntado(ref, vars) {
+  const [en, k] = ref['@'], c = vars[en];
+  if (k === null) return {fin: true, donde: en + '.end()'};
+  return {fin: false, donde: en + '[' + k + ']', valor: c === undefined || c === null ? undefined : c[k], clave: esObjeto(c) && !Array.isArray(c) ? k : undefined};
+}
 function campo(v, k, p) {
+  if (esIterador(v)) { const a = apuntado(v, p.vars); if (a.clave !== undefined) return {first: a.clave, second: a.valor}[k]; v = a.valor; }
   if (esObjeto(v) && '@' in v) v = p.nodos && p.nodos[v['@']] && p.nodos[v['@']].c;
   if (!esObjeto(v)) return undefined;
   return Array.isArray(v) ? v[{first: 0, second: 1}[k]] : v[k];
@@ -118,5 +126,5 @@ function valor(texto, p, py) {
   const f = LEIDAS.get(texto), v = f ? f(p, py) : undefined;
   return typeof v === 'number' && isNaN(v) ? undefined : v;
 }
-return {valor, busca};
+return {valor, busca, esIterador, apuntado};
 })();

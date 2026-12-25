@@ -60,6 +60,12 @@ class Valores(unittest.TestCase):
                             ("return da(a[:1])", "return da(vector<int>(a.begin(), a.begin() + 1));", "→ [7]"),
                         ])
 
+    @unittest.skipIf(falta(), "no hay compilador de C++")
+    def test_iteradores(self):
+        c = self.junto_a("cpp", H + "int main() {\nset<int> s = {4, 9};\nmap<string, int> m;\nm[\"ana\"] = 7;\nfor (int x : {5, 1, 12}) {\nauto it = s.lower_bound(x);\ns.insert(x);\n}\nauto q = m.find(\"ana\");\nq->second++;\n}")
+        self.assertEqual((c["auto it = s.lower_bound(x);"], c["s.insert(x);"]), ("it → 9 4 end()", "s +5 +1 +12"))
+        self.assertEqual((c['auto q = m.find("ana");'], c["q->second++;"]), ("q → ana: 7", "m[ana] = 8"))
+
     def test_grafo(self):
         self.en_los_dos("from collections import deque\ng = [[1, 2], [], []]\nvis = [False] * 3\nq = deque([0])\nwhile q:\n    u = q.popleft()\n    for v in g[u]:\n        if not vis[v]:\n            vis[v] = True\n            q.append(v)\n",
                         "int main() {\nvector<vector<int>> g = {{1, 2}, {}, {}};\nvector<bool> vis(3);\nqueue<int> q;\nq.push(0);\nwhile (!q.empty()) {\nint u = q.front();\nq.pop();\nfor (int v : g[u])\nif (!vis[v]) {\nvis[v] = true;\nq.push(v);\n}\n}\n}", [

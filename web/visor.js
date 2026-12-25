@@ -326,6 +326,10 @@ function valorSuelto(v, tipo) {
   return String(v);
 }
 function nombreNodo(ref) {
+  if (Cuentas.esIterador(ref)) {
+    const a = Cuentas.apuntado(ref, PASOS[cur].vars), en = ref['@'][0];
+    return a.fin ? a.donde : (a.clave === undefined ? '' : a.clave + ': ') + corta(texto(a.valor), 24) + ' en ' + (a.clave !== undefined || info(en).tipo === 'set' ? en : a.donde);
+  }
   const n = PASOS[cur].nodos[ref['@']];
   if (!n) return 'fuera de la vista';
   const c = Object.values(n.c).find(x => x !== null && typeof x !== 'object');
@@ -341,7 +345,7 @@ function pintaVariables(p, prev) {
     if (!t && typeof v === 'object' && v && !('@' in v) && !Object.keys(v).length) continue;
     const b = document.createElement('span');
     b.className = 'badge';
-    let h = '<span class="bk">' + esc(k) + '</span><span class="beq"> = </span><span class="bv">' + esc(valorSuelto(v, info(k).tipo)) + '</span>' + (info(k).bits && esEntero(v) && v >= 0 ? '<span class="bprev"> = ' + v.toString(2).padStart(4, '0') + '₂</span>' : '');
+    let h = '<span class="bk">' + esc(k) + '</span><span class="beq">' + (esRef(v) ? ' → ' : ' = ') + '</span><span class="bv">' + esc(esRef(v) ? nombreNodo(v) : valorSuelto(v, info(k).tipo)) + '</span>' + (info(k).bits && esEntero(v) && v >= 0 ? '<span class="bprev"> = ' + v.toString(2).padStart(4, '0') + '₂</span>' : '');
     if (prev && k in prev.vars && !p.sinCambio.has(k) && !igual(prev.vars[k], v)) {
       b.classList.add('bchg');
       if (prev.vars[k] !== NADA && !(prev.vars[k] && typeof prev.vars[k] === 'object')) h += ' <span class="bprev">(antes <s>' + esc(valorSuelto(prev.vars[k])) + '</s>)</span>';

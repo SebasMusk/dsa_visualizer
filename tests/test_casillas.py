@@ -99,6 +99,12 @@ class Casillas(unittest.TestCase):
                 self.assertEqual(self.marcas("python", f"a = [6, 6, 6, 6, 6]\ns, k = 0, 3\nfor x in {bucle}:\n    s += x\n", "s +=", "a", vez=vez), ([donde], [], {str(donde): "x"}))
         self.assertEqual(self.marcas("python", "a = [4, 4, 4]\ns = 0\nfor x, y in zip(a, a[1:]):\n    s += x * y\n", "s +=", "a", vez=0), ([0, 1], [], {"0": "x", "1": "y"}))
 
+    @unittest.skipIf(falta(), "no hay compilador de C++")
+    def test_iteradores(self):
+        c = H + "int main() {\nvector<int> v = {2, 5, 9};\nauto it = lower_bound(v.begin(), v.end(), 6);\nmap<string, int> m = {{\"a\", 1}, {\"b\", 2}};\nauto q = m.find(\"b\");\nint x = *it + q->second;\n}\n"
+        self.assertEqual(self.marcas("cpp", c, "int x", "v"), ([2], [], {"2": "it"}))
+        self.assertEqual(self.marcas("cpp", c, "int x", "m"), (["b"], [], {"b": "q"}))
+
     def test_varias_listas_a_la_vez(self):
         for n, rotulo in (("a", "x"), ("b", "y")):
             self.assertEqual(self.marcas("python", "a = [4, 4]\nb = [1, 2]\ns = 0\nfor i, (x, y) in enumerate(zip(a, b)):\n    s += x * y\n", "s +=", n), ([1], [], {"1": rotulo}))

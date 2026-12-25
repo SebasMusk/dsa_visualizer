@@ -234,6 +234,9 @@ function de(panel, p, antes, dibujo, pasos, infoDe) {
     const claves = new Set(dibujo.nodos(v, inf, p.vars));
     if (tipo === 'bipartito') enParejas(hl, claves, inf, p); else enGrafo(hl, claves, panel, p, pasos, infoDe);
   }
+  if (dibujo.indices || tipo === 'mapa') for (const [n, x] of Object.entries(p.vars)) {       // los iteradores que apuntan aquí dentro
+    if (Cuentas.esIterador(x) && x['@'][0] === nombre && x['@'][1] !== null) { pon(hl, 'current', x['@'][1]); rotula(hl, x['@'][1], n); }
+  }
   return hl;
 }
 return {de, alCargar() { PRIMEROS = new Map(); GRUPOS = new Map(); }};
