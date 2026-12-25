@@ -1267,11 +1267,13 @@ def _ventanas(p: _Programa) -> None:
             cuerpo = p.lineas[f - 1:g]
             if not any((c := _avanza(li, r)) and c[0] == 1 or re.search(rf"for {r}(?:,\w+)? in (?:range|enumerate)", li) for li in cuerpo):
                 continue
-            ls = {m.group(1) for li in cuerpo for m in re.finditer(rf"(?<![\w.]){r}-([A-Za-z_]\w*)\+1(?![\w.])", li)} | \
-                {m.group(1) for li in cuerpo if _DESHACE.search(re.sub(r"for\([^)]*\)", "", li)) for m in re.finditer(rf"(?<!\w){corto}\[([A-Za-z_]\w*)(?:\+\+)?\]", li)}
-            for n in sorted(ls - {r}):
+            mide = {m.group(1) for li in cuerpo for m in re.finditer(rf"(?<![\w.]){r}-([A-Za-z_]\w*)\+1(?![\w.])", li)}
+            saca = {m.group(1) for li in cuerpo if _DESHACE.search(re.sub(r"for\([^)]*\)", "", li)) for m in re.finditer(rf"(?<!\w){corto}\[([A-Za-z_]\w*)(?:\+\+)?\]", li)}
+            for n in sorted((mide | saca) - {r}):
                 sube = [c[0] for li in cuerpo for c in [_avanza(li, n)] if c]
-                if (1 in sube or any(re.search(rf"(?<![\w.]){n}=(?:max\(|[^=;]*\+1)", li) for li in cuerpo)) and -1 not in sube and not any(re.search(rf"for\([^;]*(?<!\w){n}=|for {n} in ", li) for li in cuerpo):
+                salta = any(re.search(rf"(?<![\w.]){n}=(?:max\(|[^=;]*\+1)", li) for li in cuerpo)      # l = max(l, visto[x] + 1)
+                nace = any(re.search(rf"for\([^;]*(?<!\w){n}=|for {n} in |[\w>] {n}(?:=|\()", li) for li in cuerpo)      # cada vuelta tiene la suya
+                if (1 in sube or salta and n in mide) and -1 not in sube and not nace:
                     p.usos[clave].datos.setdefault("ventana", {"desde": n, "hasta": r, "lineas": [f, g]})
 
 
