@@ -8,6 +8,8 @@ de Sevilla (CAUS).
 ![A la izquierda, el código de Dijkstra con los valores de cada línea; a la derecha, el grafo, las distancias y la cola de prioridad](docs/captura.png)
 
 - **En vivo.** El dibujo se actualiza cuando dejas de escribir, aunque el programa esté a medias.
+- **Las cuentas, con sus números.** Debajo de `dp[i][j] = max(dp[i-1][j], dp[i-1][j-p] + v)` pone
+  `dp[3][6] = max(5, 0 + 8) → 8`; y junto a cada `if`, con qué valores ha decidido.
 - **Tu código, tal cual.** Con tu plantilla, tus macros y tus nombres. No hay que añadir nada.
 - **Los errores, explicados.** «v[i+1]: i+1 vale 5, y v tiene 5». Índices, desbordamientos,
   punteros nulos o variables sin inicializar, en su línea y en castellano.

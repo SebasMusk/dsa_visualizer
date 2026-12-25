@@ -240,6 +240,19 @@ function expandir(t) {
             fin: !!p.fin, error: p.error || null};
   });
 }
+/** Cómo estaba todo justo antes de que corriera la línea de `p`. Casi siempre, como en el paso anterior de la misma llamada; pero si entre medias
+ * ha corrido otra función, lo que ella haya cambiado y esta línea no, ya vale lo de ahora. */
+function justoAntes(p) {
+  const a = PASOS[p.previo];
+  if (!a || p.previo === p.i - 1) return a;
+  if (!p.antes) {
+    const q = T.pasos[p.i], vars = {...p.vars}, nodos = {...p.nodos}, vuelve = (en, de, k) => { if (k in de) en[k] = de[k]; else delete en[k]; };
+    for (const n of Object.keys(q.cambia || {})) if (!p.sinCambio.has(n)) vuelve(vars, a.vars, n);
+    for (const id of Object.keys(q.nodos || {})) vuelve(nodos, a.nodos, id);
+    p.antes = {...a, vars, nodos};
+  }
+  return p.antes;
+}
 const info = n => INFO[n] || (INFO[n] = {});
 
 // ── Qué dibujo le toca a cada variable ────────────────────────────────────────
@@ -429,7 +442,7 @@ function pintaValores(p) {
   const sitio = l => Math.floor((caja.clientWidth - 76) / LETRA - (T.codigo[l - 1] || '').length), hueco = AVISOS.hueco || (l => Math.max(POCO, sitio(l)));
   for (const [l, ev] of MODO === 'no' ? [] : LINEAS) {
     if (MODO === 'linea' && l !== p.linea && l !== p.tras) continue;
-    const h = Valores.html(ev, cur, hueco(l), T.codigo[l - 1] || '');
+    const h = Valores.html(ev, cur, hueco(l), T.codigo[l - 1] || '', e => intenta(() => decision(l, e.i), () => ''));
     if (h) res.set(l, h);
   }
   if (AVISOS.alValorar) return AVISOS.alValorar(res);
@@ -681,15 +694,37 @@ function pintaSalida(p, prev) {
   if (mal) h += (n > 0 && !S.slice(0, n).endsWith('\n') ? '\n' : '') + '<span class="oerr">✖ ' + esc(p.error) + (pista() ? '. ' + esc(pista()) : '') + '</span>';
   pre.innerHTML = h; pre.scrollTop = pre.scrollHeight;
 }
+/** La línea `l`, con lo que valía cada cosa antes del paso `p` (ver lupa.js). null si no hay cuentas que enseñar. `si`: lo que decidió, si es un if. */
+function miraLinea(p, l, si) {
+  if (p.fin || !l || p.previo < 0) return null;
+  const antes = justoAntes(p);
+  const alias = n => { if (n in antes.vars) return n; const van = Object.keys(antes.vars).filter(x => (info(x).alias || []).includes(n)); return van.length === 1 ? van[0] : n; };
+  const cambian = Object.keys(T.pasos[p.i].cambia || {}), cambia = n => !!T.pasos[p.i].nodos || cambian.some(k => [n, alias(n)].includes(k.replace(/\[\]$/, '')) || k.endsWith('.' + n) || k.startsWith(n + '.'));
+  let enBits = false;                          // lo que queda se escribe en binario si en la cuenta había algo así
+  const breve = (v, t, queda) => {
+    if (info(alias(t)).bits && Number.isInteger(v) && v >= 0 && (enBits || !queda)) { enBits = true; return v.toString(2) + '₂'; }
+    return Valores.breve(v, {py: p.py, nodos: antes.nodos, vars: antes.vars, numero}, 14);
+  };
+  return Lupa.mira(T.codigo[l - 1] || '', antes, p, {py: p.py, alias, breve, cambia, si});
+}
+/** La que acaba de correr. Si en ella hay varios if, lo que se sabe es del primero. */
+const lupa = p => p.llamada ? null : miraLinea(p, p.tras, ((T.pasos[p.i].si || []).find(x => x[0] === p.tras) || [])[1]);
+/** Con qué números ha decidido la línea `l` en el paso `i`: «5 + 2 < 9». */
+function decision(l, i) {
+  const q = /\b(?:for|while)\b.*\bif\b/.test(T.codigo[l - 1] || '') ? null : miraLinea(PASOS[i], l);      // for (…) if (…): el if ha corrido a mitad de paso
+  return q ? Lupa.seguido(q.trozos) : '';
+}
 function pintaRotulo(p) {
   const b = $('badge');
   if (!b) return;
   b.classList.toggle('bfin', p.fin && !p.error); b.classList.toggle('berr', p.fin && !!p.error);
-  const src = (T.codigo[p.aqui - 1] || '').trim();
-  b.textContent = p.fin ? 'Fin del programa' + (p.error ? ': ' + p.error : '')
+  const codigo = T.codigo[p.aqui - 1] || '', src = codigo.trim(), paso = 'Paso ' + (p.i + 1) + ' → ', l = intenta(() => lupa(p));
+  const titulo = p.fin ? 'Fin del programa' + (p.error ? ': ' + p.error : '')
     : p.llamada && p.llamada.tipo === 'sale' ? 'Paso ' + (p.i + 1) + ' ↩ ' + p.llamada.texto
-    : p.llamada ? 'Paso ' + (p.i + 1) + ' → llamada ' + p.llamada.texto
-    : 'Paso ' + (p.i + 1) + ' → ' + (src || '—');
+    : p.llamada ? paso + 'llamada ' + p.llamada.texto
+    : paso + (src || '—');
+  b.innerHTML = '<div>' + esc(titulo) + '</div>' + (l ? '<div class="lupa"><span>' + ' '.repeat(paso.length) + Lupa.escribe(l.trozos, codigo.length - codigo.trimStart().length, esc, (t, c) => '<b class="' + c + '">' + t + '</b>') + '</span>' +
+    (l.fin ? '<b>' + esc(l.fin) + '</b>' : '') + '</div>' : '');
 }
 
 // ── Moverse por la traza ──────────────────────────────────────────────────────
@@ -809,9 +844,9 @@ function vistas() {
 const examina = (i, W) => todos(i, W).map(q => ({...q, ctx: contexto(PASOS[i], q, W)}));
 
 /** Lo que se lee junto a cada línea en el paso `i`: {línea: texto}. Para las pruebas. */
-function valores(i, hueco = 60) {
+function valores(i, hueco = 60, conNumeros = false) {
   const ev = Valores.apunta(T, PASOS, info, numero);
-  return Object.fromEntries([...ev].map(([l, e]) => [l, Valores.texto(Valores.html(e, i, hueco, T.codigo[l - 1] || ''))]).filter(x => x[1]));
+  return Object.fromEntries([...ev].map(([l, e]) => [l, Valores.texto(Valores.html(e, i, hueco, T.codigo[l - 1] || '', conNumeros && (e => decision(l, e.i))))]).filter(x => x[1]));
 }
 /** El siguiente paso en el que corre una línea (dando la vuelta), o -1. */
 function pasoEn(l) {
@@ -865,6 +900,7 @@ function miniatura(traza, svg, W) {
 }
 
 return {dibujo, montar, prepara, mira, cargar, ir, vistas, opciones, pista, miniatura, parar: para, colorea, examina, valores, modoValores, pasoEn,
+        lupa: p => { const l = lupa(p); return l && [Lupa.escribe(l.trozos, 0, String, String), l.fin]; }, decision,
         elegidas: () => ({...ELEGIDAS}), cargarElegidas: e => { ELEGIDAS = {...e}; ir(cur); }, paso: () => cur, pasos: () => PASOS, dibujos: () => [...DIBUJOS.values()],
-        util: {RC, BASE, CELDA, GRIS, ARISTA, esEntero, esSimple, igual, esc, corta, listaDeEnteros, tinta, texto, papel, tienePapel, etiqueta, esPonderada, evalua, activos, rotulador, sitioRotulo}};
+        util: {RC, BASE, CELDA, GRIS, ARISTA, esEntero, esSimple, igual, esc, corta, listaDeEnteros, tinta, texto, papel, tienePapel, etiqueta, esPonderada, evalua, activos, justoAntes, rotulador, sitioRotulo}};
 })();

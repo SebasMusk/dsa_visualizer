@@ -69,7 +69,11 @@ function lee(texto) {
       if (!f) throw SyntaxError(texto);
       do { i++; args.push(cuenta(1)); } while (hay(','));
       pide(')');
-      return (p, py) => { const v = args.map(a => a(p, py)); return f(...q.id === 'len' ? v : v.map(num)); };
+      return (p, py) => {
+        const v = args.map(a => a(p, py));
+        if (py && q.id === 'int' && typeof v[0] === 'string') return /^-?\d+$/.test(v[0]) ? +v[0] : undefined;      // int('7') es 7, no el código de la letra
+        return f(...q.id === 'len' ? v : v.map(num));
+      };
     }
     return sigue(p => busca(p.vars, q.id), q.id);
   }

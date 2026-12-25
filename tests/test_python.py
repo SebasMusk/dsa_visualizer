@@ -119,6 +119,11 @@ class Python(unittest.TestCase):
         for malo in ("import os", "open('x')", "import subprocess", "eval('1')"):
             self.assertIsNotNone(trazar("python", malo + "\n")["error"], malo)
 
+    def test_if_con_un_any(self):
+        """Lo que corre dentro de un any(… for …) no es lo que decide el if."""
+        t = trazar("python", "a = [1, 5, 2]\nr = 0\nif any(x > 4 for x in a):\n    r = 1\nif all(x > 4 for x in a):\n    r = 2\nprint(r)\n", "")
+        self.assertEqual([x for p in t["pasos"] for x in p.get("si", ())], [[3, True], [5, False]])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -16,7 +16,7 @@
  */
 const Marcas = (() => {
 'use strict';
-const {esEntero, esSimple, igual, evalua, activos} = Visor.util;
+const {esEntero, esSimple, igual, evalua, activos, justoAntes} = Visor.util;
 const NOM_NODO = ['u', 'v', 'node', 'cur', 'curr', 'nodo', 'start', 'src'];
 const NOM_VISITADO = ['visited', 'seen', 'vis', 'visitado', 'visitados', 'used', 'done'];
 const NOM_FRONTERA = ['queue', 'q', 'stack', 'st', 'pq', 'frontier', 'heap', 'cola', 'pila'];
@@ -45,11 +45,11 @@ function posicion(expresion, p, largo) {
 }
 
 /** [[índices de cada casilla que toca la línea], paso en el que hay que hacer las cuentas]: justo antes de que corra. */
-function tocadas(inf, p, ha_cambiado, pasos) {
+function tocadas(inf, p, ha_cambiado) {
   const de = l => (inf.accesos || []).filter(q => q[1].includes(l)).map(q => q[0]);
   if (p.tras && !p.llamada && (p.tras !== p.linea || ha_cambiado)) {
     const es = de(p.tras);
-    if (es.length) return [es, p.previo < 0 ? p : pasos[p.previo]];
+    if (es.length) return [es, justoAntes(p) || p];
   }
   return [p.fin ? [] : de(p.linea), p];
 }
@@ -70,7 +70,7 @@ const casillaDe = (w, largo) => { const k = w.k < 0 ? w.k + largo : w.k; return 
 
 // ── Lo que se dibuja a partir de una lista o de una lista de listas ───────────
 function enLista(hl, v, inf, p, cambio, pasos) {
-  const filas = Array.isArray(v[0]) && v.every(Array.isArray), suyas = inf.pares || [], [es, q] = tocadas(inf, p, cambio, pasos);
+  const filas = Array.isArray(v[0]) && v.every(Array.isArray), suyas = inf.pares || [], [es, q] = tocadas(inf, p, cambio);
   const segundos = new Set(suyas.map(x => x[1]).filter(n => !suyas.some(x => x[0] === n)));       // de X[i][j], el que elige la fila es i
   const punteros = activos(inf.indices, p).filter(n => !segundos.has(n));
   const marca = (n, paso) => { const k = posicion(n, paso, v.length); if (k >= 0) { pon(hl, 'current', k); rotula(hl, k, n); } };
@@ -93,13 +93,13 @@ function enMapa(hl, v, inf, p, cambio, pasos) {
     const c = Array.isArray(k) ? k.join(', ') : k === undefined || !esSimple(k) ? null : String(k), clave = [c, '(' + c + ')'].find(x => c !== null && x in v);
     if (clave !== undefined) { pon(hl, 'current', clave); rotula(hl, clave, n); }
   };
-  const [es, q] = tocadas(inf, p, cambio, pasos), punteros = activos(inf.indices, p);
+  const [es, q] = tocadas(inf, p, cambio), punteros = activos(inf.indices, p);
   for (const n of punteros) marca(evalua(n, p), n);
   for (const e of es) if (!punteros.includes(e[0])) marca(evalua(e[0], q), e[0]);
   for (const w of vueltas(inf, p, pasos)) if (w.fila < 0) marca(Array.isArray(w.valor) && w.solo ? w.valor[0] : w.valor, w.n);
 }
 function enRejilla(hl, v, nombre, inf, p, cambio, pasos, infoDe) {
-  const {vars} = p, accesos = inf.accesos || [], [es, q] = tocadas(inf, p, cambio, pasos), ent = n => esEntero(vars[n]);
+  const {vars} = p, accesos = inf.accesos || [], [es, q] = tocadas(inf, p, cambio), ent = n => esEntero(vars[n]);
   const suyos = inf.pares ? inf.pares.filter(x => activos({x: x[2]}, p).length).map(x => [x[0], x[1]]) : accesos.length ? [] : PARES;
   const hay = new Set(suyos.map(x => x.join())), casilla = (a, b, paso) => { const f = posicion(a, paso, v.length), c = f < 0 ? -1 : posicion(b, paso, v[f].length); return c < 0 ? null : [f, c]; };
   const bautiza = ([f, c], a, b) => { rotula(hl, 'f' + f, a); rotula(hl, 'c' + c, b); };

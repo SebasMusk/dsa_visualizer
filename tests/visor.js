@@ -7,6 +7,7 @@ const mundo = vm.createContext({document: {getElementById: () => null}, console}
 const lee = f => new vm.Script(fs.readFileSync(f, 'utf8'), {filename: f}).runInContext(mundo);
 lee(path.join(WEB, 'colocar.js'));
 lee(path.join(WEB, 'cuentas.js'));
+lee(path.join(WEB, 'lupa.js'));
 lee(path.join(WEB, 'valores.js'));
 lee(path.join(WEB, 'visor.js'));
 lee(path.join(WEB, 'marcas.js'));
@@ -72,5 +73,9 @@ for (const [nombre, traza] of process.argv[2] === '--dibujos' ? [] : Object.entr
   r.vistas = Visor.vistas();
   r.pista = Visor.pista();
   r.valores = Visor.valores(pasos.length - 1, 200);
+  if (traza.lupa) {
+    r.lupa = pasos.map(p => [p.tras, Visor.lupa(p)]).filter(x => x[1]);
+    r.decide = traza.pasos.flatMap((q, i) => (q.si || []).map(([l, si]) => [l, Visor.decision(l, i), si ? '✓' : '✗']));
+  }
 }
 console.log(JSON.stringify(process.argv[2] === '--dibujos' ? [...DIBUJOS.values()].map(d => ({id: d.id, nombre: d.nombre, interno: !!d.interno})) : res));

@@ -168,8 +168,8 @@ function alinea(ev, pasos, info, base) {
 const pegado = g => g.op === '+' || g.op === '−';
 const cabecera = g => g.que.length + (g.op === '?' || !g.op ? g.que ? 1 : 0 : pegado(g) ? 1 : g.que ? 3 : 2);
 const ancho = (g, k) => g.vs.slice(-k).reduce((s, e) => s + e.v.length + 1 + pegado(g), cabecera(g) - 1);
-/** Lo último que ha hecho la línea hasta el paso `cur`, en no más de `hueco` letras si puede ser. */
-function resume(sucesos, cur, hueco, codigo) {
+/** Lo último que ha hecho la línea hasta el paso `cur`, en no más de `hueco` letras si puede ser. `detalle(suceso)`: con qué números ha decidido un if. */
+function resume(sucesos, cur, hueco, codigo, detalle) {
   let a = 0, b = sucesos.length;
   while (a < b) { const m = a + b >> 1; if (sucesos[m].i <= cur) a = m + 1; else b = m; }
   if (!a) return null;
@@ -187,6 +187,11 @@ function resume(sucesos, cur, hueco, codigo) {
     if (van.length && w > libre) break;
     g.k = 1; libre -= w; van.push(g);
   }
+  const si = van.find(g => g.de === 'si'), que = si && si.vs[si.vs.length - 1];
+  if (detalle && que && que.i === cur) {       // si lo acaba de decidir, mejor con qué números que lo que salió otras veces
+    const d = detalle(que);
+    if (d && d.length < libre) { si.con = d; libre -= d.length + 1; }
+  }
   const sueltas = van.filter(g => g.de === 'suelta'), tandas = [...sueltas.length ? [sueltas] : [], ...van.filter(g => g.de !== 'suelta' && g.de !== 'entera').map(g => [g])];
   for (let sigue = true; sigue;) {
     sigue = false;
@@ -203,12 +208,12 @@ function resume(sucesos, cur, hueco, codigo) {
   const primera = van[0], cortada = primera.de !== 'entera' && primera.de !== 'celda' && primera.k < primera.vs.length;
   return {van, faltan: van.some(g => g.de === 'celda') && van.length < todos.length && !cortada};
 }
-function html(sucesos, cur, hueco, codigo) {
-  const r = resume(sucesos, cur, hueco, codigo);
+function html(sucesos, cur, hueco, codigo, detalle) {
+  const r = resume(sucesos, cur, hueco, codigo, detalle);
   if (!r) return '';
   return (r.faltan ? '<span class="vg"><i>…</i></span>' : '') + r.van.map(g => {
     const vs = g.vs.slice(-g.k), pre = pegado(g) ? g.op : '';
-    const valor = (e, i) => '<b class="' + (g.de !== 'si' ? 'vv' : e.v === '✓' ? 'vsi' : 'vno') + (i === vs.length - 1 ? ' vult' : '') + (e.i === cur ? ' vnuevo' : '') + '">' + pre + esc(e.v) + '</b>';
+    const valor = (e, i) => (g.con && i === vs.length - 1 ? '<i class="vcon">' + esc(g.con) + '</i> ' : '') + '<b class="' + (g.de !== 'si' ? 'vv' : e.v === '✓' ? 'vsi' : 'vno') + (i === vs.length - 1 ? ' vult' : '') + (e.i === cur ? ' vnuevo' : '') + '">' + pre + esc(e.v) + '</b>';
     return '<span class="vg">' + (g.que ? '<i>' + esc(g.que) + (g.op === '=' || g.op === '→' ? ' ' + g.op : '') + '</i> ' : g.op === '→' ? '<i>→</i> ' : '') +
       (g.de !== 'entera' && g.de !== 'celda' && g.k < g.vs.length ? '<i>…</i> ' : '') + vs.map(valor).join(' ') + '</span>';
   }).join('');

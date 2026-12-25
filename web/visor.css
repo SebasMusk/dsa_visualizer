@@ -9,7 +9,8 @@ button,select,input,textarea{font:inherit;color:inherit}
 
 #app{display:flex;flex-direction:column;height:100vh;height:100dvh;padding:8px;gap:8px}
 #bar{display:flex;gap:8px;align-items:stretch;flex-shrink:0;min-height:36px}
-#badge{flex:1;min-width:0;background:var(--panel);border-left:3px solid var(--verde);padding:0 12px;line-height:36px;border-radius:0 4px 4px 0;color:var(--verde);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#badge{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;min-height:46px;padding:3px 12px;line-height:19px;background:var(--panel);border-left:3px solid var(--verde);border-radius:0 4px 4px 0;color:var(--verde);white-space:pre}
+#badge>div,.lupa span{overflow:hidden;text-overflow:ellipsis}.lupa{display:flex;gap:18px;color:#8d8d8d}.lupa b{font-weight:400;color:#e6db74;flex:none}.lupa .vsi{color:var(--verde)}.lupa .vno{color:var(--rosa)}
 #badge.bfin{font-weight:700}#badge.berr{border-left-color:var(--rosa);color:var(--rosa);font-weight:700}
 #btoggle{background:var(--verde);border:0;border-radius:4px;color:#0d0d0d;font-weight:700;padding:0 14px;cursor:pointer;flex-shrink:0}
 #btoggle:hover{background:#00cc6e}
@@ -27,7 +28,7 @@ button,select,input,textarea{font:inherit;color:inherit}
 .cl.sig .ln{position:relative;color:#b9b9b9}.cl.sig .ln::before{content:'▸';position:absolute;left:-1px;color:var(--verde);opacity:.75}
 .ls{white-space:pre;font-size:13px}.cl.act .ls{font-weight:700}
 .valores{white-space:pre;font:12.5px/1.5 var(--mono);color:#8b949e;padding-left:22px;user-select:none;pointer-events:none}
-.valores b{font-weight:400;color:#a8a06a}.valores .vult{color:#e6db74}.valores i{font-style:normal}.vg+.vg{margin-left:16px}
+.valores b{font-weight:400;color:#a8a06a}.valores .vult{color:#e6db74}.valores i{font-style:normal}.valores .vcon{color:#c9c08a}.vg+.vg{margin-left:16px}
 .valores .vsi{color:#2fae74}.valores .vno{color:#b8617c}.valores .vsi.vult{color:var(--verde)}.valores .vno.vult{color:var(--rosa)}
 .valores .vnuevo{color:#111!important;background:#e6db74;border-radius:3px;padding:0 3px;margin:0 -3px}.valores .vsi.vnuevo{background:var(--verde)}.valores .vno.vnuevo{background:var(--rosa)}
 .valores.encima{position:sticky;right:0;padding:0 8px 0 26px;background:linear-gradient(90deg,transparent,#1c1c1c 20px)}.cl.act .valores.encima{background:linear-gradient(90deg,transparent,#2a2a2a 20px)}

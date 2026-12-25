@@ -600,7 +600,7 @@ class CodeInstrumentor:
         prev_line = self._last_line      # the line that has just finished running
         self._last_line = lineno
         ran = self._ran.get(id(frame), 0)          # …and the one in this same function
-        test = self._ifs.get(ran)
+        test = self._ifs.get(ran) if frame.f_code.co_name == '<module>' or _is_call(frame) else None      # `if any(… for x in v)`: what runs inside is not the decision
         if test and (event == 'return' or self._ifs.get(lineno) is not test or lineno <= ran):
             self._tests = [*self._tests[-127:], [test[0], event == 'line' and test[1] <= lineno <= test[2]]]
         new_turn = self._loops and self._count_turns(id(frame), ran, lineno, event)
