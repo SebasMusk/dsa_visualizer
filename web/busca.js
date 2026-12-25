@@ -7,6 +7,16 @@
 const Busca = (() => {
 'use strict';
 const $ = id => document.getElementById(id), TANDAS = 4;
+// Lo que más cuesta escribir de memoria.
+const IMPORTA = 'from random import *\n\n', TROZOS = {
+  'un árbol': 'n = randint(2, 8)\nprint(n)\norden = sample(range(1, n + 1), n)\nfor i in range(1, n):\n    print(orden[i], orden[randint(0, i - 1)])\n',
+  'un grafo conexo': 'n = randint(2, 8)\naristas = {(randint(1, v - 1), v) for v in range(2, n + 1)}                          # un árbol\naristas |= {tuple(sorted(sample(range(1, n + 1), 2))) for _ in range(randint(0, 4))}      # y alguna más\nprint(n, len(aristas))\nfor u, v in aristas:\n    print(u, v)\n',
+  'un grafo sin ciclos': 'n = randint(2, 8)\ntodas = [(u, v) for v in range(1, n + 1) for u in range(1, v)]                       # siempre de menor a mayor\naristas = sample(todas, randint(1, min(8, len(todas))))\nprint(n, len(aristas))\nfor u, v in aristas:\n    print(u, v)\n',
+  'números distintos': 'n = randint(1, 8)\nprint(n)\nprint(*sample(range(1, 21), n))\n',
+  'una permutación': 'n = randint(1, 8)\nprint(n)\nprint(*sample(range(1, n + 1), n))\n',
+  'un laberinto': 'n, m = randint(1, 6), randint(2, 6)\nprint(n, m)\nmapa = [[choice("..#") for _ in range(m)] for _ in range(n)]\nfor letra, i in zip("AB", sample(range(n * m), 2)):\n    mapa[i // m][i % m] = letra\nfor fila in mapa:\n    print("".join(fila))\n',
+  'varios casos': 't = randint(1, 3)\nprint(t)\nfor _ in range(t):\n    n = randint(1, 8)\n    print(n)\n    print(*[randint(1, 10) for _ in range(n)])\n',
+};
 const MUDO = {fallo: 'El visualizador no responde. ¿Sigue abierto en la terminal?'};
 let de, genera, otro, lenguaje = 'cpp', sacado = '', muestras = [], vez = 0, reloj = 0, turno = 0, buscando = false, poniendo = false;
 
@@ -20,6 +30,13 @@ function apunta() {
   de.guarda(g !== sacado || o.trim() ? {...(g !== sacado ? {genera: g} : {}), ...(o.trim() ? {otro: o, lenguaje} : {})} : null);
 }
 function elige(l) { lenguaje = l; for (const x of ['cpp', 'python']) $('b-' + x).setAttribute('aria-pressed', x === l); otro.setOption('mode', l === 'cpp' ? 'text/x-c++src' : 'python'); }
+
+/** Un trozo hecho: en lugar de lo que hay, si él no lo ha tocado; si no, donde tenga el cursor, o al final. */
+function coloca(trozo) {
+  const hay = genera.getValue();
+  if (hay === sacado || !hay.trim() || Object.values(TROZOS).some(t => hay === IMPORTA + t)) genera.setValue(IMPORTA + trozo);
+  else { if (!genera.getCursor().line) genera.setCursor(genera.lineCount(), 0); genera.replaceSelection(trozo); }
+}
 
 /** Una entrada de las que salen, para ver si son como tienen que ser. */
 async function muestra() {
@@ -75,6 +92,11 @@ function montar(con) {
   $('caso-busca').onclick = abre; $('b-busca').onclick = busca;
   $('b-otra').onclick = () => { if (muestras.length) ensena(); else muestra(); };
   $('b-vuelve').onclick = () => { genera.setValue(sacado); genera.focus(); };
+  for (const [nombre, codigo] of Object.entries(TROZOS)) {
+    const b = $('b-trozos').appendChild(document.createElement('button'));
+    b.type = 'button'; b.className = 'enlace'; b.textContent = nombre;
+    b.onclick = () => { coloca(codigo); genera.focus(); };
+  }
   for (const l of ['cpp', 'python']) $('b-' + l).onclick = () => { elige(l); apunta(); otro.focus(); };
   $('d-busca').onclose = () => { buscando = false; turno++; $('b-busca').textContent = 'Buscar'; };
 }

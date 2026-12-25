@@ -256,6 +256,16 @@ class Navegador(unittest.TestCase):
         self.assertEqual(p.text_content("#b-estado"), "")
         p.click("#b-vuelve")
         self.espera(p, "#b-muestra", "\n")
+        for trozo, tiene in (("una permutación", "sample(range(1, n + 1), n)"), ("un grafo conexo", "aristas |= ")):      # uno en lugar del otro
+            p.click(f"#b-trozos >> text={trozo}")
+            self.assertIn(tiene, en("#b-genera"))
+            self.assertEqual(en("#b-genera").count("n = "), 1)
+        en("#b-genera", "from random import *\nprint(7)\n")          # y detrás de lo suyo
+        p.click("#b-trozos >> text=un árbol")
+        self.assertRegex(en("#b-genera"), r"^from random import \*\nprint\(7\)\nn = randint")
+        self.espera(p, "#b-muestra", "7\n")
+        p.click("#b-vuelve")
+        self.espera(p, "#b-muestra", "\n")
         suyo = en("#b-genera").replace("-10, 10", "-5, 5")
         en("#b-genera", suyo)
         en("#b-codigo", lee + "print(max(a))\n")
