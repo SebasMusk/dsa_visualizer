@@ -130,7 +130,7 @@ def regla(nombre: str, senal: Set[str]) -> Tuple[Optional[str], str]:
     if ("1d" in s or "structs" in s) and not s & {"deque", "stack", "heap", "set", "str", "heapq"}:
         for h in ("hijos1", "hijos0"):
             if h in s:
-                return ("monticulo" if "intercambia" in s and "1d" in s else "segmentos"), h
+                return ("monticulo" if "1d" in s and s & {"intercambia", "por_niveles"} else "segmentos"), h
     if lista and "ordena_a_mano" in s and "no_enteros" not in s:
         return "barras", "ordena_a_mano"
     if s & {"2d", "2d_desigual"}:

@@ -97,10 +97,120 @@ caso('flujo con números de arista', 'cpp',
      'int dfs(int u){ int r=1;\n for(int i:ady[u]) if(es[i].cap>0&&!niv[es[i].v]){\n niv[es[i].v]=1; es[i].cap--; es[i^1].cap++; r+=dfs(es[i].v); }\n return r; }\n'
      'int main(){ une(1,2,3); une(2,3,1); une(1,3,2); niv[1]=1; cout<<dfs(1); }',
      '', ady='grafo', es='tabla')
+caso('vértices más allá de las filas usadas', 'cpp',
+     'vector<int> g[50]; int h[50];\nvoid dfs(int u){ for(int v:g[u]){ h[v]=h[u]+1; dfs(v); } }\n'
+     'int main(){ for(int i=2;i<=9;i++) g[i/2].push_back(i); dfs(1); cout<<h[9]; }',
+     '', g='grafo')
+# Un autómata de sufijos, de tres maneras: st con structs, con arrays y con objetos de Python
+SUFIJOS = {
+    "cpp struct": ("cpp", H + """
+struct E { int len, link; map<char, int> next; };
+int main() {
+    string s; cin >> s;
+    vector<E> st = {{0, -1, {}}};
+    int last = 0;
+    for (char c : s) {
+        int cur = st.size(), p = last;
+        st.push_back({st[last].len + 1, 0, {}});
+        while (p != -1 && !st[p].next.count(c)) { st[p].next[c] = cur; p = st[p].link; }
+        if (p != -1) {
+            int q = st[p].next[c];
+            if (st[q].len == st[p].len + 1) st[cur].link = q;
+            else {
+                int clone = st.size();
+                st.push_back(st[q]); st[clone].len = st[p].len + 1;
+                while (p != -1 && st[p].next[c] == q) { st[p].next[c] = clone; p = st[p].link; }
+                st[q].link = st[cur].link = clone;
+            }
+        }
+        last = cur;
+    }
+}"""),
+    "cpp arrays": ("cpp", H + """
+int st[60][26], link_[60], len[60], sz = 1, last = 0;
+void mete(int c) {
+    int cur = sz++, p = last;
+    len[cur] = len[last] + 1;
+    while (p != -1 && !st[p][c]) { st[p][c] = cur; p = link_[p]; }
+    if (p != -1) {
+        int q = st[p][c];
+        if (len[q] == len[p] + 1) link_[cur] = q;
+        else {
+            int clone = sz++;
+            memcpy(st[clone], st[q], sizeof st[q]); len[clone] = len[p] + 1; link_[clone] = link_[q];
+            while (p != -1 && st[p][c] == q) { st[p][c] = clone; p = link_[p]; }
+            link_[q] = link_[cur] = clone;
+        }
+    }
+    last = cur;
+}
+int main() { link_[0] = -1; string s; cin >> s; for (char c : s) mete(c - 'a'); }"""),
+    "python": ("python", """
+class Estado:
+    def __init__(self, len_):
+        self.len = len_
+        self.link = -1
+        self.next = {}
+st = [Estado(0)]
+last = 0
+for ch in input():
+    cur, p = len(st), last
+    st.append(Estado(st[last].len + 1))
+    while p != -1 and ch not in st[p].next:
+        st[p].next[ch] = cur
+        p = st[p].link
+    st[cur].link = 0
+    if p != -1:
+        q = st[p].next[ch]
+        if st[q].len == st[p].len + 1:
+            st[cur].link = q
+        else:
+            clone = len(st)
+            st.append(Estado(st[p].len + 1))
+            st[clone].next, st[clone].link = dict(st[q].next), st[q].link
+            while p != -1 and st[p].next.get(ch) == q:
+                st[p].next[ch] = clone
+                p = st[p].link
+            st[q].link = st[cur].link = clone
+    last = cur
+"""),
+}
 
 
 @unittest.skipUnless(shutil.which("node"), "hace falta node")
 class Dibujos(unittest.TestCase):
+    def test_automata_de_sufijos(self):
+        """A un estado se llega desde varios: se ven todas las letras, no solo la primera que llevó a él."""
+        letras = {"0>1 a", "0>2 b", "1>2 b", "2>3 a", "1>4 a", "3>4 a"}
+        trazas = {k: trazar(lenguaje, codigo, "abaa") for k, (lenguaje, codigo) in SUFIJOS.items() if lenguaje == "python" or not falta()}
+        for k, r in dibuja(trazas).items():
+            with self.subTest(k):
+                self.assertEqual((r["mal"], r["vistas"]["st"], r["choques"]), ([], "trie", 0))
+                self.assertEqual({e for e in r["redes"]["st"] if "…" not in e}, letras)
+                self.assertEqual({e for e in r["redes"]["st"] if "…" in e}, {"1>0 …", "2>0 …", "3>1 …", "4>1 …"}, "los enlaces")
+
+    def test_a_que_nodo_lleva(self):
+        """En las llamadas, de un puntero se dice qué hay en su nodo, y las letras de un trie se leen."""
+        trazas = {"python": trazar("python", """
+class Nodo:
+    def __init__(self, val, izq=None, der=None):
+        self.val, self.left, self.right = val, izq, der
+def suma(t):
+    if not t:
+        return 0
+    return t.val + suma(t.left) + suma(t.right)
+print(suma(Nodo(5, Nodo(2), None)))
+""")}
+        if not falta():
+            trazas["cpp"] = trazar("cpp", H + """
+struct N { N* hijo[26] = {}; int veces = 0; };
+void mete(N* u, const string& s, int i) { if (i == (int)s.size()) { u->veces++; return; } if (!u->hijo[s[i] - 'a']) u->hijo[s[i] - 'a'] = new N; mete(u->hijo[s[i] - 'a'], s, i + 1); }
+int main() { N* raiz = new N; mete(raiz, "sal", 0); mete(raiz, "si", 0); }""")
+        r = dibuja(trazas)
+        self.assertEqual([x for x in r["python"]["llamadas"] if x.startswith("suma")][:3] + r["python"]["llamadas"][-1:], ["suma(t→5)", "suma(t→2)", "suma(t=None)", "suma(t→5) → 7"])
+        if "cpp" in r:
+            self.assertEqual({e.split()[1] for e in next(iter(r["cpp"]["redes"].values()))}, set("sali"))
+
     def test_cada_estructura_con_su_dibujo(self):
         trazas, espera = {}, {}
         for titulo, lenguaje, codigo, entrada, vistas in CASOS:

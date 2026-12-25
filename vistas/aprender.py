@@ -197,6 +197,9 @@ def completa(traza: Dict[str, Any], usos: Dict[str, Uso], consejero: Optional[Co
     ms = muestras(traza["pasos"])
     for n in ms:
         variables.setdefault(n, {})
+    letras = {k.split(".")[-1]: u.datos["letra"] for k, u in usos.items() if "." in k and "letra" in u.datos}
+    if letras:                                            # u->hijo[c - 'a']: en ese campo de un nodo, la posición k es una letra
+        traza["letras"] = letras
     alias = [(v if v in variables else v + "[]", otro) for v, otro in traza.pop("alias", [])]
     propios = une_usos(usos, variables, alias)
     for visible, otro in alias:

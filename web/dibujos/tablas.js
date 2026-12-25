@@ -67,6 +67,7 @@ Visor.dibujo({id: 'cubetas', nombre: 'Filas', entero: true, indices: true,
 Visor.dibujo({id: 'tabla', nombre: 'Tabla', html: true, indices: true,
   vale: v => v && typeof v === 'object' && !('@' in v) && Object.values(v).length > 0 && Object.values(v).every(x => x && typeof x === 'object' && !Array.isArray(x) && !('@' in x)),
   pinta(div, v, {hl, antes}) {
+    const celda = x => x && typeof x === 'object' && !Array.isArray(x) && !('@' in x) ? Object.entries(x).map(([k, y]) => k + '→' + texto(y)).join(' ') : texto(x);      // un map o un struct dentro
     const claves = Object.keys(v), rotulo = i => Array.isArray(v) ? i : esc(claves[i]);        // un dict de dicts también es una tabla
     v = Object.values(v); antes = antes && Object.values(antes);
     const campos = [...new Set(v.flatMap(x => Object.keys(x)))], punt = {};
@@ -74,7 +75,7 @@ Visor.dibujo({id: 'tabla', nombre: 'Tabla', html: true, indices: true,
     const filas = v.slice(0, 60).map((x, i) => {
       const a = antes && antes[i], act = punt[i];
       return '<tr class="' + (act ? 'tact' : papel(hl, i) === 'updated' ? 'tcam' : '') + '"><th>' + (act ? '<b>' + esc(act.join()) + '</b> ' : '') + rotulo(i) + '</th>' +
-        campos.map(c => '<td class="' + (a && !igual(a[c], x[c]) ? 'tcam' : '') + '">' + esc(corta(texto(x[c]), 24)) + '</td>').join('') + '</tr>';
+        campos.map(c => '<td class="' + (a && !igual(a[c], x[c]) ? 'tcam' : '') + '">' + esc(corta(celda(x[c]), 24)) + '</td>').join('') + '</tr>';
     });
     div.innerHTML = '<table class="vtabla"><thead><tr><th></th>' + campos.map(c => '<th>' + esc(c) + '</th>').join('') + '</tr></thead><tbody>' + filas.join('') + '</tbody></table>' +
       (v.length > 60 ? '<p class="vmas">y ' + (v.length - 60) + ' más</p>' : '');

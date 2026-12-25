@@ -136,6 +136,11 @@ class _Lector:
             declara = m.group(1).decode(errors="replace") if m else ""
             quien = re.findall(r"\w+", declara[declara.index("["):]) if "[" in declara else re.findall(r"\w+", declara)[-1:]      # auto [a, b], o lo último: const Punto& q
             for x in h[1:-1] or h[:-1]:
+                de = [y for y in x.walk_preorder() if y.kind == K.INIT_LIST_EXPR][-1:]      # for (int h : {2 * i + 1, 2 * i + 2})
+                if de and len(quien) == 1:
+                    for y in de[0].get_children():
+                        self.sucesos.append(Suceso("asigna", nombre=quien[0], op="=", texto=self.texto(y), dentro=self.dentro(y), linea=linea))
+                    break
                 a = self.acceso(x) or (self.en(self.clave(x), []) if self.clave(x) else None)
                 if a:
                     self.sucesos.append(Suceso("recorre", acceso=a, nombre=quien[0] if quien else "", nombres=quien, linea=linea, hasta=c.extent.end.line))

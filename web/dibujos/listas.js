@@ -16,27 +16,32 @@ function medidas(v, W, inf, extra) {
 const FILA = 76;
 /** De una pila, una cola o un montículo hechos a mano en un array, qué tramo tiene algo de verdad: [desde, hasta). null si no lo es.
  * `lineas`: dónde se sabe hasta dónde llega. Fuera de ahí vale lo último que se supo. */
-function tramoVivo(v, info, paso, pasos) {
+function tramoVivo(v, info, paso, pasos, casillas) {
   if (!info.vivo) return null;
   const {desde, hasta, incluido, lineas} = info.vivo;
   for (; lineas && pasos && !(paso.aqui >= lineas[0] && paso.aqui <= lineas[1]); paso = pasos[paso.i - 1]) if (!paso.i) return null;
   const cuanto = n => { const x = evalua(n, paso); return x === undefined && n.includes('.') ? evalua(n.split('.').pop(), paso) : x; };      // s.tope, que en main es pila.tope
   while (cuanto(hasta) === undefined && pasos && paso.i) paso = pasos[paso.i - 1];
   const a = desde ? cuanto(desde) : 0, b = cuanto(hasta);
+  if (info.vivo.vuelta) {                    // circular: de la 5 se pasa a la 0
+    const N = v.length, c = info.vivo.cuantos ? cuanto(info.vivo.cuantos) : a < 0 || b < 0 ? 0 : ((b - a + N) % N) + (incluido ? 1 : 0);
+    return casillas && typeof c === 'number' && typeof a === 'number' ? i => a >= 0 && ((i - a) % N + N) % N < c : null;
+  }
+  if (casillas) { const t = tramoVivo(v, info, paso, pasos); return t && (i => i >= t[0] && i < t[1]); }
   return typeof b === 'number' && typeof a === 'number' ? [Math.max(0, a), Math.max(0, Math.min(v.length, b + (incluido ? 1 : 0)))] : null;
 }
 
 function pintaCeldas(L, v, ctx, o = {}) {
   const {hl, info} = ctx, claves = o.claves, m = medidas(v, L.W, info, claves);
   if (!v.length) return L.aviso(o.vacio || '[ vacía ]');
-  const rotulo = rotulador(info, ctx.infoDe, v.length), vivo = tramoVivo(v, info, ctx.paso, ctx.pasos);
+  const rotulo = rotulador(info, ctx.infoDe, v.length), vivo = tramoVivo(v, info, ctx.paso, ctx.pasos, true);
   const libres = m.filas === 1 ? Math.max(4, (L.W - m.n * m.cw) / 2) : 4, y0 = o.y0 || 0;
   for (let i = 0; i < m.n; i++) {
     const f = Math.floor(i / m.porFila), x = libres + (i % m.porFila) * m.cw, y = y0 + f * FILA, k = claves ? claves[i] : i;
     const r = papel(hl, k), actual = tienePapel(hl, k, 'current'), val = v[i];
     let fondo = r && r !== 'current' ? RC[r] : o.fondo || CELDA;
     if (typeof val === 'boolean' && fondo === CELDA) fondo = val ? '#00a857' : '#333350';
-    else if (val === null || val === '¿?' || vivo && (i < vivo[0] || i >= vivo[1])) fondo = '#333350';
+    else if (val === null || val === '¿?' || vivo && !vivo(i)) fondo = '#333350';
     let cab = claves ? corta(claves[i], Math.floor(m.cw / 7)) : rotulo(i), color = GRIS;
     if (o.cabeza) [cab, color] = o.cabeza(i, v.length, cab);
     L.rect('r' + i, x, y + 17, m.cw - 4, 38, fondo, actual ? {stroke: RC.frontier, 'stroke-width': 3} : {});

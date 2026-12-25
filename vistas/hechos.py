@@ -7,6 +7,7 @@ aquí se miran esos sucesos y se apuntan hechos de cada estructura, da igual có
     busca_raiz      while (X[x] != x) x = X[x]; o su versión recursiva, o con X[x] < 0
     lowbit1         i += i & -i                 lowbit0        i |= i + 1
     hijos1          X[v] con X[2*v], X[2*v+1]   hijos0         X[v] con X[2*v+1], X[2*v+2]
+    por_niveles     además, nadie escribe en X: es un árbol que viene hecho
     dos_indices     X[i][j]                     salto_binario  X[v][k] = X[X[v][k-1]][k-1]
     crea_nodo       X[u][c] = ++n;  u = X[u][c]
     fila_crece      X[a].push_back(b)           recorre_fila   for v in X[u]
@@ -456,14 +457,35 @@ def _arbol_en_lista(p: _Programa) -> None:
         for w, hs in dobles.items():
             if 1 in hs and (0 in hs or 2 in hs):
                 p.apunta(clave, "hijos0" if 2 in hs and 0 not in hs else "hijos1", hs[1])
+                if not any(s.que == "asigna" or s.que == "metodo" and s.nombre in ("swap", "heapq") for s in p.sobre[clave]):
+                    p.apunta(clave, "por_niveles", hs[1])                 # nadie lo calcula: es un árbol binario, escrito por niveles
                 # Hasta dónde llega, si no ocupa la lista entera: hijo < n, 2*i <= tam
                 for h in hs.values():
-                    hijo = re.escape(h[1:-1] if h[0] == "[" else re.match(r"\w+", h).group())
-                    n, m = next(((n, m) for n, li in enumerate(p.lineas, 1) for m in [re.search(rf"(?<![\w.\[+*-]){hijo}(?:\+1)?(<=?)([A-Za-z_][\w.]*)(?![\w.(\[-])", li)] if m), (0, None))
+                    hijo = h[1:-1] if h[0] == "[" else re.match(r"\w+", h).group()
+                    if hijo == w:                                         # construye(2*i, …): la i de «i < n» ya no es la de un hijo
+                        continue
+                    suyas = {a.funcion for a in accesos}
+                    n, m = next(((n, m) for n, li in enumerate(p.lineas, 1) if any(f[0] <= n <= f[1] for f in suyas) for m in [re.search(rf"(?<![\w.\[+*-]){re.escape(hijo)}(?:\+1)?(<=?)([A-Za-z_][\w.]*)(?![\w.(\[-])", li)] if m), (0, None))
                     if m:
-                        suya = next((f for f in sorted({a.funcion for a in accesos}) if f[0] <= n <= f[1] and p.cambios(m.group(2), f)), None)      # la n de amontona(a, n, i) solo vale ahí dentro
-                        p.usos[clave].datos["vivo"] = {"desde": None, "hasta": m.group(2), "incluido": m.group(1) == "<=", **({"lineas": list(suya)} if suya else {})}
+                        suya = next((f for f in sorted(suyas) if f[0] <= n <= f[1] and p.cambios(m.group(2), f)), None)      # la n de amontona(a, n, i) solo vale ahí dentro
+                        p.usos[clave].datos["vivo"] = {"desde": None, "hasta": m.group(2), "incluido": m.group(1) == "<=", **({"lineas": list(suya)} if suya and suya[0] else {})}
                         break
+
+
+def _nuevo(p: _Programa, s: Suceso) -> bool:
+    """¿Lo que se asigna es un nodo recién hecho? ++n, t.size(), nodo(), o int v = nodo(); … = v"""
+    crea = r"(?:\w+=)*(?:\+\+[\w.]+|[\w.]+\+\+|(\(int\))?\(?(int\()?[\w.]+\.size\(\)\)?|len\([\w.]+\)|\w+\([^()]*\))"
+    if s.dentro:
+        return False
+    if re.fullmatch(crea, s.texto):
+        return True
+    return bool(NOMBRE.fullmatch(s.texto)) and (p.es_contador(s.texto) or any(
+        q.que == "asigna" and q.op == "=" and not q.dentro and re.fullmatch(crea, q.texto) and not re.match(r"(abs|min|max|stoi|int|ord)\(", q.texto) for q in p.cambios(s.texto, s.acceso.funcion)))
+
+
+def _por_enlaces(p: _Programa, u: str, funcion: Rango) -> Optional[str]:
+    """¿Se mueve `u` por un enlace, p = enlace[p] o p = t[p].enlace? Así se llega a todos los estados de un autómata de sufijos."""
+    return next((f"{u} = {s.texto}" for s in p.cambios(u, funcion) if s.op == "=" and re.fullmatch(rf"[\w.]+\[{re.escape(u)}\](\.\w+)?", s.texto)), None) if NOMBRE.fullmatch(u) else None
 
 
 def _trie_de_structs(p: _Programa) -> None:
@@ -476,7 +498,11 @@ def _trie_de_structs(p: _Programa) -> None:
             if m and s.nombre in nombres(m.group(3)):
                 baja[m.group(2)] = f"{s.nombre} = {s.texto}"
             m = hijo.fullmatch(s.destino)
-            if m and not s.dentro and (re.fullmatch(r"\+\+[\w.]+|[\w.]+\+\+|(\(int\))?\(?[\w.]+\.size\(\)\)?|len\([\w.]+\)|\w+\([^()]*\)", s.texto) or NOMBRE.fullmatch(s.texto) and p.es_contador(s.texto)):
+            sube = _por_enlaces(p, m.group(3), s.acceso.funcion) if m and s.acceso else None
+            if sube:
+                baja.setdefault(m.group(2), sube)
+            m = hijo.fullmatch(s.destino)
+            if m and s.acceso and _nuevo(p, s):
                 crea[m.group(2)] = f"{s.destino} = {s.texto}"
     for clave in p.usos:
         n = clave.split(".")[-1]
@@ -490,17 +516,25 @@ def _dos_dimensiones(p: _Programa) -> None:
     for clave, sobre in p.sobre.items():
         corto = re.escape(clave.split(".")[-1])
         for s in sobre:
-            if s.que == "asigna" and s.op == "=" and len(s.acceso.indices) == 2 and re.search(rf"\b{corto}\[[\w.>\-]*\b{corto}\[", s.texto):
-                p.apunta(clave, "salto_binario", f"[{s.acceso.indices[0]}][{s.acceso.indices[1]}] = {s.texto}")
+            if s.que == "asigna" and s.op == "=" and len(s.acceso.indices) == 2:
+                m = re.fullmatch(rf"(?:[\w.]+\.)?{corto}\[(\w+(?:-1)?)\]\[(\w+(?:-1)?)\]", s.texto)      # m = up[v][k-1]; up[v][k] = up[m][k-1]
+                medio = next((x for x in m.groups() if "-" not in x and x not in s.acceso.indices), None) if m and "-1]" in s.texto else None
+                if re.search(rf"\b{corto}\[[\w.>\-]*\b{corto}\[", s.texto) or medio and any(q.op == "=" and re.match(rf"(?:[\w.]+\.)?{corto}\[", q.texto) for q in p.cambios(medio, s.acceso.funcion)):
+                    p.apunta(clave, "salto_binario", f"[{s.acceso.indices[0]}][{s.acceso.indices[1]}] = {s.texto}")
         for v, ss in p.asigna.items():
             for s in ss:
                 if s.op == "=" and any(a.clave == clave and len(a.indices) == 2 and v in nombres(a.indices[0]) for a in s.dentro) and s.texto.endswith("]"):
                     p.apunta(clave, "salta2", f"{v} = {s.texto}")
         u = p.usos[clave].hechos
+        leidas = {n for n, ss in p.asigna.items() for s in ss if s.op == "=" and any(a.clave == clave and len(a.indices) == 2 for a in s.dentro) and s.texto.endswith("]")}      # q = X[p][c], y q también es un estado
+        estados = {n for n in leidas for w in p.accesos.values() for a in w if a.indices and a.indices[0] == n}
+        for s in sobre if estados and "salto_binario" not in u else ():
+            sube = _por_enlaces(p, s.acceso.indices[0], s.acceso.funcion) if s.que == "asigna" and len(s.acceso.indices) == 2 and _nuevo(p, s) else None
+            if sube:
+                p.apunta(clave, "salta2", sube)
         if "salta2" in u and "salto_binario" not in u:
             for s in sobre:
-                if s.que == "asigna" and s.op == "=" and len(s.acceso.indices) == 2 and not s.dentro and (
-                        re.fullmatch(r"\+\+[\w.]+|[\w.]+\+\+|\(?(int\)?)?\(?[\w.]+\.size\(\)\)?|len\([\w.]+\)|\w+\([^()]*\)", s.texto) or NOMBRE.fullmatch(s.texto) and p.es_contador(s.texto)):
+                if s.que == "asigna" and s.op == "=" and len(s.acceso.indices) == 2 and _nuevo(p, s):
                     p.apunta(clave, "crea_nodo", f"[{s.acceso.indices[0]}][{s.acceso.indices[1]}] = {s.texto}")
 
 
@@ -839,6 +873,32 @@ def _repartidas(p: _Programa) -> None:
     _lista_repartida(p, saltos)
 
 
+def _guardado(p: _Programa, q: Pieza) -> Set[Tuple[str, str]]:
+    """Lo que se escribe en esa pieza: izq[p] = u → ('p', 'u')"""
+    return {(s.acceso.indices[0], s.texto) for s in p.sobre[q[0]] if s.op == "=" and s.acceso.indices and (
+        s.que == "asigna" and "".join(f"[{i}]" for i in s.acceso.indices[1:]) == q[1] or s.que == "campo" and s.destino.endswith("]" + q[1]))}
+
+
+def _son_dos_lados(p: _Programa, ss: List[Tuple[str, Pieza, str, Acceso]], una: Pieza, otra: Pieza) -> bool:
+    """¿Son los dos hijos de un nodo? Se baja por uno o por el otro en el mismo sitio, y nunca se guarda lo mismo en los dos:
+    padre[v] = u y salto[v] = u llevan los dos hacia arriba, y en el histograma más[i] = j, a cada lado."""
+    if una[0] != otra[0]:
+        juntos: Dict[Tuple[str, Any], Set[Pieza]] = defaultdict(set)
+        for v, q, que, a in ss:
+            juntos[v, a.bucle if que == "asigna" else None].add(q)
+        if bool(una[1]) != bool(otra[1]) or {una, otra} not in juntos.values():
+            return False
+    fija = lambda v: not NOMBRE.fullmatch(v) or all(re.fullmatch(r"-?\d+|None|nullptr|NULL", s.texto) for s in p.asigna.get(v, []))      # noqa: E731    # NIL
+    return all(fija(v) for _, v in _guardado(p, una) & _guardado(p, otra))
+
+
+def _es_un_lado(p: _Programa, clave: str, resto: str) -> bool:
+    """En hijo[u][c], ¿la c es 0 o 1? Lo es si en otro sitio pone hijo[u][0] y hijo[u][1], o hijo[u][c^1]."""
+    corto, c = re.escape((resto.split("[")[0].strip(".") or clave.split(".")[-1])), re.escape(resto[resto.index("[") + 1:-1])
+    otros = {x for li in p.lineas for x in re.findall(rf"(?<!\w){corto}(?:\[[^\[\]]*\])?\[([^\[\]]*)\]", li)}
+    return {"0", "1"} <= otros or any(re.fullmatch(r"\(?\w+\)?\^1|1\^\(?\w+\)?|!\w+|1-\w+|not \w+", x) for x in otros) or any(re.search(rf"(?<!\w){c}(<2|<=1)(?!\w)|for {c} in(\(0,1\)| range\(2\))", li) for li in p.lineas)
+
+
 def _arbol_repartido(p: _Programa, saltos: Dict[Rango, List[Tuple[str, Pieza, str, Acceso]]]) -> None:
     for f, ss in list(saltos.items()):
         piezas = list(dict.fromkeys(q for _, q, _, _ in ss))
@@ -851,9 +911,9 @@ def _arbol_repartido(p: _Programa, saltos: Dict[Rango, List[Tuple[str, Pieza, st
                     ss = saltos[f] = ss + [(q[1], x, "asigna", q[3]) for x in cambia]
                     break
         suelta = next((q for q in piezas if re.fullmatch(r"(\.\w+)?\[[A-Za-z_]\w*\]", q[1])), None)      # u = hijo[u][c]
-        if suelta:
+        if suelta and _es_un_lado(p, *suelta):
             hijos = [(suelta[0], suelta[1][:suelta[1].index("[")] + f"[{k}]") for k in (0, 1)]
-        elif len(piezas) == 2 and (piezas[0][0] == piezas[1][0] or any({q for w, q, _, _ in ss if w == v} == set(piezas) for v, _, _, _ in ss)):
+        elif not suelta and len(piezas) == 2 and _son_dos_lados(p, ss, *piezas):
             hijos = piezas
         else:
             continue
@@ -914,7 +974,10 @@ def _lista_repartida(p: _Programa, saltos: Dict[Rango, List[Tuple[str, Pieza, st
                     continue
                 corto = m.group(1)
                 engancha = rf"(?:^|[{{(,])(?:[\w.]+\.)?{re.escape(corto)}" + (r"\[" if cabeza else r"(?:$|[}),])")
-                if not any(x.que in ("asigna", "campo", "metodo") and x.acceso and x.acceso.clave == sigue[0] and re.search(engancha, x.texto) for x in p.sucesos):      # nxt[++n] = head[u]
+                enlaza = [x for x in p.sobre[sigue[0]] if x.que in ("asigna", "campo", "metodo") and re.search(engancha, x.texto)]      # nxt[++n] = head[u]
+                if not cabeza:                                             # y luego head = n. En padre[v] = u, la u sigue siendo la que era
+                    enlaza = [x for x in enlaza if not x.acceso.indices or any(y.que == "asigna" and nombres(y.texto) & nombres(x.acceso.indices[0]) for y in p.asigna.get(corto, []))]
+                if not enlaza:
                     continue
                 todas = [q for q in _piezas_de(p, {(f, i)}, salta.bucle) if q != sigue and "[" not in q[1] and (q[1] or not sigue[1] or q[0] != sigue[0])]
                 texto = lambda q: f"{q[0].split('.')[-1]}[{i}]{q[1]}"      # noqa: E731
@@ -1009,21 +1072,53 @@ def _padres(p: _Programa) -> None:
         p.apunta(saltan[0], "leida", p.usos[saltan[0]].hechos["salta"])
 
 
+def _avanza(linea: str, n: str) -> Optional[Tuple[int, bool, int]]:
+    """¿Mueve esta línea a `n` una casilla? (hacia dónde, si da la vuelta al llegar al final, en qué letra de la línea)."""
+    n = re.escape(n)
+    m = re.search(rf"(?<![\w.])(?:{n}(?:\+\+|\+=1(?!\d)|=\(?{n}\+1\)?(%)?)|\+\+{n}(?![\w.]))", linea)
+    if m:
+        return 1, bool(m.group(1)), m.start()
+    m = re.search(rf"(?<![\w.])(?:{n}(?:--|-=1(?!\d)|={n}-1(?![\d*]))|--{n}(?![\w.]))", linea)
+    return (-1, False, m.start()) if m else None
+
+
 def _a_mano(p: _Programa) -> None:
     """Una pila o una cola dentro de un array: lo que hay de verdad es solo lo que queda entre sus índices."""
-    todo = "\n".join(p.lineas)
+    lineas = [li.replace("self.", "") for li in p.lineas]
+    todo = "\n".join(lineas)
+    sin_for = re.sub(r"for\([^;{]*;[^;{]*;[^){]*\)", lambda m: "for()" + "\n" * m.group().count("\n"), todo)      # la i de un for que va hacia atrás no saca nada
+    mueve = lambda n, f, signo: [c for li in (lineas if signo > 0 else sin_for.split("\n"))[f[0] - 1:f[1]] for c in [_avanza(li, n)] if c and c[0] == signo]      # noqa: E731
     for clave, sobre in p.sobre.items():
+        corto = clave.split(".")[-1]
         for s in sobre:
             m = re.fullmatch(r"(\+\+)?([\w.]+?)(\+\+)?", s.acceso.indices[0]) if s.que == "asigna" and s.op == "=" and len(s.acceso.indices) == 1 else None
-            if not m or bool(m.group(1)) == bool(m.group(3)):             # X[fin++] = x, o X[++fin] = x
+            if not m or m.group(2).isdigit():
                 continue
-            fin, incluido = m.group(2), bool(m.group(1))
+            fin, vuelta, junto = m.group(2), False, bool(m.group(1)) != bool(m.group(3))
+            incluido = bool(m.group(1))                                    # X[++fin] = x, o X[fin++] = x
+            if not junto:                                                  # fin += 1  y  X[fin] = x, en dos líneas
+                if s.dentro or m.group(1):
+                    continue
+                aqui = lineas[s.linea - 1].find(f"{corto}[{fin}]=")
+                pasos = [(k, c) for k in (s.linea - 1, s.linea, s.linea + 1) if s.acceso.funcion[0] <= k <= min(s.acceso.funcion[1], len(lineas)) for c in [_avanza(lineas[k - 1], fin)] if c and c[0] == 1]
+                if not pasos or any(li.lstrip().startswith("for") and re.search(rf"(?<!\w){re.escape(fin)}(?!\w)", li) for li in lineas):
+                    continue
+                k, c = pasos[0]
+                vuelta, incluido = c[1], k < s.linea or k == s.linea and c[2] < aqui
             f = re.escape(fin)
-            leidos = {q.strip("+") for a in p.accesos[clave] for q in a.indices[:1] if re.fullmatch(r"\+*[\w.]+\+*", q) and _pisan([a.bucle], [s.acceso.bucle])} - {fin}      # se saca mientras se mete
-            ini = next((q for q in sorted(leidos) for r in [re.escape(q)] if re.search(rf"(?<!\w){r}(<=?|!=){f}(?!\w)", todo) and re.search(rf"(?<!\w)(\+\+{r}|{r}\+\+|{r}\+=1)(?!\w)", todo)), None)
-            if ini or re.search(rf"(?<!\w)(--{f}|{f}--|{f}-=1)(?!\w)", todo):
-                p.apunta(clave, "cola_a_mano" if ini else "pila_a_mano", f"[{s.acceso.indices[0]}] = {s.texto}")
-                p.usos[clave].datos.setdefault("vivo", {"desde": ini, "hasta": fin, "incluido": incluido})
+            leidos = {q.strip("+"): a for a in p.accesos[clave] for q in a.indices[:1] if re.fullmatch(r"\+*[A-Za-z_][\w.]*\+*", q) and q.strip("+") != fin and (not junto or _pisan([a.bucle], [s.acceso.bucle]))}      # se saca mientras se mete
+            ini = next((q for q in sorted(leidos) for r in [re.escape(q)] for c in [mueve(q, leidos[q].funcion if not junto else (1, len(lineas)), 1)]
+                        if c and any(x[1] for x in c) == vuelta and re.search(rf"(?<![\w.]){r}(<=?|!=|==){f}(?!\w)|(?<![\w.]){f}(>=?|!=|==){r}(?!\w)" if not vuelta else "", todo)), None)
+            saca = junto and re.search(rf"(?<!\w)(--{f}|{f}--|{f}-=1)(?!\w)", sin_for) or any(a.funcion != (0, 10**9) and mueve(fin, a.funcion, -1) for a in p.accesos[clave] if a.indices and fin in a.indices[0])
+            if vuelta and ini is None or not ini and not saca:
+                continue
+            p.apunta(clave, "cola_a_mano" if ini else "pila_a_mano", f"[{s.acceso.indices[0]}] = {s.texto}")
+            vivo = {"desde": ini, "hasta": fin, "incluido": incluido}
+            if vuelta:                                                     # una cola circular; si lleva la cuenta de cuántos hay, no hay duda entre llena y vacía
+                mete, quita = s.acceso.funcion, leidos[ini].funcion
+                cuenta = next((n for n in dict.fromkeys(NOMBRE.findall("\n".join(lineas[mete[0] - 1:mete[1]]))) if n not in (ini, fin) and mueve(n, mete, 1) and mueve(n, quita, -1)), None)
+                vivo.update(vuelta=True, **({"cuantos": cuenta} if cuenta else {}))
+            p.usos[clave].datos.setdefault("vivo", vivo)
 
 
 def _cubetas(p: _Programa) -> None:

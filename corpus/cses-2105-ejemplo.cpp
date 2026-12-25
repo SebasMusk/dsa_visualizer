@@ -6,7 +6,7 @@ nivel: 3
 autor: ejemplo
 vistas:
   s: texto  # str texto
-  st: tabla  # crece structs
+  st: trie  # crea_nodo crece salta2 structs
 entrada: |
   abaa
 salida: |

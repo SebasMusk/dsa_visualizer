@@ -83,6 +83,7 @@ function enLista(hl, v, inf, p, cambio, pasos) {
     const k = inf.tipo === 'set' && w.solo ? v.findIndex(x => igual(x, w.valor)) : casillaDe(w, v.length);      // un set de Python no se recorre en el orden en que se enseña
     if (k >= 0) { pon(hl, 'current', k); rotula(hl, k, w.n); }
   }
+  if (inf.vivo && inf.vivo.desde) for (const n of [inf.vivo.desde, inf.vivo.hasta]) { const k = posicion(n, p, v.length); if (k >= 0) rotula(hl, k, n); }      // los dos cabos de una cola a mano
 }
 function enMapa(hl, v, inf, p, cambio, pasos) {
   const marca = (k, n) => {

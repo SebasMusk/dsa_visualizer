@@ -7,13 +7,13 @@ const DATO = ['val', 'value', 'valor', 'key', 'clave', 'x', 'v', 'data', 'dato',
 const deDict = n => n.t === 'dict';                      // trie hecho con diccionarios: cada clave es una letra
 const esRef = x => x !== null && typeof x === 'object' && !Array.isArray(x) && '@' in x;
 
-function campos(n) {                          // separa los datos de los punteros de un nodo
+function campos(n, letras = {}) {             // separa los datos de los punteros de un nodo
   const datos = [], hijos = [], vuelta = [];
   for (const [k, v] of Object.entries(n.c)) {            // hijo: [rótulo, nodo, ¿es un campo suelto (l, r, next)?]
     if (esRef(v) && deDict(n)) hijos.push([k, String(v['@']), false]);
     else if (esRef(v)) (VUELTA.test(k) ? vuelta : hijos).push([k, String(v['@']), true]);
     else if (v === null) { if (!VUELTA.test(k)) hijos.push([k, null, true]); }
-    else if (Array.isArray(v) && v.some(x => esRef(x) || x === null) && v.every(x => esRef(x) || x === null)) v.forEach((x, i) => { if (x) hijos.push([v.length === 26 ? String.fromCharCode(97 + i) : v.length === 2 ? String(i) : k + i, String(x['@'])]); });
+    else if (Array.isArray(v) && v.some(x => esRef(x) || x === null) && v.every(x => esRef(x) || x === null)) v.forEach((x, i) => { if (x) hijos.push([letras[k] || v.length === 26 ? String.fromCharCode((letras[k] || 'a').charCodeAt(0) + i) : v.length === 2 ? String(i) : k + i, String(x['@'])]); });
     else if (typeof v === 'object' && !Array.isArray(v) && Object.values(v).length && Object.values(v).every(esRef)) for (const [i, x] of Object.entries(v)) hijos.push([i, String(x['@'])]);
     else if (typeof v !== 'object' || Array.isArray(v) && v.length && v.length <= 6 && v.every(x => typeof x !== 'object')) datos.push([k, v]);
   }
@@ -55,8 +55,8 @@ function apuntan({vars, infoDe, paso}, nodos) {
   const ref = x => Number.isInteger(x) && nodos[x] ? {'@': x} : null;
   return Object.fromEntries(Object.entries(vars).map(([n, v]) => [n, !infoDe(n).nodo ? v : !activos({n: infoDe(n).nodo}, paso).length ? null : Array.isArray(v) ? v.map(ref) : ref(v)]));
 }
-function disposicion(nodos, vars, W) {
-  const ids = Object.keys(nodos).sort((a, b) => a - b), C = Object.fromEntries(ids.map(i => [i, campos(nodos[i])]));
+function disposicion(nodos, vars, W, letras) {
+  const ids = Object.keys(nodos).sort((a, b) => a - b), C = Object.fromEntries(ids.map(i => [i, campos(nodos[i], letras)]));
   const ref = {}, entrantes = new Set(), simples = new Set(), binario = new Set();
   let multiple = false;
   for (const i of ids) {
@@ -98,11 +98,11 @@ function disposicion(nodos, vars, W) {
 }
 
 Visor.dibujo({id: 'nodos', nombre: 'Nodos', entero: true, interno: true, vale: () => false,
-  alto(v, W, inf, ctx) { return Object.keys(v).length > 90 ? 90 : Math.max(96, disposicion(v, apuntan(ctx, v), W).E.alto); },
+  alto(v, W, inf, ctx) { return Object.keys(v).length > 90 ? 90 : Math.max(96, disposicion(v, apuntan(ctx, v), W, ctx.letras).E.alto); },
   pinta(L, v, ctx) {
     const {prev, paso, infoDe} = ctx, vars = apuntan(ctx, v);
     if (Object.keys(v).length > 90) return L.aviso('Son ' + Object.keys(v).length + ' nodos: demasiados para dibujarlos.');
-    const {ids, C, ref, cajas, w, h, E, enlazada, binario, tabla} = disposicion(v, vars, L.W), aristas = [], ida = new Set(), celdas = [];
+    const {ids, C, ref, cajas, w, h, E, enlazada, binario, tabla} = disposicion(v, vars, L.W, ctx.letras), aristas = [], ida = new Set(), celdas = [];
     if (tabla) {
       const indices = (infoDe && infoDe(tabla.nombre) || {}).indices, quien = {};
       for (const n of activos(indices, paso)) { const k = evalua(n, paso); if (Number.isInteger(k)) (quien[k] = quien[k] || []).push(n); }
@@ -126,11 +126,36 @@ Visor.dibujo({id: 'nodos', nombre: 'Nodos', entero: true, interno: true, vale: (
 const FIN = /^(fin|es_?fin|fin_?palabra|end|is_?end|ends?|term|terminal|is_?word|word|palabra|stop|hoja|leaf|marca|cnt|cuenta|cantidad|out|output|id)$/i, ENLACE = /^(link|fail|suf|suffix|suflink|suffix_?link|sl|enlace|fallo|pi)$/i;
 const listaDe = f => Array.isArray(f) ? f : Object.values(f).find(x => Array.isArray(x) && x.length > 1 && x.every(Number.isInteger));
 const deLetra = (c, n, inf) => typeof c === 'string' ? c : inf.letra ? String.fromCharCode(inf.letra.charCodeAt(0) + c) : n === 26 ? String.fromCharCode(97 + c) : n === 52 ? String.fromCharCode(c < 26 ? 97 + c : 39 + c) : n > 64 ? String.fromCharCode(c) : String(c);
+/** {letra: nodo}: el nodo entero, si es un diccionario, o el campo de un struct {int largo; map<char, int> sig;}. Los demás campos no llevan a ningún nodo. */
+const mapaDe = f => Object.values(f).find(x => x !== null && typeof x === 'object' && !Array.isArray(x) && !('@' in x)) || (Object.keys(f).every(k => k.length === 1 || !isNaN(k)) ? f : {});
 function flechas(f, n, inf) {                 // [[letra, nodo], …] de un nodo
-  const l = listaDe(f), sale = l ? l.map((x, c) => [deLetra(c, l.length, inf), x]) : Object.entries(f);
+  const l = listaDe(f), sale = l ? l.map((x, c) => [deLetra(c, l.length, inf), x]) : Object.entries(mapaDe(f));
   return sale.filter(([, x]) => Number.isInteger(x) && x > 0 && x < n);
 }
-let familias = new Map();
+let familias = new Map(), automatas = new Map();
+/** Un autómata de sufijos se escribe como un trie, pero a un estado se llega por varios caminos (y nunca se da la vuelta). */
+function esAutomata(ctx) {
+  if (automatas.has(ctx.nombre)) return automatas.get(ctx.nombre);
+  const v = ctx.pasos.reduce((u, p) => Array.isArray(p.vars[ctx.nombre]) ? p.vars[ctx.nombre] : u, []), entran = new Map();
+  v.forEach(f => { if (f && typeof f === 'object') for (const x of new Set(flechas(f, cuantos(v, ctx.info), ctx.info).map(q => q[1]))) entran.set(x, (entran.get(x) || 0) + 1); });
+  const E = estados(v, ctx), si = [...entran.values()].some(n => n > 1) && E.ids.length <= 60 && !!E.bloque;
+  automatas.set(ctx.nombre, si);
+  return si;
+}
+const cuantos = (v, inf) => Math.max(v.length, inf.n || 0);       // de int sig[60][26] solo llegan las filas con algo
+/** Todos los estados y todas las letras con las que se pasa de uno a otro, por capas. */
+function estados(v, ctx) {
+  const hijos = new Map();
+  let hasta = 0;                              // struct estado st[200]: los que ya existen
+  v.forEach((f, i) => {
+    const van = new Map();
+    if (f && typeof f === 'object') for (const [c, x] of flechas(f, cuantos(v, ctx.info), ctx.info)) van.set(x, (van.has(x) ? van.get(x) + ',' : '') + c);
+    hijos.set(i, [...van].map(([x, c]) => [c, x]));
+    if (van.size) hasta = Math.max(hasta, i, ...van.keys());
+  });
+  const ids = Array.from({length: hasta + 1}, (_, i) => i);
+  return {hijos, ids, bloque: Colocar.capas(ids, i => (hijos.get(i) || []).map(q => q[1])), automata: true};
+}
 /** Quién creó a cada nodo: el primero que lo señaló. Con Aho-Corasick la matriz acaba llena de atajos que no son del árbol. */
 function familia(ctx) {
   if (familias.has(ctx.nombre)) return familias.get(ctx.nombre);
@@ -146,6 +171,7 @@ function familia(ctx) {
   return padre;
 }
 function trie(v, ctx) {
+  if (esAutomata(ctx)) { const e = estados(v, ctx); if (e.bloque) return e; }
   const padre = familia(ctx), hijos = new Map(), hay = new Set();
   v.forEach((f, i) => { for (const [c, x] of flechas(f, Infinity, ctx.info)) { const q = padre.get(x); if (q && q[0] === i && q[1] === c) { if (!hijos.has(i)) hijos.set(i, []); hijos.get(i).push([c, x]); hay.add(x); } } });
   const raiz = hijos.has(0) || !hijos.size ? 0 : Math.min(...[...hijos.keys()].filter(i => !hay.has(i))), b = Colocar.arbol(raiz, i => (hijos.get(i) || []).map(x => x[1]));
@@ -163,9 +189,19 @@ function extras(v, ctx, ids) {
   de.fin = mira(FIN, util); de.enlace = mira(ENLACE, Number.isInteger);
   return de;
 }
-const encajaTrie = (t, W) => Colocar.encajar([t.bloque], W, {dx: 44, dy: 56, r: 14});
+/** Cuánto hay que curvar la arista de A a B para que no pase por encima de ningún otro nodo: lo menos posible, y mejor hacia `lado`. */
+function esquiva(A, B, otros, r, lado, desde = 0) {
+  const dx = B.x - A.x, dy = B.y - A.y, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L;
+  for (let c = desde; c <= 190; c += 19) for (const s of c ? [lado, -lado] : [1]) {
+    const mx = (A.x + B.x) / 2 - uy * c * s, my = (A.y + B.y) / 2 + ux * c * s;
+    const libre = otros.every(q => { for (let t = .1; t < .95; t += .08) { const a = (1 - t) * (1 - t), b = 2 * t * (1 - t), d = t * t; if (Math.hypot(a * A.x + b * mx + d * B.x - q.x, a * A.y + b * my + d * B.y - q.y) < r + 6) return false; } return true; });
+    if (libre) return c * s;
+  }
+  return desde * lado;
+}
+const encajaTrie = (t, W) => Colocar.encajar([t.bloque], W, t.automata ? {dx: 78, dy: 70, r: 14, arriba: 46, abajo: 38} : {dx: 44, dy: 56, r: 14});
 Visor.dibujo({id: 'trie', nombre: 'Trie', entero: true, indices: true,
-  alCargar() { familias = new Map(); },
+  alCargar() { familias = new Map(); automatas = new Map(); },
   vale: v => Array.isArray(v) && v.length > 0 && (v.every(f => Array.isArray(f) && f.length === v[0].length && f.length >= 2 && f.every(Number.isInteger)) ||
     v.every(f => f && typeof f === 'object' && !Array.isArray(f) && !('@' in f)) && v.some(f => listaDe(f) || Object.values(f).some(Number.isInteger) || !Object.keys(f).length)),
   alto(v, W, inf, ctx) { const t = trie(v, ctx); return t.ids.length > 90 ? 90 : Math.max(96, encajaTrie(t, W).alto); },
@@ -173,11 +209,12 @@ Visor.dibujo({id: 'trie', nombre: 'Trie', entero: true, indices: true,
     const t = trie(v, ctx), {hl} = ctx;
     if (t.ids.length > 90) return L.aviso('Son ' + t.ids.length + ' nodos: demasiados para dibujarlos.');
     const {pos, r} = encajaTrie(t, L.W), aristas = [], {fin, enlace} = extras(v, ctx), {papel, etiqueta, tienePapel} = Visor.util;
-    for (const [i, hs] of t.hijos) for (const [c, x] of hs) if (pos.has(i) && pos.has(x)) aristas.push({id: i + '-' + c, a: i, b: x, texto: c, color: ARISTA});
-    if (enlace) for (const i of t.ids) { const x = enlace(i); if (Number.isInteger(x) && x > 0 && x !== i && pos.has(x)) aristas.push({id: 'k' + i, a: i, b: x, flecha: true, tenue: true, curva: 16, color: '#7a5ea8'}); }
+    const curva = (i, x, lado, desde) => esquiva(pos.get(i), pos.get(x), t.ids.filter(k => k !== i && k !== x).map(k => pos.get(k)), r, lado, desde);
+    for (const [i, hs] of t.hijos) for (const [c, x] of hs) if (pos.has(i) && pos.has(x)) aristas.push({id: t.automata ? i + '-' + x : i + '-' + c, a: i, b: x, texto: c, color: ARISTA, flecha: t.automata, curva: t.automata ? curva(i, x, -1, 0) : 0});
+    if (enlace) for (const i of t.ids) { const x = enlace(i); if (Number.isInteger(x) && x >= (t.automata ? 0 : 1) && x !== i && pos.has(x)) aristas.push({id: 'k' + i, a: i, b: x, flecha: true, tenue: true, curva: t.automata ? curva(i, x, -1, 38) : 16, color: '#7a5ea8'}); }
     L.red(t.ids.map(i => {
       const f = fin && fin(i), acaba = f === true || f > 0;
-      return {id: i, ...pos.get(i), r, texto: i, relleno: papel(hl, i) ? RC[papel(hl, i)] : acaba ? '#1f6f5c' : BASE, borde: tienePapel(hl, i, 'current') ? '#fff' : acaba ? '#00ff88' : undefined, etiqueta: etiqueta(hl, i), lado: true, nota: f > 1 ? '×' + f : ''};
+      return {id: i, ...pos.get(i), r, texto: i, relleno: papel(hl, i) ? RC[papel(hl, i)] : acaba ? '#1f6f5c' : BASE, borde: tienePapel(hl, i, 'current') ? '#fff' : acaba ? '#00ff88' : undefined, etiqueta: etiqueta(hl, i), lado: !t.automata, nota: f > 1 ? '×' + f : ''};
     }), aristas);
   }});
 }

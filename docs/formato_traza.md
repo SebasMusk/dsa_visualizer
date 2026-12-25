@@ -67,6 +67,9 @@ esos cambios y `linea`, la siguiente que va a correr. Se cuentan desde 1. Si una
 | `fin` | `true` en el último paso |
 | `error` | en el último paso, qué ha fallado |
 
+La traza lleva además `letras` si en algún campo de los nodos cada posición es una letra: con `u->hijo[c - 'a']`,
+`{"hijo": "a"}`.
+
 Las variables de una clase o un struct van campo a campo: `dsu.parent`, `dsu.size`. Dentro de sus métodos también,
 y si el objeto no tiene nombre a la vista, se llaman `this.parent` (en Python, `self.parent`). Si se ven a la vez una
 lista `v` y un número `v` (el parámetro de una función, por ejemplo), la lista se llama `v[]`. Y si varias
@@ -126,7 +129,7 @@ quita la cola repetida: de un `int a[200005]` con 6 valores, viajan esos 6. El t
 | `simetrica` | `true` si una matriz de adyacencia se rellena en los dos sentidos |
 | `visto` | en un grafo, dónde apunta el programa a qué vértices ha llegado, y qué vale donde aún no: `{"lista": "dist", "vacio": -1}`. `"fuera"` si basta con estar (un `set`), y `null` si es el valor con el que nace |
 | `grupo` | en un grafo, la lista que dice de qué grupo es cada vértice: su componente, su color… |
-| `vivo` | en una pila, una cola o un montículo hechos a mano dentro de un array, entre qué índices está lo que hay: `{"desde": "ini", "hasta": "fin", "incluido": false}`. Con `"lineas": [3, 16]`, si esos nombres solo valen ahí (la `n` de una función); fuera, vale lo último que se supo |
+| `vivo` | en una pila, una cola o un montículo hechos a mano dentro de un array, entre qué índices está lo que hay: `{"desde": "ini", "hasta": "fin", "incluido": false}`. Con `"lineas": [3, 16]`, si esos nombres solo valen ahí (la `n` de una función); fuera, vale lo último que se supo. Con `"vuelta": true`, la cola es circular: del final del array se pasa al principio, y `cuantos` es la variable que lleva la cuenta, si la hay |
 | `pareja` | en un emparejamiento, la lista que dice con quién va cada uno del lado derecho |
 | `tramo` | en una lista de intervalos, dónde están el principio y el final, y la variable con la que se comparan: `{"campos": [[1], [0]], "nombres": ["l", "r"], "raya": "fin"}` |
 

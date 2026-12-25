@@ -148,7 +148,7 @@ def _nodos(traza: Dict[str, Any], como: Dict[str, Any], enlaces: List[List[Any]]
     aparte = {q[1][0] for q in enlaces + vuelve if q[1]}
     antes: Dict[int, Any] = {}
     nacidos: set = set()
-    alguno = False
+    nuevos: List[Any] = []
     for p, vars_, toca in _estados(pasos, miran):
         if not toca:
             continue
@@ -158,6 +158,8 @@ def _nodos(traza: Dict[str, Any], como: Dict[str, Any], enlaces: List[List[Any]]
         hijos = {i: [_lee(vars_, q, i) for q in enlaces] for i in range(largo)}
         vale = lambda x: _entero(x) and x != nadie and 0 <= x < largo      # noqa: E731
         # Un nodo existe cuando alguien lo enlaza, o cuando se escribe algo en su sitio
+        if len(claves) == 2 and any(vale(hs[0]) and hs[0] == hs[1] for hs in hijos.values()):      # los dos lados llevan al mismo sitio: no eran los hijos
+            return False
         nacidos |= {x for hs in hijos.values() for x in hs if vale(x)} if nadie == 0 or any(nadie in hs for hs in hijos.values()) else set()
         nacidos |= {i for i in hijos if i != nadie and any(vale(x) for x in hijos[i])}
         for q in valores:
@@ -188,9 +190,12 @@ def _nodos(traza: Dict[str, Any], como: Dict[str, Any], enlaces: List[List[Any]]
                 ahora[i]["fuera"] = True
         dif = {str(i): n for i, n in ahora.items() if antes.get(i) != n}
         if dif:
-            p["nodos"], antes, alguno = {**p.get("nodos", {}), **dif}, ahora, True
-    if not alguno:
+            nuevos.append((p, dif))
+            antes = ahora
+    if not nuevos:
         return False
+    for p, dif in nuevos:
+        p["nodos"] = {**p.get("nodos", {}), **dif}
     hay = dict.fromkeys(n for p in pasos for n in p.get("cambia", ()))
     for n, lineas in como["nombres"].items():             # la p de izq[p] señala el nodo p
         v = _visible(n, enlaces[0][0], hay)

@@ -111,7 +111,15 @@ class Lienzo {
   //   arista: {id, a, b, texto, color, grosor, flecha, tenue, curva}
   red(nodos, aristas) {
     const cA = this.capa('capa-a'), cT = this.capa('capa-t'), cN = this.capa('capa-n');
-    const por = new Map(nodos.map(n => [n.id, n])), desde = new Map(), rotulada = new Set(aristas.filter(e => e.texto && !e.curva).map(e => e.b));
+    const por = new Map(nodos.map(n => [n.id, n])), desde = new Map(), rotulada = new Set(aristas.filter(e => e.texto && !e.curva).map(e => e.b)), rotulos = [];
+    const ladoDe = n => n.sitio === 'i' ? -1 : n.sitio === 'd' || n.lado && rotulada.has(n.id) ? 1 : 0;      // encima ya está la letra de la arista
+    // Un nombre va encima de su nodo. Si pisa al del nodo de al lado, debajo; y si tampoco, una línea más arriba.
+    const alturaDe = n => {
+      const alto = n.w ? n.h / 2 : n.r, ancho = String(n.etiqueta).length * 3.7 + 3, sitios = [-alto - 6, alto + 15, -alto - 20];
+      const y = sitios.find(y => !rotulos.some(q => Math.abs(q.y - n.y - y) < 13 && Math.abs(q.x - n.x) < q.ancho + ancho)) ?? sitios[0];
+      rotulos.push({x: n.x, y: n.y + y, ancho});
+      return y;
+    };
     let mueve = false;
     for (const n of nodos) {
       const antes = this.pos.get('n' + n.id);
@@ -126,9 +134,8 @@ class Lienzo {
         const tam = i ? 11 : n.w ? 13 : Math.max(9, Math.min(13, 2.1 * n.r / Math.max(1.6, String(t).length * 0.62)));
         this.pon('text', id + 't' + i, {x: 0, y: (i - (filas.length - 1) / 2) * 14 + 4.5, 'text-anchor': 'middle', 'font-size': tam, fill: color, 'font-weight': i ? 400 : 700}, t, g);
       });
-      const alto = n.w ? n.h / 2 : n.r;
-      const lado = n.sitio === 'i' ? -1 : n.sitio === 'd' || n.lado && rotulada.has(n.id) ? 1 : 0;      // encima ya está la letra de la arista
-      if (n.etiqueta) this.pon('text', id + 'e', {x: lado * ((n.w ? n.w / 2 : n.r) + 5), y: lado ? 4 : -alto - 6, 'text-anchor': lado ? lado > 0 ? 'start' : 'end' : 'middle', 'font-size': 12, fill: RC.frontier, 'font-weight': 700, class: 'halo'}, n.etiqueta, g);
+      const lado = ladoDe(n);
+      if (n.etiqueta) this.pon('text', id + 'e', {x: lado * ((n.w ? n.w / 2 : n.r) + 5), y: lado ? 4 : alturaDe(n), 'text-anchor': lado ? lado > 0 ? 'start' : 'end' : 'middle', 'font-size': 12, fill: RC.frontier, 'font-weight': 700, class: 'halo'}, n.etiqueta, g);
       if (n.nota) this.pon('text', id + 'q', {x: (n.w ? n.w / 2 : n.r) + 5, y: 4, 'font-size': 12, fill: '#b9b9b9', class: 'halo'}, n.nota, g);
     }
     aristas = aristas.filter(e => por.has(e.a) && por.has(e.b));
@@ -479,6 +486,25 @@ function estadoLlamadas(hasta) {
   return {hechas: hechas.slice(-4), abiertas: abiertas.slice(-4), nivel: abiertas.length, filas: FILAS_LLAMADAS};
 }
 
+/** recorre(nodo) → recorre(nodo→7): de un puntero, lo que interesa es a qué nodo lleva. */
+function nombraNodos() {
+  const abiertas = [];                      // [como lo cuenta el programa, como se enseña] de cada llamada sin acabar
+  for (const p of PASOS) {
+    const c = p.llamada;
+    if (!c) continue;
+    if (c.tipo === 'entra') {
+      const mal = !c.texto.endsWith(')') || c.texto.includes('…'), como = mal ? [] : argumentos(c.texto).map(([n, v]) => {
+        const x = p.vars[n], nodo = x && esRef(x) && !Cuentas.esIterador(x) && p.nodos[x['@']], dice = nodo && Object.values(nodo.c).find(y => y !== null && typeof y !== 'object');
+        return nodo && dice !== undefined ? n + '→' + corta(texto(dice), 8) : x === null && !v ? n + '→∅' : v === undefined ? n : n + '=' + v;
+      });
+      abiertas[p.nivel] = [c.texto, mal ? c.texto : c.texto.slice(0, c.texto.indexOf('(') + 1) + como.join(', ') + ')'];
+      p.llamada = {...c, texto: abiertas[p.nivel][1]};
+    } else {
+      const [era, es] = abiertas[p.nivel] || ['', ''];
+      if (era && c.texto.startsWith(era)) p.llamada = {...c, texto: es + c.texto.slice(era.length)};
+    }
+  }
+}
 /** El árbol de llamadas de todo el programa, o null si no hay recursión o no cabe. Solo se enseña lo que ya ha pasado. */
 let ARBOL = null;
 function arbolDeLlamadas() {
@@ -488,7 +514,7 @@ function arbolDeLlamadas() {
     if (!c) return;
     while (abiertas.length && abiertas[abiertas.length - 1].nivel >= p.nivel + (c.tipo === 'sale')) abiertas.pop();
     if (c.tipo === 'entra') {
-      const n = {id: nodos.length, f: nombreDe(c.texto), args: argumentos(c.texto), nivel: p.nivel, padre: abiertas.length ? abiertas[abiertas.length - 1].id : null, entra: i, sale: Infinity, valor: null};
+      const n = {id: nodos.length, f: nombreDe(c.texto), args: argumentos(c.texto).map(([n, v]) => [n.replace(/→.*/, ''), n.includes('→') ? n.slice(n.indexOf('→') + 1) : v]), nivel: p.nivel, padre: abiertas.length ? abiertas[abiertas.length - 1].id : null, entra: i, sale: Infinity, valor: null};
       if (abiertas.some(a => a.f === n.f)) recursivas.add(n.f);
       nodos.push(n); abiertas.push(n);
     } else if (abiertas.length && abiertas[abiertas.length - 1].nivel === p.nivel) { const n = abiertas.pop(); n.sale = i; n.valor = c.valor === undefined ? null : c.valor; }
@@ -497,7 +523,7 @@ function arbolDeLlamadas() {
   // De los argumentos, solo los que cambian de una llamada a otra: el vector y la n se dan por sabidos.
   for (const f of new Set(nodos.map(n => n.f))) {
     const suyos = nodos.filter(n => n.f === f), cambian = suyos[0].args.map((_, k) => new Set(suyos.map(n => (n.args[k] || [])[1])).size > 1);
-    for (const n of suyos) n.texto = (recursivas.size === 1 && recursivas.has(f) ? '' : f + ' ') + n.args.filter((a, k) => cambian[k] && a[1] !== undefined).map(a => a[1]).join(',') || f;
+    for (const n of suyos) n.texto = (recursivas.size === 1 && recursivas.has(f) ? '' : f.split('.').pop() + ' ') + n.args.filter((a, k) => cambian[k] && a[1] !== undefined).map(a => a[1]).join(',') || f;
   }
   return nodos;
 }
@@ -560,7 +586,7 @@ function elige(nombre, id) {
 function contexto(p, q, W) {
   const prev = p.i ? PASOS[p.i - 1] : null, {nombre} = q, seVeia = !q.interno && prev && nombre in prev.vars && !p.sinCambio.has(nombre) && vistaDe(nombre, prev.vars[nombre]) === q.tipo;
   const antes = seVeia ? prev.vars[nombre] : undefined, hl = q.interno ? {} : Marcas.de(q, p, antes, DIBUJOS.get(q.tipo), PASOS, info);
-  return {W, hl, antes, info: info(q.nombre), nombre: q.nombre, vars: p.vars, nodos: p.nodos, prev, paso: p, pasos: PASOS, N, infoDe: info};
+  return {W, hl, antes, info: info(q.nombre), nombre: q.nombre, vars: p.vars, nodos: p.nodos, prev, paso: p, pasos: PASOS, N, infoDe: info, letras: T.letras};
 }
 /** Que un fallo al pintar una parte no deje sin ver las demás. Se queja en la consola, y ahí lo ven las pruebas. */
 function intenta(f, siFalla) { try { return f(); } catch (e) { console.error(e); return siFalla && siFalla(); } }
@@ -721,7 +747,7 @@ function prepara(traza, elegidas) {
 }
 /** Lo que solo se sabe mirando la traza entera: si hay una búsqueda binaria, recursión o un bucle de números sueltos. */
 function mira() {
-  RANGO = configuraRango(); HAY_LLAMADAS = PASOS.some(p => p.llamada); ARBOL = HAY_LLAMADAS ? arbolDeLlamadas() : null; HAY_PANELES = PASOS.some(p => paneles(p).length); TABLA = HAY_PANELES ? null : tablaDeVueltas();
+  RANGO = configuraRango(); HAY_LLAMADAS = PASOS.some(p => p.llamada); if (HAY_LLAMADAS) nombraNodos(); ARBOL = HAY_LLAMADAS ? arbolDeLlamadas() : null; HAY_PANELES = PASOS.some(p => paneles(p).length); TABLA = HAY_PANELES ? null : tablaDeVueltas();
   const hondo = Math.max(0, ...PASOS.map(p => p.nivel));
   FILAS_LLAMADAS = Math.min(4, PASOS.filter(p => p.llamada && p.llamada.tipo === 'sale').length) + Math.min(4, hondo) + (hondo > 4 ? 1 : 0);
 }

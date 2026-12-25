@@ -4,7 +4,7 @@ tema: arboles
 nivel: 1
 autor: ejemplo
 vistas:
-  valores: lista  # 1d fija list no_enteros
+  valores: monticulo  # 1d fija hijos0 list no_enteros por_niveles
   tree: arbol  # map mapa_hijos recorre_fila vecinos
   hijos: lista  # 1d crece list no_enteros
   q: cola  # 2d crece deque mengua

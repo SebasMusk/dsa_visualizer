@@ -56,8 +56,8 @@ Visor.dibujo({id: 'segmentos', nombre: 'Árbol de segmentos', entero: true, indi
     }
   }});
 
-// ── Montículo: el mismo truco, dibujado como árbol ───────────────────────────
-Visor.dibujo({id: 'monticulo', nombre: 'Montículo', entero: true, indices: true,
+// ── Un montículo, o un árbol binario escrito por niveles: el mismo truco, dibujado como árbol ──
+Visor.dibujo({id: 'monticulo', nombre: 'Montículo, por niveles', entero: true, indices: true,
   vale: v => Array.isArray(v) && v.length <= 63 && v.every(x => esSimple(x) || Array.isArray(x) && x.every(esSimple)),
   // La raíz está en 0 (heapq, 2i + 1 y 2i + 2) o en 1 (2i y 2i + 1, con la casilla 0 sin usar).
   base: inf => (inf.senales || []).includes('hijos1') ? 1 : 0,
@@ -66,13 +66,14 @@ Visor.dibujo({id: 'monticulo', nombre: 'Montículo', entero: true, indices: true
     const base = this.base(info), hasta = (Visor.util.tramoVivo(v, info, paso, pasos) || [0, v.length])[1];      // lo que queda detrás ya ha salido
     if (v.length <= base) return L.aviso('[ vacío ]');
     const nodos = [], aristas = [];
+    const sale = (info.senales || []).some(s => ['intercambia', 'heapq', 'ordena_a_mano'].includes(s)), falta = x => x === null || x === '-' || x === 'null' || x === '#';      // en uno que viene hecho, los huecos
     v.forEach((x, j) => {
       const i = j - base;
-      if (i < 0) return;
+      if (i < 0 || !sale && falta(x)) return;
       const d = Math.floor(Math.log2(i + 1)), hueco = L.W / (1 << d), t = corta(texto(x), Math.max(2, Math.min(12, Math.floor((hueco - 10) / 8)))), w = Math.max(28, 14 + 8 * t.length);
       const fuera = j >= hasta, f = fondo(hl, j, fuera ? '#24242e' : BASE);
-      nodos.push({id: i, x: (i + 1 - (1 << d) + .5) * hueco, y: 32 + d * 54, w: Math.min(w, hueco - 2), h: 26, texto: t, relleno: f, etiqueta: [i || fuera ? '' : 'sale primero', etiqueta(hl, j)].filter(Boolean).join(' ')});
-      if (i) aristas.push({id: i, a: (i - 1) >> 1, b: i, color: fuera ? '#2e2e3a' : ARISTA});
+      nodos.push({id: i, x: (i + 1 - (1 << d) + .5) * hueco, y: 32 + d * 54, w: Math.min(w, hueco - 2), h: 26, texto: t, relleno: f, etiqueta: [i || fuera || !sale ? '' : 'sale primero', etiqueta(hl, j)].filter(Boolean).join(' ')});
+      if (i && (sale || !falta(v[((i - 1) >> 1) + base]))) aristas.push({id: i, a: (i - 1) >> 1, b: i, color: fuera ? '#2e2e3a' : ARISTA});
     });
     L.red(nodos, aristas);
   }});

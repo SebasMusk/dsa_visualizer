@@ -143,6 +143,10 @@ class _Lector(ast.NodeVisitor):
             reves ^= donde.func.id == "reversed"
             hasta = 0 if donde.func.id == "sorted" else hasta
             donde = donde.args[0]
+        if isinstance(donde, (ast.Tuple, ast.List)) and isinstance(destino, ast.Name):      # for h in (2 * i + 1, 2 * i + 2)
+            for x in donde.elts:
+                self._asigna(destino, "=", x)
+            return
         if isinstance(donde, ast.Call) and isinstance(donde.func, ast.Attribute) and donde.func.attr in ("items", "keys") and not donde.args:
             donde = donde.func.value
         trozo = isinstance(donde, ast.Subscript) and isinstance(donde.slice, ast.Slice)

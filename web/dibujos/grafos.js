@@ -30,6 +30,7 @@ function resto(x, caminos, aqui = []) {      // el peso: todo lo que no es un ex
   return esSimple(x) ? [texto(x)] : (Array.isArray(x) || porPuesto ? Object.values(x).map((y, i) => [i, y]) : Object.entries(x)).flatMap(([k, y]) => resto(y, caminos, [...aqui, k]));
 }
 const extremos = inf => inf.aristas ? inf.aristas.campos : [[0], [1]];
+const cuantos = (v, inf) => Math.max(v.length, inf.n || 0);      // de vector<int> g[100] solo llegan las filas que se usan, pero puede haber vértices más allá
 const hayArista = x => x === true || typeof x === 'number' && x !== 0 && Math.abs(x) < 1e8;      // ni 0 ni «infinito»
 const FORMAS = {
   grafo: (v, inf) => Object.entries(v).flatMap(([u, vs]) => vs.map(x => { const [b, ...mas] = vecino(x, inf); return [u, String(b), ...mas]; })),
@@ -60,7 +61,7 @@ function plano(ctx, forma) {
     const g = resuelve(p.vars[ctx.nombre], inf, p.vars);
     ultimo = inf.aristas_en ? g : p.vars[ctx.nombre]; lista = Array.isArray(g);
     for (const k of nodosDe[forma](g, inf)) claves.add(k);
-    for (const [a, b, t, tenue] of FORMAS[forma](g, inf)) if (forma !== 'grafo' || !lista || +b >= 0 && +b < g.length) {
+    for (const [a, b, t, tenue] of FORMAS[forma](g, inf)) if (forma !== 'grafo' || !lista || +b >= 0 && +b < cuantos(g, inf)) {
       const k = a + '>' + b;
       claves.add(a); claves.add(b);
       if (!pares.has(k)) { pares.set(k, [a, b]); inicial.set(k, t); if (tenue) residuo.add(k); }        // nace vacía: es la vuelta de una arista de flujo
@@ -133,7 +134,7 @@ const DIBUJO = {
     if (!filas.every(Array.isArray)) return false;
     if (inf.aristas_en) return arr && filas.every(f => f.every(esEntero));
     if (filas.some(f => f.length) && filas.every(f => f.every(x => x && typeof x === 'object' && !Array.isArray(x) && !('@' in x) && campoDe(x, inf) !== undefined))) return true;       // structs: {to, w}
-    return esPonderada(v, inf) || filas.every(f => f.every(x => arr ? Number.isInteger(x) && x >= -1 && x <= v.length : typeof x !== 'object'));
+    return esPonderada(v, inf) || filas.every(f => f.every(x => arr ? Number.isInteger(x) && x >= -1 && x <= cuantos(v, inf) : typeof x !== 'object'));
   }},
   matriz: {nombre: 'Grafo (matriz)', vale: v => Array.isArray(v) && v.length > 1 && v.length <= 80 && v.every(f => Array.isArray(f) && f.length === v[0].length && f.every(esSimple)) && Math.abs(v.length - v[0].length) < 2},
   funcional: {nombre: 'Grafo (siguiente)', vale: v => Array.isArray(v) && v.length > 1 && v.every(x => esEntero(x) && x >= 0 && x <= v.length)},
