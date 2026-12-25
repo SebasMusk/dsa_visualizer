@@ -157,7 +157,8 @@ function abre(d) {
   Casos.pon(d.casos);
   poniendo = true; anota(new Map()); cm.setValue(codigo); poniendo = false;
   cm.clearHistory();
-  if (codigo === INICIO.cpp) cm.setCursor(8, 4); else if (codigo === VACIO.cpp) cm.setCursor(4, 4);
+  const hueco = d.id ? -1 : codigo.split('\n').findIndex(l => /^ +$/.test(l));      // donde hay que escribir
+  if (hueco >= 0) cm.setCursor(hueco, 99);
   apunta(); pintaEjercicio();
 }
 /** Lo último que se tuvo abierto en un lenguaje o, si no hay nada, lo del principio. */
@@ -177,7 +178,7 @@ function apunta() {
 }
 for (const l of ['cpp', 'python']) $('l-' + l).onclick = () => {
   if (l === lenguaje) return;
-  const e = doc.ejercicio, igual = e && e.intento && cm.getValue().trim() === VACIO[lenguaje].trim();      // sin empezar: el mismo ejercicio, en el otro lenguaje
+  const e = doc.ejercicio, igual = e && e.intento && !doc.id && cm.getValue() === doc.base;      // sin empezar: el mismo ejercicio, en el otro lenguaje
   abre(igual ? {lenguaje: l, codigo: VACIO[l], casos: Casos.todos(), ejercicio: e} : ultimo(l)); empieza();
 };
 
@@ -206,10 +207,21 @@ $('e-cambia').onclick = async () => {
   if (!f) return di('Ese ejercicio ya no está', 'ojo');
   if (e.intento) abreFicha(f); else intenta(f);
 };
+/** Por dónde se empieza: un main vacío o, si lo que se entrega es una clase, la clase con el primer método por hacer. */
+function enBlanco(f) {
+  const m = f.lenguaje !== lenguaje ? null : (lenguaje === 'cpp' ? /^class Solution\s*\{\s*public:\n[^{}]*\{/m : /^class Solution\b.*:\n\s+def .*:\n/m).exec(f.codigo);
+  return !m ? VACIO[lenguaje] : m[0] + (lenguaje === 'cpp' ? '\n        \n    }\n};\n' : '        ');
+}
 /** Para resolverlo uno: por donde lo dejó o, si no lo ha empezado, en blanco y con sus casos. */
 function intenta(f) {
-  abre(intentado(f) || {lenguaje, codigo: VACIO[lenguaje], casos: [{entrada: f.entrada, esperada: f.salida}], ejercicio: {...deFicha(f), intento: true}});
-  empieza(); cm.focus();
+  const mia = intentado(f), codigo = enBlanco(f);
+  abre(mia || {lenguaje, codigo, casos: [{entrada: f.entrada, esperada: f.salida}], ejercicio: {...deFicha(f), intento: true}});
+  if (mia || codigo === VACIO[lenguaje]) empieza();
+  else {                                       // un método sin hacer no devuelve nada: todavía no hay qué ejecutar
+    Visor.cargar({formato: 1, lenguaje, codigo: codigo.split('\n'), entrada: '', salida: '', variables: {}, pasos: [{linea: 0, salida: 0, fin: true}], error: null});
+    $('badge').textContent = '—'; di('Escribe el método');
+  }
+  cm.focus();
 }
 /** Como entregarla en el juez, pero si falla con algo se ve con qué: el más pequeño de los casos que no salen. */
 $('e-prueba').onclick = async () => {
@@ -286,7 +298,9 @@ function pintaLista() {
   const suyos = (palabras.length ? mios.filter(m => cumple('mis programas ' + Mios.titulo(m) + ' ' + len(m.lenguaje))) : tema === 'mios' ? mios : []).map(m =>
     '<li class="mio"><button type="button" data-m="' + esc(m.id) + '"><b>' + esc(Mios.titulo(m) || 'Sin título') + '</b><span class="len">' + len(m.lenguaje) + '</span><small>' + cuando(m.cuando) + (Mios.titulo(m) ? '' : ' <code>' + esc(Mios.muestra(m)) + '</code>') + '</small></button><button type="button" class="quita" data-q="' + esc(m.id) + '" title="Borrar" aria-label="Borrar ' + esc(Mios.titulo(m) || 'este programa') + '">✕</button></li>');
   const idos = palabras.length || tema !== 'mios' ? [] : [...borrados.values()].map(m => '<li class="ido">Borrado: ' + esc(Mios.titulo(m) || 'un programa sin título') + '<button type="button" class="b" data-v="' + esc(m.id) + '">Deshacer</button></li>');
-  const {camino, resto, nota} = palabras.length ? {camino: [], resto: fichas.filter(f => cumple(texto(f))), nota: new Map()} : deTema(tema), r = ruta[tema];
+  const frase = palabras.join(' '), entera = f => sinTildes(f.titulo + '\n' + f.original).includes(frase);      // el que se llama justo así, delante
+  const encontrados = () => { const v = fichas.filter(f => cumple(texto(f))); return [...v.filter(entera), ...v.filter(f => !entera(f))]; };
+  const {camino, resto, nota} = palabras.length ? {camino: [], resto: encontrados(), nota: new Map()} : deTema(tema), r = ruta[tema];
   const ficha = f => '<li><button type="button" data-a="' + esc(f.archivo) + '"><b>' + esc(f.titulo) + (hechos.has(f.archivo) ? '<i class="hecho" title="Ya te ha salido"> ✓</i>' : '') + (f.original ? ' <span class="orig" lang="en">' + esc(f.original) + '</span>' : '') + '</b><span class="len">' + len(f.lenguaje) + '</span><small>' +
     (palabras.length ? esc(nombreTema[f.tema] || '') + '. ' : '') + '<i class="nivel n' + f.nivel + '" title="' + PUNTOS[f.nivel] + '">' + (nota.has(f.archivo) ? '' : PUNTOS[f.nivel]) + '</i>' + (nota.has(f.archivo) ? conCodigo(nota.get(f.archivo)) : '') + (f.autor === 'ejemplo' ? '' : ', de ' + esc(f.autor)) + '</small></button></li>';
   $('lista').innerHTML = [...(camino.length ? ['<li class="saber">' + r.texto.map(p => '<p>' + conCodigo(p) + '</p>').join('') + '<p>Para leer más, ' + esc(r.libro) + ' del <a href="https://cses.fi/book/" target="_blank" rel="noopener">libro de CSES</a>.</p></li>', '<li class="grupo">Para aprenderlo, en este orden</li>'] : []),

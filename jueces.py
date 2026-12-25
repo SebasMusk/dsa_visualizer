@@ -255,6 +255,14 @@ def cses_1642(e: Datos, o: Datos, b: Datos) -> None:
 
 
 @juez
+def lc_two_sum(e: Datos, o: Datos, b: Datos) -> None:
+    *a, x = map(int, re.findall(r"-?\d+", e.texto))
+    p, o.i = [int(i) for i in re.findall(r"-?\d+", o.texto)], len(o.trozos)
+    exige(len(p) == 2 and p[0] != p[1] and all(0 <= i < len(a) for i in p), f"son dos posiciones distintas, de 0 a {len(a) - 1}")
+    exige(a[p[0]] + a[p[1]] == x, f"{a[p[0]]} + {a[p[1]]} no es {x}")
+
+
+@juez
 def cses_1164(e: Datos, o: Datos, b: Datos) -> None:
     n = e.entero()
     estan, k = e.grupos(n), cuantos(o, b, "habitaciones que hacen falta")

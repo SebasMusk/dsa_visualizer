@@ -156,6 +156,24 @@ class Navegador(unittest.TestCase):
             p.wait_for_timeout(50)
         self.assertEqual(c, espera)
 
+    def test_resolver_una_clase(self):
+        """Los de LeetCode empiezan con la clase y su método por hacer, en el sitio de escribir. Y al buscar, el que se llama justo así sale el primero."""
+        self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])
+        p = self.pagina(self.sirve(app.servidor(18880)))
+        p.click("#b-ejemplos")
+        p.fill("#busca", "invert binary tree")
+        p.click("#lista [data-a]")
+        self.espera(p, "#estado", "La salida coincide")
+        p.click("#e-cambia")
+        self.codigo(p, "class Solution:\n    def invertTree(self, root: Optional[TreeNode]) -> Optional[TreeNode]:\n        ")
+        self.assertEqual(p.text_content("#estado"), "Escribe el método")
+        p.keyboard.type("if root:\nroot.left, root.right = self.invertTree(root.right), self.invertTree(root.left)\n")      # la sangría la pone el editor
+        p.keyboard.press("Shift+Tab")
+        p.keyboard.type("return root")
+        self.espera(p, "#estado", "Pulsa «Comprobar»")
+        p.click("#e-prueba")
+        self.espera(p, "#estado", "casos, todos bien")
+
     def test_resolver_un_ejercicio(self):
         """Se abre uno hecho, se intenta sin verlo, sale, y nada de lo escrito se pierde."""
         self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])

@@ -35,6 +35,7 @@ PYTHON = [
      "root = [3,9,20,null,null,15,7]", "3"),
     ("un árbol que sale", "class Solution:\n    def gira(self, root):\n        if root:\n            root.left, root.right = self.gira(root.right), self.gira(root.left)\n        return root\n"
      .replace("root):", "root: Optional[TreeNode]) -> Optional[TreeNode]:"), "[4,2,7,1,null,6]", "[4,7,2,null,6,null,1]"),
+    ("un árbol vacío", "class Solution:\n    def gira(self, root: Optional[TreeNode]) -> Optional[TreeNode]:\n        return root\n", "root = []", "[]"),
     ("una lista enlazada", "class Solution:\n    def gira(self, head: Optional[ListNode]) -> Optional[ListNode]:\n        antes = None\n        while head:\n"
      "            head.next, antes, head = antes, head, head.next\n        return antes\n", "head = [1,2,3]", "[3,2,1]"),
     ("cambia lo que recibe", "class Solution:\n    def ceros(self, nums: List[int]) -> None:\n        k = 0\n        for i in range(len(nums)):\n            if nums[i]:\n"

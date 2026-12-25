@@ -159,8 +159,10 @@ def juez_python(codigo: str, entrada: str) -> Optional[Callable[[Dict[str, Any]]
         f = metodos[m[0]]
         args = [_convierte(dados[a.arg], a.annotation, g) for a in f.args.args if a.arg != "self"]
         r = getattr(g["Solution"](), m[0])(*args)
-        en_su_sitio = r is None and args and (f.returns is None or ast.unparse(f.returns) == "None")      # los que cambian lo que reciben
-        return escribe(args[0] if en_su_sitio else r)
+        da = ast.unparse(f.returns) if f.returns is not None else "None"
+        if r is None and re.search(r"\b(?:List|Tree)Node\b", da):            # un árbol o una lista sin nada
+            return "[]"
+        return escribe(args[0] if r is None and args and da == "None" else r)      # los que cambian lo que reciben
     return llama
 
 
