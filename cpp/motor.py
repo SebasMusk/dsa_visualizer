@@ -349,6 +349,8 @@ def a_traza(codigo: str, entrada: str, crudos: List[Dict[str, Any]], salida: str
                 d["clase"] = clase
             if tam:
                 d["n"] = max(d.get("n", 0), tam[0])
+            if tam[1:]:
+                d["ancho"] = tam[1]
         alias += p.pop("alias", [])
         van.append(len(pasos))
         for viejo, nuevo, desde in p.pop("eran", []):
@@ -393,17 +395,20 @@ def _rellena_colas(pasos: List[Dict[str, Any]], info: Dict[str, Dict[str, Any]])
         for n, v in p.get("cambia", {}).items():
             if info.get(n, {}).get("n") and isinstance(v, list) and v:
                 largo[n] = max(largo.get(n, 0), len(v))
-                if all(isinstance(f, list) and f for f in v) and info[n].get("tipo") == "list":
+                if all(isinstance(f, list) and f for f in v) and info[n].get("tipo") == "list" or "ancho" in info[n] and all(isinstance(f, str) for f in v):
                     todos.setdefault(n, set()).update(map(len, v))
                     ancho[n] = max(todos[n])
-    def hasta(usado: int, nombres: str) -> int:
-        """El último valor es la cola y sobra; pero si n (o m) dice que hay alguna posición más, se deja."""
+    def hasta(usado: int, nombres: str, total: int) -> int:
+        """El último valor es la cola y sobra, si no llegan todos; pero si n (o m) dice que hay alguna posición más, se deja."""
+        if usado >= total:
+            return usado
         enes = [v + 1 for p in pasos for k, v in p.get("cambia", {}).items() if k in nombres.split() and isinstance(v, int) and usado <= v + 1 <= 121]
         return max(usado - 1, max(enes) if enes and max(enes) - usado <= 60 else 1)
 
-    largo = {n: hasta(k, "n N") for n, k in largo.items()}
-    ancho = {n: max(k - 1, min((v + 1 for p in pasos for x, v in p.get("cambia", {}).items() if x in ("m", "M", "W", "k", "n") and isinstance(v, int) and k <= v + 1 <= k + 3), default=1))
-             for n, k in ancho.items() if len(todos[n]) > 1 or k == 1}      # si siempre miden lo mismo, es que no se han recortado: up[N][20]
+    largo = {n: hasta(k, "n N", info[n]["n"]) for n, k in largo.items()}
+    tablas = {n: w for n, w in ancho.items() if any(isinstance(f, str) for p in pasos for f in (p.get("cambia", {}).get(n) or [])[:1])}      # char g[20][20]: cada fila, un texto
+    ancho = {n: max(k if k >= info[n].get("ancho", k + 1) else k - 1, min((v + 1 for p in pasos for x, v in p.get("cambia", {}).items() if x in ("m", "M", "W", "k", "n") and isinstance(v, int) and k <= v + 1 <= k + 3), default=1))
+             for n, k in ancho.items() if n not in tablas and (len(todos[n]) > 1 or k == 1)}      # si siempre miden lo mismo, es que no se han recortado: up[N][20]
     for p in pasos:
         for n, v in p.get("cambia", {}).items():
             if n in largo and isinstance(v, list) and v:
@@ -411,6 +416,8 @@ def _rellena_colas(pasos: List[Dict[str, Any]], info: Dict[str, Dict[str, Any]])
                     for f in v:
                         f += [f[-1]] * (ancho[n] - len(f))
                         del f[ancho[n]:]
+                if n in tablas:
+                    v[:] = [f if f else "\0" * tablas[n] for f in v] if tablas[n] > 1 else v
                 info[n]["cola"] = v[-1]                    # lo que hay en lo que se quita, por si a alguien le hace falta (vistas/juntas.py)
                 v += [copy.copy(v[-1]) for _ in range(min(largo[n], info[n]["n"]) - len(v))]
                 del v[largo[n]:]

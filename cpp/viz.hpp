@@ -14,7 +14,7 @@
 // Aquí solo están las plantillas, que dependen de los tipos de cada programa. Todo lo que no
 // depende de ellos está en viz.cpp, que se compila una vez: así cada edición tarda la mitad.
 #pragma once
-#include <bits/stdc++.h>
+#include "viejo.hpp"
 
 // ── Archivos ──────────────────────────────────────────────────────────────────
 // En USACO y en algunos regionales se lee de «problema.in» y se escribe en «problema.out». Aquí no hay archivos:
@@ -70,7 +70,10 @@ constexpr int CELDAS = 4096;             // valores que se guardan de una variab
 // ── Lo que hace viz.cpp ───────────────────────────────────────────────────────
 using Escribe = bool (*)(std::string&, const void*);
 extern int quedan;                       // valores que aún caben en la variable que se está escribiendo
-extern size_t largo;                     // tamaño real de la última lista escrita
+extern size_t largo, ancho;              // tamaño real de la última lista escrita y, si se ha recortado alguna, el de sus filas
+extern char letras;                      // cómo se usa el char[] que se va a escribir (ver letras_de)
+bool letras_de(const char* quienes);
+void texto(std::string& o, const char* s, size_t n);
 void esc(std::string& o, std::string_view s);                         // texto → JSON
 void entero(std::string& o, long long v);
 void natural(std::string& o, unsigned long long v);
@@ -176,7 +179,7 @@ template <class T> bool dump(std::string& o, const T& x, int prof = 0);
 template <class It> bool dump_seq(std::string& o, It b, It e, size_t total, int prof, size_t cola = CAP2) {
   static std::vector<size_t> marcas;
   const size_t base = marcas.size(), cap = prof && total > (size_t)CAP2 ? CAP2 : CAP;
-  if (!prof) largo = total > cola ? total : 0;
+  if (!prof) largo = total > cola ? total : 0, ancho = 0;
   o += '[';
   size_t n = 0;
   for (; b != e && n < cap && quedan > 0; ++b, ++n) {
@@ -184,7 +187,9 @@ template <class It> bool dump_seq(std::string& o, It b, It e, size_t total, int 
     marcas.push_back(o.size());
     if (!dump(o, *b, prof + 1)) { marcas.resize(base); return false; }
   }
-  if (total > cola && n > 1) cola_repetida(o, marcas, base, n);
+  if (prof == 1 && total > cola) ancho = total;
+  if (!prof && ancho && !largo) largo = total;             // bool visto[20][20]: con las filas recortadas, también por abajo
+  if ((total > cola || !prof && largo) && n > 1) cola_repetida(o, marcas, base, n);
   marcas.resize(base);
   o += ']';
   return true;
@@ -216,15 +221,14 @@ template <class T> bool dump(std::string& o, const T& x, int prof) {
   else if constexpr (std::is_floating_point_v<D>) { decimal(o, (double)x); return true; }
   else if constexpr (std::is_same_v<D, std::string> || std::is_same_v<D, std::string_view>) { quedan -= 1 + (int)x.size() / 8; esc(o, std::string_view(x).substr(0, 400)); return true; }
   else if constexpr (std::is_array_v<D> && es_texto<D>) {
-    size_t n = 0; while (n < std::min<size_t>(std::extent_v<D>, 400) && x[n]) ++n;
-    if (n && sin_iniciar(x, 1, 'c')) { o += VZ_NADA; return true; }
-    quedan -= 1 + (int)n / 8; esc(o, std::string_view((const char*)x, n)); return true;
+    if (prof == 1) ancho = std::extent_v<D>;
+    texto(o, (const char*)x, std::extent_v<D>); return true;
   }
   else if constexpr (std::is_pointer_v<D>) {
     using P = std::remove_cv_t<std::remove_pointer_t<D>>;
     if constexpr (std::is_same_v<P, char>) {
       if (!x) { o += "null"; return true; }
-      if (sin_iniciar(&x, sizeof x, 'p') || !legible(x, 1)) { o += VZ_NADA; return true; }
+      if (sin_iniciar(&x, sizeof x, 'p') || !legible(x, 1) || sin_iniciar(x, 1, 'c')) { o += VZ_NADA; return true; }
       size_t n = 0; while (n < 60 && x[n]) ++n;
       esc(o, std::string_view(x, n)); return true;
     }

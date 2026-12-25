@@ -18,6 +18,7 @@ import clang.cindex as ci
 from clang.cindex import CursorKind as K
 from clang.cindex import TypeKind as TK
 
+from .arreglos import _TEXTO
 from .cabeceras import AQUI, base_de_libclang, taller
 
 
@@ -75,6 +76,27 @@ def cabeceras_propias() -> List[str]:
     return []
 
 
+def letras_de(codigo: str) -> str:
+    """De cada char[], si no es un texto que empieza en la posición 0: "s=1", uno que se lee con scanf("%s", s + 1), y "letra=2",
+    una letra por cada cosa, si nunca aparece entero."""
+    if "char" not in codigo:
+        return ""
+    limpio, res = re.sub(_TEXTO, " ", codigo, flags=re.S), []
+    corchetes = r"(?:\s*\[(?:[^\[\]]|\[(?:[^\[\]]|\[[^\[\]]*\])*\])*\])"
+    for d in re.finditer(rf"\bchar\b(?!\s*\()([^;(){{}}=]*{corchetes}[^;(){{}}]*)", limpio):
+        for m in re.finditer(rf"(\w+)({corchetes}+)", d.group(1)):
+            veces = lambda t: len(re.findall(corchetes, t))      # noqa: E731
+            n, dims, usos = m.group(1), veces(m.group(2)), []
+            for u in re.finditer(rf"(?<!\w)(&\s*)?(?:\w+(?:\.|->))*{n}\b({corchetes}*)(\s*\+\s*1\b)?", limpio):
+                if u.start(2) != d.start(1) + m.start(2):         # la declaración no cuenta
+                    usos.append((veces(u.group(2)), bool(u.group(3)) or bool(u.group(1)) and re.search(r"\[\s*1\s*\]$", u.group(2)) is not None and veces(u.group(2)) == dims, bool(u.group(1))))
+            if any(mas and (k == dims - 1 or toma) for k, mas, toma in usos):
+                res.append(f"{n}=1")
+            elif usos and all(k == dims for k, _, _ in usos):
+                res.append(f"{n}=2")
+    return " ".join(dict.fromkeys(res))
+
+
 class Instrumentador:
     """Un analizador que se reutiliza: ~30 ms por programa. La librería estándar la lee ya digerida (ver cabeceras.py)."""
 
@@ -85,7 +107,7 @@ class Instrumentador:
         self.tu = None
         self.ruta = str((donde or taller()) / "main.cpp")
         base = base_de_libclang(self.index, args)
-        self.args = ["-x", "c++", *(base or ["-include", "bits/stdc++.h"]), *args, *previo]
+        self.args = ["-x", "c++", *(base or ["-include", "viejo.hpp"]), *args, *previo]
         # Sin eso, se le pide que guarde el preámbulo: más lento, y solo le sirve mientras no cambien las primeras líneas.
         self.opciones = 0 if base else 0x04 | 0x100 | 0x40 | 0x800
 
@@ -139,7 +161,8 @@ class Instrumentador:
             ultimo = pos
         trozos.append(self.raw[ultimo:])
         memoria = MEMORIA if self.nodos and not self.nuevo_propio else ""
-        return f'#include "viz.hpp"\n{memoria}\n{previo}#line 1 "main.cpp"\n' + b"".join(trozos).decode()
+        letras = letras_de(src)
+        return f'#include "viz.hpp"\n{memoria}\n{previo}' + (f'static const bool vzL = __viz::letras_de("{letras}");\n' if letras else "") + '#line 1 "main.cpp"\n' + b"".join(trozos).decode()
 
     def firmas(self, clase: str) -> Dict[str, Tuple[List[Tuple[str, str]], str]]:
         """Los métodos públicos de una clase: nombre → ([(parámetro, tipo), …], tipo que devuelve)."""

@@ -26,6 +26,7 @@ import clang.cindex as ci
 
 AQUI = Path(__file__).resolve().parent
 CADUCA = 30 * 24 * 3600                                  # lo que no se usa en un mes, se borra
+SONDAS = ("viejo.hpp", "viz.hpp", "viz.cpp")
 # Opciones que ayudan a encontrar fallos. No todos los compiladores las tienen: se prueban una vez.
 _PATRON = ["-ftrivial-auto-var-init=pattern"]            # lo no inicializado sale como «¿?», no como basura
 _COMPRUEBA = "signed-integer-overflow,integer-divide-by-zero,bounds,return,shift-exponent"
@@ -98,7 +99,7 @@ class Compilador:
         version = subprocess.run([cxx, "--version"], capture_output=True, text=True).stdout
         self.es_clang = "clang" in version.lower()
         self.base = [f"-std={std}", "-O0", "-g0", "-w", "-Wno-narrowing", "-fno-omit-frame-pointer", "-DONLINE_JUDGE", "-D_GLIBCXX_ASSERTIONS", *extra]
-        self.clave = [shutil.which(cxx), version, self.base, *((AQUI / f).read_bytes() for f in ("viz.hpp", "viz.cpp", "cabeceras.py"))]
+        self.clave = [shutil.which(cxx), version, self.base, *((AQUI / f).read_bytes() for f in (*SONDAS, "cabeceras.py"))]
         self.prepara()
 
     def prepara(self) -> None:
@@ -115,7 +116,7 @@ class Compilador:
         return prueba.exists() and subprocess.run([self.cxx, *self._opciones(d), "-fsyntax-only", str(prueba)], capture_output=True).returncode == 0
 
     def _hace(self, d: Path) -> None:
-        for f in ("viz.hpp", "viz.cpp"):
+        for f in SONDAS:
             shutil.copy(AQUI / f, d)
         (d / "prueba.cpp").write_text('#include "viz.hpp"\nint main() {}\n')
         trampas = _TRAMPAS_CLANG if self.es_clang else _TRAMPAS_GCC
@@ -141,7 +142,7 @@ def base_de_libclang(index: ci.Index, args: Sequence[str]) -> List[str]:
         return ["-include-pch", str(d / "base.pch")]
 
     def hace(d: Path) -> None:
-        (d / "base.hpp").write_text("#include <bits/stdc++.h>\n")
+        (d / "base.hpp").write_text('#include "viejo.hpp"\n')
         # 0x40: sin mirar los cuerpos de las funciones, que aquí no hacen falta
         tu = index.parse(str(d / "base.hpp"), ["-x", "c++-header", *args], options=0x40)
         tu.save(str(d / "base.pch"))
@@ -155,7 +156,7 @@ def base_de_libclang(index: ci.Index, args: Sequence[str]) -> List[str]:
 
     libreria = Path(ci.conf.get_filename())
     try:
-        d = guardado(["libclang", str(libreria), libreria.stat().st_mtime if libreria.exists() else 0, list(args), Path(__file__).read_bytes()], hace, vale)
+        d = guardado(["libclang", str(libreria), libreria.stat().st_mtime if libreria.exists() else 0, list(args), Path(__file__).read_bytes(), (AQUI / "viejo.hpp").read_bytes()], hace, vale)
         return opciones(d) if vale(d) else []
     except (ci.TranslationUnitSaveError, ci.TranslationUnitLoadError):
         return []

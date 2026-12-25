@@ -3,7 +3,7 @@
 const {RC, BASE, ARISTA, igual, texto, corta, activos, evalua} = Visor.util;
 const VUELTA = /^(p|pa|par|parent|padre|father|up|prev|ant|anterior|link|fail|suf|suffix|sufl|enlace|back)$/i;     // no marcan la forma del dibujo
 const IZQ = /^(l|lc|left|izq|izquierda|hi)$/i, DER = /^(r|rc|right|der|derecha|hd)$/i;
-const DATO = ['val', 'value', 'valor', 'key', 'clave', 'x', 'v', 'data', 'dato', 'info', 'ch', 'c', 'name', 'nombre', 'id', 'num'];
+const DATO = ['key', 'clave', 'val', 'value', 'valor', 'x', 'v', 'data', 'dato', 'info', 'ch', 'c', 'name', 'nombre', 'id', 'num'];
 const deDict = n => n.t === 'dict';                      // trie hecho con diccionarios: cada clave es una letra
 const esRef = x => x !== null && typeof x === 'object' && !Array.isArray(x) && '@' in x;
 
@@ -73,7 +73,7 @@ function disposicion(nodos, vars, W, letras) {
   const cajas = {};
   let w = 34, filas = 1;
   for (const i of ids) {
-    const [p, ...o] = C[i].datos, L = [p ? (typeof p[1] === 'boolean' ? p[1] ? '✓' : '·' : corta(texto(p[1]), 8)) : '·', ...o.slice(0, 3).map(([k, v]) => corta(k, 5) + ' ' + corta(texto(v), 6))];
+    const [p, ...o] = C[i].datos, L = [p ? (typeof p[1] === 'boolean' ? p[1] ? '✓' : '·' : corta(texto(p[1]), 8)) : '·', ...o.slice(0, 3).map(([k, v]) => corta(k, 6) + ' ' + corta(texto(v), 6))];
     cajas[i] = L; filas = Math.max(filas, L.length); w = Math.max(w, ...L.map((t, j) => 14 + t.length * (j ? 6.8 : 8)));
   }
   const h = 14 * filas + 14, hijosDe = i => C[i].hijos.map(x => x[1]).filter(x => x !== null && nodos[x]);
@@ -174,8 +174,9 @@ function trie(v, ctx) {
   if (esAutomata(ctx)) { const e = estados(v, ctx); if (e.bloque) return e; }
   const padre = familia(ctx), hijos = new Map(), hay = new Set();
   v.forEach((f, i) => { for (const [c, x] of flechas(f, Infinity, ctx.info)) { const q = padre.get(x); if (q && q[0] === i && q[1] === c) { if (!hijos.has(i)) hijos.set(i, []); hijos.get(i).push([c, x]); hay.add(x); } } });
-  const raiz = hijos.has(0) || !hijos.size ? 0 : Math.min(...[...hijos.keys()].filter(i => !hay.has(i))), b = Colocar.arbol(raiz, i => (hijos.get(i) || []).map(x => x[1]));
-  return {hijos, bloque: b, ids: [...b.pos.keys()]};
+  const raices = [...hijos.keys()].filter(i => !hay.has(i)).sort((a, b) => a - b);      // el árbol de palíndromos tiene dos: la de los pares y la de los impares
+  const bloques = (raices.length ? raices : [0]).map(k => Colocar.arbol(k, i => (hijos.get(i) || []).map(x => x[1])));
+  return {hijos, bloques, ids: bloques.flatMap(b => [...b.pos.keys()])};
 }
 /** Lo que el programa guarda aparte de cada nodo: si acaba una palabra, cuántas, y su enlace de fallo. */
 function extras(v, ctx, ids) {
@@ -199,7 +200,7 @@ function esquiva(A, B, otros, r, lado, desde = 0) {
   }
   return desde * lado;
 }
-const encajaTrie = (t, W) => Colocar.encajar([t.bloque], W, t.automata ? {dx: 78, dy: 70, r: 14, arriba: 46, abajo: 38} : {dx: 44, dy: 56, r: 14});
+const encajaTrie = (t, W) => Colocar.encajar(t.bloques || [t.bloque], W, t.automata ? {dx: 78, dy: 70, r: 14, arriba: 46, abajo: 38} : {dx: 44, dy: 56, r: 14});
 Visor.dibujo({id: 'trie', nombre: 'Trie', entero: true, indices: true,
   alCargar() { familias = new Map(); automatas = new Map(); },
   vale: v => Array.isArray(v) && v.length > 0 && (v.every(f => Array.isArray(f) && f.length === v[0].length && f.length >= 2 && f.every(Number.isInteger)) ||

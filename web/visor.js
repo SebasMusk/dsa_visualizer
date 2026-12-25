@@ -38,7 +38,7 @@ function numero(s) {
 }
 function texto(v) {                         // un valor dentro de una celda
   if (typeof v === 'number') return Number.isInteger(v) ? numero(String(v)) : String(+v.toPrecision(4));
-  if (typeof v === 'string') return /^-?\d{16,}$/.test(v) ? numero(v) : v;
+  if (typeof v === 'string') return /^-?\d{16,}$/.test(v) ? numero(v) : v.replace(/\0/g, '');
   if (v === null || v === undefined) return '∅';
   if (v === true) return '✓';
   if (v === false) return '·';
@@ -330,6 +330,7 @@ function valorSuelto(v, tipo) {
   const py = T.lenguaje !== 'cpp';
   if (v === null) return py ? 'None' : 'nullptr';
   if (typeof v === 'boolean') return py ? v ? 'True' : 'False' : String(v);
+  if (typeof v === 'string') v = v.replace(/\0/g, '');
   if (typeof v === 'string') return tipo === 'str' ? "'" + corta(v, 40) + "'" : v === NADA ? 'sin inicializar' : AVISO.test(v) ? v : "'" + corta(v, 40) + "'";
   if (Array.isArray(v)) return tipo && tipo !== 'tuple' ? corta(JSON.stringify(v), 40) : '(' + v.map(x => typeof x === 'string' ? x : valorSuelto(x)).join(', ') + ')';
   if (typeof v === 'object') return '@' in v ? '→ ' + nombreNodo(v) : corta(JSON.stringify(v), 40);

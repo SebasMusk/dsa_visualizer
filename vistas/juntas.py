@@ -29,7 +29,7 @@ def _lee(vars_: Dict[str, Any], pieza: List[Any], i: int) -> Any:
     """Lo que hay en la posición i de esa pieza: ["arista", ["sig"], cola] → arista[i].sig. None si no está.
     `cola`: lo que hay detrás de lo que ha viajado en la traza, si la lista es más larga."""
     v = vars_.get(pieza[0])
-    if not isinstance(v, list) or i < 0 or i >= len(v) and pieza[2] is None:
+    if not isinstance(v, (list, str)) or i < 0 or i >= len(v) and pieza[2] is None:
         return None
     v = v[i] if i < len(v) else pieza[2]
     for k in pieza[1]:
@@ -75,7 +75,7 @@ def junta(traza: Dict[str, Any], nombre: str, como: Dict[str, Any]) -> bool:
         como = {**como, "que": "lista"}
         vuelve, piezas = [piezas["hijo0"]], {"sigue": piezas["hijo1"]}
     cabeza = _visible(como["cabeza"], nombre, dict.fromkeys(n for p in pasos for n in p.get("cambia", ()))) if "cabeza" in como else None
-    return _nodos(traza, como, list(piezas.values()), valores, vuelve, cabeza)
+    return _nodos(traza, como, list(piezas.values()), valores, vuelve, cabeza, como.get("primero"))
 
 
 def _doble(pasos: List[Dict[str, Any]], izq: List[Any], der: List[Any]) -> bool:
@@ -138,7 +138,9 @@ def _llama(q: List[Any]) -> str:
     return q[1][-1] if q[1] and isinstance(q[1][-1], str) else q[0].split(".")[-1].removesuffix("[]")
 
 
-def _nodos(traza: Dict[str, Any], como: Dict[str, Any], enlaces: List[List[Any]], valores: List[List[Any]], vuelve: List[List[Any]], cabeza: Optional[str]) -> bool:
+def _nodos(traza: Dict[str, Any], como: Dict[str, Any], enlaces: List[List[Any]], valores: List[List[Any]], vuelve: List[List[Any]], cabeza: Optional[str],
+           primero: Optional[int] = None) -> bool:
+    """`cabeza`: la variable que dice dónde empieza la lista. `primero`: o el nodo, que no guarda nada, del que cuelga."""
     pasos, variables = traza["pasos"], traza["variables"]
     miran = {q[0] for q in enlaces + valores + vuelve} | ({cabeza} if cabeza else set())
     nadie = _sin_nadie(pasos, miran, enlaces)
@@ -164,10 +166,11 @@ def _nodos(traza: Dict[str, Any], como: Dict[str, Any], enlaces: List[List[Any]]
         nacidos |= {i for i in hijos if i != nadie and any(vale(x) for x in hijos[i])}
         for q in valores:
             v = vars_.get(q[0])
-            if isinstance(v, list):
-                nacidos |= {i for i in range(len(v)) if i != nadie and _lee(vars_, q, i) not in (0, None, NADA, "", False)}
-        if cabeza and vale(vars_.get(cabeza)):
-            nacidos.add(vars_[cabeza])
+            if isinstance(v, (list, str)):
+                nacidos |= {i for i in range(len(v)) if i != nadie and _lee(vars_, q, i) not in (0, None, NADA, "", "\0", False)}
+        empieza = vars_.get(cabeza) if cabeza else _lee(vars_, enlaces[0], primero) if primero is not None else None
+        if vale(empieza):
+            nacidos.add(empieza)
         ahora = {}
         for i in sorted(nacidos):
             if i not in hijos:
@@ -181,8 +184,8 @@ def _nodos(traza: Dict[str, Any], como: Dict[str, Any], enlaces: List[List[Any]]
             ahora[i] = {"t": titulo, "c": c, "deriva": True}
         if len(ahora) > MAXIMO:
             return False
-        if cabeza and _entero(vars_.get(cabeza)):         # los que ya no cuelgan de la cabeza se han quitado de la lista
-            i, dentro = vars_[cabeza], set()
+        if _entero(empieza):                              # los que ya no cuelgan de la cabeza se han quitado de la lista
+            i, dentro = empieza, set()
             while i in ahora and i not in dentro:
                 dentro.add(i)
                 i = hijos[i][0]

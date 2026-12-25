@@ -93,6 +93,7 @@ llamadas abiertas tienen una lista con el mismo nombre, se ve la de la última.
 | puntero a una variable suelta | un texto con lo que hay ahí: `"→ 7"` |
 | `multimap` | objeto con listas: `{"1": [2, 3]}` |
 | `optional`, `variant` | lo que tengan dentro. Un `optional` vacío, `null` |
+| `char s[N]` | un texto. Si empieza en la posición 1 (`scanf("%s", s + 1)`), con un carácter 0 delante, `"\u0000hola"`, para que `s[1]` siga siendo la `h` |
 | variable de C++ sin inicializar | `"¿?"` |
 | puntero a memoria ya liberada | `"memoria liberada"`, y dentro de otra cosa, `"liberada"` |
 

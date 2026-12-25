@@ -24,7 +24,7 @@ Visor.dibujo({id: 'rejilla', nombre: 'Rejilla', entero: true,
       if (cs >= 16) L.texto('f' + r, x0 - 8, arriba + r * cs + cs / 2 + 4, (E['f' + r] ? corta(E['f' + r], Math.max(2, Math.floor((x0 - 24) / 7))) + ' ' : '') + fila_(r), E['f' + r] ? RC.frontier : GRIS, {'text-anchor': 'end', 'font-size': 11, 'font-weight': E['f' + r] ? 700 : 400});
       for (let k = 0; k < Math.min(c, fila.length); k++) {
         const val = fila[k], p = rol[[r, k]], muro = val === '#';
-        const fondo = p ? RC[p] : muro ? '#5a5a6e' : val === '.' || val === false || val === '¿?' ? '#1b2436' : val === true ? '#00a857' : '#1e3a5f';
+        const fondo = p ? RC[p] : muro ? '#5a5a6e' : val === '.' || val === false || val === '¿?' || val === '\0' ? '#1b2436' : val === true ? '#00a857' : '#1e3a5f';
         L.rect('r' + r + '-' + k, x0 + k * cs, arriba + r * cs, cs - 1.5, cs - 1.5, fondo, toca.has(r + ',' + k) ? {rx: 2, stroke: RC.frontier, 'stroke-width': 2.5} : {rx: 2});
         const t = corta(texto(val), Math.max(2, Math.floor(cs / 7)));
         if (cs >= 15 && !muro) L.texto('v' + r + '-' + k, x0 + k * cs + cs / 2 - .75, arriba + r * cs + cs / 2 + 4, t, tinta(fondo), {'font-size': Math.min(13, cs * .55 + 2, (cs - 4) / (.62 * t.length))});

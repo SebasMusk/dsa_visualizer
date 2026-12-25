@@ -212,6 +212,23 @@ class Cpp(unittest.TestCase):
         self.assertEqual([p["cambia"]["b"] for p in t["pasos"] if "b" in p.get("cambia", {})][-1], "memoria liberada")
         self.assertTrue(any(None in p.get("nodos", {}).values() for p in t["pasos"]))
 
+    def test_textos_de_c(self):
+        """char s[N] leído con s + 1, una rejilla de char con las filas y las columnas desde 1, y letras sueltas que no son ningún texto."""
+        t = trazar("cpp", H + "char s[100], g[20][20], op[50];\nint main(){\nchar t[100];\nscanf(\"%s\", s + 1);\ncin >> t + 1;\nfor (int i = 1; i <= 2; i++) scanf(\"%s\", g[i] + 1);\nif (g[1][1] == '#') g[1][2] = '.';\n"
+                              "op[1] = 'x';\nop[3] = 'z';\nchar u[10];\nstrcpy(u, \"abc\");\nu[1] = 0;\n}", "hola\nque\n#..\n.#.\n")
+        v = self.ultimos(t)
+        self.assertEqual((v["s"], v["t"], v["op"], v["u"]), ("\0hola", "\0que", "\0x\0z", "a"))
+        self.assertEqual((v["g"][:3], t["variables"]["g"]["vista"]), (["\0" * 4, "\0#..", "\0.#."], "rejilla"))
+
+    def test_tablas_declaradas_grandes(self):
+        """bool visto[20][20] para un tablero de 3 × 4: se ve lo que se usa, y todas las filas miden lo mismo. Si se usa entera, entera."""
+        t = trazar("cpp", H + "bool visto[20][20];\nlong long dp[3][1000];\nint todo[17][17], a[40];\nint main(){\nvisto[2][3] = true;\ndp[2][3] = 7;\ndp[0][5] = 1;\n"
+                              "for (int i = 0; i < 17; i++) for (int j = 0; j < 17; j++) todo[i][j] = i * 17 + j;\nfor (int i = 0; i < 40; i++) a[i] = i * i;\n}")
+        v = self.ultimos(t)
+        self.assertEqual([[len(f) for f in v[n]] for n in ("visto", "dp", "todo")], [[4] * 3, [6] * 3, [17] * 17])
+        self.assertEqual((v["visto"][2][3], v["dp"][2][3], v["todo"][16][16], v["a"][39]), (True, 7, 288, 39 * 39))
+        self.assertEqual({t["variables"][n]["vista"] for n in ("visto", "dp", "todo")}, {"rejilla"})
+
     def test_arrays_enormes(self):
         """int a[200005]: solo viaja lo que se usa, y el dibujo no cambia de tamaño."""
         t = trazar("cpp", H + "int a[200005]; long long dp[3005][3005];\nint main(){ int n; cin>>n; for(int i=1;i<=n;i++){ cin>>a[i]; dp[i][1]=a[i]; } }", "4\n5 6 7 8")

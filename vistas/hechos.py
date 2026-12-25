@@ -527,6 +527,7 @@ def _dos_dimensiones(p: _Programa) -> None:
                     p.apunta(clave, "salta2", f"{v} = {s.texto}")
         u = p.usos[clave].hechos
         leidas = {n for n, ss in p.asigna.items() for s in ss if s.op == "=" and any(a.clave == clave and len(a.indices) == 2 for a in s.dentro) and s.texto.endswith("]")}      # q = X[p][c], y q también es un estado
+        leidas |= {n for n, ss in p.asigna.items() for s in ss if s.texto in leidas or "(" in s.texto and nombres(s.texto) & leidas}      # p = cabe(ultimo)
         estados = {n for n in leidas for w in p.accesos.values() for a in w if a.indices and a.indices[0] == n}
         for s in sobre if estados and "salto_binario" not in u else ():
             sube = _por_enlaces(p, s.acceso.indices[0], s.acceso.funcion) if s.que == "asigna" and len(s.acceso.indices) == 2 and _nuevo(p, s) else None
@@ -873,6 +874,20 @@ def _repartidas(p: _Programa) -> None:
     _lista_repartida(p, saltos)
 
 
+_AZAR = re.compile(r"(?<![\w.])(?:std::)?(?:rand|random|randint|randrange|getrandbits|[lm]rand48)\(|\brandom\.")
+
+
+def _lo_que_menos_dice(p: _Programa, q: Pieza) -> Tuple[bool, bool, bool]:
+    """De lo que hay en un nodo, va primero lo que es suyo. Detrás, los avisos que solo se ponen y se quitan, lo que se calcula con
+    lo de sus hijos (tamaños, sumas) y, al final, lo que sale al azar: la prioridad de un treap no dice nada a quien lo mira."""
+    generan = {n for li in p.lineas for n in re.findall(r"\b(?:mt19937(?:_64)?|default_random_engine|minstd_rand0?)(?: |&)*(\w+)", li)}
+    textos, corto = [t for _, t in _guardado(p, q)], re.escape(q[0].split(".")[-1])
+    campo = re.escape(q[1])
+    return (any(_AZAR.search(t) or any(re.search(rf"(?<![\w.]){n}\(", t) for n in generan) for t in textos),
+            any(re.search(rf"(?<!\w){corto}\[(?:[^\[\]]|\[[^\[\]]*\])*\]{campo}(?!\w)", t) for t in textos if not re.fullmatch(rf"(?:[\w.]+\.)?{corto}\[\w+\]{campo}", t)),
+            bool(textos) and all(re.fullmatch(r"-?\d+|true|false|True|False|None|nullptr", t) for t in textos))
+
+
 def _guardado(p: _Programa, q: Pieza) -> Set[Tuple[str, str]]:
     """Lo que se escribe en esa pieza: izq[p] = u → ('p', 'u')"""
     return {(s.acceso.indices[0], s.texto) for s in p.sobre[q[0]] if s.op == "=" and s.acceso.indices and (
@@ -886,7 +901,9 @@ def _son_dos_lados(p: _Programa, ss: List[Tuple[str, Pieza, str, Acceso]], una: 
         juntos: Dict[Tuple[str, Any], Set[Pieza]] = defaultdict(set)
         for v, q, que, a in ss:
             juntos[v, a.bucle if que == "asigna" else None].add(q)
-        if bool(una[1]) != bool(otra[1]) or {una, otra} not in juntos.values():
+        def rehace(q: Pieza) -> bool:                                      # der[a] = junta(der[a], b)
+            return any(re.search(rf"\w\(.*(?<!\w){re.escape(q[0].split('.')[-1])}\[{re.escape(i)}\]{re.escape(q[1])}(?!\w)", t) for i, t in _guardado(p, q))
+        if bool(una[1]) != bool(otra[1]) or {una, otra} not in juntos.values() and not (rehace(una) and rehace(otra)):
             return False
     fija = lambda v: not NOMBRE.fullmatch(v) or all(re.fullmatch(r"-?\d+|None|nullptr|NULL", s.texto) for s in p.asigna.get(v, []))      # noqa: E731    # NIL
     return all(fija(v) for _, v in _guardado(p, una) & _guardado(p, otra))
@@ -934,7 +951,8 @@ def _arbol_repartido(p: _Programa, saltos: Dict[Rango, List[Tuple[str, Pieza, st
                     sitios |= {(f, x) for f, v in sitios if v in (s.nombre, s.texto) and f[0] <= s.linea <= f[1] for x in (s.nombre, s.texto)}
         vuelve = _de_vuelta(p, sitios, [q for q in _piezas_de(p, sitios) if q not in hijos and q != suelta])
         de_hijos = {(k, "." + str(_ruta(r)[0])) for k, r in hijos if r and isinstance(_ruta(r)[0], str)}      # el s de tr[u].s[0]
-        valen = [q for q in _piezas_de(p, sitios) if q not in hijos and q != suelta and q not in de_hijos and (q[0] not in {k for k, _ in hijos} or q[1][:1] == ".") and "[" not in q[1]]
+        fuera = {(s.funcion, s.texto) for s in p.sucesos if s.que == "llama" and s.linea in empieza and (empieza[s.linea], s.nombre) in sitios and NOMBRE.fullmatch(s.texto)}      # raiz = junta(raiz, i): esa i también
+        valen = [q for q in _piezas_de(p, sitios | fuera) if q not in hijos and q != suelta and q not in de_hijos and (q[0] not in {k for k, _ in hijos} or q[1][:1] == ".") and "[" not in q[1]]
         miradas = {s.acceso.clave for s in p.sucesos if s.que == "compara" and (s.acceso.funcion, s.acceso.indices[0]) in sitios}
         senalan: Dict[str, Set[Rango]] = defaultdict(set)
         recibidas = {s.nombre for s in p.sucesos if s.que == "llama"}
@@ -945,7 +963,7 @@ def _arbol_repartido(p: _Programa, saltos: Dict[Rango, List[Tuple[str, Pieza, st
             if m and m.group(1) not in {k.split(".")[-1] for k, _ in hijos} and not any(f[0] <= s.desde <= f[1] for f, _ in sitios):
                 senalan[m.group(1)].add(s.funcion if m.group(1) in {v for _, v in sitios} else (0, 10**9))
         p.usos[hijos[0][0]].datos.setdefault("junta", {
-            "que": "arbol", "hijos": [[k, _ruta(r)] for k, r in hijos], "valores": [[k, _ruta(r)] for k, r in sorted(valen, key=lambda q: q[0] not in miradas) if (k, r) not in vuelve],
+            "que": "arbol", "hijos": [[k, _ruta(r)] for k, r in hijos], "valores": [[k, _ruta(r)] for k, r in sorted(valen, key=lambda q: (*_lo_que_menos_dice(p, q), q[0] not in miradas)) if (k, r) not in vuelve],
             "vuelve": [[k, _ruta(r)] for k, r in vuelve],
             "nombres": {n: [list(r) for r in sorted(rs)] for n, rs in sorted(senalan.items())}})
         return
@@ -961,6 +979,24 @@ def _de_vuelta(p: _Programa, sitios: Set[Sitio], piezas: List[Pieza]) -> List[Pi
     return res
 
 
+def _sitios(p: _Programa, clave: str) -> Set[Sitio]:
+    """Las variables que se usan tal cual como posición en esa lista: la i de sig[i]."""
+    return {(a.funcion, a.indices[0]) for a in p.accesos[clave] if a.indices and NOMBRE.fullmatch(a.indices[0])}
+
+
+def _mete_detras(p: _Programa, sigue: Pieza) -> bool:
+    """sig[i] = sig[k]; sig[k] = i: poner uno detrás de otro solo se hace en una lista enlazada."""
+    hay, corto = _guardado(p, sigue), re.escape(sigue[0].split(".")[-1])
+    return any(m and any(j == m.group(1) and x.strip("+") == i.strip("+") for j, x in hay) for i, t in hay for m in [re.fullmatch(rf"(?:[\w.]+\.)?{corto}\[(\w+)\]{re.escape(sigue[1])}", t)])
+
+
+def _de_vuelta_a(p: _Programa, sigue: Pieza, piezas: List[Pieza]) -> List[Pieza]:
+    """La que lleva al de antes: ant[sig[k]] = i, o sig[ant[k]] = sig[k]."""
+    corto = re.escape(sigue[0].split(".")[-1])
+    return [q for q in piezas if any(re.fullmatch(rf"(?:[\w.]+\.)?{corto}\[\w+\]{re.escape(sigue[1])}", i) for i, _ in _guardado(p, q))
+            or any(re.fullmatch(rf"(?:[\w.]+\.)?{re.escape(q[0].split('.')[-1])}\[\w+\]{re.escape(q[1])}", i) for i, _ in _guardado(p, sigue))]
+
+
 def _lista_repartida(p: _Programa, saltos: Dict[Rango, List[Tuple[str, Pieza, str, Acceso]]]) -> None:
     for f, ss in saltos.items():
         for i, sigue, que, salta in ss:
@@ -970,7 +1006,16 @@ def _lista_repartida(p: _Programa, saltos: Dict[Rango, List[Tuple[str, Pieza, st
             for s in empieza:
                 m = re.fullmatch(r"(?:[\w.]+\.)?(\w+)(\[.+\])?", s.texto)
                 cabeza = next((a for a in s.dentro if m.group(2) and a.clave.split(".")[-1] == m.group(1) and len(a.indices) == 1 and s.texto.endswith(f"[{a.indices[0]}]")), None) if m else None
-                if not m or m.group(1).isdigit() or m.group(2) and (cabeza is None or cabeza.clave == sigue[0]):
+                if not m or m.group(1).isdigit() or m.group(2) and cabeza is None:
+                    continue
+                if cabeza and cabeza.clave == sigue[0]:                    # for (i = sig[0]; i; i = sig[i]): el 0 hace de principio y de final
+                    if cabeza.indices[0].isdigit() and _mete_detras(p, sigue):
+                        todas = [q for q in _piezas_de(p, {(g, v) for g, w in _sitios(p, sigue[0]) for v in [w]}) if q != sigue and "[" not in q[1] and (q[1] or not sigue[1] or q[0] != sigue[0])]
+                        vuelve = _de_vuelta_a(p, sigue, todas)
+                        p.usos[sigue[0]].datos.setdefault("junta", {
+                            "que": "lista", "primero": int(cabeza.indices[0]), "sigue": [sigue[0], _ruta(sigue[1])], "valores": [[k, _ruta(r)] for k, r in todas if (k, r) not in vuelve],
+                            "vuelve": [[k, _ruta(r)] for k, r in vuelve], "nombres": {v: [list(g)] for g, v in sorted(_sitios(p, sigue[0]))}})
+                        return
                     continue
                 corto = m.group(1)
                 engancha = rf"(?:^|[{{(,])(?:[\w.]+\.)?{re.escape(corto)}" + (r"\[" if cabeza else r"(?:$|[}),])")

@@ -87,6 +87,24 @@ int e[99], l[99], r[99], n;
 void mete(int k, int x) { e[n] = x; l[n] = k; r[n] = r[k]; l[r[k]] = n; r[k] = n++; }
 int main() { r[0] = 1; l[1] = 0; n = 2; mete(0, 7); mete(2, 4); mete(2, 5); for (int i = r[0]; i != 1; i = r[i]) cout << e[i]; for (int i = l[1]; i; i = l[i]) cout << e[i]; }
 """
+CENTINELA = H + """
+int valor[99], antes[99], despues[99], n;
+void pon(int k, int x) { int i = ++n; valor[i] = x; antes[i] = k; despues[i] = despues[k]; antes[despues[k]] = i; despues[k] = i; }
+void quita(int k) { despues[antes[k]] = despues[k]; antes[despues[k]] = antes[k]; }
+int main() { pon(0, 5); pon(1, 8); pon(0, 3); quita(1); for (int i = despues[0]; i; i = despues[i]) cout << valor[i]; }
+"""
+TREAP = H + """
+int izq[99], der[99], tam[99], pri[99], nodos;
+char letra[99];
+mt19937 azar(3);
+void cuenta(int t) { tam[t] = tam[izq[t]] + 1 + tam[der[t]]; }
+int junta(int a, int b) {
+    if (!a || !b) return a + b;
+    if (pri[a] > pri[b]) { der[a] = junta(der[a], b); cuenta(a); return a; }
+    izq[b] = junta(a, izq[b]); cuenta(b); return b;
+}
+int main() { int r = 0; for (int i = 1; i <= 3; i++) { cin >> letra[i]; pri[i] = azar() % 1000; tam[i] = 1; r = junta(r, i); } cout << tam[r]; }
+"""
 HASH = H + """
 int h[7], e[99], ne[99], idx;
 void mete(int x) { int k = x % 7; e[idx] = x; ne[idx] = h[k]; h[k] = idx++; }
@@ -159,12 +177,22 @@ class Juntas(unittest.TestCase):
         self.assertEqual({i: (c["v"], c["izq"], c["der"], c["padre"]) for i, c in n.items()}, {1: (5, {"@": 2}, {"@": 3}, None), 2: (2, None, None, {"@": 1}), 3: (8, None, None, {"@": 1})})
 
     @unittest.skipIf(falta(), falta() or "")
+    def test_lo_que_se_lee_primero(self):
+        """En un nodo va delante lo que es suyo: ni el tamaño, que sale de sus hijos, ni la prioridad, que es un número al azar."""
+        _, _, n = self.acaba("cpp", TREAP, "abc")
+        self.assertEqual([list(c)[:3] for c in n.values()], [["letra", "tam", "pri"]] * 3)
+        self.assertEqual({c["letra"] for c in n.values()}, set("abc"))
+
+    @unittest.skipIf(falta(), falta() or "")
     def test_listas(self):
         t, _, n = self.acaba("cpp", LISTA)
         self.assertEqual({i: (c["e"], c["sig"]) for i, c in n.items()}, {0: (9, None), 1: (4, {"@": 0}), 2: (7, {"@": 0})})
         self.assertEqual([k for p in t["pasos"] for k, x in p.get("nodos", {}).items() if x.get("fuera")][-1:], ["2"], "el que se ha quitado ya no cuelga de la cabeza")
         _, _, n = self.acaba("cpp", DOBLE)
         self.assertEqual({i: (n[i]["sig"], n[i]["ant"]) for i in (2, 4, 3)}, {2: ({"@": 4}, None), 4: ({"@": 3}, {"@": 2}), 3: ({"@": 1}, {"@": 4})})
+        t, _, n = self.acaba("cpp", CENTINELA)
+        self.assertEqual({i: (c["valor"], c["sig"], c["ant"]) for i, c in n.items() if i}, {1: (5, {"@": 2}, {"@": 3}), 2: (8, None, {"@": 3}), 3: (3, {"@": 2}, None)}, "el 0 es el principio y el final")
+        self.assertEqual([k for p in t["pasos"] for k, x in p.get("nodos", {}).items() if x.get("fuera")][-1:], ["1"])
         t, _, n = self.acaba("cpp", HASH)
         self.assertEqual({i: (c["e"], c["sig"]) for i, c in n.items()}, {0: (3, None), 1: (10, {"@": 0}), 2: (5, None)})
         self.assertEqual((t["variables"]["h"]["nodo"], t["variables"]["h"]["vista"]), ([[0, 10**9]], "oculta"))

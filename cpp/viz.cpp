@@ -26,7 +26,8 @@ namespace __viz {
 
 constexpr int NODOS = 200;               // nodos con punteros que se siguen
 int quedan = CELDAS;
-size_t largo = 0;
+size_t largo = 0, ancho = 0;
+char letras = 0;
 
 // ── Valores sueltos en JSON ───────────────────────────────────────────────────
 void esc(std::string& o, std::string_view s) {
@@ -88,6 +89,32 @@ void cola_repetida(std::string& o, const std::vector<size_t>& marcas, size_t bas
   if (k < n) o.resize(marcas[base + k] - 1);
 }
 
+// ── char s[N] ─────────────────────────────────────────────────────────────────
+// Casi siempre es un texto, y acaba donde hay un 0. Pero scanf("%s", s + 1) lo deja a partir de la posición 1 (1), y a veces no
+// es un texto, sino una letra por cada cosa (2): entonces hay ceros por medio. instrumentar.py dice cuáles: "s=1 letra=2".
+static std::unordered_map<std::string, char>& usos_de_letras() { static auto& m = *new std::unordered_map<std::string, char>; return m; }
+bool letras_de(const char* quienes) {
+  std::istringstream s(quienes);
+  for (std::string q; s >> q;) usos_de_letras()[q.substr(0, q.size() - 2)] = q.back() - '0';
+  return true;
+}
+void texto(std::string& o, const char* s, size_t tam) {
+  const size_t tope = std::min<size_t>(tam, 400);
+  auto hay = [&](size_t i) { return s[i] && !sin_iniciar(s + i, 1, 'c'); };
+  size_t n = 0;
+  if (!letras || hay(0) && letras == 1) {
+    while (n < tope && s[n]) ++n;
+    if (n && !hay(0)) { o += VZ_NADA; return; }
+  } else if (letras == 1) {
+    if (tope > 1 && hay(1)) for (n = 1; n < tope && s[n];) ++n;
+  } else {
+    for (n = tope; n && !hay(n - 1);) --n;
+  }
+  std::string t(s, n);
+  if (letras) for (size_t i = 0; i < n; ++i) if (!hay(i)) t[i] = 0;
+  quedan -= 1 + (int)n / 8; esc(o, t);
+}
+
 // ── Variables vivas y funciones abiertas ──────────────────────────────────────
 // Estos registros no se destruyen nunca: el programa aún puede liberar memoria al salir.
 // `clave` es el nombre con el que sale en la traza: el de una estructura lleva detrás un \1, por si una
@@ -96,7 +123,7 @@ void cola_repetida(std::string& o, const std::vector<size_t>& marcas, size_t bas
 enum De { VARIABLE, PARAMETRO, ESTE };   // ESTE: un campo del objeto en cuyo método se está
 struct Viva {
   std::string nombre, clave; const void* p; Escribe fn; Donde donde; const char *tipo, *clase; int marco; bool suelta; unsigned id; const Puntero* punt; const void* datos;
-  size_t huella = 0; const void* destino = nullptr; De de = VARIABLE; bool objeto = false;
+  size_t huella = 0; const void* destino = nullptr; De de = VARIABLE; bool objeto = false; char letras = 0;
 };
 static std::vector<Viva>& vivas() { static auto& v = *new std::vector<Viva>; return v; }
 // `linea` es la última que ha corrido en esa llamada, `duda` un if del que aún no se sabe si ha entrado, y
@@ -113,6 +140,7 @@ void registra(const std::string& nombre, const void* p, Escribe fn, const char* 
   const bool s = es_suelta(tipo);
   static unsigned cuenta = 0;
   vivas().push_back({nombre, s ? nombre : nombre + '\1', p, fn, donde, tipo, clase, (int)marcos().size(), s, ++cuenta, punt, p});
+  if (const auto& m = usos_de_letras(); !m.empty()) if (auto it = m.find(nombre.substr(nombre.rfind('.') + 1)); it != m.end()) vivas().back().letras = it->second;
 }
 static const void* destino = nullptr;    // a dónde apuntaba el último iterador que se ha mirado
 static const Viva* principio = nullptr;  // y si era el principio de una lista, de cuál
@@ -448,8 +476,10 @@ void paso(int linea, const char* llamada, bool detras) {
   for (size_t i = 0; i < V.size(); ++i) {
     if (auto it = cual.find(V[i].clave); it == cual.end() || it->second != i) continue;
     const Viva e = V[i];
-    val.clear(); quedan = CELDAS; largo = 0;
-    if (!e.fn(val, e.p)) { cual.erase(e.clave); continue; }
+    val.clear(); quedan = CELDAS; largo = 0; letras = e.letras;
+    const bool sale = e.fn(val, e.p);
+    letras = 0;
+    if (!sale) { cual.erase(e.clave); continue; }
     auto [it, nueva] = t.antes.try_emplace(e.clave);
     const bool igual = !nueva && it->second.valor == val, misma = !nueva && it->second.id == e.id;
     it->second.id = e.id;
@@ -470,11 +500,12 @@ void paso(int linea, const char* llamada, bool detras) {
     it->second.valor = val;
     con_coma(cambia); esc(cambia, e.clave); cambia += ':'; cambia += val;
     if (*e.tipo || *e.clase) {
-      const size_t n = largo;
-      fila.assign(e.clave).append("|").append(e.tipo).append("|").append(e.clase).append("|").append(std::to_string(n));
+      const size_t n = largo, m = ancho;
+      fila.assign(e.clave).append("|").append(e.tipo).append("|").append(e.clase).append("|").append(std::to_string(n)).append("|").append(std::to_string(m));
       if (t.dicha.insert(fila).second) {
         con_coma(nuevas); esc(nuevas, e.clave); nuevas += ":["; esc(nuevas, e.tipo); nuevas += ','; esc(nuevas, e.clase);
         if (n) nuevas += ',' + std::to_string(n);
+        if (n && m) nuevas += ',' + std::to_string(m);
         nuevas += ']';
       }
     }
