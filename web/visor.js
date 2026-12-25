@@ -123,12 +123,22 @@ class Lienzo {
       const d = caben(1), i = caben(-1), s = d >= String(n.etiqueta).length || d >= i ? 1 : -1;
       return [s, s > 0 ? nota : 0, Math.max(2, s > 0 ? d : i)];
     };
-    // Un nombre va encima de su nodo. Si pisa al del nodo de al lado, debajo; y si tampoco, una línea más arriba.
-    const alturaDe = n => {
-      const alto = n.w ? n.h / 2 : n.r, ancho = String(n.etiqueta).length * 3.7 + 3, sitios = [-alto - 6, alto + 15, -alto - 20];
-      const y = sitios.find(y => !rotulos.some(q => Math.abs(q.y - n.y - y) < 13 && Math.abs(q.x - n.x) < q.ancho + ancho)) ?? sitios[0];
-      rotulos.push({x: n.x, y: n.y + y, ancho});
-      return y;
+    // Un nombre va encima de su nodo. Si ahí pisa otro nombre, una arista o un nodo, debajo; y si no, a un lado. Cada trozo ocupado, [x0, y0, x1, y1].
+    const pisa = (p, q) => p[0] < q[2] && q[0] < p[2] && p[1] < q[3] && q[1] < p[3], ocupa = n => { const w = n.w ? n.w / 2 : n.r, h = n.w ? n.h / 2 : n.r; return [n.x - w, n.y - h, n.x + w, n.y + h]; };
+    const cruzada = q => aristas.some(e => {
+      const A = por.get(e.a), B = por.get(e.b);
+      if (!A || !B || A === B || e.curva) return false;
+      for (let t = 0; t <= 1; t += .04) { const x = A.x + (B.x - A.x) * t, y = A.y + (B.y - A.y) * t; if (x > q[0] && x < q[2] && y > q[1] && y < q[3]) return true; }
+      return false;
+    });
+    const sitioDe = n => {
+      const alto = n.w ? n.h / 2 : n.r, medio = n.w ? n.w / 2 : n.r, w = String(n.etiqueta).length * 7.4 + 4;
+      const caja = ([x, y, ancla]) => { const x0 = n.x + x - (ancla === 'middle' ? w / 2 : ancla === 'end' ? w : 0); return [x0, n.y + y - 11, x0 + w, n.y + y + 2]; };
+      const sitios = [[0, -alto - 6, 'middle'], [0, alto + 15, 'middle'], ...n.nota ? [] : [[medio + 5, 4, 'start']], [-medio - 5, 4, 'end'], [0, -alto - 20, 'middle']], libre = s => !rotulos.some(q => pisa(q, caja(s)));
+      const bueno = s => { const q = caja(s); return q[0] >= 0 && q[2] <= this.W && q[1] >= 0 && q[3] <= this.H && !cruzada(q) && !nodos.some(m => m !== n && pisa(ocupa(m), q)); };
+      const s = sitios.find(s => libre(s) && bueno(s)) || sitios.find(s => s[2] === 'middle' && libre(s)) || sitios[0];
+      rotulos.push(caja(s));
+      return s;
     };
     let mueve = false;
     for (const n of nodos) {
@@ -144,8 +154,8 @@ class Lienzo {
         const tam = i ? 11 : n.w ? 13 : Math.max(9, Math.min(13, 2.1 * n.r / Math.max(1.6, String(t).length * 0.62)));
         this.pon('text', id + 't' + i, {x: 0, y: (i - (filas.length - 1) / 2) * 14 + 4.5, 'text-anchor': 'middle', 'font-size': tam, fill: color, 'font-weight': i ? 400 : 700}, t, g);
       });
-      const [lado, mas, caben] = ladoDe(n);
-      if (n.etiqueta) this.pon('text', id + 'e', {x: lado * ((n.w ? n.w / 2 : n.r) + 5 + mas), y: lado ? 4 : alturaDe(n), 'text-anchor': lado ? lado > 0 ? 'start' : 'end' : 'middle', 'font-size': 12, fill: RC.frontier, 'font-weight': 700, class: 'halo'}, corta(String(n.etiqueta), caben), g);
+      const [lado, mas, caben] = ladoDe(n), [ex, ey, ancla] = !n.etiqueta ? [] : lado ? [lado * ((n.w ? n.w / 2 : n.r) + 5 + mas), 4, lado > 0 ? 'start' : 'end'] : sitioDe(n);
+      if (n.etiqueta) this.pon('text', id + 'e', {x: ex, y: ey, 'text-anchor': ancla, 'font-size': 12, fill: RC.frontier, 'font-weight': 700, class: 'halo'}, corta(String(n.etiqueta), caben), g);
       if (n.nota) this.pon('text', id + 'q', {x: (n.w ? n.w / 2 : n.r) + 5, y: 4, 'font-size': 12, fill: '#b9b9b9', class: 'halo'}, n.nota, g);
     }
     aristas = aristas.filter(e => por.has(e.a) && por.has(e.b));
