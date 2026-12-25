@@ -11,10 +11,10 @@ vistas:
   copias: lista  # 1d list
   dp: lista  # 1d list
 entrada: |
-  3 9
-  2 3 4
-  3 5 7
-  4 1 2
+  4 9
+  3 2 5 4
+  5 3 8 7
+  1 5 1 2
 salida: |
   15
 --- */
