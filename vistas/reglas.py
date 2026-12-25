@@ -39,12 +39,28 @@ def forma(v: Any) -> str:
     return "suelta"
 
 
+def _acaban(v: List[int]) -> bool:
+    """¿Saltando de cada posición a la que dice se llega siempre al -1, o a la 0 si se apunta a sí misma, sin dar vueltas?"""
+    alto = [0] * len(v)                                   # lo lejos que queda del final
+    for i in range(len(v)):
+        camino, u = [], i
+        while u >= 0 and not alto[u] and v[u] != u:
+            alto[u] = len(v) + 1                          # en el camino de ahora
+            camino.append(u)
+            u = v[u]
+        if u > 0 and (v[u] == u or alto[u] > len(v)):
+            return False
+        for k, x in enumerate(reversed(camino), 1):
+            alto[x] = k
+    return True
+
+
 def muestras(pasos: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
     """Por variable: la forma de su valor más lleno, cuántas veces cambia y cuánto llega a medir."""
     res: Dict[str, Dict[str, Any]] = {}
     for p in pasos:
         for n, v in p.get("cambia", {}).items():
-            m = res.setdefault(n, {"forma": "suelta", "cambios": 0, "largo": 0, "enteros": True, "no_nodos": False, "parejas": False, "todos": False})
+            m = res.setdefault(n, {"forma": "suelta", "cambios": 0, "largo": 0, "enteros": True, "no_nodos": False, "parejas": False, "todos": False, "padres": False})
             f = forma(v)
             t = len(v) if isinstance(v, (list, dict, str)) else 0
             if f != "suelta" and (t >= m["largo"] or m["forma"] == "suelta"):
@@ -57,6 +73,7 @@ def muestras(pasos: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
                 m["parejas"] = all((x if isinstance(x, list) else list(x.values())).__len__() == 2 and all(isinstance(y, (int, float)) and not isinstance(y, bool) for y in (x if isinstance(x, list) else x.values())) for x in v)
             if f == "1d" and t > 2 and m["enteros"]:             # ¿lleva cada posición a otra? (de 1 a n, o de 0 a n-1)
                 m["todos"] = all(1 <= x < t for x in v[1:]) and v[1:] != list(range(1, t)) or v[0] > 0 and all(0 <= x < t for x in v)
+                m["padres"] = -1 in v and all(-1 <= x < t for x in v) and sum(x >= 0 for x in v) > 1 and _acaban(v)
             m["cambios"] += 1
     return {n: m for n, m in res.items() if m["forma"] not in ("suelta", "puntero", "punteros")}
 
@@ -76,6 +93,8 @@ def senales(info: Dict[str, Any], uso: Optional[Uso], muestra: Dict[str, Any]) -
         s.add("parejas")                                  # cada elemento son dos números: puede ser un punto
     if muestra["todos"] and "salta" in s:
         s.add("todos_saltan")                             # cada posición lleva a otra: un grafo funcional o una permutación
+    if muestra["padres"] and {"salta", "leida"} <= s:
+        s.add("padres")                                   # cada posición dice quién tiene encima, y -1 si nadie
     return sorted(s)
 
 
@@ -96,6 +115,8 @@ def regla(nombre: str, senal: Set[str]) -> Tuple[Optional[str], str]:
             return "bosque", "busca_raiz"
         if "todos_saltan" in s:
             return "funcional", "salta"
+        if "padres" in s:
+            return "bosque", "salta"
     if lista and "pila_a_mano" in s:
         return "pila", "pila_a_mano"
     if "aristas" in s and s & {"2d", "structs"}:

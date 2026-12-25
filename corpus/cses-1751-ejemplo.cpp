@@ -5,7 +5,7 @@ tema: dirigidos
 nivel: 3
 autor: ejemplo
 vistas:
-  sig: funcional  # 1d list salta todos_saltan
+  sig: funcional  # 1d leida list salta todos_saltan
   cuenta: lista  # 1d list
   paso: lista  # 1d list
   viaje: lista  # 1d crece list mengua

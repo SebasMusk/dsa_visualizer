@@ -20,6 +20,7 @@ aquí se miran esos sucesos y se apuntan hechos de cada estructura, da igual có
     geometria       el programa multiplica diferencias de coordenadas
     heapq           heappush(X, …)              crece / mengua push_back / pop_back
     salta           x = X[x]                    comprime       X[x] = busca(X[x])
+    leida           además, X viene de la entrada y el programa no tiene grafos: X es el árbol
     pila_a_mano     X[n++] = x  y  X[--n]       cola_a_mano    X[fin++] = x  y  X[ini++], con ini < fin
     identidad       X[i] = i                    cuenta         X[i] += …
     seguidos        X[i] y X[i+1] a la vez      da_la_vuelta   X[(i+1) % n]
@@ -712,6 +713,16 @@ def _vistos(p: _Programa) -> None:
                     u.datos.setdefault("grupo", otra)
 
 
+def _padres(p: _Programa) -> None:
+    """u = X[u], con X leída de la entrada y sin ningún grafo en el programa: X es el propio árbol, como una lista de jefes."""
+    saltan = [k for k, u in p.usos.items() if "salta" in u.hechos]
+    if len(saltan) != 1 or any(u.hechos.keys() & {"vecinos", "matriz", "bipartito", "aristas"} for u in p.usos.values()):
+        return
+    leido = lambda t: re.search(r"input\(|stdin", t) or NOMBRE.fullmatch(t) and all(s.op != "=" or "input(" in s.texto for s in p.asigna.get(t, []))      # noqa: E731
+    if all(leido(s.texto) for s in p.sobre[saltan[0]] if s.que == "asigna" and s.op == "="):
+        p.apunta(saltan[0], "leida", p.usos[saltan[0]].hechos["salta"])
+
+
 def _a_mano(p: _Programa) -> None:
     """Una pila o una cola dentro de un array: lo que hay de verdad es solo lo que queda entre sus índices."""
     todo = "\n".join(p.lineas)
@@ -750,7 +761,7 @@ def _pisan(a: Iterable[Rango], b: Iterable[Rango]) -> bool:
 def reunir(sucesos: List[Suceso], codigo: str = "") -> Dict[str, Uso]:
     """Sucesos (y el código, por si hay algo que solo se ve leyéndolo entero) → qué se sabe de cada estructura."""
     p = _Programa(sucesos, codigo)
-    for detector in (_indices, _seguidos, _letras, _dsu, _arbol_en_lista, _dos_dimensiones, _trie_de_structs, _otros, _ordena_a_mano, _grafos, _aristas, _intervalos, _matrices, _cubetas, _vistos, _a_mano):
+    for detector in (_indices, _seguidos, _letras, _dsu, _arbol_en_lista, _dos_dimensiones, _trie_de_structs, _otros, _ordena_a_mano, _grafos, _aristas, _intervalos, _matrices, _cubetas, _vistos, _padres, _a_mano):
         sin_fallar(detector, p)
     m = _COORDENADAS.search(_junto(codigo))
     for u in p.usos.values() if m else ():

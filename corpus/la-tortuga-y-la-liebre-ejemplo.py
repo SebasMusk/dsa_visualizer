@@ -4,7 +4,7 @@ tema: dirigidos
 nivel: 2
 autor: ejemplo
 vistas:
-  sig: funcional  # 1d fija list salta todos_saltan
+  sig: funcional  # 1d fija leida list salta todos_saltan
 entrada: |
   9 1
   2 3 4 5 6 7 4 9 8
