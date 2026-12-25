@@ -61,6 +61,7 @@ button,select,input,textarea{font:inherit;color:inherit}
 .rgcasc{max-height:190px;overflow-y:auto;margin-top:4px;border-top:1px solid var(--borde);padding-top:4px}
 .calllist{line-height:1.6}.crow{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ctrue{color:var(--verde)}.cfalse{color:var(--rosa)}.cneu{color:#bdbdbd}.copen{color:var(--naranja)}.cnone{color:var(--gris)}
+.sindibujo{margin:0;padding:8px 4px;max-height:250px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.5 var(--mono);color:#d4d4d4}
 .nodata{background:var(--panel);border-radius:6px;padding:40px 20px;text-align:center;color:#a8a8a8;font:15px/1.5 var(--sans)}
 
 #outwrap{position:relative;flex-shrink:0;height:74px;background:#0d0d0d;border:1px solid var(--borde);border-radius:6px}

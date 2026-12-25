@@ -152,6 +152,23 @@ class Navegador(unittest.TestCase):
         self.assertEqual(p.input_value("[data-panel='h'] .vcomo"), "barras")
         self.assertEqual(self.errores, [])
 
+    def test_un_dibujo_que_falla(self):
+        """Se escribe su valor, y el resto sigue: el programa se tiene que poder leer igual."""
+        self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])
+        p = self.pagina(self.sirve(app.servidor(18860)))
+        p.click("#l-python")
+        self.escribe(p, "a = [3, 1, 2]\nb = {'x': 5}\n")
+        p.wait_for_selector("[data-panel='a'] svg")
+        p.evaluate("() => { const d = Visor.dibujos().find(d => d.id === 'lista'); window.antes = d.pinta; d.pinta = () => { throw new Error('de prueba'); }; }")
+        p.click("#bprev")
+        self.assertEqual(p.text_content("[data-panel='a'] .sindibujo"), "[3,1,2]")
+        self.assertGreater(p.evaluate("document.querySelector(\"[data-panel='a'] .sindibujo\").offsetHeight"), 0)
+        p.evaluate("() => { Visor.dibujos().find(d => d.id === 'lista').pinta = window.antes; }")
+        p.click("#bnext")
+        self.assertEqual(p.locator(".sindibujo").count(), 0)
+        self.assertTrue(p.is_visible("[data-panel='a'] svg") and p.is_visible("[data-panel='b'] svg"))
+        self.assertTrue(self.errores and all("de prueba" in e for e in self.errores), self.errores)
+
     def test_galeria(self):
         with tempfile.TemporaryDirectory() as d:
             n = galeria.construye(Path(d) / "sitio")

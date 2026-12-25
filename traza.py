@@ -17,7 +17,7 @@ from instrumentor import CodeInstrumentor, tipo_de
 from tracker import Snapshot, StateTracker
 from vistas import usos_python
 from vistas.aprender import Consejero, completa
-from vistas.hechos import mascaras
+from vistas.hechos import mascaras, sin_fallar
 
 LENGUAJES = {"cpp": ".cpp", "python": ".py"}
 _DE_QUE_SE_SABE_MAS = ["", "tuple", "map", "list", "tuple_list", "structs", "weighted_adj", "ptr", "str", "set", "deque"]
@@ -155,7 +155,7 @@ def desde_snapshots(snaps: Sequence[Snapshot], codigo: Sequence[str] = (), salid
              "error": None, "truncada": False, "alias": list(alias)}
     nombra(traza)
     _recorta_colas(traza)
-    completa(traza, usos_python.usos("\n".join(codigo)), consejero)
+    completa(traza, sin_fallar(usos_python.usos, "\n".join(codigo), si_falla={}), consejero)
     return traza
 
 

@@ -554,6 +554,9 @@ function contexto(p, q, W) {
   const antes = seVeia ? prev.vars[nombre] : undefined, hl = q.interno ? {} : Marcas.de(q, p, antes, DIBUJOS.get(q.tipo), PASOS, info);
   return {W, hl, antes, info: info(q.nombre), nombre: q.nombre, vars: p.vars, nodos: p.nodos, prev, paso: p, pasos: PASOS, N, infoDe: info};
 }
+/** Que un fallo al pintar una parte no deje sin ver las demás. Se queja en la consola, y ahí lo ven las pruebas. */
+function intenta(f, siFalla) { try { return f(); } catch (e) { console.error(e); return siFalla && siFalla(); } }
+
 function pintaPaneles(p, prev, lista) {
   const der = $('right'), clave = lista.map(q => q.nombre + ':' + q.tipo).join('|');
   if (clave !== claveAnterior) {
@@ -570,21 +573,33 @@ function pintaPaneles(p, prev, lista) {
     if (!lista.length) der.innerHTML = '<div class="nodata">' + esc(AVISOS.vacio || 'En este paso todavía no hay nada que dibujar.') + '</div>';
   }
   for (const q of lista) {
-    const d = DIBUJOS.get(q.tipo), z = lienzos.get(q.nombre), W = z.el.clientWidth || 400, inf = info(q.nombre);
-    const ctx = contexto(p, q, W);
-    z.caja.querySelector('.vtam').textContent = q.tam || '';
-    const s = z.caja.querySelector('.vcomo');
-    if (s && document.activeElement !== s) {
-      s.innerHTML = q.opciones ? q.opciones.map(([id, n]) => '<option value="' + id + '"' + (id === q.tipo ? ' selected' : '') + '>' + n + '</option>').join('') : opcionesDe(q.nombre, q.valor).map(o => '<option value="' + o.id + '"' + (o.id === q.tipo ? ' selected' : '') + '>' + esc(o.nombre) + '</option>').join('') + '<option value="oculta">No mostrar</option>';
-      s.classList.toggle('mano', q.nombre in ELEGIDAS);
-    }
-    if (d.html) { d.pinta(z.el, q.valor, ctx); continue; }
-    z.alto = Math.max(z.alto, Math.round(d.alto(q.valor, W, inf, ctx)));      // crece, pero no da saltos al volver atrás
-    z.el.style.height = z.alto + 'px';
-    z.L.empezar(W, z.alto);
-    d.pinta(z.L, q.valor, ctx);
-    z.L.terminar();
+    const z = lienzos.get(q.nombre), aviso = z.caja.querySelector('.sindibujo');
+    if (aviso) { aviso.remove(); z.el.style.display = ''; }
+    intenta(() => pintaPanel(p, q, z), () => enTexto(q, z));
   }
+}
+function pintaPanel(p, q, z) {
+  const d = DIBUJOS.get(q.tipo), W = z.el.clientWidth || 400, inf = info(q.nombre);
+  z.caja.querySelector('.vtam').textContent = q.tam || '';
+  const s = z.caja.querySelector('.vcomo');
+  if (s && document.activeElement !== s) {
+    s.innerHTML = q.opciones ? q.opciones.map(([id, n]) => '<option value="' + id + '"' + (id === q.tipo ? ' selected' : '') + '>' + n + '</option>').join('') : opcionesDe(q.nombre, q.valor).map(o => '<option value="' + o.id + '"' + (o.id === q.tipo ? ' selected' : '') + '>' + esc(o.nombre) + '</option>').join('') + '<option value="oculta">No mostrar</option>';
+    s.classList.toggle('mano', q.nombre in ELEGIDAS);
+  }
+  const ctx = contexto(p, q, W);
+  if (d.html) return void d.pinta(z.el, q.valor, ctx);
+  z.alto = Math.max(z.alto, Math.round(d.alto(q.valor, W, inf, ctx)));        // crece, pero no da saltos al volver atrás
+  z.el.style.height = z.alto + 'px';
+  z.L.empezar(W, z.alto);
+  d.pinta(z.L, q.valor, ctx);
+  z.L.terminar();
+}
+/** Un dibujo que falla se cambia por su valor escrito: menos vistoso, pero se puede seguir. */
+function enTexto(q, z) {
+  z.el.style.display = 'none';
+  const t = document.createElement('pre');
+  t.className = 'sindibujo'; t.textContent = q.nombre.startsWith('__') ? 'Este dibujo ha fallado.' : corta(JSON.stringify(q.valor), 2000);
+  z.caja.appendChild(t);
 }
 
 // ── Salida del programa y rótulo del paso ─────────────────────────────────────
@@ -626,7 +641,7 @@ function ir(i, animado) {
   cur = Math.max(0, Math.min(PASOS.length - 1, i));
   ANIMAR = !!animado && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   const p = PASOS[cur], prev = cur ? PASOS[cur - 1] : null, lista = todos(cur, $('right').clientWidth);
-  pintaRotulo(p); pintaSalida(p, prev); marcaLinea(p); pintaVariables(p, prev); pintaPaneles(p, prev, lista); pintaValores(p);
+  for (const pinta of [() => pintaRotulo(p), () => pintaSalida(p, prev), () => marcaLinea(p), () => pintaVariables(p, prev), () => pintaPaneles(p, prev, lista), () => pintaValores(p)]) intenta(pinta);
   const s = $('slider');
   if (s) { s.max = PASOS.length - 1; s.value = cur; $('counter').textContent = (cur + 1) + ' / ' + PASOS.length; $('bout').disabled = p.nivel === 0; }
   ANIMAR = false;

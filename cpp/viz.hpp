@@ -15,7 +15,6 @@
 // depende de ellos está en viz.cpp, que se compila una vez: así cada edición tarda la mitad.
 #pragma once
 #include <bits/stdc++.h>
-#include <stdlib.h>
 
 namespace __viz {
 

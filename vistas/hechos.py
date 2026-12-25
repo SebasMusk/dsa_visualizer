@@ -33,9 +33,20 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field
-from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 Rango = Tuple[int, int]            # líneas, las dos incluidas
+
+ESTRICTO = False                   # en las pruebas, un fallo de aquí se ve. En el editor, el programa se dibuja con las pistas que haya
+
+
+def sin_fallar(f: Callable[..., Any], *args: Any, si_falla: Any = None) -> Any:
+    try:
+        return f(*args)
+    except Exception:
+        if ESTRICTO:
+            raise
+        return si_falla
 
 
 @dataclass
@@ -473,7 +484,7 @@ def _grafos(p: _Programa) -> None:
         # O la fila guarda números de arista: for i in X[u], y luego v = aristas[i].v
         for e in list(u.recorre) if "recorre_fila" in u.hechos else []:
             for lista, w in p.usos.items():
-                if lista == clave or e not in w.indices or not _pisan(w.indices[e], u.recorre[e]):
+                if lista == clave or e not in w.indices or not _pisan(w.indices[e], u.recorre.get(e, ())):
                     continue
                 suyo, campo = rf"\(?{re.escape(lista.split('.')[-1])}\[{re.escape(e)}\]", None
                 for v, ss in p.asigna.items():
@@ -739,7 +750,7 @@ def reunir(sucesos: List[Suceso], codigo: str = "") -> Dict[str, Uso]:
     """Sucesos (y el código, por si hay algo que solo se ve leyéndolo entero) → qué se sabe de cada estructura."""
     p = _Programa(sucesos, codigo)
     for detector in (_indices, _seguidos, _letras, _dsu, _arbol_en_lista, _dos_dimensiones, _trie_de_structs, _otros, _ordena_a_mano, _grafos, _aristas, _intervalos, _matrices, _cubetas, _vistos, _a_mano):
-        detector(p)
+        sin_fallar(detector, p)
     m = _COORDENADAS.search(_junto(codigo))
     for u in p.usos.values() if m else ():
         u.hechos.setdefault("geometria", m.group()[:40])

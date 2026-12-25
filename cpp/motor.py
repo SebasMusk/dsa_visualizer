@@ -17,7 +17,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import clang.cindex as ci
 
 from vistas import usos_cpp
-from vistas.hechos import Uso
+from vistas.hechos import Uso, sin_fallar
 
 from .arreglos import SUFIJO, arregla
 from .cabeceras import AQUI, Compilador, taller
@@ -223,7 +223,7 @@ class Motor:
             else:
                 codigo_c = codigo
             codigo_c, instrumentado = self._analiza(codigo_c, a_medias)
-            usos = {k.replace(SUFIJO, ""): u.sin(SUFIJO) for k, u in usos_cpp.usos(self.inst).items()}
+            usos = {k.replace(SUFIJO, ""): u.sin(SUFIJO) for k, u in sin_fallar(usos_cpp.usos, self.inst, si_falla={}).items()}
             try:
                 exe = self.compilar(instrumentado)
             except ErrorDeCompilacion:                    # el análisis no vio ningún error: será cosa de las sondas
