@@ -7,7 +7,7 @@ autor: ejemplo
 vistas:
   adj: grafo  # 2d_desigual fila_crece recorre_fila vecinos weighted_adj
   dist: lista  # 1d list no_enteros
-  pq: lista  # 2d heapq parejas tuple_list
+  pq: monticulo  # 2d heapq parejas tuple_list
 entrada: |
   5 6
   1 2 6

@@ -684,8 +684,18 @@ def _grafos(p: _Programa) -> None:
             if s.que == "asigna" and s.op == "=" and s.acceso and len(s.acceso.indices) == 1 and s.acceso.indices[0] in rec and s.texto in idx and _pisan([s.acceso.bucle], u.recorre[s.acceso.indices[0]]):
                 p.apunta(clave, "bipartito", f"{s.destino} = {s.texto}")
                 u.datos.setdefault("pareja", s.acceso.clave)
-        if ajena and variable and "bipartito" not in u.hechos:
+        if "bipartito" not in u.hechos and (ajena and variable or _solo_compara(p, clave)):
             p.apunta(clave, "filas_ajenas", prueba)
+
+
+def _solo_compara(p: _Programa, clave: str) -> bool:
+    """for (auto [t, d] : X[u]) if (t == yo) … : si lo que hay en las filas solo se compara, y nadie va a t ni la usa de índice, no son vecinos."""
+    vueltas = [s for s in p.sobre[clave] if s.que == "recorre" and s.acceso.indices and s.nombres and s.acceso.linea and s.hasta]
+    for s in vueltas:
+        n, cuerpo = re.escape(s.nombres[0]), re.sub(r"^.*?\bfor\b.*?(?:\]\)|\]:)", "", "\n".join(p.lineas[s.acceso.linea - 1:s.hasta]), count=1)
+        if not re.search(rf"(?<![\w.]){n}[!=]=|[!=]={n}(?!\w)", cuerpo) or re.search(rf"\[[^\]]*(?<![\w.]){n}(?!\w)|[(,{{]{n}[),}}+-]", cuerpo):
+            return False
+    return bool(vueltas)
 
 
 def _camino(resto: str) -> Optional[List[Any]]:

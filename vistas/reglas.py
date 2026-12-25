@@ -111,7 +111,7 @@ def regla(nombre: str, senal: Set[str]) -> Tuple[Optional[str], str]:
     lista = "1d" in s and not s & {"deque", "stack", "heap", "set", "str", "heapq"}
     if "fija" in s and corto in DIRECCIONES:
         return "oculta", "fija"
-    if "heapq" in s and "1d" in s:
+    if "heapq" in s and s & {"1d", "tuple_list", "parejas"}:
         return "monticulo", "heapq"
     if lista and "no_enteros" not in s:
         for h in ("lowbit1", "lowbit0"):

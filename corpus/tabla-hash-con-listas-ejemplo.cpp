@@ -4,7 +4,7 @@ tema: estructuras
 nivel: 2
 autor: ejemplo
 vistas:
-  tabla: cubetas  # 2d_desigual cubetas fila_crece list no_nodos recorre_fila
+  tabla: cubetas  # 2d_desigual cubetas fila_crece filas_ajenas list no_nodos recorre_fila
 entrada: |
   10
   mete 15
