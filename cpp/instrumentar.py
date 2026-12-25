@@ -12,7 +12,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import List, Optional, Sequence, Tuple
+from typing import Any, List, Optional, Sequence, Tuple
 
 import clang.cindex as ci
 from clang.cindex import CursorKind as K
@@ -52,9 +52,11 @@ MEMORIA = ("void operator delete(void* p) noexcept { __viz::vz_libera(p); free(p
 
 
 class ErrorDeCompilacion(Exception):
-    def __init__(self, linea: int, mensaje: str, columna: int = 0):
+    """`libreria`: ha saltado dentro de la librería estándar, y la línea es la del programa que la usa mal."""
+
+    def __init__(self, linea: int, mensaje: str, columna: int = 0, libreria: bool = False):
         super().__init__(f"línea {linea}: {mensaje}")
-        self.linea, self.mensaje, self.columna = linea, mensaje, columna
+        self.linea, self.mensaje, self.columna, self.libreria = linea, mensaje, columna, libreria
 
 
 def cabeceras_propias() -> List[str]:
@@ -73,7 +75,7 @@ class Instrumentador:
 
     def __init__(self, std: str = "c++20", extra: Sequence[str] = (), donde: Optional[Path] = None):
         # Se incluye siempre la librería entera: muchos jueces perdonan que falte un #include, y viz.hpp también la trae.
-        args = [f"-std={std}", "-DONLINE_JUDGE", "-I", str(AQUI), *cabeceras_propias(), *extra, "-Wno-narrowing"]
+        args = [f"-std={std}", "-DONLINE_JUDGE", "-I", str(AQUI), *cabeceras_propias(), *extra, "-Wno-narrowing", "-ferror-limit=0"]
         self.index = ci.Index.create()
         self.tu = None
         self.ruta = str((donde or taller()) / "main.cpp")
@@ -90,10 +92,21 @@ class Instrumentador:
             self.tu = self.index.parse(self.ruta, self.args, unsaved_files=archivos, options=self.opciones)
         else:
             self.tu.reparse(unsaved_files=archivos, options=self.opciones)
-        for d in self.tu.diagnostics:
-            if d.severity >= ci.Diagnostic.Error:
-                raise ErrorDeCompilacion(d.location.line, d.spelling, d.location.column)
-        return self.tu
+        errores = [d for d in self.tu.diagnostics if d.severity >= ci.Diagnostic.Error]
+        if not errores:
+            return self.tu
+        e = self._error(errores)
+        if any(d.severity == ci.Diagnostic.Fatal for d in errores):      # libclang no se recupera: el programa siguiente saldría mal también
+            self.tu = None
+        raise e
+
+    def _error(self, errores: Sequence[Any]) -> ErrorDeCompilacion:
+        suyo = lambda x: x.location.file and x.location.file.name == self.ruta      # noqa: E731
+        for d in errores:
+            for n in (d, *(x for x in d.children if "requested here" in x.spelling)):
+                if suyo(n):
+                    return ErrorDeCompilacion(n.location.line, (d if suyo(d) else errores[0]).spelling, n.location.column, not suyo(d))
+        return ErrorDeCompilacion(0, errores[0].spelling, 0, True)
 
     def propios(self):
         """Lo que está escrito en el archivo del usuario, no en las cabeceras."""

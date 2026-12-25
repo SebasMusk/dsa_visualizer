@@ -60,18 +60,54 @@ def falta() -> Optional[str]:
 
 
 # ── Errores, en cristiano ─────────────────────────────────────────────────────
+# Se prueba en orden, sin los «(aka '…')» que pone clang detrás de los tipos.
 _AL_COMPILAR = [
+    (r"(?:use of undeclared identifier|unknown type name|no template named|no member named) '(.+?)'.*; did you mean '(.+?)'", "no conozco «{0}»: ¿querías decir «{1}»?"),
     (r"use of undeclared identifier '(.+?)'", "no se ha declarado «{0}»"),
     (r"expected ';'.*", "falta un «;»"),
     (r"expected '\)'.*", "falta un «)»"),
     (r"expected '\}'.*", "falta una «}}»"),
     (r"expected expression", "aquí falta una expresión"),
     (r"no member named '(.+?)' in '(.+?)'", "«{1}» no tiene nada que se llame «{0}»"),
+    (r"no matching function for call to '(max|min|__gcd|gcd|lcm)'", "«{0}» necesita dos valores del mismo tipo: ¿un int y un long long?"),
     (r"no matching function for call to '(.+?)'", "ninguna versión de «{0}» acepta esos argumentos"),
     (r"no matching member function for call to '(.+?)'", "ninguna versión de «{0}» acepta esos argumentos"),
     (r"unknown type name '(.+?)'", "no conozco el tipo «{0}»"),
     (r"redefinition of '(.+?)'.*", "«{0}» ya estaba definido"),
     (r"invalid operands to binary expression \('(.+?)' and '(.+?)'\)", "no se puede operar «{0}» con «{1}»"),
+    (r"function definition is not allowed here", "una función no puede ir dentro de otra: ¿falta una llave de cierre más arriba?"),
+    (r"expected \"FILENAME\" or <FILENAME>", "el nombre de la cabecera va entre < > o entre comillas"),
+    (r"no template named '(.+?)'|'(.+?)' does not name a template but is followed by template arguments", "no conozco la plantilla «{0}»"),
+    (r"no viable constructor or deduction guide for deduction of template arguments of '(.+?)'", "a «{0}» le falta decir de qué tipo es: {0}<int>"),
+    (r"call to implicitly-deleted default constructor of '(unordered_\w+)<.*", "«{0}» no sabe hacer el hash de esa clave: usa map o set, o dale una función hash"),
+    (r"void function '(.+?)' should not return a value", "«{0}» es void: no puede devolver nada"),
+    (r"'(.+?)' is a private member of '(.+?)'", "«{0}» es privado en «{1}»: ponlo en public, o usa struct"),
+    (r"use of class template '(.+?)' requires template arguments.*", "a «{0}» le falta decir de qué tipo es: {0}<int>"),
+    (r"member reference type '.+?' is not a pointer.*", "«->» es para punteros: aquí va un punto"),
+    (r"member reference type '.+?' is a pointer.*", "es un puntero: usa «->» en lugar del punto"),
+    (r"member reference base type '(.+?)' is not a structure or union", "«{0}» no tiene nada dentro: ¿sobra el punto?"),
+    (r"too many arguments to function call, expected (?:at most )?(\d+), have (\d+).*", "a la función le sobran argumentos: espera {0} y hay {1}"),
+    (r"too few arguments to function call, expected (?:at least )?(\d+), have (\d+).*", "a la función le faltan argumentos: espera {0} y hay {1}"),
+    (r"cannot initialize .*of type '(.+?)' with an? .value of type '(.+?)'.*", "no se puede convertir «{1}» en «{0}»"),
+    (r"assigning to '(.+?)' from incompatible type '(.+?)'.*", "no se puede convertir «{1}» en «{0}»"),
+    (r"expression is not assignable", "a esto no se le puede dar un valor: ¿querías comparar con ==?"),
+    (r"cannot assign to .*'(.+?)' with const-qualified type .*", "«{0}» es const: no se puede cambiar"),
+    (r"no viable overloaded '(.+?)'", "«{0}» no vale con esos tipos"),
+    (r"no viable overloaded operator\[\] for type '(.+?)'", "«{0}» no se indexa con eso"),
+    (r"indirection requires pointer operand.*", "el * de delante es para punteros e iteradores"),
+    (r"call to '(.+?)' is ambiguous", "hay varias versiones de «{0}» que valdrían: convierte los valores al mismo tipo"),
+    (r"array type '(.+?)' is not assignable", "un array no se copia con =: usa un vector"),
+    (r"excess elements in .*", "hay más valores de los que caben"),
+    (r"variable has incomplete type '(.+?)'", "«{0}» se usa antes de terminar de definirlo"),
+    (r"'(break|continue)' statement not in .*", "«{0}» solo vale dentro de un bucle"),
+    (r"cannot (in|de)crement value of type '(.+?)'", "«{1}» no admite ++ ni --"),
+    (r"constexpr variable '(.+?)' must be initialized by a constant expression", "«{0}» es constexpr: su valor se tiene que saber al compilar"),
+    (r"recursive template instantiation exceeded maximum depth.*", "una plantilla se usa a sí misma sin fin"),
+    (r"unterminated /\* comment", "falta cerrar un comentario con */"),
+    (r"missing terminating (.+?) character", "falta cerrar las comillas"),
+    (r"expected namespace name", "falta el nombre del espacio: std"),
+    (r"expected member name or ';' after declaration specifiers", "falta el nombre, o un «;»"),
+    (r"(?:assigning to|cannot initialize).*'(?:value_type|char|const char)'.*'const char\[2\]'|comparison between pointer and integer.*", "una letra va entre comillas simples: 'a'"),
     (r"no viable conversion from '(.+?)' to '(.+?)'", "no se puede convertir «{0}» en «{1}»"),
     (r"'(.+?)' file not found", "no encuentro la cabecera «{0}»"),
     (r"extraneous closing brace.*", "sobra una «}}»"),
@@ -83,6 +119,14 @@ _AL_COMPILAR = [
     (r"type '(.+?)' does not provide a subscript operator", "«{0}» no se puede indexar con [ ]"),
     (r"variable '(.+?)' cannot be implicitly captured.*", "la lambda no puede usar «{0}»: ponle [&]"),
     (r"reference to '(.+?)' is ambiguous", "«{0}» también existe en std: cámbiale el nombre"),
+]
+# Los que saltan dentro de la librería: lo que está mal es con qué se la usa.
+_EN_LA_LIBRERIA = [
+    (r"_List_iterator|__list_iterator", "sort no vale con una list: usa l.sort()"),
+    (r"[Hh]ash", "no se sabe hacer el hash de esa clave: usa map o set, o escribe una función hash"),
+    (r"invalid operands to binary expression \('(?:const )?(.+?)' and |no match for 'operator<' \(operand types are '(?:const )?(.+?)' and ", "para ordenar «{0}», o guardarlo en un set, un map o una cola de prioridad, hay que definir su operator<"),
+    (r"unique_ptr|construct_at|deleted (?:copy )?constructor|use of deleted function", "aquí se copia algo que no se puede copiar, como un unique_ptr: pásalo por referencia o con std::move"),
+    (r"does not provide a call operator|must be invocable|(?:cannot be used as|is not) a function", "el comparador tiene que ser un tipo que se pueda llamar, como greater<int>"),
 ]
 VACIO = "front(), back(), top() o pop() con el contenedor vacío"
 _AL_EJECUTAR = {
@@ -104,12 +148,27 @@ _AL_EJECUTAR = {
 }
 
 
-def en_castellano(mensaje: str) -> str:
-    for patron, frase in _AL_COMPILAR:
-        m = re.search(patron, mensaje)
+def en_castellano(mensaje: str, libreria: bool = False, linea: str = "") -> str:
+    """`linea`: el código de la línea que no compila."""
+    corto = re.sub(r" \(aka '[^']*'\)", "", mensaje)
+    for patron, frase in _EN_LA_LIBRERIA if libreria else _AL_COMPILAR:
+        m = re.search(patron, corto)
         if m:
-            return frase.format(*m.groups())
-    return mensaje
+            if "operator<" in frase and re.search(r"\b(find|count|unique|remove|equal|search)\s*\(", linea):
+                frase = "para buscar un «{0}» hay que definir su operator=="
+            return frase.format(*[x for x in m.groups() if x is not None])
+    return "la librería no admite lo que se le da aquí: " + mensaje if libreria else mensaje
+
+
+def primer_error(stderr: str) -> Optional[ErrorDeCompilacion]:
+    """De todo lo que escribe el compilador, el primer error, puesto en la línea del programa que lo provoca."""
+    m = re.search(r"^(.*?):(\d+):\d+: (?:fatal )?error: (.*)", stderr, re.M)
+    if not m:
+        return None
+    if Path(m.group(1)).name == "main.cpp":
+        return ErrorDeCompilacion(int(m.group(2)), m.group(3))
+    n = re.search(r"main\.cpp:(\d+):\d+: +(?:note: in instantiation|required from here)", stderr)
+    return ErrorDeCompilacion(int(n.group(1)) if n else 0, m.group(3), 0, True)
 
 
 def _al_ejecutar(que: str, stderr: str, linea: str = "") -> str:
@@ -167,14 +226,14 @@ class Motor:
         src, exe = self.dir / "main.cpp", self.dir / "programa"
         src.write_text(codigo, encoding="utf-8")
         def compila():
-            return subprocess.run([self.cxx, *self.con.flags, str(src), str(self.con.objeto), *self.enlaza, "-o", str(exe)], capture_output=True, text=True, cwd=self.dir)
+            return subprocess.run([self.cxx, *self.con.flags, str(src), str(self.con.objeto), *self.enlaza, "-o", str(exe)], capture_output=True, text=True, cwd=self.dir,
+                                  env={**os.environ, "LC_ALL": "C"})                       # g++ traduce sus mensajes al idioma del sistema
         r = compila()
         if r.returncode and ("main.cpp:" not in r.stderr or not self.con.objeto.exists()):   # no es cosa del programa: han borrado la caché, o el sistema se ha actualizado
             self.con.prepara()
             r = compila()
         if r.returncode:
-            m = re.search(r"main\.cpp:(\d+):\d+: (?:fatal )?error: (.*)", r.stderr)
-            raise ErrorDeCompilacion(int(m.group(1)) if m else 0, m.group(2) if m else r.stderr.strip()[-300:] or "no compila")
+            raise primer_error(r.stderr) or ErrorDeCompilacion(0, "el compilador no puede con él: " + (r.stderr.strip()[-200:] or "no dice por qué"))
         return exe
 
     def ejecutar(self, exe: Path, entrada: str, max_pasos: int, limite: float) -> Tuple[List[Dict[str, Any]], str, str, int]:

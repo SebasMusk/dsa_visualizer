@@ -92,7 +92,7 @@ function recibe(r, vivo) {
     viejo(true);
     if (aMedias) return di('Línea ' + linea + ' a medias');                    // aún la está escribiendo: sin alarmas
     lineaMal = marca(linea, 'linea-mal', lineaMal);
-    di('No compila. Línea ' + linea + ': ' + mensaje, 'mal');
+    di(linea ? 'No compila. Línea ' + linea + ': ' + mensaje : 'No compila: ' + mensaje, 'mal');
     $('estado').title = original;
     return;
   }

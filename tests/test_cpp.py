@@ -111,6 +111,30 @@ class Cpp(unittest.TestCase):
                 trazar("cpp", codigo)
             self.assertEqual((c.exception.linea, c.exception.mensaje), (linea, mensaje))
 
+    def test_despues_de_un_error_grave(self):
+        """Un programa desastroso (o uno de Python pegado por error) no estropea el análisis del siguiente."""
+        bien = H + "int main() {\nint n = 3;\ncout << n;\n}\n"
+        for malo in (bien.replace("int n = 3;", "\n".join(f"x{i} = {i};" for i in range(60))), "#include <noexiste.h>\n" + bien, bien + "/* sin cerrar", "#error no\n" + bien,
+                     "\n".join(f"n{i} = int(input())\nprint(n{i})" for i in range(40))):
+            with self.subTest(malo[:40]):
+                self.assertRaises(NoCompila, trazar, "cpp", malo)
+                self.assertEqual(trazar("cpp", bien)["salida"], "3")
+
+    def test_mensajes(self):
+        """Los errores de siempre, en su línea y en castellano; también los que saltan dentro de la librería."""
+        P = "struct P { int x; };\n"
+        for codigo, linea, dice in (
+                ("int main() {\nint x = max(1, 2LL);\n}", 4, "mismo tipo"), ("int main() {\nvector v;\n}", 4, "vector<int>"), ("int main() {\nint f(int x) { return x; }\n}", 4, "dentro de otra"),
+                ("int main() {\nstring s = \"abc\";\nif (s[0] == \"a\") s[0] = 'b';\n}", 5, "comillas simples"), ("int main() {\nint a = 1;\nif (a + 1 = 2) a = 3;\n}", 5, "=="),
+                (P + "int main() {\nset<P> s;\ns.insert({1});\n}", 6, "operator<"), (P + "int main() {\nvector<P> v(3);\nsort(v.begin(), v.end());\n}", 6, "operator<"),
+                (P + "int main() {\nvector<P> v(3);\nP p;\nauto it = find(v.begin(), v.end(), p);\n}", 7, "operator=="), ("int main() {\nlist<int> l;\nsort(l.begin(), l.end());\n}", 5, "l.sort()"),
+                ("int main() {\nunordered_map<pair<int, int>, int> m;\nm[{1, 2}] = 3;\n}", 4, "hash"), ("int main() {\nvector<unique_ptr<int>> v;\nauto w = v;\n}", 5, "std::move")):
+            with self.subTest(codigo[:60]):
+                with self.assertRaises(NoCompila) as e:
+                    trazar("cpp", H + codigo)
+                self.assertEqual(e.exception.linea, linea)
+                self.assertIn(dice, e.exception.mensaje)
+
     def test_a_medias(self):
         """En vivo se perdona el ; de detrás de un struct y un bucle aún sin cuerpo; al pulsar Ejecutar, no."""
         codigo = H + "struct Ñu { vector<int> p;\n struct B { int x; }\n}\nint main(){ Ñu n; n.p={3,1}; n.p[0]=2;\n for (int i = 0; i < 2; i++)\n}"
