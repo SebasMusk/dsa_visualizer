@@ -55,6 +55,7 @@ function papel(hl, clave) {                 // papel que manda en una celda o no
 const nombresDe = expresiones => [...new Set(expresiones.flatMap(e => e.match(/[A-Za-z_]\w*/g) || []))];
 /** Cómo se rotula la posición k: el número, la letra que representa (cnt[c - 'a']) o sus bits (dp[mask]). `dim`: 0 filas, 1 columnas. */
 function rotulador(inf, infoDe, largo, dim) {
+  if (inf.casillas && dim === undefined) return k => String(inf.casillas[k]);
   const letra = dim === 0 ? inf.letra_fila : inf.letra;
   if (letra) return k => { const c = String.fromCharCode(letra.charCodeAt(0) + +k); return (/[/-9]/.test(letra) ? /\d/ : /[A-Za-z]/).test(c) ? c : String(k); };
   const nombres = nombresDe(dim === undefined ? [...Object.keys(inf.indices || {}), ...(inf.accesos || []).map(q => q[0][0])] : [...(inf.pares || []).map(q => q[dim]), ...(inf.accesos || []).map(q => q[0][dim] || '')]);
@@ -232,7 +233,9 @@ function expandir(t) {
   const orden = new Map();
   let vars = {}, nodos = {};
   const py = t.lenguaje !== 'cpp', previos = [], sones = [];             // el último paso de cada llamada abierta, y qué es en cada una lo que recibe
+  const enormes = Object.entries(t.variables || {}).filter(([, d]) => d.n);      // de las que solo ha viajado una parte: cuánto miden y, si no son las primeras, qué casillas son
   return t.pasos.map((p, i) => {
+    for (const [n, d] of p.cambia ? enormes : []) if (Array.isArray(p.cambia[n])) Object.defineProperties(p.cambia[n], {largo: {value: d.n, configurable: true}, casillas: {value: d.casillas, configurable: true}});
     if (p.cambia || p.quita) {
       vars = {...vars, ...p.cambia};
       for (const q of p.quita || []) delete vars[q];
@@ -249,8 +252,8 @@ function expandir(t) {
     const son = sones[i] = p.son || (previo < 0 ? null : sones[previo]);
     // `aqui`: la línea de la que habla el paso, que es la que acaba de correr. `linea`: la siguiente. `previo`: el paso anterior de esta misma llamada.
     // `llama`: si acaba de entrar en una función, el último de la que la llama.
-    return {i, linea, aqui: p.llamada ? linea : p.tras || linea, previo, llama, py, nivel, son, salida: p.salida || 0, vars, nodos, vueltas: p.vueltas || [], tipoDe: n => info(n).tipo,
-            llamada: p.llamada ? {...p.llamada, texto: conNombres(legible(p.llamada.texto), son), ...typeof p.llamada.valor === 'string' ? {valor: legible(p.llamada.valor)} : {}} : null, resalta: p.resalta || {}, extra: p.extra || null, tras: p.tras || 0,
+    return {i, linea, aqui: p.llamada ? linea : p.tras || (p.salta || [linea])[0], previo, llama, py, nivel, son, salida: p.salida || 0, vars, nodos, vueltas: p.vueltas || [], tipoDe: n => info(n).tipo,
+            llamada: p.llamada ? {...p.llamada, texto: conNombres(legible(p.llamada.texto), son), ...typeof p.llamada.valor === 'string' ? {valor: legible(p.llamada.valor)} : {}} : null, resalta: p.resalta || {}, extra: p.extra || null, tras: p.tras || 0, salta: p.salta ? p.salta[1] : 0,      // cuántas vueltas del bucle han pasado de golpe
             sinCambio: new Set([...p.vuelven || [], ...p.llamada && p.llamada.args || []]),      // se vuelven a ver, o acaban de nacer
             fin: !!p.fin, error: p.error || null};
   });
@@ -365,7 +368,7 @@ function paneles(p) {
     const tipo = vistaDe(nombre, v);
     if (!tipo || tipo === 'oculta') continue;
     const n = info(nombre).n, visto = Array.isArray(v) ? v.length : typeof v === 'object' ? Object.keys(v).length : 0;
-    res.push({nombre, titulo: nombre, tam: n && n > visto && CELDAS.has(tipo) ? 'los ' + visto + ' primeros de ' + n : '', tipo, valor: v});
+    res.push({nombre, titulo: nombre, tam: n && n > visto && CELDAS.has(tipo) ? info(nombre).casillas ? visto + ' de sus ' + n + ' casillas' : 'los ' + visto + ' primeros de ' + n : '', tipo, valor: v});
   }
   if (Object.keys(p.nodos).length) res.push({nombre: '__nodos', titulo: tituloNodos(p.nodos), tipo: 'nodos', valor: p.nodos, fijo: true});
   return res;
@@ -629,10 +632,10 @@ function tablaDelNivel(nivel) {
   const filas = [], cuantas = p => Object.values(p.vars).filter(suelta).length, nombres = [];
   for (const p of PASOS) {
     const u = filas.length - 1;
-    if (empieza(p)) filas.push(p);
-    else if (u >= 0 && p.nivel === filas[u].nivel && !p.fin && cuantas(p) >= cuantas(filas[u])) filas[u] = p;
+    if (empieza(p) || p.salta && u >= 0 && p.nivel === nivel && p.aqui <= linea[0]) filas.push(p);
+    else if (u >= 0 && p.nivel === filas[u].nivel && !p.fin && cuantas(p) >= cuantas(filas[u])) filas[u] = filas[u].salta ? {...p, salta: filas[u].salta} : p;
   }
-  if (filas.length > 2 && cuantas(filas[filas.length - 1]) < Math.min(...filas.slice(0, -1).map(cuantas))) filas.pop();      // la última vez que se mira el while, y ya no se entra
+  if (filas.length > 2 && !filas[filas.length - 1].salta && cuantas(filas[filas.length - 1]) < Math.min(...filas.slice(0, -1).map(cuantas))) filas.pop();      // la última vez que se mira el while, y ya no se entra
   for (const p of filas) for (const [n, v] of Object.entries(p.vars)) if (suelta(v) && !nombres.includes(n)) nombres.push(n);
   const cambian = nombres.filter(n => new Set(filas.map(p => JSON.stringify(p.vars[n]))).size > 1), antes = PASOS[PASOS.find(empieza).i - 1];
   const antesDe = antes && antes.nivel === nivel && cambian.every(n => n in antes.vars && suelta(antes.vars[n]));      // cómo estaba todo al empezar
@@ -766,7 +769,7 @@ function miraLinea(p, l, si) {
   return Lupa.mira(T.codigo[l - 1] || '', antes, p, {py: p.py, alias, breve, cambia, si, empieza: (T.pasos[p.i].vueltas || []).some(v => v[0] === l)});
 }
 /** La que acaba de correr. Si en ella hay varios if, lo que se sabe es del primero. */
-const lupa = p => p.llamada || p.fin ? null : miraLinea(p, p.tras, ((T.pasos[p.i].si || []).find(x => x[0] === p.tras) || [])[1]);
+const lupa = p => p.llamada || p.fin || p.salta ? null : miraLinea(p, p.tras, ((T.pasos[p.i].si || []).find(x => x[0] === p.tras) || [])[1]);
 /** Con qué números ha decidido la línea `l` en el paso `i`: «5 + 2 < 9». */
 function decision(l, i) {
   const q = miraLinea(PASOS[i], l, null);
@@ -784,6 +787,7 @@ function pintaRotulo(p) {
   b.className = p.fin ? p.error ? 'berr' : 'bfin' : '';
   const paso = 'Paso ' + (p.i + 1);
   b.innerHTML = p.fin ? '<div>' + esc('Fin del programa' + (p.error ? ': ' + p.error : '') + (EXAMEN && EXAMEN.total ? '. Has acertado ' + EXAMEN.bien + ' de ' + EXAMEN.total : '')) + '</div>'
+    : p.salta ? conCuentas(paso + ' → ', p.aqui) + '<div class="lupa"><b>' + esc('⋯ ' + Valores.cuantas(p.salta) + ' más, de golpe') + '</b></div>'
     : p.llamada ? '<div>' + esc(paso + (p.llamada.tipo === 'sale' ? ' ↩ ' : ' → llamada ') + p.llamada.texto) + '</div>'
     : conCuentas(paso + ' → ', p.aqui, intenta(() => lupa(p)));
 }

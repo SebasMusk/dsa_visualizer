@@ -28,6 +28,7 @@ const nombresDe = t => [...t.replace(/'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"/g, '0'
  *        ve(estado, nombre): ¿se sabía entonces cuánto valía?, bits(nombre): ¿es un conjunto de bits?}
  */
 function hay(i, {pasos, estados, codigo, py, mira, ve, bits}) {
+  if (pasos[i].salta) return [];             // no lo ha hecho una línea, sino muchas vueltas de un bucle
   const q = pasos[i], p = estados[i], res = [], pon = (tipo, linea, vale, mas) => { if (vale) res.push({clave: tipo + linea, tipo, linea, vale, ...mas}); };
   for (const [l, si] of q.si || []) {
     const c = Lupa.condicion(codigo[l - 1] || '', py), van = nombresDe(c);

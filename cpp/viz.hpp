@@ -71,6 +71,7 @@ constexpr int CELDAS = 4096;             // valores que se guardan de una variab
 using Escribe = bool (*)(std::string&, const void*);
 extern int quedan;                       // valores que aún caben en la variable que se está escribiendo
 extern size_t largo, ancho;              // tamaño real de la última lista escrita y, si se ha recortado alguna, el de sus filas
+extern const std::vector<size_t>* lejos;      // casillas de la variable que se va a escribir que se piden aparte, aunque no estén entre las primeras
 extern char letras;                      // cómo se usa el char[] que se va a escribir (ver letras_de)
 bool letras_de(const char* quienes);
 void texto(std::string& o, const char* s, size_t n);
@@ -107,6 +108,16 @@ void entra();
 void sigue(int linea);
 void deja(int linea);
 void rompe();
+void fuera(int linea);
+void empieza(int linea, int bucle, int ini, int fin);       // otra vuelta de un bucle, que va de la línea `ini` a la `fin`
+void termina(int bucle);
+void sale_del_salto();                   // si se está saltando las vueltas de un bucle de esta función, hasta aquí
+// Cuando nadie mira, porque ya no caben más pasos o son vueltas de un bucle que no se enseñan, una sonda solo apunta por qué línea va. Así un
+// bucle de diez millones de vueltas también acaba a tiempo.
+extern volatile bool deprisa;
+extern int va, desde, hasta;             // la última línea por la que se ha pasado, y entre cuáles vale lo de no mirar
+extern long* aqui;                       // dónde se cuenta esa sonda (ver Traza::cuenta)
+#define VZ_YA __attribute__((always_inline)) inline
 bool dentro_de_funcion();                // hay una llamada abierta (no solo main) y la traza sigue viva
 std::string sin_nombres(const std::string& json);           // {"x":3,"y":1} → {3,1}
 void sale(int linea, const std::string& valor, int ret, const std::string& nodo);
@@ -188,10 +199,12 @@ template <class T> struct Tiras {
 // ── Escribir valores en JSON ─────────────────────────────────────────────────
 template <class T> bool dump(std::string& o, const T& x, int prof = 0);
 
+template <class It, class = void> struct salta_a : std::false_type {};      // ¿se puede ir a la casilla k sin pasar por las de antes?
+template <class It> struct salta_a<It, std::void_t<typename std::iterator_traits<It>::iterator_category>> : std::is_base_of<std::random_access_iterator_tag, typename std::iterator_traits<It>::iterator_category> {};
 // `cola`: a partir de qué tamaño se recorta la cola repetida (ver cola_repetida).
 template <class It> bool dump_seq(std::string& o, It b, It e, size_t total, int prof, size_t cola = CAP2) {
   static std::vector<size_t> marcas;
-  const size_t base = marcas.size(), cap = prof && total > (size_t)CAP2 ? CAP2 : CAP;
+  const size_t base = marcas.size(), cap = prof && total > (size_t)CAP2 ? CAP2 : CAP, ini = o.size();
   if (!prof) largo = total > cola ? total : 0, ancho = 0;
   o += '[';
   size_t n = 0;
@@ -205,6 +218,12 @@ template <class It> bool dump_seq(std::string& o, It b, It e, size_t total, int 
   if ((total > cola || !prof && largo) && n > 1) cola_repetida(o, marcas, base, n);
   marcas.resize(base);
   o += ']';
+  if constexpr (salta_a<It>::value) if (!prof && lejos) {      // {"~": las primeras, "+": las que se han pedido}
+    const auto* van = lejos; lejos = nullptr;
+    o.insert(ini, "{\"~\":"); o += ",\"+\":[";
+    for (size_t i = 0; i < van->size(); ++i) { if (i) o += ','; quedan = 40; if (const size_t k = (*van)[i]; k >= total || k < n || !dump(o, *(b + (k - n)), 1)) o += "null"; }
+    o += "]}";
+  }
   return true;
 }
 
@@ -391,14 +410,14 @@ template <class T> void W::vz_field(const char* n, const T& x, const char* clase
   if (!suelto(*json, x, prof + 1)) { json->resize(m); primero = era; }
 }
 struct vz_var {
-  size_t marca;
-  template <class T> vz_var(const char* n, const T& x) : marca(cuantas()) { apunta(n, x, 0, ""); }
-  ~vz_var() { quita_desde(marca); }
+  size_t marca = size_t(-1);
+  template <class T> VZ_YA vz_var(const char* n, const T& x) { if (!deprisa) { marca = cuantas(); apunta(n, x, 0, ""); } }
+  VZ_YA ~vz_var() { if (marca != size_t(-1)) quita_desde(marca); }
   vz_var(const vz_var&) = delete;
 };
 struct vz_global { template <class T> vz_global(const char* n, const T& x) { apunta(n, x, 0, ""); } };
 struct vz_frame {
-  size_t args; const char* fin;
+  size_t args = 0; const char* fin; const bool ligera;      // `ligera`: ha empezado cuando nadie mira
   explicit vz_frame(const char* n);
   void vz_entra(int linea);                             // con los parámetros ya apuntados
   void vz_sale();                                       // sin devolver nada, y con las variables aún a la vista
@@ -409,16 +428,20 @@ struct vz_frame {
   ~vz_frame();
 };
 size_t vz_bit(size_t n, size_t i);                       // el índice de un bitset, si no se sale
-inline void vz_step(int linea) { paso(linea); }
-inline void vz_fin(int linea) { paso(linea, nullptr, true); }
-inline void vz_linea(int linea) { va_por(linea); }      // un bucle vuelve a mirar su condición
-inline void vz_vuelta(int linea) { va_por(linea); vuelta(linea); }
-inline void vz_acaba(int linea) { va_por(linea); acaba(linea); }
-inline void vz_if(int linea) { paso(linea); pregunta(linea); }
-inline void vz_si() { entra(); }                        // y si no se llama, es que no ha entrado
-inline void vz_sigue(int linea) { sigue(linea); }       // la condición de un while se cumple: empieza otra vuelta
-inline void vz_deja(int linea) { deja(linea); }         // y ya no, salvo que se haya salido con un break
+VZ_YA bool vz_sin_mirar(int l) { if (!deprisa || l < desde || l > hasta) return false; va = l; ++*aqui; return true; }
+VZ_YA void vz_step(int linea) { if (!vz_sin_mirar(linea)) paso(linea); }
+VZ_YA void vz_fin(int linea) { if (!vz_sin_mirar(linea)) paso(linea, nullptr, true); }
+// Los bucles, al empezar cada vuelta y al acabar: `b` es qué bucle, y va de la línea `i` a la `f`.
+VZ_YA void vz_linea(int linea, int b, int i, int f) { if (!deprisa) va_por(linea); empieza(linea, b, i, f); }      // vuelve a mirar su condición
+inline void vz_fuera(int linea, int b) { fuera(linea); termina(b); }
+VZ_YA void vz_vuelta(int linea, int b, int i, int f) { if (!deprisa) { va_por(linea); vuelta(linea); } empieza(linea, b, i, f); }
+inline void vz_acaba(int linea, int b) { fuera(linea); acaba(linea); termina(b); }
+VZ_YA void vz_if(int linea) { if (!vz_sin_mirar(linea)) { paso(linea); pregunta(linea); } }
+VZ_YA void vz_si() { if (!deprisa) entra(); }           // y si no se llama, es que no ha entrado
+VZ_YA void vz_sigue(int linea, int b, int i, int f) { if (!deprisa) sigue(linea); empieza(linea, b, i, f); }       // la condición de un while se cumple: empieza otra vuelta
+inline void vz_deja(int linea, int b) { deja(linea); termina(b); }         // y ya no, salvo que se haya salido con un break
 inline void vz_break(int linea) { paso(linea); rompe(); }
+inline void vz_vuelve(int linea) { sale_del_salto(); paso(linea); }        // un return
 
 template <class T> std::string corto(const T& x) {      // "3", "'a'", "[5]"…: nunca una estructura entera
   using D = limpio<T>;

@@ -13,6 +13,8 @@ const NADA = '¿?', MAX_CELDAS = 3, MAX_HISTORIA = 8, VENTANA = 80;
 const igual = (a, b) => a === b || typeof a === 'object' && JSON.stringify(a) === JSON.stringify(b);
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const corta = (s, n) => s.length > n ? s.slice(0, Math.max(1, n - 1)) + '…' : s;
+/** «999 980 vueltas» */
+const cuantas = n => String(n).replace(/\B(?=(\d{3})+$)/g, n > 9999 ? '\u00a0' : '') + (n === 1 ? ' vuelta' : ' vueltas');
 const esRef = v => v !== null && typeof v === 'object' && '@' in v;
 
 // ── Un valor en pocas letras ──────────────────────────────────────────────────
@@ -71,7 +73,7 @@ function cambios(que, a, b, inf, ctx) {
   const todo = [entera(que, a, inf, ctx)], par = DE_PARES.includes(inf.tipo);
   if (b === undefined || esSuelta(a) || esSuelta(b) || todo[0].de === 'suelta' || Array.isArray(a) !== Array.isArray(b)) return todo;
   const res = [], bolsa = BOLSAS.includes(inf.tipo) || (inf.senales || []).includes('heapq');
-  const cabe = bolsa ? deBolsa(que, a, b, res, ctx) : difiere(que, a, b, inf.tipo === 'map', res, ctx, par);
+  const cabe = bolsa ? deBolsa(que, a, b, res, ctx) : difiere(que, a, b, inf.tipo === 'map', res, ctx, par, inf.casillas);
   return cabe && (res.length || !bolsa) ? res : todo;                // sin diferencias: ha cambiado una parte que no se enseña
 }
 function sobran(a, b) {                     // lo que está en `a` y no en `b`, contando repetidos
@@ -88,7 +90,7 @@ function deBolsa(que, a, b, res, ctx) {
   return true;
 }
 /** Añade a `res` las diferencias; false si son demasiadas y sale mejor escribirlo entero. */
-function difiere(que, a, b, mapa, res, ctx, par) {
+function difiere(que, a, b, mapa, res, ctx, par, casillas) {
   const mete = c => { res.push(c); return res.length <= MAX_CELDAS; };
   const celda = (k, x, y, punto) => {
     const q = que + (punto ? '.' + k : '[' + k + ']');
@@ -108,7 +110,7 @@ function difiere(que, a, b, mapa, res, ctx, par) {
     else if (corto.every((x, i) => igual(x, largo[i + largo.length - n]))) sueltos = largo.slice(0, largo.length - n);
     return !!sueltos && sueltos.length <= MAX_CELDAS && sueltos.every(x => mete({que, op, v: dentro(x, ctx, 16, par), de: 'bolsa'}));
   }
-  for (let i = 0; i < n; i++) if (!igual(a[i], b[i]) && !celda(i, a[i], b[i])) return false;
+  for (let i = 0; i < n; i++) if (!igual(a[i], b[i]) && !celda(casillas ? casillas[i] : i, a[i], b[i])) return false;
   return true;
 }
 /** Como se llama la variable en esa línea: en una función puede ser un parámetro, y en un método no se escribe el objeto. */
@@ -134,6 +136,7 @@ function apunta(traza, pasos, info, numero) {
     for (const [l, si] of q.si || []) pon(l, i, {que: '', op: '?', v: si ? '✓' : '✗', de: 'si'});
     if (c && c.tipo === 'entra') for (const n of args) if (n in p.vars && p.vars[n] !== NADA && n !== 'self' && n !== 'this') pon(p.linea, i, entera(n, p.vars[n], info(n), ctx, 20));
     if (c && c.valor !== undefined) pon(p.linea, i, {que: '', op: '→', v: esRef(c.valor) ? nombre(c.valor, ctx) : (p.llamada || c).valor, de: 'da'});
+    if (q.salta) return void pon(q.salta[0], i, {que: '', op: '', v: '⋯ ' + cuantas(q.salta[1]) + ' más', de: 'salto'});      // lo que haya cambiado lo han hecho varias líneas
     if (!q.tras) return;
     for (const [n, v] of Object.entries(q.cambia || {})) {
       if (ya.has(n) || info(n).deriva || v === NADA || v === '' && !py && !(n in antes.vars) || Array.isArray(v) && v.length && v.every(x => x === NADA)) continue;
@@ -220,5 +223,5 @@ function html(sucesos, cur, hueco, codigo, detalle) {
 }
 const texto = h => h.replace(/<\/span><span/g, '</span>   <span').replace(/<[^>]*>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 
-return {apunta, html, texto, breve};
+return {apunta, html, texto, breve, cuantas};
 })();

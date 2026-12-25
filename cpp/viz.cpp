@@ -27,6 +27,7 @@ namespace __viz {
 constexpr int NODOS = 200;               // nodos con punteros que se siguen
 int quedan = CELDAS;
 size_t largo = 0, ancho = 0;
+const std::vector<size_t>* lejos = nullptr;
 char letras = 0;
 
 // ── Valores sueltos en JSON ───────────────────────────────────────────────────
@@ -136,6 +137,19 @@ struct Marco {
 static std::vector<Marco>& marcos() { static auto& v = *new std::vector<Marco>; return v; }
 static bool es_suelta(const char* t) { return !*t || !strcmp(t, "str") || !strcmp(t, "ptr") || !strcmp(t, "iter"); }
 
+// Las casillas que se piden aparte: "cnt 500000 99999;dsu.p 70000" (ver vistas/recorte.py).
+static const std::unordered_map<std::string, std::vector<size_t>>& pedidas() {
+  static const auto& m = *[] {
+    auto* p = new std::unordered_map<std::string, std::vector<size_t>>;
+    if (const char* v = getenv("VIZ_CASILLAS")) {
+      std::istringstream s(v);
+      for (std::string q; std::getline(s, q, ';');) { std::istringstream t(q); std::string n; t >> n; for (size_t k; t >> k;) (*p)[n].push_back(k); }
+    }
+    return p;
+  }();
+  return m;
+}
+static size_t salta = 0;                 // se están saltando vueltas de un bucle: cuál de los abiertos, contando desde 1 (ver empieza)
 void registra(const std::string& nombre, const void* p, Escribe fn, const char* tipo, const char* clase, Donde donde, const Puntero* punt) {
   const bool s = es_suelta(tipo);
   static unsigned cuenta = 0;
@@ -249,10 +263,20 @@ void vz_delete(void* p) noexcept { vz_libera(p); free(p); }
 
 // ── La traza: un objeto JSON por línea ────────────────────────────────────────
 // El búfer es propio para que una señal lo pueda volcar en cualquier momento sin bloquearse.
+volatile bool deprisa = false;
+int va = 0, desde = 0, hasta = 0;
+static long nada = 0;
+long* aqui = &nada;
+static int hondo = 0;                    // cuántas funciones hay abiertas, también las que han empezado cuando nadie mira y no están en marcos()
+constexpr int BUCLES = 512, VUELTAS = 4096;
 struct Traza {
-  int fd = -1, pasos = 0, max = 1500, linea = 0;
+  int fd = -1, pasos = 0, max = 1500;
+  // Bucles largos (ver empieza): de cuáles se saltan vueltas y cuántas se enseñan; en cuáles, contando las de todos los bucles, se vuelve a
+  // mirar; y lo que se ha saltado y aún no se ha contado: (línea, cuántas). `da`: cuántas vueltas han dado entre todos.
+  bool largo[BUCLES] = {}; long vueltas = 0, da = 0, proxima = 0; std::vector<long> mira{}, salidas{}; std::pair<int, long> saltado{0, 0};
+  long cuenta[VUELTAS + 2] = {}, mayor[BUCLES] = {};           // cuántas sondas corren en la vuelta k de algún bucle, y la mayor vuelta a la que llega cada uno
   size_t total = 0, cap = 1 << 22; volatile size_t n = 0; char* buf;
-  volatile sig_atomic_t cortar = 0; bool acabada = false; long salida = 0;
+  volatile sig_atomic_t cortar = 0; bool acabada = false, roto = false; long salida = 0;      // `roto`: el bucle que está acabando, acaba con un break
   bool charla = false; timespec empezo{};      // un problema interactivo: alguien le contesta
   size_t abierto = 0;                    // cuántas llamadas había en el último paso, si falta decir qué línea le sigue
   struct Visto { std::string valor; unsigned id = 0; };
@@ -267,6 +291,7 @@ struct Traza {
   Traza();
   static void alarma(long ms) { itimerval it{}; it.it_value.tv_sec = ms / 1000; it.it_value.tv_usec = ms % 1000 * 1000; setitimer(ITIMER_REAL, &it, nullptr); }
   void a_disco(const char* s, size_t t) { while (t) { ssize_t w = write(fd, s, t); if (w <= 0) return; s += w; t -= w; } }
+  static long vuelta_que_salta();
   void vuelca() { a_disco(buf, n); n = 0; }
   void escribe(const std::string& s) {
     total += s.size();
@@ -274,15 +299,20 @@ struct Traza {
     if (s.size() > cap) return a_disco(s.data(), s.size());
     memcpy(buf + n, s.data(), s.size()); n = n + s.size();
   }
+  void di_largos();
   [[noreturn]] void muere(const char* que) {
-    char b[96]; const int k = snprintf(b, sizeof b, "{\"error\":\"%s\",\"linea\":%d}\n", que, linea);
+    di_largos();
+    char b[128]; int k = snprintf(b, sizeof b, "{\"error\":\"%s\",\"linea\":%d", que, va);
+    if (salta) k += snprintf(b + k, sizeof b - k, ",\"salto\":%ld", vuelta_que_salta());
+    b[k++] = '}'; b[k++] = '\n';
     vuelca(); a_disco(b, k);
     static bool ya = false;              // la salida que el programa tenía pendiente, si se deja
     if (!ya) { ya = true; alarma(150); std::cout.flush(); fflush(stdout); }
     _exit(100);
   }
 };
-static Traza& traza() { static Traza& t = *new Traza; static const int fin = atexit([] { traza().vuelca(); }); (void)fin; return t; }
+static void al_acabar();
+static Traza& traza() { static Traza& t = *new Traza; static const int fin = atexit(al_acabar); (void)fin; return t; }
 
 // Las comprobaciones del compilador (-fsanitize-trap) paran el programa con una instrucción
 // que lleva dentro el motivo: desbordamiento, índice fuera de un array, falta un return…
@@ -311,7 +341,7 @@ static const char* motivo(const void* pc) {
   }
 }
 static const char* sin_tiempo() {
-  if (marcos().size() > 20000) return "honda";                    // una recursión sin fin tarda en llenar la pila
+  if (hondo > 20000) return "honda";                    // una recursión sin fin tarda en llenar la pila
   if (!traza().charla) return "timeout";
   timespec a, t; clock_gettime(CLOCK_MONOTONIC, &a); clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t);
   const double van = (a.tv_sec - traza().empezo.tv_sec) + (a.tv_nsec - traza().empezo.tv_nsec) * 1e-9;
@@ -319,12 +349,12 @@ static const char* sin_tiempo() {
 }
 static void senal(int s, siginfo_t* si, void* ctx) {
   static volatile sig_atomic_t veces = 0; (void)ctx;
-  if (s == SIGALRM && !veces) { veces = 1; traza().cortar = 1; Traza::alarma(60); return; }     // primero, por las buenas
+  if (s == SIGALRM && !veces) { veces = 1; traza().cortar = 1; deprisa = false; Traza::alarma(60); return; }     // primero, por las buenas
   const char* que = "abort";
   if (s == SIGALRM) que = sin_tiempo();
   else if (s == SIGXFSZ) que = "output";
   else if (s == SIGFPE) que = "fpe";
-  else if (s == SIGSEGV || s == SIGBUS) que = marcos().size() > 2000 ? "pila" : (uintptr_t)si->si_addr < 65536 ? "nulo" : "segfault";
+  else if (s == SIGSEGV || s == SIGBUS) que = hondo > 2000 ? "pila" : (uintptr_t)si->si_addr < 65536 ? "nulo" : "segfault";
   else if (s == SIGILL || s == SIGTRAP) {
     const void* pc = si->si_addr;
 #if defined(__APPLE__) && defined(__aarch64__)
@@ -339,6 +369,9 @@ Traza::Traza() : buf((char*)malloc(cap)) {
   const char* p = getenv("VIZ_OUT");
   fd = open(p ? p : "/dev/null", O_WRONLY | O_CREAT | O_TRUNC, 0644);
   if (const char* m = getenv("VIZ_MAX")) max = atoi(m);
+  if (const char* m = getenv("VIZ_VUELTAS")) vueltas = atol(m);
+  if (const char* m = getenv("VIZ_LARGOS")) { std::istringstream s(m); for (int b; s >> b;) if (b > 0 && b < BUCLES) largo[b] = true; }
+  if (const char* m = getenv("VIZ_MIRA")) { std::istringstream s(m); for (long k; s >> k;) mira.push_back(k); std::sort(mira.rbegin(), mira.rend()); if (!mira.empty()) proxima = mira.back(); }
   static char alt[1 << 16]; stack_t ss{}; ss.ss_sp = alt; ss.ss_size = sizeof alt; sigaltstack(&ss, nullptr);
   struct sigaction sa{}; sa.sa_sigaction = senal; sa.sa_flags = SA_ONSTACK | SA_NODEFER | SA_SIGINFO;
   for (int s : {SIGSEGV, SIGABRT, SIGFPE, SIGALRM, SIGBUS, SIGXFSZ, SIGILL, SIGTRAP}) sigaction(s, &sa, nullptr);
@@ -404,6 +437,7 @@ static std::vector<std::pair<int, int>>& vueltas() { static auto& v = *new std::
 static void decide(Marco& m, bool entra) {
   if (!m.duda) return;
   const Interno _;
+  if (salta) { m.duda = 0; return; }
   auto& c = condiciones();
   if (c.size() >= 128) c.erase(c.begin(), c.begin() + 64);
   c.push_back(entra ? m.duda : -m.duda); m.duda = 0;
@@ -411,8 +445,9 @@ static void decide(Marco& m, bool entra) {
 void va_por(int linea) { if (!dentro && !marcos().empty()) { Marco& m = marcos().back(); decide(m, false); m.linea = linea; m.roto = false; } }
 static void decide_ya(int linea, bool entra) { Marco& m = marcos().back(); m.duda = linea; decide(m, entra); }
 void sigue(int linea) { if (!dentro && !marcos().empty()) { va_por(linea); decide_ya(linea, true); } }
-void deja(int linea) { if (!dentro && !marcos().empty()) { const bool roto = marcos().back().roto; va_por(linea); if (!roto) decide_ya(linea, false); } }
+void deja(int linea) { if (!dentro && !marcos().empty()) { const bool roto = marcos().back().roto; va_por(linea); if (!roto) decide_ya(linea, false); traza().roto = roto; } }
 void rompe() { if (!dentro && !marcos().empty()) marcos().back().roto = true; }
+void fuera(int linea) { if (!dentro && !marcos().empty()) { const bool roto = marcos().back().roto; va_por(linea); traza().roto = roto; } }
 void vuelta(int linea) {
   if (dentro || marcos().empty() || traza().acabada) return;
   const Interno _;
@@ -430,6 +465,107 @@ void acaba(int linea) {
   auto& suyas = marcos().back().vueltas;
   for (size_t i = 0; i < suyas.size(); ++i) if (suyas[i].first == linea) { suyas.erase(suyas.begin() + i); return; }
 }
+
+// ── Bucles largos ─────────────────────────────────────────────────────────────
+// Muchas plantillas empiezan precalculando un millón de cosas, y ahí se irían todos los pasos sin llegar a lo que interesa. Si no caben, el
+// programa se vuelve a ejecutar (ver Motor.trazar): de los bucles largos se enseñan unas pocas vueltas y las demás corren sin mirarlas.
+// `va`: por qué vuelta; `mayor`: la mayor, contando los que tiene alrededor; `esta` y `antes`: qué número hacen, entre las de todos los bucles, la
+// última que ha empezado y la anterior; `libre`: ya no se salta.
+struct Bucle { int id, linea, ini, fin, marco; long va, mayor, esta, antes; bool libre; };
+static std::vector<Bucle>& bucles() { static auto& v = *new std::vector<Bucle>; return v; }
+long Traza::vuelta_que_salta() { return bucles()[salta - 1].antes; }
+/** Hay que llamarla cada vez que cambia qué bucles hay, o si se está saltando alguno. */
+static void ajusta() {
+  auto& b = bucles(); Traza& t = traza();
+  const bool suyo = salta && b[salta - 1].marco == hondo;      // en las funciones a las que llama, sus líneas no dicen nada
+  desde = suyo ? b[salta - 1].ini : INT_MIN; hasta = suyo ? b[salta - 1].fin : INT_MAX;
+  aqui = &t.cuenta[b.empty() ? 1 : std::min<long>(b.back().mayor, VUELTAS)];
+  deprisa = (salta || t.acabada) && !t.cortar;
+}
+/** Cierra los bucles que hay a partir del número `n`. `de_golpe`: con un break, un return… La vuelta en la que eso pasa suele ser la que interesa. */
+static void cierra(size_t n, bool de_golpe) {
+  auto& b = bucles(); Traza& t = traza();
+  if (salta > n) {
+    const Bucle& x = b[salta - 1];
+    if (de_golpe && t.salidas.size() < 40) { const Interno _; t.salidas.push_back(x.esta); }
+    t.saltado = {x.linea, x.va - t.vueltas}; salta = 0;
+  }
+  for (; b.size() > n; b.pop_back()) {
+    const Bucle& x = b.back();
+    long& m = t.mayor[std::min(x.id, BUCLES - 1)]; m = std::max(m, x.va);
+    const long fuera = b.size() > 1 ? b[b.size() - 2].mayor : 1;      // si se le quitan vueltas, hay un paso más: el que lo cuenta
+    if (x.va > fuera) { ++t.cuenta[std::min<long>(fuera, VUELTAS)]; --t.cuenta[std::min<long>(x.va, VUELTAS + 1)]; }
+  }
+  ajusta();
+}
+/** Dónde está, entre los abiertos de esta función, el bucle `id`. 0 si no está. */
+static size_t busca(int id) {
+  auto& b = bucles();
+  for (size_t i = b.size(); i && b[i - 1].marco == hondo; --i) if (b[i - 1].id == id) return i;
+  return 0;
+}
+void empieza(int linea, int id, int ini, int fin) {
+  if (dentro) return;
+  auto& b = bucles(); Traza& t = traza();
+  const bool toca = ++t.da == t.proxima;
+  if (toca) { t.mira.pop_back(); t.proxima = t.mira.empty() ? 0 : t.mira.back(); }
+  else if (deprisa && !b.empty() && b.back().id == id && b.back().marco == hondo) {      // lo que pasa casi siempre
+    Bucle& x = b.back();
+    x.antes = x.esta; x.esta = t.da;
+    if (++x.va > x.mayor) { x.mayor = x.va; if (x.va <= VUELTAS) aqui = &t.cuenta[x.va]; }
+    if (t.cortar) deprisa = false;
+    return;
+  }
+  if (const size_t i = busca(id)) { if (i < b.size()) cierra(i, true); }      // si queda alguno de dentro, es que se ha salido con un goto
+  else { const Interno _; b.push_back({id, linea, ini, fin, hondo, 0, 1, 0, 0, false}); }
+  Bucle& x = b.back();
+  x.antes = x.esta; x.esta = t.da;
+  x.mayor = std::max(b.size() > 1 ? b[b.size() - 2].mayor : 1L, ++x.va);
+  if (!salta && t.vueltas && x.va > t.vueltas && !x.libre && t.largo[std::min(id, BUCLES - 1)] && !t.acabada) salta = b.size();
+  if (toca && salta && salta == b.size()) {
+    if (x.va - 1 > t.vueltas) t.saltado = {x.linea, x.va - 1 - t.vueltas};
+    x.libre = true; salta = 0;
+    for (auto& [l, k] : marcos().back().vueltas) if (l == linea) { k = x.va; vueltas().assign(1, {l, k}); }      // for (x : v): por qué elemento va
+  }
+  ajusta();
+}
+static void di_que_salta() {             // el paso que cuenta lo que se ha saltado
+  const int linea = traza().saltado.first, ahora = va;
+  if (!linea) return;
+  va_por(linea); paso(linea, nullptr, true); va = ahora;
+}
+void termina(int id) {
+  if (dentro) return;
+  if (const size_t i = busca(id)) { cierra(i - 1, traza().roto); di_que_salta(); }
+  traza().roto = false;
+}
+void sale_del_salto() {
+  if (salta && !dentro && bucles()[salta - 1].marco == hondo) { cierra(salta - 1, !traza().cortar); di_que_salta(); }
+}
+/** Si no han cabido todos los pasos: cuántas vueltas se pueden enseñar para que quepan, y qué bucles tienen más. */
+void Traza::di_largos() {
+  if (!acabada || !max) return;
+  if (!dentro) cierra(0, false);
+  long van = 0, v = 0;
+  while (v < VUELTAS && (van += cuenta[v + 1]) <= max) ++v;
+  if (v < 4) v = 64;                     // demasiadas llamadas, o bucles unos dentro de otros: no va a caber, pero que no se quede en el primero
+  char b[4096]; int k = 0;
+  for (int i = 1; i < BUCLES && k < 4000; ++i) if (mayor[i] > v) k += snprintf(b + k, 16, "%s%d", k ? "," : "", i);
+  if (!k) return;
+  char c[64]; const int m = snprintf(c, sizeof c, "{\"vueltas\":%ld,\"largos\":[", v);
+  vuelca(); a_disco(c, m); a_disco(b, k); a_disco("]}\n", 3);
+}
+static void al_acabar() {
+  Traza& t = traza();
+  if (!dentro) cierra(0, true);
+  if (!t.salidas.empty()) {
+    char b[1200]; int k = snprintf(b, sizeof b, "{\"salidas\":[");
+    for (size_t i = 0; i < t.salidas.size(); ++i) k += snprintf(b + k, sizeof b - k, "%s%ld", i ? "," : "", t.salidas[i]);
+    k += snprintf(b + k, sizeof b - k, "]}\n"); t.vuelca(); t.a_disco(b, k);
+  }
+  if (t.saltado.first) { char b[64]; t.vuelca(); t.a_disco(b, snprintf(b, sizeof b, "{\"salta\":[%d,%ld]}\n", t.saltado.first, t.saltado.second)); }
+  t.di_largos(); t.vuelca();
+}
 void pregunta(int linea) { if (!dentro && !marcos().empty()) marcos().back().duda = linea; }
 void entra() { if (!dentro && !marcos().empty()) decide(marcos().back(), true); }
 
@@ -437,16 +573,23 @@ void paso(int linea, const char* llamada, bool detras) {
   static const size_t NADA = std::hash<std::string>{}(VZ_NADA) | 1;
   Traza& t = traza();
   if (dentro) return;
+  va = linea;
+  for (auto& b = bucles(); !b.empty() && b.back().marco == hondo && (linea < b.back().ini || linea > b.back().fin);) cierra(b.size() - 1, true);      // se ha salido con un goto o una excepción
+  if (salta && t.cortar) sale_del_salto();
+  if (salta || t.acabada) {
+    ++t.cuenta[bucles().empty() ? 1 : std::min<long>(bucles().back().mayor, VUELTAS)];
+    if (t.cortar && !salta) t.muere(sin_tiempo());      // si se están saltando vueltas, en la próxima sonda se cuenta hasta dónde se ha llegado
+    return;
+  }
   struct Guarda { Interno i; size_t fijas = vivas().size(); Guarda() { dentro = true; } ~Guarda() { recoge(fijas); dentro = false; } } guarda;
-  t.linea = linea;
   int tras = 0;                          // la línea que ha hecho los cambios que se van a ver
   if (const size_t k = marcos().size(); k) {
     Marco& m = marcos().back();
     decide(m, false); tras = m.linea ? m.linea : k > 1 ? marcos()[k - 2].linea : 0; m.linea = linea; m.roto = false;      // al entrar en una función, la que la llama
   }
-  if (t.cortar) t.muere(sin_tiempo());
-  if (t.acabada) return;
-  if (t.pasos >= t.max || t.total > (32u << 20)) { t.acabada = true; t.escribe("{\"truncada\":true}\n"); t.vuelca(); return; }
+  if (t.cortar && !t.saltado.first) t.muere(sin_tiempo());      // lo que ha pasado en las vueltas que no se enseñan, sí se cuenta
+  ++t.cuenta[bucles().empty() ? 1 : std::min<long>(bucles().back().mayor, VUELTAS)];
+  if (t.pasos >= t.max || t.total > (32u << 20)) { t.acabada = true; t.escribe("{\"truncada\":true}\n"); t.vuelca(); ajusta(); return; }
   if (!t.charla) { std::cout.flush(); fflush(stdout); }           // si alguien le contesta, vaciarla es cosa suya
   const long sal = std::max(0L, (long)lseek(1, 0, SEEK_CUR));
 
@@ -502,8 +645,9 @@ void paso(int linea, const char* llamada, bool detras) {
     if (auto it = cual.find(V[i].clave); it == cual.end() || it->second != i) continue;
     const Viva e = V[i];
     val.clear(); quedan = CELDAS; largo = 0; letras = e.letras;
+    if (const auto& m = pedidas(); !m.empty() && !e.suelta) if (auto q = m.find(e.nombre); q != m.end()) lejos = &q->second;
     const bool sale = e.fn(val, e.p);
-    letras = 0;
+    letras = 0; lejos = nullptr;
     if (!sale) { cual.erase(e.clave); continue; }
     if (!*e.tipo && !*e.clase && val == VZ_NADA)
       if (auto a = t.antes.find(e.clave); a == t.antes.end() || a->second.id != e.id) {
@@ -559,7 +703,7 @@ void paso(int linea, const char* llamada, bool detras) {
     for (int id : borrados()) { con_coma(red); red += '"' + std::to_string(id) + "\":null"; }
     borrados().clear();
   }
-  if (!llamada && !algo && red.empty() && alias.empty() && sal == t.salida) {          // nada nuevo: no hay paso. «int n;» a secas tampoco lo es: se cuenta con lo siguiente que pase
+  if (!llamada && !algo && red.empty() && alias.empty() && sal == t.salida && !t.saltado.first) {          // nada nuevo: no hay paso. «int n;» a secas tampoco lo es: se cuenta con lo siguiente que pase
     if (!detras && t.abierto && t.abierto == marcos().size()) { t.abierto = 0; t.escribe("{\"sigue\":" + std::to_string(linea) + "}\n"); }
     return;
   }
@@ -577,7 +721,8 @@ void paso(int linea, const char* llamada, bool detras) {
   static std::string l; char b[80];
   snprintf(b, sizeof b, "{\"linea\":%d,\"nivel\":%d,\"salida\":%ld", linea, std::max(0, arriba - 1), sal); l = b;
   if (detras) l += ",\"detras\":1";
-  if (tras && (!cambia.empty() || !red.empty() || sal != antes_sal)) l += ",\"tras\":" + std::to_string(tras);
+  if (t.saltado.first) { l += ",\"salta\":[" + std::to_string(t.saltado.first) + ',' + std::to_string(t.saltado.second) + ']'; t.saltado = {0, 0}; }
+  else if (tras && (!cambia.empty() || !red.empty() || sal != antes_sal)) l += ",\"tras\":" + std::to_string(tras);
   if (auto& c = condiciones(); !c.empty()) {
     l += ",\"si\":[";
     for (size_t i = 0; i < c.size(); ++i) { if (i) l += ','; l += '[' + std::to_string(std::abs(c[i])) + (c[i] > 0 ? ",true]" : ",false]"); }
@@ -626,7 +771,7 @@ std::string sin_nombres(const std::string& v) {      // {"x":3,"y":1} → {3,1}
   }
   return recorta(o);
 }
-bool dentro_de_funcion() { return marcos().size() > 1 && !traza().acabada; }
+bool dentro_de_funcion() { return !deprisa && marcos().size() > 1 && !traza().acabada && !salta; }
 void sale(int linea, const std::string& valor, int ret, const std::string& nodo) {
   Marco& m = marcos().back(); m.sale = true;
   std::string mas = ",\"valor\":";
@@ -634,9 +779,13 @@ void sale(int linea, const std::string& valor, int ret, const std::string& nodo)
   const std::string s = llamada("sale", m.texto + " → " + valor, ret, mas);
   paso(linea, s.c_str());
 }
-vz_frame::vz_frame(const char* n) : fin((const char*)__builtin_frame_address(1)) { marcos().push_back({n}); args = vivas().size(); }
+vz_frame::vz_frame(const char* n) : fin((const char*)__builtin_frame_address(1)), ligera(deprisa) {
+  ++hondo;
+  if (ligera) { desde = INT_MIN; hasta = INT_MAX; return; }
+  marcos().push_back({n}); args = vivas().size();
+}
 void vz_frame::vz_entra(int linea) {
-  if (!dentro_de_funcion()) return;
+  if (ligera || !dentro_de_funcion()) return;
   std::string x = std::string(marcos().back().nombre) + '(', v, nombres, objeto, campos;
   auto cierra = [&] { if (campos.find_first_not_of("…,") != std::string::npos) x += "={" + campos + '}'; objeto.clear(); campos.clear(); };
   for (size_t i = args; i < vivas().size(); ++i) {
@@ -664,17 +813,24 @@ void vz_frame::vz_entra(int linea) {
   const std::string s = llamada("entra", x + ')', -1, nombres.empty() ? "" : ",\"args\":[" + nombres + "]");
   paso(linea, s.c_str());
 }
-void vz_frame::es_de(const void* yo, void (*campos)(const std::string&, const void*), Escribe nodo) { Marco& m = marcos().back(); m.yo = yo; m.campos = campos; m.nodo = nodo; }
+void vz_frame::es_de(const void* yo, void (*campos)(const std::string&, const void*), Escribe nodo) { if (ligera) return; Marco& m = marcos().back(); m.yo = yo; m.campos = campos; m.nodo = nodo; }
 void vz_frame::vz_sale() {
+  if (ligera) return;
   Marco& m = marcos().back();
   decide(m, false);
   if (m.sale || m.texto.empty() || !dentro_de_funcion() || std::uncaught_exceptions()) return;
   m.sale = true;
   const std::string s = llamada("sale", m.texto);
-  paso(traza().linea, s.c_str());
+  paso(va, s.c_str());
 }
 vz_frame::~vz_frame() {
   vz_sale();
+  if (size_t n = bucles().size(); n && !dentro && bucles()[n - 1].marco >= hondo) {      // un return desde dentro de un bucle
+    while (n && bucles()[n - 1].marco >= hondo) --n;
+    cierra(n, true);
+  }
+  --hondo;
+  if (ligera) { if (salta && bucles()[salta - 1].marco == hondo) ajusta(); return; }
   marcos().pop_back();
   if (!nodos().empty()) olvida(fin - (8 << 20), fin, false);       // nodos que vivían en la pila de lo ya terminado
 }

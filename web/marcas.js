@@ -72,8 +72,8 @@ const casillaDe = (w, largo) => { const k = w.k < 0 ? w.k + largo : w.k; return 
 function enLista(hl, v, inf, p, cambio, pasos) {
   const filas = Array.isArray(v[0]) && v.every(Array.isArray), suyas = inf.pares || [], [es, q] = tocadas(inf, p, cambio);
   const segundos = new Set(suyas.map(x => x[1]).filter(n => !suyas.some(x => x[0] === n)));       // de X[i][j], el que elige la fila es i
-  const punteros = activos(inf.indices, p).filter(n => !segundos.has(n));
-  const marca = (n, paso) => { const k = posicion(n, paso, v.length); if (k >= 0) { pon(hl, 'current', k); rotula(hl, k, n); } };
+  const punteros = activos(inf.indices, p).filter(n => !segundos.has(n)), largo = v.largo || v.length;
+  const marca = (n, paso) => { const k = Cuentas.sitio(v, posicion(n, paso, largo)); if (k >= 0) { pon(hl, 'current', k); rotula(hl, k, n); } };
   for (const n of punteros) marca(n, p);
   for (const e of es) if (!punteros.includes(e[0])) marca(e[0], q);
   if (filas) {
@@ -83,10 +83,10 @@ function enLista(hl, v, inf, p, cambio, pasos) {
   }
   for (const w of vueltas(inf, p, pasos)) {
     if (w.fila >= 0) { const c = filas && w.fila < v.length ? casillaDe(w, v[w.fila].length) : -1; if (c >= 0) pon(hl, 'casilla', [w.fila, c]); continue; }
-    const k = inf.tipo === 'set' && w.solo ? v.findIndex(x => igual(x, w.valor)) : casillaDe(w, v.length);      // un set de Python no se recorre en el orden en que se enseña
+    const k = inf.tipo === 'set' && w.solo ? v.findIndex(x => igual(x, w.valor)) : Cuentas.sitio(v, casillaDe(w, largo));      // un set de Python no se recorre en el orden en que se enseña
     if (k >= 0) { pon(hl, 'current', k); rotula(hl, k, w.n); }
   }
-  if (inf.vivo && inf.vivo.desde) for (const n of [inf.vivo.desde, inf.vivo.hasta]) { const k = posicion(n, p, v.length); if (k >= 0) rotula(hl, k, n); }      // los dos cabos de una cola a mano
+  if (inf.vivo && inf.vivo.desde) for (const n of [inf.vivo.desde, inf.vivo.hasta]) { const k = Cuentas.sitio(v, posicion(n, p, largo)); if (k >= 0) rotula(hl, k, n); }      // los dos cabos de una cola a mano
 }
 function enMapa(hl, v, inf, p, cambio, pasos) {
   const marca = (k, n) => {
@@ -271,7 +271,9 @@ function de(panel, p, antes, dibujo, pasos, infoDe) {
     if (tipo === 'bipartito') enParejas(hl, claves, inf, p); else enGrafo(hl, claves, panel, p, pasos, infoDe);
   }
   if (dibujo.indices || tipo === 'mapa') for (const [n, x] of Object.entries(p.vars)) {       // los iteradores que apuntan aquí dentro
-    if (Cuentas.esIterador(x) && x['@'][0] === nombre && x['@'][1] !== null) { pon(hl, 'current', x['@'][1]); rotula(hl, x['@'][1], n); }
+    if (!Cuentas.esIterador(x) || x['@'][0] !== nombre || x['@'][1] === null) continue;
+    const k = Array.isArray(v) ? Cuentas.sitio(v, x['@'][1]) : x['@'][1];
+    if (k !== -1) { pon(hl, 'current', k); rotula(hl, k, n); }
   }
   return hl;
 }

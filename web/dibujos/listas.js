@@ -4,11 +4,13 @@ const {RC, CELDA, GRIS, tinta, texto, corta, papel, tienePapel, etiqueta, esSimp
 const MAX = 120;
 const celda = v => corta(texto(v), 9);
 
+/** De una lista enorme se enseñan solo algunas casillas: en qué orden van, con un -1 donde falta un trozo. */
+const conHuecos = q => q.flatMap((k, i) => k === (i ? q[i - 1] : -1) + 1 ? [i] : [-1, i]);
 // Ancho de celda según el texto más largo que ha tenido la variable: así no baila entre pasos.
 function medidas(v, W, inf, extra) {
-  const largo = Math.max(1, ...v.map(x => celda(x).length), ...(extra || []).map(x => x.length));
+  const largo = Math.max(1, ...v.map(x => celda(x).length), ...(extra || []).map(x => x.length), inf.casillas ? .85 * String(inf.casillas[inf.casillas.length - 1]).length - .5 : 0);      // y que no se pisen los rótulos
   inf.ancho = Math.max(inf.ancho || 0, Math.min(84, Math.max(34, 14 + 8 * largo)));
-  const n = Math.min(v.length, MAX), comodo = Math.min(64, (W - 12) / Math.max(1, n));
+  const n = Math.min(inf.casillas ? conHuecos(inf.casillas).length : v.length, MAX), comodo = Math.min(64, (W - 12) / Math.max(1, n));
   const justo = (W - 8) / Math.max(1, n), cw = justo < inf.ancho && justo >= .84 * inf.ancho ? justo : Math.max(inf.ancho, comodo);       // por unos píxeles no se parte en dos filas
   const porFila = Math.max(1, Math.floor((W - 8) / cw + 1e-9));
   return {cw, porFila, filas: Math.max(1, Math.ceil(n / porFila)), n};
@@ -33,6 +35,7 @@ function tramoVivo(v, info, paso, pasos, casillas) {
 
 /** La ventana que se desliza: [primera, última] casilla de las que se están mirando, si el código tiene una y no está vacía. */
 function ventana(info, paso, pasos, n) {
+  if (info.casillas) return null;
   const q = info.ventana, esta = p => [p.aqui, p.linea].some(l => l >= q.lineas[0] && l <= q.lineas[1]);
   if (!q || !paso) return null;
   while (!esta(paso) && paso.nivel && paso.i) paso = pasos[paso.i - 1];       // dentro de otra función, como estaba al llamarla
@@ -44,9 +47,10 @@ function pintaCeldas(L, v, ctx, o = {}) {
   const {hl, info} = ctx, claves = o.claves, m = medidas(v, L.W, info, claves);
   if (!v.length) return L.aviso(o.vacio || '[ vacía ]');
   const rotulo = rotulador(info, ctx.infoDe, v.length), vivo = tramoVivo(v, info, ctx.paso, ctx.pasos, true);
-  const libres = m.filas === 1 ? Math.max(4, (L.W - m.n * m.cw) / 2) : 4, y0 = o.y0 || 0;
-  for (let i = 0; i < m.n; i++) {
-    const f = Math.floor(i / m.porFila), x = libres + (i % m.porFila) * m.cw, y = y0 + f * FILA, k = claves ? claves[i] : i;
+  const libres = m.filas === 1 ? Math.max(4, (L.W - m.n * m.cw) / 2) : 4, y0 = o.y0 || 0, van = !claves && info.casillas ? conHuecos(info.casillas) : null;
+  for (let s = 0; s < m.n; s++) {
+    const f = Math.floor(s / m.porFila), x = libres + (s % m.porFila) * m.cw, y = y0 + f * FILA, i = van ? van[s] : s, k = claves ? claves[i] : i;
+    if (i < 0) { L.texto('h' + s, x + m.cw / 2 - 2, y + 41, '⋯', GRIS, {'font-size': 18}); continue; }
     const r = papel(hl, k), actual = tienePapel(hl, k, 'current'), val = v[i];
     let fondo = r && r !== 'current' ? RC[r] : o.fondo || CELDA;
     if (typeof val === 'boolean' && fondo === CELDA) fondo = val ? '#00a857' : '#333350';
@@ -56,7 +60,7 @@ function pintaCeldas(L, v, ctx, o = {}) {
     L.rect('r' + i, x, y + 17, m.cw - 4, 38, fondo, actual ? {stroke: RC.frontier, 'stroke-width': 3} : {});
     L.texto('i' + i, x + m.cw / 2 - 2, y + 11, cab, color, {'font-size': 11});
     L.texto('v' + i, x + m.cw / 2 - 2, y + 41, celda(val), tinta(fondo), {'font-size': 13, 'font-weight': 700});
-    const e = etiqueta(hl, k), t = e && corta(e, sitioRotulo(i, m.cw, f * m.porFila, Math.min(m.n, (f + 1) * m.porFila), q => etiqueta(hl, claves ? claves[q] : q))), medio = 3.7 * t.length + 2;
+    const e = etiqueta(hl, k), t = e && corta(e, sitioRotulo(s, m.cw, f * m.porFila, Math.min(m.n, (f + 1) * m.porFila), q => etiqueta(hl, claves ? claves[q] : van ? van[q] : q))), medio = 3.7 * t.length + 2;
     if (e) L.texto('e' + i, Math.max(medio, Math.min(L.W - medio, x + m.cw / 2 - 2)), y + 70, t, RC.frontier, {'font-size': 12, 'font-weight': 700});
   }
   const ven = claves ? null : ventana(info, ctx.paso, ctx.pasos, m.n);
@@ -108,7 +112,7 @@ Visor.dibujo({id: 'pila', nombre: 'Pila', indices: true, vale: plana,
 
 // Alturas: histogramas, ordenaciones, ventanas.
 Visor.dibujo({id: 'barras', nombre: 'Barras', indices: true,
-  vale: v => Array.isArray(v) && v.length > 1 && v.length <= 80 && v.every(x => typeof x === 'number' || x === '¿?'), alto: () => 170,
+  vale: (v, inf) => Array.isArray(v) && v.length > 1 && v.length <= 80 && !(inf && inf.casillas) && v.every(x => typeof x === 'number' || x === '¿?'), alto: () => 170,
   pinta(L, v, ctx) {
     const {hl, info} = ctx, crudo = v;
     v = v.map(x => typeof x === 'number' ? x : 0);

@@ -28,6 +28,11 @@ function busca(vars, n) {
   const k = Object.keys(vars).filter(x => x.endsWith('.' + n));
   return k.length === 1 ? vars[k[0]] : undefined;
 }
+/** Dónde está en `v` la casilla `k` del programa, o -1. De una lista enorme solo hay algunas: `v.largo` es lo que mide de verdad y `v.casillas`, cuáles son. */
+function sitio(v, k, py) {
+  if (py && k < 0) k += v.largo || v.length;
+  return v.casillas ? v.casillas.indexOf(k) : k >= 0 && k < v.length ? k : -1;
+}
 const esIterador = v => esObjeto(v) && Array.isArray(v['@']);
 /** A qué apunta un iterador, {'@': ['v', 2]}: dónde, qué valor hay y, en un mapa, con qué clave. `fin`: es v.end(). */
 function apuntado(ref, vars) {
@@ -84,7 +89,7 @@ function lee(texto) {
         i++;
         const k = cuenta(1);
         pide(']');
-        f = (p, py) => { const v = g(p, py), j = k(p, py); return v === undefined || v === null || j === undefined ? undefined : v[py && j < 0 ? v.length + j : j]; };
+        f = (p, py) => { const v = g(p, py), j = k(p, py); return v === undefined || v === null || j === undefined ? undefined : Array.isArray(v) ? v[sitio(v, j, py)] : v[py && j < 0 ? v.length + j : j]; };
         ruta = '';
       } else if (hay('.') || hay('->')) {
         i++;
@@ -132,5 +137,5 @@ function valor(texto, p, py) {
   const f = LEIDAS.get(texto), v = f ? f(p, py) : undefined;
   return typeof v === 'number' && isNaN(v) ? undefined : v;
 }
-return {valor, busca, esIterador, apuntado};
+return {valor, busca, esIterador, apuntado, sitio};
 })();

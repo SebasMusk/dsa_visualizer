@@ -63,6 +63,7 @@ esos cambios y `linea`, la siguiente que va a correr. Se cuentan desde 1. Si una
 | `llamada` | `{"tipo": "entra", "texto": "find(x=3)", "args": ["x"]}` o `{"tipo": "sale", "texto": "find(x=3) → 1", "valor": "1"}`. Si devuelve un booleano, además `"ret": true` o `false`; si devuelve un nodo, `valor` es su referencia |
 | `son` | al entrar en una función, qué estructuras de las que ya se ven son las que recibe: en `por(r, base)`, `{"a": "r", "b": "base"}`. Vale para toda la llamada |
 | `nodos` | nodos con punteros que cambian: `{id: {"t": "Node", "c": {campo: valor}}}`. `null` si el nodo se ha borrado |
+| `salta` | `[línea, cuántas]`: aquí han pasado de golpe tantas vueltas del bucle que empieza en esa línea, y lo que cambia lo han hecho entre todas. No lleva `tras` |
 | `resalta` | resaltados puestos a mano con `StateTracker`: `{variable: {"current": […], "visited": […]}}` |
 | `extra` | otros datos que enseñar, también de `StateTracker` |
 | `fin` | `true` en el último paso |
@@ -105,6 +106,19 @@ llamadas abiertas tienen una lista con el mismo nombre, se ve la de la última.
 
 De las listas de más de 300 elementos (64 en las filas de una matriz) viaja solo el principio, y se
 quita la cola repetida: de un `int a[200005]` con 6 valores, viajan esos 6. El tamaño real queda en `n`.
+De una más larga, solo las casillas por las que pasa el programa en los pasos que se ven
+([recorte.py](../vistas/recorte.py)). Si no son las primeras, `casillas` dice cuáles son: de un
+`cnt[1000001]` con un 7 y un 500000, viaja `[0, 0, 0, 0, 0, 0, 0, 1, 1]` y `casillas` es
+`[0, 1, 2, 3, 4, 5, 6, 7, 500000]`.
+
+## Los bucles largos
+
+Una traza no pasa de 1500 pasos. Si un programa da más, porque empieza calculando un millón de
+factoriales, por ejemplo, no se corta por ahí: de los bucles que más vueltas dan se enseñan las
+primeras (24 como mucho), y las demás pasan de golpe en un solo paso, con `salta`. En C++, si el bucle
+acaba con un `break` o un `return`, o el programa se rompe en una vuelta que no se enseña, se ve también
+esa. Solo hay `"truncada": true` si ni así cabe, que es lo que pasa cuando lo que se repite no son
+vueltas de un bucle, sino llamadas.
 
 ## Las variables
 
@@ -115,6 +129,7 @@ quita la cola repetida: de un `int a[200005]` con 6 valores, viajan esos 6. El t
 | `tipo` | `list`, `tuple_list`, `structs`, `weighted_adj`, `set`, `map`, `deque`, `stack`, `heap`, `str`, `ptr`, `iter`, `tuple`, o `""` si es un número |
 | `clase` | struct o clase a la que pertenece: `UF` |
 | `n` | tamaño real, si se ha recortado |
+| `casillas` | de una lista enorme, qué casillas son las que han viajado, si no son las primeras |
 | `suelta` | `true` si se lee mejor como variable que como dibujo |
 | `alias` | con qué otros nombres la usa el código: los de los parámetros que la reciben por referencia |
 | `segun` | si no siempre se la recibe con el mismo nombre, o ese nombre es unas veces una y otras otra: los `indices`, `accesos`, `pares`, `vueltas` y `recorre` de cada nombre por separado, `{"": {…}, "a": {…}}`. `""` es el suyo. Con `son` se sabe cuáles valen en cada llamada |

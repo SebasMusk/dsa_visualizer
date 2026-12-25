@@ -20,9 +20,11 @@ import clang.cindex as ci
 
 import leetcode
 from charla import Charla
+from instrumentor import VUELTAS
 from traza import se_llama
 from vistas import usos_cpp
 from vistas.hechos import Uso, sin_fallar
+from vistas.recorte import CABEN, Lista
 
 from .arreglos import SUFIJO, arregla
 from .cabeceras import AQUI, Compilador, taller
@@ -233,6 +235,8 @@ class Motor:
         self.falta = ""
         self.ultimo: Optional[Path] = None               # el último programa compilado, y su código si no hubo que arreglarle nada (ver arreglos.py)
         self.de = ""
+        self.usos: Dict[str, Uso] = {}
+        self.corta: Dict[str, str] = {}                  # qué vueltas de qué bucles no se han enseñado
         self.rapido = ""                                 # el último compilado sin sondas, para ver cuánto tarda
         # En Linux, lld enlaza en la mitad de tiempo; si no está, se usa el enlazador normal.
         self.enlaza = ["-fuse-ld=lld"] if self.con.es_clang and sys.platform != "darwin" and shutil.which("ld.lld") else []
@@ -252,12 +256,12 @@ class Motor:
             raise primer_error(r.stderr) or ErrorDeCompilacion(0, "el compilador no puede con él: " + (r.stderr.strip()[-200:] or "no dice por qué"))
         return exe
 
-    def ejecutar(self, exe: Path, entrada: str, max_pasos: int, limite: float, charla: Optional[Charla] = None) -> Tuple[List[Dict[str, Any]], str, str, int]:
+    def ejecutar(self, exe: Path, entrada: str, max_pasos: int, limite: float, charla: Optional[Charla] = None, corta: Optional[Dict[str, str]] = None) -> Tuple[List[Dict[str, Any]], str, str, int]:
         traza, sale = self.dir / "traza.jsonl", self.dir / "salida.txt"
         traza.write_bytes(b"")
         env = {"PATH": os.environ.get("PATH", ""), "VIZ_OUT": str(traza), "VIZ_MAX": str(max_pasos), "VIZ_TIMEOUT_MS": str(int(limite * 1000)),
                "MALLOC_PERTURB_": "85", "MallocPreScribble": "1", "MallocScribble": "1",      # memoria nueva con 0xAA, liberada con 0x55
-               **({"VIZ_CHARLA": "1"} if charla else {})}
+               **({"VIZ_CHARLA": "1"} if charla else {}), **(corta or {})}
         with open(sale, "wb") as fo, tempfile.TemporaryFile() as fe:
             p = subprocess.Popen([str(exe)], stdin=subprocess.PIPE, stdout=fo, stderr=fe, env=env, cwd=self.dir)
             try:
@@ -326,10 +330,26 @@ class Motor:
                 exe = self.compilar(inst.instrumentar(codigo_c, retornos=False, previo=previo) + juez)
             self.ultimo, self.de = exe, codigo if codigo_c == codigo else ""
             crudos, salida, stderr, rc = self.ejecutar(exe, entrada, max_pasos, limite, charla)
+            corta: Dict[str, str] = {}
+            self.usos, self.corta = usos, corta
+            while _hay_que_cortar(crudos, corta):         # no caben todos los pasos: otra vez, sin las vueltas que sobran de los bucles largos
+                if charla:
+                    charla.otra_vez()
+                if crudos and crudos[-1].get("error") == "timeout":
+                    limite = min(limite, 0.5)                             # ya se sabe que no acaba
+                crudos, salida, stderr, rc = self.ejecutar(exe, entrada, max_pasos, limite, charla, corta)
             if rc == 77 and "LEETCODE falta" in stderr:
                 raise leetcode.FaltaEntrada(self.falta)
             ms = (time.perf_counter() - t0) * 1000
         return a_traza(codigo, entrada, crudos, salida, stderr, rc, ms), usos
+
+    def con_casillas(self, codigo: str, entrada: str, casillas: Dict[str, List[int]], max_pasos: int, limite: float, charla: Optional[Charla] = None) -> Tuple[Dict[str, Any], Dict[str, Uso]]:
+        """El último programa trazado, otra vez, y de esas listas enormes también esas casillas, que están lejos."""
+        with self.cerrojo:
+            t0 = time.perf_counter()
+            pide = ";".join(f"{n} {' '.join(map(str, ks))}" for n, ks in casillas.items())
+            crudos, salida, stderr, rc = self.ejecutar(self.ultimo, entrada, max_pasos, limite, charla, {**self.corta, "VIZ_CASILLAS": pide})
+        return a_traza(codigo, entrada, crudos, salida, stderr, rc, (time.perf_counter() - t0) * 1000), self.usos
 
     def _de_leetcode(self, codigo: str) -> Tuple[Instrumentador, str]:
         """El analizador para una clase suelta, con lo que LeetCode pone por delante (ListNode, TreeNode…), y eso mismo para compilar."""
@@ -376,9 +396,27 @@ class Motor:
         return a_traza(codigo, entrada, crudos, salida, stderr, rc, 0)
 
 
+def _hay_que_cortar(crudos: List[Dict[str, Any]], corta: Dict[str, str]) -> bool:
+    """¿Hay que volver a ejecutarlo para que se vea entero? Pone en `corta` lo que hay que decirle a viz.cpp: de qué bucles se saltan
+    vueltas, cuántas se enseñan y, si se ha roto en una de las que se saltaba, o ha salido de ahí con un break, en cuál hay que volver a mirar."""
+    dice = next((p for p in reversed(crudos) if "largos" in p), None)
+    if dice and "VIZ_LARGOS" not in corta:
+        corta.update(VIZ_LARGOS=" ".join(map(str, dice["largos"])), VIZ_VUELTAS=str(min(VUELTAS, dice["vueltas"])))
+        return True
+    if "VIZ_LARGOS" not in corta or dice:                 # ni así han cabido
+        return False
+    ya = corta.get("VIZ_MIRA", "").split()
+    salto = crudos[-1].get("salto") if crudos and crudos[-1].get("error") not in ("timeout", "espera", "output") else None
+    otras = [str(k) for k in ([salto] if salto else next((p["salidas"] for p in reversed(crudos) if "salidas" in p), [])) if str(k) not in ya]
+    if otras and len(ya) < 60:
+        corta["VIZ_MIRA"] = " ".join(ya + otras)
+    return bool(otras) and len(ya) < 60
+
+
 def a_traza(codigo: str, entrada: str, crudos: List[Dict[str, Any]], salida: str, stderr: str, rc: int, ms: float) -> Dict[str, Any]:
     """Las líneas JSON que escribe viz.hpp → la traza común."""
     lineas, bruto, info, pasos, error, truncada, alias = codigo.split("\n"), salida.encode(), {}, [], None, False, []
+    salta = None
     van, antes = [], 0                                    # dónde ha ido a parar cada paso, y cuánto se había escrito en el último
     for p in crudos:
         if "error" in p:
@@ -388,6 +426,11 @@ def a_traza(codigo: str, entrada: str, crudos: List[Dict[str, Any]], salida: str
             break
         if "truncada" in p:
             truncada = True
+            continue
+        if "largos" in p or "salidas" in p:
+            continue
+        if p.keys() == {"salta"}:                         # ha acabado sin salir del bucle, con un exit()
+            salta = p["salta"]
             continue
         if pasos and pasos[-1].pop("detras", None):       # la línea que sigue a ese paso: la primera a la que se ha llegado, o la que ha hecho lo siguiente
             pasos[-1]["linea"] = p.get("sigue") or (p.get("tras") if p.get("nivel", 0) == pasos[-1].get("nivel", 0) and "llamada" not in p else 0) or 0
@@ -403,11 +446,15 @@ def a_traza(codigo: str, entrada: str, crudos: List[Dict[str, Any]], salida: str
                 d["n"] = max(d.get("n", 0), tam[0])
             if tam[1:]:
                 d["ancho"] = tam[1]
+        for n, v in p.get("cambia", {}).items():
+            if isinstance(v, dict) and v.keys() == {"~", "+"}:       # con casillas que están lejos: ver vistas/recorte.py
+                p["cambia"][n] = Lista(v["~"])
+                p["cambia"][n].lejos = v["+"]
         alias += p.pop("alias", [])
         van.append(len(pasos))
         for viejo, nuevo, desde, hasta in p.pop("eran", []):
             se_llama(pasos, p, info, alias, viejo, nuevo, van[desde - 1], van[hasta - 1])
-        if p.get("cambia") == {} and not {"quita", "nodos", "llamada", "si", "vueltas"} & p.keys() and p["salida"] == antes:
+        if p.get("cambia") == {} and not {"quita", "nodos", "llamada", "si", "vueltas", "salta"} & p.keys() and p["salida"] == antes:
             pasos[-1]["linea"] = pasos[-1]["linea"] if "llamada" in pasos[-1] else p["linea"]      # solo traía el nombre
             continue
         antes = p["salida"]
@@ -431,6 +478,8 @@ def a_traza(codigo: str, entrada: str, crudos: List[Dict[str, Any]], salida: str
     fin = {"linea": error["linea"] if error else ultima, "salida": len(salida), "fin": True}
     if error:
         fin["error"] = error["mensaje"]
+    if salta:
+        fin["salta"] = salta
     pasos.append(fin)
     _rellena_colas(pasos, info)
     return {"formato": 1, "lenguaje": "cpp", "codigo": lineas, "entrada": entrada, "salida": salida, "variables": info,
@@ -452,7 +501,7 @@ def _rellena_colas(pasos: List[Dict[str, Any]], info: Dict[str, Dict[str, Any]])
                     ancho[n] = max(todos[n])
     def hasta(usado: int, nombres: str, total: int) -> int:
         """El último valor es la cola y sobra, si no llegan todos; pero si n (o m) dice que hay alguna posición más, se deja."""
-        if usado >= total:
+        if usado >= min(total, CABEN):
             return usado
         enes = [v + 1 for p in pasos for k, v in p.get("cambia", {}).items() if k in nombres.split() and isinstance(v, int) and usado <= v + 1 <= 121]
         return max(usado - 1, max(enes) if enes and max(enes) - usado <= 60 else 1)

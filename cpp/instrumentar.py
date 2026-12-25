@@ -148,7 +148,7 @@ class Instrumentador:
         self.retornos = retornos
         self.raw = src.encode()
         self.ins: List[Tuple[int, int, str]] = []        # (posición, orden, texto)
-        self.n = 0
+        self.n = self.nbucles = 0
         self.nuevo_propio = False
         self.nodos = _PIDE_MEMORIA.search(self.raw) is not None or "*" in previo
         self.enlazados = self.recursivos()
@@ -403,7 +403,7 @@ class Instrumentador:
             return
         ramas = self.ramas(st, hijos) if k == K.IF_STMT else []
         if k != K.NULL_STMT and not (k == K.DECL_STMT and all(map(self.sin_valor, hijos))):
-            sonda = "vz_if" if ramas and self.se_abre(ramas[0]) else "vz_break" if k == K.BREAK_STMT else "vz_step"
+            sonda = "vz_if" if ramas and self.se_abre(ramas[0]) else "vz_break" if k == K.BREAK_STMT else "vz_vuelve" if k == K.RETURN_STMT else "vz_step"
             self.pon(st.extent.start.offset, f"__viz::{sonda}({st.extent.start.line});")
         if k == K.DECL_STMT:
             self.declaracion(st, hijos, solo_pasos)
@@ -487,13 +487,14 @@ class Instrumentador:
         if b.extent.start.offset <= st.extent.start.offset or (b.kind == K.COMPOUND_STMT and not self.es_llave(b)):
             return
         # Al empezar cada vuelta y al salir del bucle, lo último que ha corrido es su condición.
-        mira = f"__viz::vz_linea({st.extent.end.line if st.kind == K.DO_STMT else linea});"
-        por_cada, decide = st.kind == K.CXX_FOR_RANGE_STMT, self.decide(st, hijos)
-        cab = (f"__viz::vz_vuelta({linea});" if por_cada else f"__viz::vz_sigue({linea});" if decide else mira) + "".join(self.var(n, t) for n, t in propias)
+        empieza, acaba = ("vz_vuelta", "vz_acaba") if st.kind == K.CXX_FOR_RANGE_STMT else ("vz_sigue", "vz_deja") if self.decide(st, hijos) else ("vz_linea", "vz_fuera")
+        self.nbucles += 1
+        mira = f"{st.extent.end.line if st.kind == K.DO_STMT else linea},{self.nbucles}"
+        cab = f"__viz::{empieza}({mira},{linea},{st.extent.end.line});" + "".join(self.var(n, t) for n, t in propias)
         if propias:
             cab += f"__viz::vz_fin({linea});"
         self.cuerpo(b, cab)
-        self.pon(self.fin(st), f"__viz::vz_acaba({linea});" if por_cada else f"__viz::vz_deja({linea});" if decide else mira)
+        self.pon(self.fin(st), f"__viz::{acaba}({mira});")
 
     def decide(self, st, hijos) -> bool:
         """¿Dice algo que un while siga o no? «while (lo < hi)», sí; «while (t--)», «while (cin >> x)» o «while (true)», no. Y en

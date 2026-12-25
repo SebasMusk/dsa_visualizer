@@ -8,7 +8,7 @@ Visualizador de programas de C++ y Python para programación competitiva. Lee pr
 ```
 python3 app.py                               # el editor, en http://127.0.0.1:8765
 source .venv/bin/activate                    # para las pruebas; app.py, contribuir.py y galeria.py lo usan solos
-python3 -m unittest                          # todas las pruebas (~3 min)
+python3 -m unittest                          # todas las pruebas (~8 min)
 python3 -m unittest tests.test_cpp           # solo las de C++
 python3 contribuir.py                        # ejecuta y comprueba todo corpus/
 python3 contribuir.py --arregla corpus/*     # vuelve a escribir señales y salidas
@@ -21,8 +21,11 @@ python3 -m vistas.aprender                   # cuánto aciertan las reglas y el 
   se arregla el trazador, no el programa.
 - **Nada por nombres si se puede saber por el código.** Qué es una estructura se decide en
   `vistas/hechos.py` y `vistas/reglas.py` mirando qué hace el programa con ella.
-- **Una estructura hecha con varias listas** (`head`/`nxt`/`to`, `izq`/`der`) se reconoce en `hechos._repartidas` y se monta en
-  `vistas/juntas.py`: el visor no sabe que no eran punteros.
+- **Las constantes de los concursos no estorban.** De un bucle de un millón de vueltas se ven unas
+  pocas (`empieza` en `cpp/viz.cpp`, `_tighten` en `instrumentor.py`) y de un array de 200005, lo que
+  se usa (`vistas/recorte.py`).
+- **Una estructura hecha con varias listas** (`head`/`nxt`/`to`, `izq`/`der`) se reconoce en
+  `hechos._repartidas` y se monta en `vistas/juntas.py`: el visor no sabe que no eran punteros.
 - **El visor solo conoce la traza.** Nada de Python ni de C++ en `web/`. Lo que falte se añade al
   formato y se documenta.
 - **Un dibujo, un registro** en `web/dibujos/` con `Visor.dibujo({...})`. La geometría va en

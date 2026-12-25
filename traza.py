@@ -21,7 +21,7 @@ from instrumentor import CodeInstrumentor, tipo_de
 from jueces import pega
 from leetcode import FaltaEntrada, de_cpp, de_python, juez_python, sin_clase
 from tracker import Snapshot, StateTracker
-from vistas import usos_python
+from vistas import recorte, usos_python
 from vistas.aprender import Consejero, completa
 from vistas.hechos import mascaras, sin_fallar
 
@@ -154,13 +154,19 @@ def nombra(traza: Dict[str, Any]) -> None:
 
 
 def desde_snapshots(snaps: Sequence[Snapshot], codigo: Sequence[str] = (), salida: str = "", entrada: str = "",
-                    alias: Sequence = (), consejero: Optional[Consejero] = None, cambian: Sequence = ()) -> Dict[str, Any]:
-    """Los Snapshot de StateTracker (los de instrumentor.py o unos hechos a mano) → la traza común."""
+                    alias: Sequence = (), consejero: Optional[Consejero] = None, cambian: Sequence = (), lejos: Optional[Dict[str, List[int]]] = None) -> Dict[str, Any]:
+    """Los Snapshot de StateTracker (los de instrumentor.py o unos hechos a mano) → la traza común. `lejos`: de una lista enorme, las casillas
+    que se han ido pidiendo aparte (ver vistas/recorte.py)."""
     js, variables, pasos, antes = _largo_js(salida), {}, [], {}
     for s in snaps:
         m = s.metadata
         ahora = {k: seguro(v) for k, v in s.variables.items()}
         texto = {k: json.dumps(v, ensure_ascii=False) for k, v in ahora.items()}
+        for k, v in m.get("__far__", {}).items():
+            if k in ahora:
+                ahora[k] = recorte.Lista(ahora[k])
+                ahora[k].lejos = seguro(v)
+                texto[k] += json.dumps(ahora[k].lejos)
         p: Dict[str, Any] = {"linea": m.get("line") or 0, "salida": js(int(m.get("out_len") or 0))}
         if m.get("depth"):
             p["nivel"] = m["depth"]
@@ -178,6 +184,8 @@ def desde_snapshots(snaps: Sequence[Snapshot], codigo: Sequence[str] = (), salid
             p["son"] = dict(m["__same__"])
         if m.get("__turns__"):
             p["vueltas"] = [list(x) for x in m["__turns__"]]
+        if m.get("__skipped__"):
+            p["salta"] = list(m["__skipped__"])
         if m.get("__ran__") and (cambia or m.get("__turns__") or m.get("__nodes__") or pasos and p["salida"] != pasos[-1]["salida"]):
             p["tras"] = m["__ran__"]
         if m.get("__tests__"):
@@ -212,6 +220,9 @@ def desde_snapshots(snaps: Sequence[Snapshot], codigo: Sequence[str] = (), salid
             se_llama(pasos[:ahora], pasos[ahora], variables, alias, viejo, nuevo, desde, hasta)
     for d in variables.values():
         d.setdefault("tipo", "")
+    for k, ks in (lejos or {}).items():
+        if k in variables:
+            variables[k]["lejos"] = ks
     traza = {"formato": 1, "lenguaje": "python", "codigo": lineas(codigo), "entrada": entrada, "salida": salida, "variables": variables, "pasos": pasos,
              "error": None, "truncada": False, "alias": alias}
     nombra(traza)
@@ -234,7 +245,7 @@ def _recorta_colas(traza: Dict[str, Any], minimo: int = 64) -> None:
             k = len(v)
             while k > 1 and v[k - 1] == v[-1] and v[k - 2] == v[-1]:
                 k -= 1
-            util = max(util, k - 1)
+            util = max(util, k - 1 if k < len(v) else k)          # si no se repite, no es cola
         for v in vs:
             if util < len(v):
                 traza["variables"].setdefault(n, {}).setdefault("n", len(v))
@@ -252,7 +263,7 @@ def trazar_python(codigo: str, entrada: str = "", max_pasos: int = 1500, limite:
     e = ins.error_info
     if e and e["type"] == "SyntaxError":
         raise NoCompila(e["line"] or 0, explica("SyntaxError", e["msg"]), e["msg"])
-    t = desde_snapshots(tracker.snapshots, codigo.split("\n"), ins.output, entrada, sorted(ins.alias), consejero, ins.renames)
+    t = desde_snapshots(tracker.snapshots, codigo.split("\n"), ins.output, entrada, sorted(ins.alias), consejero, ins.renames, ins._far)
     if e:
         dice = explica(e["type"], e["msg"], _nombres(codigo))
         t["error"] = {"tipo": "entrada", "mensaje": dice, "linea": 0} if e["type"] == "FaltaEntrada" else {"tipo": e["type"], "mensaje": dice, "linea": e["line"] or 0, **({"original": f"{e['type']}: {e['msg']}"} if dice != e["msg"] else {})}
@@ -267,10 +278,11 @@ def trazar_python(codigo: str, entrada: str = "", max_pasos: int = 1500, limite:
 
 
 def trazar_cpp(codigo: str, entrada: str = "", max_pasos: int = 1500, limite: float = 3.0, consejero: Optional[Consejero] = None,
-               a_medias: bool = False, charla: Optional[Charla] = None) -> Dict[str, Any]:
+               a_medias: bool = False, charla: Optional[Charla] = None, casillas: Optional[Dict[str, List[int]]] = None) -> Dict[str, Any]:
+    """`casillas`: el mismo programa otra vez, y de esas listas también lo que hay en esas posiciones."""
     from cpp import ErrorDeCompilacion, en_castellano, motor
     try:
-        t, usos = motor().trazar(codigo, entrada, max_pasos, limite, a_medias, charla)
+        t, usos = motor().trazar(codigo, entrada, max_pasos, limite, a_medias, charla) if casillas is None else motor().con_casillas(codigo, entrada, casillas, max_pasos, limite, charla)
     except ErrorDeCompilacion as e:
         n = min(e.linea, codigo.count("\n") + 1)
         raise NoCompila(n, en_castellano(e.mensaje, e.libreria, codigo.split("\n")[n - 1] if n else ""), e.mensaje) from None
@@ -290,6 +302,20 @@ def trazar(lenguaje: str, codigo: str, entrada: str = "", a_medias: bool = False
     codigo, entrada = codigo.replace("\r\n", "\n"), entrada.replace("\r\n", "\n")
     charla = Charla(juez, entrada, k.get("limite", 3.0)) if juez.strip() else None
     t = trazar_cpp(codigo, entrada, a_medias=a_medias, charla=charla, **k) if lenguaje == "cpp" else trazar_python(codigo, entrada, charla=charla, **k)
+    tocan = sin_fallar(recorte.tocadas, t, si_falla={})      # de las listas enormes, solo las casillas por las que se pasa
+    lejos = recorte.lejos(t, tocan) if lenguaje == "cpp" and tocan else {n: d.pop("lejos") for n, d in t["variables"].items() if "lejos" in d}
+    if lenguaje == "cpp" and lejos and not (t["error"] and t["error"]["tipo"] == "timeout"):
+        if charla:
+            charla.otra_vez()
+        pide = {x: ks for n, ks in lejos.items() for x in {n.removesuffix("[]"), "this." + n.removesuffix("[]").split(".")[-1]}}
+        ms = t["ms"]
+        t = trazar_cpp(codigo, entrada, charla=charla, casillas=pide, **k)
+        t["ms"] += ms
+        tocan = sin_fallar(recorte.tocadas, t, si_falla={})
+    if tocan:
+        sin_fallar(recorte.recorta, t, tocan, lejos, si_falla=None)
+    for d in t["variables"].values():
+        d.pop("cola", None)
     if charla:
         charla.apunta(t, lenguaje)
     for n in mascaras(codigo) & {n for p in t["pasos"] for n, v in p.get("cambia", {}).items() if isinstance(v, int)}:
@@ -367,7 +393,7 @@ def mide(lenguaje: str, codigo: str, entrada: str, limite: float = 2.0) -> Dict[
     if lenguaje == "python":
         r = corre(codigo, entrada, limite)
         if r["error"] and r["error"]["tipo"] == "TimeoutError":
-            r["error"]["mensaje"] = f"Tarda más de {limite:g} segundos."
+            r["error"].update(mensaje=f"Tarda más de {limite:g} segundos.", linea=0)
         e = r["error"] if r["error"] and r["error"]["tipo"] != "grande" else None      # que escriba mucho no es un fallo
         return {"ms": None if e else r["ms"], "error": e}
     from cpp import ErrorDeCompilacion, en_castellano, motor

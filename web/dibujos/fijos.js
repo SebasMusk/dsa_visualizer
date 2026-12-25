@@ -63,10 +63,11 @@ Visor.dibujo({id: 'recursion', nombre: 'Árbol de llamadas', interno: true, ente
 
 Visor.dibujo({id: 'vueltas', nombre: 'Vuelta a vuelta', interno: true, html: true, vale: () => false,
   pinta(div, {filas, nombres, cur, desde, ahora}) {
-    const ya = filas.filter(p => p.i <= cur).concat(ahora || []), ven = ya.slice(-40), escribe = v => v === undefined ? '' : Array.isArray(v) ? '(' + v.join(', ') + ')' : String(v);
+    const ya = filas.filter(p => p.i <= cur).concat(ahora || []), ven = ya.slice(-40), van = [], escribe = v => v === undefined ? '' : Array.isArray(v) ? '(' + v.join(', ') + ')' : String(v);
+    for (const p of ya) van.push(van.length ? van[van.length - 1] + (p.salta || 1) : desde);      // por qué vuelta va cada fila: puede haber algunas que no se enseñan
     div.innerHTML = '<table class="vtabla"><thead><tr><th></th>' + nombres.map(n => '<th>' + esc(n) + '</th>').join('') + '</tr></thead><tbody>' + ven.map((p, k) => {
       const antes = ya[ya.length - ven.length + k - 1], ultima = k === ven.length - 1;
-      return '<tr class="' + (ultima ? 'tact' : '') + '"><th>' + (ya.length - ven.length + k + desde) + '</th>' + nombres.map(n => '<td class="' + (ultima && antes && !igual(antes.vars[n], p.vars[n]) ? 'tcam' : '') + '">' + esc(corta(escribe(p.vars[n]), 24)) + '</td>').join('') + '</tr>';
+      return (p.salta > 1 ? '<tr class="tsalto"><th>⋯</th><td colspan="' + nombres.length + '"></td></tr>' : '') + '<tr class="' + (ultima ? 'tact' : '') + '"><th>' + van[ya.length - ven.length + k] + '</th>' + nombres.map(n => '<td class="' + (ultima && antes && !igual(antes.vars[n], p.vars[n]) ? 'tcam' : '') + '">' + esc(corta(escribe(p.vars[n]), 24)) + '</td>').join('') + '</tr>';
     }).join('') + '</tbody></table>' + (ya.length ? '' : '<p class="vmas">Una fila por cada vuelta del bucle.</p>');
     div.scrollTop = 1e6;
   }});

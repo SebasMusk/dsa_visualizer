@@ -197,6 +197,11 @@ class Charla:
             fin.update({"error": e["mensaje"], "linea": e["linea"]} if e else {})
         return t
 
+    def otra_vez(self) -> None:
+        """Desde el principio: el programa se va a volver a ejecutar."""
+        self.acaba()
+        self.__init__(self.juez, self.dato, self.limite)      # type: ignore[misc]
+
     def _empieza(self, *como: Any) -> None:
         self.hilo = threading.Thread(target=self._juzga, args=como, daemon=True)
         self.hilo.start()

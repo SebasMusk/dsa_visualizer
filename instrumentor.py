@@ -20,6 +20,7 @@ import bisect as _bisect
 import builtins as _builtins
 import collections as _collections
 import copy as _copy
+import ctypes
 import dataclasses as _dataclasses
 import decimal as _decimal
 import fractions as _fractions
@@ -43,6 +44,7 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Set, Tuple
 
 import leetcode
 from tracker import StateTracker
+from vistas import recorte
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -98,6 +100,8 @@ _MAX_RECURSION_LIMIT = 200_000
 _SNAP_MAX_ITEMS = 300
 _SNAP_MAX_INNER = 64
 _SNAP_MAX_DEPTH = 20
+# Turns shown of a loop that is too long to show whole.
+VUELTAS = 24
 # Stack sizes tried (in order) for the thread that runs user code. Deep Python
 # recursion needs a big C stack; the first size the OS accepts is used.
 _THREAD_STACK_SIZES = (256 * 1024 * 1024, 128 * 1024 * 1024, 64 * 1024 * 1024)
@@ -433,6 +437,54 @@ def _loops_of(tree: ast.AST) -> Dict[int, Tuple[int, int, bool]]:
             for n in ast.walk(tree) if isinstance(n, ast.For) and not counts(n.iter)}
 
 
+class _Span:
+    """A loop of the program: its lines, and the one that runs once per turn. `checks`: it runs once more, to see that there are none left.
+    `key` tells it from the others, also in the copies that the snapshots keep."""
+    __slots__ = ('first', 'last', 'turn', 'inner', 'checks', 'key')
+
+    def __init__(self, first: int, last: float, turn: int, inner: int = 0, checks: bool = True) -> None:
+        self.first, self.last, self.turn, self.inner, self.checks, self.key = first, last, turn, inner, checks, (first, turn, id(self))
+
+
+class _Loop:
+    """A loop that is running: in which frame, how many turns have started, the highest count among it and those around it, and which
+    one it is of all that the program has entered."""
+    __slots__ = ('fid', 'span', 'turns', 'most', 'number')
+
+    def __init__(self, fid: int, span: _Span, number: int) -> None:
+        self.fid, self.span, self.turns, self.most, self.number = fid, span, 0, 1, number
+
+
+def _spans_of(tree: ast.AST) -> Tuple[Dict[int, _Span], Dict[int, _Span], Dict[int, _Span]]:
+    """The loops, by the line that runs once per turn: the one of the `for` or the `while`; with `while True`, which Python 3.9 does not
+    look at again, also the first one of its body; and of a comprehension, the one of its element."""
+    loops: Dict[int, _Span] = {}
+    forever: Dict[int, _Span] = {}
+    comps: Dict[int, _Span] = {}
+    for n in ast.walk(tree):
+        if isinstance(n, (ast.For, ast.While)):
+            one_line = n.body[0].lineno == n.lineno
+            span = loops[n.lineno] = _Span(n.lineno, n.body[-1].end_lineno, n.lineno,
+                                           checks=not (isinstance(n, ast.While) and one_line and (3, 10) <= sys.version_info[:2] <= (3, 13)))
+            if isinstance(n, ast.While) and isinstance(n.test, ast.Constant) and not one_line:
+                span.checks = False
+                forever[n.body[0].lineno] = span
+                span.inner = n.body[0].end_lineno if len(n.body) > 1 else 0
+        elif isinstance(n, (ast.ListComp, ast.SetComp, ast.DictComp)):
+            line = (n.key if isinstance(n, ast.DictComp) else n.elt).lineno
+            comps.setdefault(line, _Span(n.lineno, n.end_lineno, line, checks=False))
+    return loops, forever, comps
+
+
+def _subscripts_of(tree: ast.AST) -> Dict[int, List[Tuple[ast.AST, str]]]:
+    """Of every line, the positions of lists that it goes to: (the list, the text of the position)."""
+    res: Dict[int, List[Tuple[ast.AST, str]]] = {}
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Subscript) and isinstance(n.value, (ast.Name, ast.Attribute)) and not isinstance(n.slice, (ast.Slice, ast.Constant)):
+            res.setdefault(n.lineno, []).append((n.value, ast.unparse(n.slice)))
+    return res
+
+
 def _call_args(frame) -> Tuple[str, List[str]]:
     """('check(x=5, a=list[3], …)', ['x', 'a']) from a frame at its 'call' event."""
     code = frame.f_code
@@ -513,7 +565,7 @@ class CodeInstrumentor:
         self._node_cls: Set[str] = set()
         self._judge: Optional[Callable[[Dict[str, Any]], str]] = None
         self._given: Dict[str, Any] = {}   # names that the program finds already defined
-        self._nodes: Dict[int, list] = {}  # id(obj) → [number, ref to the object, class, last fields shown]
+        self._nodes: Dict[int, list] = {}  # id(obj) → [number, ref to the object, class, last fields shown, the same ones at a glance]
         self._node_count = 0
         self._deadline = 0.0
         self._last_line = 0
@@ -535,6 +587,25 @@ class CodeInstrumentor:
         self._with_result: Set[int] = set()        # first line of the functions with a `return something`
         self._raised: Optional[int] = None         # how many steps there were when an exception that nobody has caught yet was raised
         self._loop_names: Set[str] = set()         # `row` in `for row in grid`
+        # Long loops: when there is no room for more steps, only their first turns are shown (see _tighten).
+        self._spans: Dict[int, _Span] = {}
+        self._forever: Dict[int, _Span] = {}
+        self._comps: Dict[int, _Span] = {}
+        self._own_frame: Dict[Any, _Span] = {}     # code of a comprehension or a generator expression with a frame of its own → its loop
+        self._begins: Dict[Any, int] = {}          # code of a generator expression → its first instruction
+        self._resumed: Dict[int, int] = {}         # frame of a generator expression → how many elements it has been asked for
+        self._running: List[_Loop] = []               # the ones that are running, in every frame
+        self._entered = 0                          # how many times a loop has been entered
+        self._totals: Dict[int, int] = {}          # number of a loop that has ended → its turns
+        self._long: Set[Tuple[int, int, int]] = set()      # the ones that are too long…
+        self.turns_shown = 0                       # …and how many turns are shown of them. 0: there are none
+        self._skipping: Optional[_Loop] = None     # its turns are running without being looked at…
+        self._fast: Any = None                     # …with this hook
+        self._light: Any = None                    # and this one, when nothing else is going to be shown
+        self._lost_nodes: Dict[str, Any] = {}      # changes of the nodes in steps that are not there any more
+        self._subs: Dict[int, List[Tuple[ast.AST, str]]] = {}
+        self._far: Dict[str, List[int]] = {}       # of a huge list, places beyond the ones that a snapshot keeps where the program goes
+        self._far_prev: Dict[str, List[Any]] = {}  # and what there was in them in the last one
 
         self.output: str = ""
         self.stderr_output: str = ""
@@ -551,15 +622,23 @@ class CodeInstrumentor:
             return None
         if time.perf_counter() > self._deadline:
             raise _Timeout()
-        self._calls += 1
+        if self.truncated:
+            return self._light
         name = frame.f_code.co_name
+        if self._skipping is not None or name == '<genexpr>' and not self._next_element(frame):
+            frame.f_trace = None                   # a generator that was already running
+            return None
+        frame.f_trace_lines = True
+        self._calls += 1
         if name == '<module>':
             self._module = id(frame)
         if self._stopped or not _is_call(frame):
             return self._line_hook
-        if len(self.tracker) >= self.max_snapshots - 1:
-            self.truncated = True
-            return self._line_hook
+        if self._full():
+            return self._light
+        if self._skipping is not None:
+            self._calls -= 1
+            return None
         text, args = _call_args(frame)
         self._call_text[id(frame)] = text
         out_len = self._out_len()
@@ -582,6 +661,16 @@ class CodeInstrumentor:
     def _line_hook(self, frame, event, arg):
         # 'line' fires BEFORE a line runs; 'return' lets us capture the effect
         # of the last line of a function / of the whole program.
+        if self.truncated:
+            return self._light(frame, event, arg)
+        if self._skipping is not None:
+            if id(frame) == self._skipping.fid:
+                return self._fast(frame, event, arg)
+            frame.f_trace_lines = False            # it was already running when its caller began to skip turns: only its end matters
+            if event == 'return':
+                self._calls -= 1
+                self._finished(frame)
+            return self._line_hook
         if event not in ('line', 'return'):
             if event == 'exception' and self._raised is None and not self._stopped and len(self.tracker) < self.max_snapshots - 1:
                 self._record(frame, frame.f_lineno, self._out_len(), ran=frame.f_lineno)       # what the line did before failing
@@ -590,13 +679,15 @@ class CodeInstrumentor:
         if event == 'line':
             self._raised = None                    # somebody caught it
         try:
-            if time.perf_counter() > self._deadline:
+            if event == 'line' and time.perf_counter() > self._deadline:
                 raise _Timeout()
             if not self._stopped:
                 self._on_line_or_return(frame, event, arg)
         finally:
             if event == 'return':
                 self._calls -= 1
+        if self._skipping is not None and event == 'line' and id(frame) == self._skipping.fid:
+            return self._fast(frame, event, arg)
         return self._line_hook
 
     def _on_line_or_return(self, frame, event, arg) -> None:
@@ -609,20 +700,20 @@ class CodeInstrumentor:
             self._tests = [*self._tests[-127:], [test[0], event == 'line' and test[1] <= lineno <= test[2]]]
         new_turn = self._loops and self._count_turns(id(frame), ran, lineno, event)
         self._ran[id(frame)] = lineno
+        if event == 'return':
+            while self._running and self._running[-1].fid == id(frame):
+                self._close(ran)
         out_len = self._out_len()
         name = frame.f_code.co_name
         is_func_return = event == 'return' and _is_call(frame)
 
         # One slot is always reserved for the final "Fin del programa" step.
-        limit = self.max_snapshots - 1
-        if len(self.tracker) >= limit:
-            self.truncated = True
-        else:
+        if not self._full() and self._skipping is None:
             # The previous line printed something → step attributed to THAT line.
             if out_len > self._snap_out_len and prev_line:
                 self._record(frame, prev_line, out_len, force=True, ran=ran)
-            if len(self.tracker) >= limit:
-                self.truncated = True
+            if self._full() or self._skipping is not None:
+                pass
             elif is_func_return:
                 # Always a step when a user function returns, with its result.
                 text = self._call_text.get(id(frame)) or _clip(f"{name}()")
@@ -635,15 +726,184 @@ class CodeInstrumentor:
                 self._record(frame, lineno, out_len, force=new_turn, ran=ran)
 
         if event == 'return':
-            self._call_text.pop(id(frame), None)
-            self._ran.pop(id(frame), None)
-            if self._turn:
-                self._turn = {k: v for k, v in self._turn.items() if k[0] != id(frame)}
-            # A finished function's locals no longer exist: stop showing them.
-            if name != '<module>':
-                self._release(id(frame))
-                if self._covered:
-                    self._covered = {k: v for k, v in self._covered.items() if k[0] != id(frame)}
+            self._finished(frame)
+        elif self._skipping is None:
+            self._follow(frame, ran, lineno)
+
+    def _finished(self, frame) -> None:
+        self._call_text.pop(id(frame), None)
+        self._ran.pop(id(frame), None)
+        if self._turn:
+            self._turn = {k: v for k, v in self._turn.items() if k[0] != id(frame)}
+        # A finished function's locals no longer exist: stop showing them.
+        if frame.f_code.co_name != '<module>':
+            self._release(id(frame))
+            if self._covered:
+                self._covered = {k: v for k, v in self._covered.items() if k[0] != id(frame)}
+
+    # ── Long loops ────────────────────────────────────────────────────────────
+    # Many programs begin by working out a million things, and every step would go there. When there is no room for more, the
+    # longest loops keep only their first turns, also in the steps there already are, and the rest run without being looked at.
+
+    def _follow(self, frame, ran: int, lineno: int) -> None:
+        """Which loops are running, and which turn each one is on, once `lineno` is about to run."""
+        fid, running, code = id(frame), self._running, frame.f_code
+        while running and running[-1].fid == fid and not running[-1].span.first <= lineno <= running[-1].span.last:
+            self._close(ran)
+        if code.co_name.startswith('<') and code.co_name != '<module>':
+            if code.co_name != '<genexpr>' and (not ran or lineno <= ran):
+                self._turn_starts(fid, self._own_frame.setdefault(code, _Span(0, float('inf'), lineno)))
+        else:
+            span = self._forever.get(lineno)
+            if span and ran != span.first and not lineno <= ran <= span.inner:
+                self._turn_starts(fid, span)
+            span = self._spans.get(lineno)
+            if span:
+                self._turn_starts(fid, span)
+            span = self._comps.get(lineno)
+            if span and span.first <= ran <= span.last and (ran != span.first or lineno not in self._spans):
+                self._turn_starts(fid, span)
+        top = running[-1] if running else None
+        if top is not None and top.fid == fid and self.turns_shown and top.turns > self.turns_shown and top.span.key in self._long:
+            top.turns -= 1                         # the hook counts it
+            self._skip(top)
+
+    def _turn_starts(self, fid: int, span: _Span, turns: int = 0) -> None:
+        running = self._running
+        if not running or running[-1].fid != fid or running[-1].span is not span:
+            self._entered += 1
+            running.append(_Loop(fid, span, self._entered))
+        top = running[-1]
+        top.turns = turns or top.turns + 1
+        top.most = max(top.turns, running[-2].most if len(running) > 1 else 1)
+
+    def _next_element(self, frame) -> bool:
+        """sum(f(x) for x in v): a frame that is called once per element. Is it worth looking at this one?"""
+        fid, code = id(frame), frame.f_code
+        span, begins = self._own_frame.setdefault(code, _Span(0, float('inf'), 0)), self._begins.setdefault(code, frame.f_lasti)
+        n = self._resumed[fid] = 1 if frame.f_lasti == begins else self._resumed.get(fid, 0) + 1
+        if n > 500 or self.turns_shown and n > self.turns_shown and span.key in self._long:
+            return False
+        self._turn_starts(fid, span, n)
+        return True
+
+    def _close(self, ran: int) -> None:
+        """The innermost loop has ended. `ran`: the last line that has run in its frame."""
+        loop = self._running.pop()
+        self._totals[loop.number] = loop.turns - (loop.span.checks and ran == loop.span.turn)
+
+    def _full(self) -> bool:
+        """Is there no room for another step, whatever is left out?"""
+        if len(self.tracker) < self.max_snapshots - 1:
+            return False
+        if not self._tighten():
+            self.truncated = True
+        return self.truncated
+
+    def _tighten(self) -> bool:
+        """Makes room: from now on, and also in the steps there already are, only the first turns of the longest loops are shown.
+        False if that does not help: what takes the room are calls, not turns."""
+        snaps = self.tracker.snapshots
+        most: Dict[int, int] = {}
+        for s in snaps:
+            m = max((turns for _, _, turns in s.metadata['__loops__']), default=1)
+            most[m] = most.get(m, 0) + 1
+        limit = kept = 0
+        for m in sorted(most):
+            kept += most[m]
+            if kept > .6 * self.max_snapshots:
+                break
+            limit = m
+        if limit < 4:                              # many calls, or loops inside loops: it will not fit, but it should not get stuck in the first one
+            limit = 64
+        self._long |= {key for s in snaps for key, _, turns in s.metadata['__loops__'] if turns > limit} | {x.span.key for x in self._running if x.turns > limit}
+        shown = self.turns_shown = min(self.turns_shown or VUELTAS, limit)
+        kept_snaps: List[Any] = []
+        where = []                                 # each step → the one that it is now
+        group: Optional[Tuple[int, Any, Any, Dict[str, Any]]] = None       # number of a loop, the loops around it, the last step of the turns that go, and what they did to the nodes
+
+        def shut() -> None:                        # the last one stays, to say what has happened in all of them
+            if group is None:
+                return
+            number, around, s, nodes = group
+            line = next(key[0] for key, n, _ in s.metadata['__loops__'] if n == number)
+            s.metadata.update(__skipped__=(line, number), __loops__=around, __nodes__=nodes, __ran__=0, __tests__=[], __turns__=[], call=None)
+            kept_snaps.append(s)
+        for s in snaps:
+            loops = s.metadata['__loops__']
+            k = next((k for k, (key, _, turns) in enumerate(loops) if turns > shown and key in self._long), None)
+            if group and (k is None or loops[k][1] != group[0]):
+                shut()
+                group = None
+            where.append(len(kept_snaps))
+            if k is None:
+                kept_snaps.append(s)
+            else:
+                nodes = {**group[3], **s.metadata['__nodes__']} if group else dict(s.metadata['__nodes__'])
+                group = (loops[k][1], loops[:k], s, nodes)
+        top = next((x for x in self._running if x.turns > shown and x.span.key in self._long), None)
+        if group and top is not None and top.number == group[0]:
+            self._lost_nodes.update(group[3])
+        else:
+            shut()
+        if len(kept_snaps) >= len(snaps):
+            return False
+        now = lambda i: where[i] if i < len(where) else len(kept_snaps)      # noqa: E731
+        snaps[:] = kept_snaps
+        self.renames = [(now(a), was, name, now(b), now(c)) for a, was, name, b, c in self.renames]
+        for q in self._selfs.values():
+            q[1], q[2] = now(q[1]), now(q[2])
+        self._prev = snaps[-1].variables if snaps else {}
+        self._snap_out_len = snaps[-1].metadata['out_len'] if snaps else 0
+        if top is not None:
+            self._skip(top)
+        return True
+
+    def _skip(self, loop: _Loop) -> None:
+        """From here to its end, the turns of this loop run without being looked at: at full speed, nearly."""
+        del self._running[self._running.index(loop) + 1:]
+        span, deadline, clock = loop.span, self._deadline, time.perf_counter
+        first, last, turn = span.first, span.last, span.turn
+        turns, events, at, failed, trouble = loop.turns, 0, 0, -1, None
+
+        def fast(frame, event, arg):
+            nonlocal turns, events, at, failed, trouble
+            events += 1
+            late = not events & 511 and clock() > deadline
+            if event == 'line' and not late:
+                line = frame.f_lineno
+                if line == turn:
+                    turns += 1
+                    at = events
+                    return fast
+                if first <= line <= last:
+                    return fast
+            elif event == 'exception' and not late:
+                failed, trouble = events, arg      # perhaps the loop itself catches it
+                return fast
+            loop.turns = turns
+            self._skipping = self._fast = None
+            self._close(turn if at == events - 1 else 0)
+            seen = any(n == loop.number for s in self.tracker.snapshots[-1:] for _, n, _ in s.metadata['__loops__'])
+            self._record(frame, frame.f_lineno, self._out_len(), force=seen, skipped=(first or frame.f_code.co_firstlineno, loop.number) if seen else None)
+            self._ran[id(frame)] = self._last_line = first
+            if late:
+                raise _Timeout()
+            if event == 'return' and failed == events - 1:       # nobody has caught it: how things were where it was raised
+                self._record_failure(trouble[2])
+            return self._line_hook(frame, event, arg)
+        self._skipping, self._fast = loop, fast
+
+    def _record_failure(self, tb) -> None:
+        depth = 0
+        inner = None
+        while tb is not None:
+            if tb.tb_frame.f_code.co_filename == self._FILENAME:
+                inner, depth = tb, depth + 1
+            tb = tb.tb_next
+        if inner is not None and depth > 1 and _is_call(inner.tb_frame):
+            self._record(inner.tb_frame, inner.tb_lineno, self._out_len(), force=True, depth=self._depth() + depth - 1)
+        self._raised = len(self.tracker)
 
     def _count_turns(self, fid: int, ran: int, lineno: int, event: str) -> bool:
         """Which element every `for x in xs` is on. True if a turn has just started and x is worth a step, even with the same value."""
@@ -785,6 +1045,23 @@ class CodeInstrumentor:
                 self.renames += [(now, k.rstrip(_MARK), name + k.rstrip(_MARK)[4:], was[1], was[2]) for k in was[3]]
                 first = was[1]
 
+    # ── Huge lists ────────────────────────────────────────────────────────────
+
+    def _look_far(self, names: Dict[str, Any], lineno: int) -> None:
+        """Will the line that is about to run go to a place of a list that the snapshots do not keep?"""
+        for where, text in self._subs.get(lineno, ()):
+            v = names.get(where.id) if isinstance(where, ast.Name) else getattr(names.get(where.value.id), where.attr, None) \
+                if isinstance(where.value, ast.Name) and _is_user_object(names.get(where.value.id)) else None
+            if not isinstance(v, list) or len(v) <= _SNAP_MAX_ITEMS:
+                continue
+            k = recorte.indice(text, names, True)
+            k = k + len(v) if k is not None and k < 0 else k
+            if k is None or not _SNAP_MAX_ITEMS <= k < len(v) or isinstance(v[k], (list, dict, set)):
+                continue
+            name = next((n for n, x in self.tracker.watched.items() if x is v), None)
+            if name is not None and k not in self._far.setdefault(name, []) and len(self._far[name]) < 200:
+                self._far[name].append(k)
+
     # ── Copies for the snapshots ──────────────────────────────────────────────
 
     def _copy(self, v: Any, depth: int = 0) -> Any:
@@ -841,8 +1118,31 @@ class CodeInstrumentor:
             except TypeError:                       # a dict, or __slots__ without __weakref__
                 ref = lambda o=obj: o               # noqa: E731
             self._node_count += 1
-            n = self._nodes[id(obj)] = [self._node_count, ref, type(obj).__name__, None]
+            n = self._nodes[id(obj)] = [self._node_count, ref, type(obj).__name__, None, None]
         return {'@': n[0]}
+
+    def _glance(self, obj: Any) -> Optional[list]:
+        """The fields of a node to see at a glance whether they are still the same: numbers and texts, and what `_nodes` knows about the
+        nodes it links to (not the nodes themselves: they have to be able to die). None if there is something else, like a list."""
+        d = getattr(obj, '__dict__', None)
+        seen = []
+        for v in d.values() if d is not None and type(d) is dict else ():
+            if not isinstance(v, _ATOMIC):
+                v = self._nodes.get(id(v))
+                if v is None:
+                    return None
+            seen.append(v)
+        return seen if seen else None
+
+    @staticmethod
+    def _still(seen: list, obj: Any) -> bool:
+        now = obj.__dict__
+        if len(now) != len(seen):
+            return False
+        for a, b in zip(seen, now.values()):
+            if a is not b and (a[1]() is not b if type(a) is list else type(a) is not type(b) or a != b):
+                return False
+        return True
 
     def _node_fields(self, obj: Any) -> Dict[str, Any]:
         if isinstance(obj, dict):                   # every nested dict is a child, even when empty
@@ -859,18 +1159,22 @@ class CodeInstrumentor:
         done = 0
         while done < len(self._nodes):              # writing a node can discover more
             for key in list(self._nodes)[done:]:
-                num, ref, cls, last = self._nodes[key]
+                num, ref, cls, last, seen = self._nodes[key]
                 obj = ref()
+                done += 1
+                if seen is not None and obj is not None and self._still(seen, obj):
+                    continue
                 now = self._node_fields(obj) if obj is not None else {}
                 if now != last:
                     changes[str(num)] = {'t': cls, 'c': now}
                     self._nodes[key][3] = now
-                done += 1
+                self._nodes[key][4] = self._glance(obj)
         return changes
 
     def _record(self, frame, lineno: int, out_len: int, force: bool = False,
-                call: Optional[Dict[str, Any]] = None, depth: Optional[int] = None, ran: int = 0) -> None:
-        """`ran`: the line that made the changes; `lineno`, the one about to run."""
+                call: Optional[Dict[str, Any]] = None, depth: Optional[int] = None, ran: int = 0, skipped: Optional[Tuple[int, int]] = None) -> None:
+        """`ran`: the line that made the changes; `lineno`, the one about to run. `skipped`: line and number of the loop that made them, in
+        turns that are not shown."""
         fid, names = id(frame), frame.f_locals
         if fid == self._module and self._globals is not None:       # in Python 3.12+, inside a comprehension f_locals only has its variables
             names = {**self._globals, **names}
@@ -912,8 +1216,15 @@ class CodeInstrumentor:
             if isinstance(v, _Ref):
                 self._node_ref(v.obj)
         nodes = self._scan_nodes() if self._nodes else {}
-        if not force and not fresh and not nodes and (not watched or not self._changed(watched)):
+        if self._lost_nodes:
+            nodes, self._lost_nodes = {**self._lost_nodes, **nodes}, {}
+        if self._subs and call is None and skipped is None:
+            self._look_far(names, lineno)
+        far = {k: [v[i] if i < len(v) else None for i in ks] for k, ks in self._far.items() if isinstance(v := watched.get(k), list)} if self._far else {}
+        moved = any(x[:len(self._far_prev.get(k, ()))] != self._far_prev.get(k, x[:0]) for k, x in far.items())
+        if not force and not fresh and not nodes and not moved and (not watched or not self._changed(watched)):
             return
+        self._far_prev = far
         for k, v in watched.items():
             kind = tipo_de(v)
             if kind is not None:
@@ -927,7 +1238,7 @@ class CodeInstrumentor:
         src = self._src(lineno)
         self.tracker.set_meta(line=lineno, source=src, __kinds__=dict(self._kinds), __sizes__=dict(self._sizes),
                               __classes__=dict(self._classes), __nodes__=nodes, out_len=out_len, __ran__=ran, __tests__=self._tests, __turns__=self._turns, __back__=back, __fresh__=fresh, __same__=same,
-                              depth=self._depth() if depth is None else depth, call=call)
+                              __loops__=tuple((x.span.key, x.number, x.turns) for x in self._running), __skipped__=skipped, __far__=far, depth=self._depth() if depth is None else depth, call=call)
         self._tests = []
         self._turns = []
         snap = self.tracker.snapshot(f"L{lineno}: {src}")
@@ -976,7 +1287,7 @@ class CodeInstrumentor:
         meta: Dict[str, Any] = dict(line=line, source=self._src(line), __kinds__=kinds, __sizes__=sizes,
                                     __classes__=dict(self._classes), __nodes__=self._scan_nodes() if raw and self._nodes else {},
                                     out_len=len(output), final=True, error=bool(error), depth=0, call=None,
-                                    __ran__=0, __tests__=self._tests, __turns__=[], __back__=[], __fresh__=[])
+                                    __ran__=0, __tests__=self._tests, __turns__=[], __back__=[], __fresh__=[], __skipped__=None, __far__=self._far_prev)
         if error:
             meta['error_msg'] = f"{error['type']}: {error['msg']}"
         self.tracker.set_meta(**meta)
@@ -1057,12 +1368,12 @@ class CodeInstrumentor:
                     fake_sys.stdout.write(self._judge(sandbox_globals) + '\n')
             except SystemExit:
                 pass  # sys.exit() / exit() → normal termination
-            except _Timeout:
+            except _Timeout as exc:
                 result['error'] = {
                     'type': 'TimeoutError',
                     'msg': f"Tiempo límite de {self.timeout}s superado "
                            "(¿bucle infinito o input muy grande?)",
-                    'line': self._last_line or None,
+                    'line': self._user_line(exc) or self._last_line or None,
                 }
             except RecursionError as exc:
                 limit = sys.getrecursionlimit()
@@ -1086,7 +1397,12 @@ class CodeInstrumentor:
                 result['done'] = True
 
         thread, self.stack_size_used = self._start_big_stack_thread(_execute)
-        thread.join(timeout=self.timeout + 1)
+        thread.join(timeout=self.timeout + .3)
+        for _ in range(5):                  # where the hooks do not reach it, or in a program that catches everything
+            if not thread.is_alive():
+                break
+            ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_ulong(thread.ident), ctypes.py_object(_Timeout))
+            thread.join(timeout=.2)
         sys.setrecursionlimit(orig_limit)   # also if the thread is still stuck
 
         if not result['done']:
@@ -1141,6 +1457,9 @@ class CodeInstrumentor:
         self._turns = []
         self._tests = []
         self._covered = {}
+        self._own_frame, self._begins, self._resumed, self._totals, self._lost_nodes = {}, {}, {}, {}, {}
+        self._far, self._far_prev = {}, {}
+        self._running, self._entered, self._long, self.turns_shown, self._skipping, self._fast = [], 0, set(), 0, None, None
         self.output = self.stderr_output = ""
         self.truncated = False
         self.error_info = None
@@ -1158,6 +1477,18 @@ class CodeInstrumentor:
         self._node_cls = _node_classes(tree) | ({'ListNode', 'TreeNode'} if judge else set())
         self._ifs = _tests_of(tree)
         self._loops = _loops_of(tree)
+        self._spans, self._forever, self._comps = _spans_of(tree)
+        self._subs = _subscripts_of(tree)
+        ticks = 0
+
+        def light(frame, event, arg):              # nothing else is going to be shown: only that it ends in time
+            nonlocal ticks
+            ticks += 1
+            if not ticks & 255 and time.perf_counter() > self._deadline:
+                self._last_line = frame.f_lineno
+                raise _Timeout()
+            return light
+        self._light = light
         self._global_names = {k for n in ast.walk(tree) if isinstance(n, ast.Global) for k in n.names}
         self._loop_names = {n.target.id for n in ast.walk(tree) if isinstance(n, ast.For) and isinstance(n.target, ast.Name)}
         self._with_result = {line for f in ast.walk(tree) if isinstance(f, ast.FunctionDef) and any(isinstance(n, ast.Return) and n.value is not None for n in ast.walk(f))
@@ -1172,6 +1503,10 @@ class CodeInstrumentor:
         self._nodes = {}
         self._objects = {}
         self._selfs = {}
+        for s in self.tracker.snapshots:           # [line of the loop, how many turns are not shown]
+            skipped = s.metadata.get('__skipped__')
+            if skipped:
+                s.metadata['__skipped__'] = [skipped[0], self._totals.get(skipped[1], 0) - self.turns_shown]
 
         if traced['error']:
             self.error_info = traced['error']

@@ -13,6 +13,8 @@ de Sevilla (CAUS).
 - **Te pregunta.** Con «Pregúntame», la animación se para antes de las líneas que importan y dices tú
   cuánto va a valer `dp[i][j]`, si se cumple un `if` o qué sale de la cola. También con tu código.
 - **Tu código, tal cual.** Con tu plantilla, tus macros y tus nombres. No hay que añadir nada.
+- **Aunque precalcules un millón.** De un bucle largo se ven las primeras vueltas, y luego «⋯ 999 980 vueltas más,
+  de golpe». De un `cnt[1000001]`, solo las casillas que tocas.
 - **Los errores, explicados.** «v[i+1]: i+1 vale 5, y v tiene 5». Índices, desbordamientos,
   punteros nulos o variables sin inicializar, en su línea y en castellano.
 - **Encuentra con qué falla.** «Buscar un fallo» prueba tu programa con mil entradas pequeñas al azar y
@@ -117,7 +119,7 @@ otras personas, y te lo recuerda al abrirlas.
 
 ## Lo que no hace
 
-- Dibuja los primeros 1500 pasos. Está pensado para el ejemplo del enunciado, no para el caso máximo.
+- Dibuja 1500 pasos como mucho. Está pensado para el ejemplo del enunciado, no para el caso máximo.
 - En Python solo se pueden importar los módulos habituales en un concurso (collections, heapq, math,
   itertools…). `os`, `threading`, `re` o `numpy`, de momento, no.
 - No entra en las lambdas sin nombre, como la que pasas a `sort`, ni en las macros que esconden

@@ -261,8 +261,6 @@ def completa(traza: Dict[str, Any], usos: Dict[str, Uso], consejero: Optional[Co
     for n in list(variables):
         if "junta" in variables[n]:
             sin_fallar(junta, traza, n, variables[n].pop("junta"))
-    for d in variables.values():
-        d.pop("cola", None)
 
 
 def informe(ejemplos: Sequence[Ejemplo]) -> str:
