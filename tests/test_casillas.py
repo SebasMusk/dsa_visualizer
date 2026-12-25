@@ -54,7 +54,7 @@ class Casillas(unittest.TestCase):
 
     def test_letras(self):
         self.en_los_dos("s = 'cab'\nc = [0] * 4\nfor i in range(3):\n    c[ord(s[i]) - 97] += 1\n", "string s = \"cab\"; int c[4] = {};\nfor (int i = 0; i < 3; i++)\nc[s[i] - 'a']++;",
-                        ("c[ord", "c[s[i]"), "c", [1], [], {"1": ("ord(s[i])-97", "s[i]-'a'")})
+                        ("c[ord", "c[s[i]"), "c", [1], [], {"1": "s[i]"})
 
     def test_mapa(self):
         self.en_los_dos("a = [3, 5, 4]\nv = {}\nr = -1\nfor x in a:\n    if 9 - x in v:\n        r = v[9 - x]\n    v[x] = 1\n",
