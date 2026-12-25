@@ -7,6 +7,7 @@ Visualizador de programas de C++ y Python para programación competitiva. Lee pr
 
 ```
 python3 app.py                               # el editor, en http://127.0.0.1:8765
+source .venv/bin/activate                    # para las pruebas; app.py, contribuir.py y galeria.py lo usan solos
 python3 -m unittest                          # todas las pruebas (~3 min)
 python3 -m unittest tests.test_cpp           # solo las de C++
 python3 contribuir.py                        # ejecuta y comprueba todo corpus/

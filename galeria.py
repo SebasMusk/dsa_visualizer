@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List
 
+import arranque
 import contribuir
 from js_renderer import WEB, archivos_js
 from traza import FaltaEntrada, NoCompila
@@ -72,4 +73,5 @@ def construye(destino: Path = SITIO, artefacto: bool = False) -> int:
 
 
 if __name__ == "__main__":
+    arranque.prepara()
     print(f"{construye(artefacto='--artefacto' in sys.argv)} soluciones en {SITIO}")

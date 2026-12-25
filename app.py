@@ -19,6 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, Optional, Sequence
 
+import arranque
 import contribuir
 import recibidor
 from js_renderer import WEB, archivos_js, html_de_traza
@@ -286,6 +287,7 @@ def main() -> None:
     a.add_argument("--puerto", type=int, default=8765)
     a.add_argument("--sin-navegador", action="store_true", help="no abre la página")
     o = a.parse_args()
+    arranque.prepara()
     s = servidor(o.puerto)
     url = f"http://127.0.0.1:{s.server_port}"
     recibidor.abre()

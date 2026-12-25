@@ -37,14 +37,11 @@ Hace falta Python 3.9 o posterior. Para C++, además, un compilador:
 ```
 git clone https://github.com/SebasMusk/dsa_visualizer
 cd dsa_visualizer
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
 python3 app.py
 ```
 
-Se abre en el navegador. Las siguientes veces basta con `source .venv/bin/activate` y
-`python3 app.py`; con `git pull` te llegan las soluciones nuevas del club.
+Se abre en el navegador. La primera vez pregunta si puede instalar lo único que necesita, libclang,
+en una carpeta `.venv` dentro del proyecto. Con `git pull` te llegan las soluciones nuevas del club.
 
 Si en un Mac cada cambio tarda más de medio segundo, es que macOS examina cada programa recién
 compilado. Se le puede decir que confíe en lo que lanza tu terminal: Ajustes, Privacidad y
@@ -108,7 +105,7 @@ otras personas, y te lo recuerda al abrirlas.
 
 | | |
 |---|---|
-| `app.py`, `obrero.py` | el servidor local, y el proceso aparte que ejecuta los programas |
+| `app.py`, `obrero.py` | el servidor local, y el proceso aparte que ejecuta los programas. `arranque.py` instala lo que falta la primera vez |
 | `recibidor.py` | recibe los problemas de Competitive Companion |
 | `traza.py` | ejecuta un programa y devuelve su traza |
 | `cpp/` | el trazador de C++: mete sondas en el código con libclang y lo compila |
@@ -125,6 +122,7 @@ Lo que une las piezas es [el formato de la traza](docs/formato_traza.md): con é
 otro lenguaje o hacer otro visor.
 
 ```
+source .venv/bin/activate  # una vez en cada terminal
 python3 -m unittest        # las pruebas (unos tres minutos)
 python3 contribuir.py      # comprueba todas las soluciones del corpus
 python3 galeria.py         # crea la galería en _sitio/

@@ -37,6 +37,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 from urllib.parse import quote
 
+import arranque
 from traza import LENGUAJES, FaltaEntrada, NoCompila, primer_fallo, trazar
 from vistas.aprender import Consejero, Ejemplo
 from vistas.reglas import DIBUJOS
@@ -335,4 +336,5 @@ def main(args: List[str]) -> int:
 
 
 if __name__ == "__main__":
+    arranque.prepara()
     raise SystemExit(main(sys.argv[1:]))
