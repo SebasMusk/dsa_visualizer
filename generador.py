@@ -56,7 +56,7 @@ def deduce(entrada: str, codigo: str = "") -> str:
     if len(filas[0]) == 1 and filas[0][0].isdigit() and nombres and re.search(rf"\bstring\s[^;(]*\b{nombres[0]}\b|^\s*{nombres[0]}\s*=\s*input\(\)", codigo, re.M):
         filas[0] = [Texto(filas[0][0])]                                              # lo lee como texto
     try:
-        return _une(_con_casos(filas, nombres, codigo) or _Caso(nombres, codigo).lee(filas).escribe())
+        return _une(_con_casos(filas, nombres, codigo) or _hasta_el_final(filas, nombres, codigo) or _Caso(nombres, codigo).lee(filas).escribe())
     except NoSeEntiende:
         return NO_SE
 
@@ -67,7 +67,7 @@ def _une(lineas: Sequence[str]) -> str:
 
 def _leidos(codigo: str, k: int) -> List[str]:
     """Cómo llama el programa a los `k` primeros datos que lee, si son variables sueltas."""
-    m = re.search(r"\bcin\s*((?:>>\s*\w+\s*)+)(?=;)", codigo) or re.search(r"^\s*(\w+(?:\s*,\s*\w+)*)\s*=\s*(?:map\(|int\(|input\(|\[?int)", codigo, re.M)
+    m = re.search(r"\bcin\s*((?:>>\s*\w+\s*)+)(?=[;)&,|])", codigo) or re.search(r"^\s*(\w+(?:\s*,\s*\w+)*)\s*=\s*(?:map\(|int\(|input\(|\[?int)", codigo, re.M)
     van = re.findall(r"\w+", m.group(1)) if m else []
     return van if len(van) == k == len(set(van)) and all(len(x) < 9 for x in van) and not OCUPADOS & set(van) else []
 
@@ -370,6 +370,8 @@ class _Caso:
                     van = [x + y for x, y in zip(van[::2], van[1::2])]
                 if not all(_enteros(f) and int(f[0]) == len(f) - 1 for f in van):
                     return None
+            elif t.clase == "árbol" and not _es_arbol(_pares(van), k + 1):
+                return None
             elif t.clase != "órdenes" and k:
                 ancho = _mide(t.largo, vale) if t.largo else 0
                 if not _iguales(van) or (any(len(f[0]) != ancho for f in van) if t.largo and len(t.muestra) == 1 else len(van[0]) != (ancho or len(t.muestra))):
@@ -740,6 +742,142 @@ def _con_casos(filas: List[Fila], nombres: List[str], codigo: str) -> Optional[L
     return None
 
 
+# ── Casos hasta que se acaben ────────────────────────────────────────────────
+_LEE = r"\bcin\s*>>|\bscanf\s*\(|\bgetline\s*\(|\binput\s*\(|\bstdin\b|\bcin\.(?:get|read)\w*\("
+_SIN_FIN = re.compile(r"\bEOFError\b|!\s*(?:std::)?cin\b|\bcin\.(?:eof|fail|good)\(|\bEOF\b|\bnot linea\b")
+
+
+def _lee_casos(codigo: str) -> str:
+    """Si el programa lee casos mientras haya, cómo: «cabeza» si el bucle mismo lee (while (cin >> n)), «dentro» si lo primero que lee está dentro
+    de un bucle sin cuenta, «repite» si lee lo mismo antes del bucle y al final de cada vuelta. Vacío si no: lee una vez, o le dicen cuántos."""
+    es_cpp = re.search(r"#\s*include|\bmain\s*\(\s*(?:void|int\b[^)]*)?\)\s*\{", codigo)
+    codigo = re.sub(r"//.*|/\*[\s\S]*?\*/", "", codigo) if es_cpp else re.sub(r"(?m)^\s*#.*$", "", codigo)
+    funciones = _funciones_cpp(codigo) if es_cpp else _funciones_python(codigo)
+    alias = [] if es_cpp else re.findall(r"^\s*(\w+)\s*=\s*(?:sys\.)?stdin\.readline\s*$", codigo, re.M)
+    lee = "|".join([_LEE, *(rf"\b{x}\s*\(" for x in alias)])
+    leen = {f for f, c in funciones.items() if re.search(lee, c)}
+    leen |= {f for f, c in funciones.items() if any(re.search(rf"\b{x}\s*\(", c) for x in leen if x != f)}
+    cuerpo = funciones.get("main", "") if es_cpp else funciones.get("", "")
+    for _ in range(4):
+        m = re.search("|".join([lee, *(rf"\b({x})\s*\(" for x in sorted(leen))]), cuerpo)
+        if not m:
+            return ""
+        como = (_en_bucle_cpp if es_cpp else _en_bucle_python)(cuerpo, m.start())
+        if como:
+            return como
+        linea = re.split(r"[;{}\n]", cuerpo[:m.start()])[-1] + re.split(r"[;\n]", cuerpo[m.start():])[0]
+        if len(linea.strip()) > 3 and re.search(rf"\bwhile\b[\s\S]*{re.escape(linea.strip())}", cuerpo[m.end():]):
+            return "repite"
+        f = next((g for g in m.groups() if g), None)
+        if not f or funciones[f] == cuerpo:
+            return ""
+        cuerpo = funciones[f]
+    return ""
+
+
+def _funciones_cpp(codigo: str) -> Dict[str, str]:
+    """El cuerpo de cada función."""
+    res = {}
+    for m in re.finditer(r"\b(\w+)\s*\([^;{}()]*(?:\([^()]*\)[^;{}()]*)*\)\s*(?:const\s*)?\{", codigo):
+        if m[1] not in ("if", "while", "for", "switch", "catch"):
+            hondo, k = 1, m.end()
+            while hondo and k < len(codigo):
+                hondo += {"{": 1, "}": -1}.get(codigo[k], 0)
+                k += 1
+            res[m[1]] = codigo[m.end():k - 1]
+    return res
+
+
+def _en_bucle_cpp(cuerpo: str, i: int) -> str:
+    """¿Está lo que hay en `i` en un bucle que no lleva la cuenta: while (…), for (;;), do?"""
+    antes = cuerpo[:i]
+    if re.search(r"\bwhile\s*\([^;{}]*$|\bfor\s*\([^(){};]*;[^{};]*$", antes):
+        return "cabeza"
+    hondo = 0
+    for k in range(i - 1, -1, -1):
+        hondo += {"}": 1, "{": -1}.get(antes[k], 0)
+        if hondo < 0:                                          # la llave de un bloque que lo contiene
+            hondo, cabeza = 0, antes[:k].rstrip()
+            if re.search(r"\bdo$|\bfor\s*\(\s*;\s*;\s*\)$|\bwhile\s*\((?!\s*\w+\s*--|\s*--)[^;{}]*\)$", cabeza):
+                return "dentro"
+    return ""
+
+
+def _funciones_python(codigo: str) -> Dict[str, str]:
+    """El cuerpo de cada función, y en "" lo que está fuera de todas."""
+    res: Dict[str, str] = {"": ""}
+    dentro: List[Tuple[int, str]] = []
+    for x in codigo.split("\n"):
+        if not x.strip():
+            continue
+        sangria = len(x) - len(x.lstrip())
+        while dentro and sangria <= dentro[-1][0]:
+            dentro.pop()
+        m = re.match(r"\s*def\s+(\w+)", x)
+        if m:
+            dentro.append((sangria, m[1]))
+            res[m[1]] = ""
+        elif not re.match(r"\s*(?:import|from)\b|\s*\w+\s*=\s*(?:sys\.)?stdin\.read(?:line)?\s*$", x):
+            res[dentro[-1][1] if dentro else ""] += x + "\n"
+    return res
+
+
+def _en_bucle_python(cuerpo: str, i: int) -> str:
+    lineas = cuerpo[:cuerpo.find("\n", i)].split("\n")
+    if re.match(r"\s*for\b.*\bin\s+(?:sys\.)?stdin\b(?!\.read\()|\s*while\b", lineas[-1]):
+        return "cabeza"
+    sangria = len(lineas[-1]) - len(lineas[-1].lstrip())
+    for x in reversed(lineas[:-1]):
+        suya = len(x) - len(x.lstrip())
+        if suya < sangria:
+            sangria = suya
+            if re.match(r"\s*while\b", x):
+                return "dentro"
+    return ""
+
+
+def _hasta_el_final(filas: List[Fila], nombres: List[str], codigo: str) -> Optional[List[str]]:
+    """Casos y más casos, sin decir cuántos: hasta que se acaba la entrada, o hasta un «0», un «0 0», un «FIN»…"""
+    como = _lee_casos(codigo) if len(filas) > 1 else ""
+    if not como:
+        return None
+    ultima, lecturas = filas[-1], {x.strip() for x in re.findall(rf"^.*(?:{_LEE}).*$", codigo, re.M)}
+    acaba = ultima not in filas[:-1] and (set(ultima) <= {"0"} or set(ultima) <= {"-1"} or len(ultima) == 1 and _es(ultima[0]) == "s" and bool(re.search(rf"""["']{re.escape(ultima[0])}["']""", codigo)))
+    for casos, fin in [(filas[:-1], [f"print({', '.join(map(_entre_comillas, ultima))})"])] * acaba + [(filas, [])]:
+        if fin and len(ultima) == 1 and all(len(f) > 1 and f[-1] == ultima[0] and ultima[0] not in f[:-1] and _iguales([[x] for x in f]) for f in casos):      # cada lista acaba igual: «3 5 1 0»
+            return ["for _ in range(randint(1, 3)):", *_linea_libre([f[:-1] for f in casos], codigo, f", {ultima[0]}"), *fin]
+        for k in [*range(2, min(LINEAS, len(casos)) + 1), 1]:
+            if k > len(casos) or k == 1 and not (fin or como == "cabeza" or _SIN_FIN.search(codigo)):
+                continue
+            c = _Caso(nombres, codigo)
+            try:
+                c.lee(casos[:k])
+            except NoSeEntiende:
+                continue
+            if k > 1 and not c.se_explica or k == 1 < len(casos) and not fin and c.trozos[0].clase == "texto" and len({len(f[0]) for f in casos}) == 1:      # más bien es un mapa
+                continue
+            for x in c.trozos:
+                x.vistas = []
+            i: Optional[int] = 0
+            van = 0
+            while i is not None and i < len(casos):
+                i, van = c.sigue(casos, i), van + 1
+            if i is not None and (van > 1 or fin and k > 1 and len(ultima) == len(filas[0]) and len(lecturas) > 1):
+                c.vale = {n: max(v.vale.get(n, 0) for x in c.trozos for v in x.vistas) for n in c.vale}
+                return [f"for _ in range(randint(1, {5 if k == 1 else 3})):", *("    " + x for x in c.escribe()), *fin]
+        if como == "cabeza" and len({len(f) for f in casos}) > 1 and all(_iguales([[x] for x in f + casos[0]]) for f in casos) and re.search(r"\bgetline\b|\bin\s+(?:sys\.)?stdin\b", codigo):
+            return ["for _ in range(randint(1, 5)):", *_linea_libre(casos, codigo), *fin]
+    return None
+
+
+def _linea_libre(filas: List[Fila], codigo: str, cola: str = "") -> List[str]:
+    """Una línea con tantos datos como quiera."""
+    c = _Caso([], codigo)
+    t = c.trozo("lista", [filas[0]], largo="n")
+    t.vistas = [Vista([f], {"n": len(f)}) for f in filas]
+    return [f"    n = randint(1, {GRANDE})", f"    print(*{c.lista(t, 'n', filas)}{cola})"]
+
+
 # ── Con entradas grandes ─────────────────────────────────────────────────────
 _ARISTAS = re.compile(r"^( *)aristas = \[\(u, v\) for .*\]\n\1for u, v in sample\(aristas, (\w+)\):\n", re.M)
 _ANTERIOR = re.compile(r"\bchoice\(\[(-?\d+), \*range\(1, i\)\]\)")
@@ -752,25 +890,26 @@ def agranda(genera: str, n: int) -> str:
     g = _ARISTAS.sub(lambda m: f"{m[1]}for _ in range({m[2]}):\n{m[1]}    u, v = sorted(sample(range(1, n + 1), 2))\n", genera)      # todas las parejas no caben
     g = _ANTERIOR.sub(r"(randint(1, i - 1) if i > 1 else \1)", g)
     g = re.sub(r"^(\w+) = randint\(1, 3\)$(?=\nprint\(\1\)\nfor _ in range\(\1\):)", r"\1 = 1", g, flags=re.M)              # un solo caso, y grande
-    pocas = {x for x, k in re.findall(r"^(\w+) = (\d+)$", g, re.M) if int(k) < 6}
+    g = re.sub(r"^for _ in range\(randint\(1, 3\)\):", "for _ in range(1):", g, flags=re.M)
+    pocas, miden = {x for x, k in re.findall(r"^(\w+) = (\d+)$", g, re.M) if int(k) < 6}, {*re.findall(r"range\((?:1, )?(\w+)", g), *re.findall(r"sample\(.*, (\w+)\)", g)}
     filas: List[str] = []
     dentro: List[int] = []                                   # lo que está dentro de un bucle de n vueltas se queda pequeño: entre todas ya son muchas
     for x in g.split("\n"):
         while x.strip() and dentro and len(x) - len(x.lstrip()) <= dentro[-1]:
             dentro.pop()
-        filas.append(_agranda(x, n, bool(dentro)))
-        m = _BUCLE.match(x)
+        filas.append(_agranda(x, n, miden if dentro else None))
+        m = _BUCLE.match(filas[-1])
         if m and m[2] not in pocas and not (m[2].isdigit() and int(m[2]) < 6):
             dentro.append(len(m[1]))
     return "\n".join(filas)
 
 
-def _agranda(x: str, n: int, dentro: bool) -> str:
-    """Una línea. `dentro`: de un bucle que ya da muchas vueltas."""
-    if dentro:
-        x = re.sub(r"^( *\w+ = randint\(\d+, )([a-z]\w*)\)$", r"\1min(\2, 5))", x)
-        if re.match(r" *\w+ = randint\(", x):
-            return x
+def _agranda(x: str, n: int, dentro: Optional[set]) -> str:
+    """Una línea. `dentro`: si está en un bucle que ya da muchas vueltas, los números que miden algo."""
+    if dentro is not None:
+        m = re.match(r" *(\w+) = randint\(", x)
+        if m and m[1] in dentro:
+            return re.sub(r"^( *\w+ = randint\(\d+, )([a-z]\w*)\)$", r"\1min(\2, 5))", x)
     else:
         x = re.sub(r"= randint\(\d+, min\(\d+, ", f"= min({n}, ", x)
         x = re.sub(rf"(= min\({n}, .*\))\)$", r"\1", x)

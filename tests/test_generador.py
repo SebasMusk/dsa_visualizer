@@ -113,6 +113,34 @@ class Generador(unittest.TestCase):
                     self.assertIn(t, g)
                 self.assertEqual([re.findall(r"(\w+) = ", s) for s in salen], [re.findall(r"(\w+) = ", entrada)] * VECES)
 
+    def test_hasta_que_se_acaba(self):
+        """Casos sin decir cuántos: hasta el final, un 0, un 0 0, un FIN… Lo dice el código: lo primero que lee, lo lee en un bucle."""
+        C = "#include <bits/stdc++.h>\nusing namespace std;\n"
+        for entrada, codigo, *trozos in (
+            ("3\n1 7 3\n2\n5 6\n0\n", C + "int main() { int n; while (cin >> n && n) { vector<int> a(n); for (int& x : a) cin >> x; } }", "range(randint(1, 3)):\n    n = randint(1, 8)\n    print(n)\n    print(*[", "\nprint(0)\n"),
+            ("3 4\n5 6\n1 1\n0 0\n", C + "int main() { int a, b; while (cin >> a >> b && (a || b)) cout << a + b; }", "range(randint(1, 5)):\n    a = ", "    print(a, b)\nprint(0, 0)\n"),
+            ("3 4\n5 6\n1 1\n", C + "int main() { int a, b; while (scanf(\"%d %d\", &a, &b) == 2) printf(\"%d\", a + b); }", "range(randint(1, 5)):", "    print(n, m)\n"),
+            ("3 5 1 7 0\n2 2 0\n0\n", C + "int main() { int x; while (cin >> x && x) { int s = x; while (cin >> x && x) s += x; cout << s; } }", "for _ in range(n)], 0)\nprint(0)\n"),
+            ("3 2\n1 2\n2 3\n4 3\n1 2\n1 3\n3 4\n", C + "bool caso() {\n  int n, m;\n  cin >> n >> m;\n  if (!cin) return false;\n  for (int a, b; m--;) cin >> a >> b;\n  return true;\n}\nint main() { while (caso()); }", "range(randint(1, 3)):\n    n = randint(2, 8)", "    for u, v in sample(aristas, m):"),
+            ("2 3\n1 2 3\n4 5 6\n1 2\n7 8\n0 0\n", C + "int main() { int n, m; cin >> n >> m;\n while (n != 0 || m != 0) { for (int i = 0, x; i < n * m; i++) cin >> x;\n cin >> n >> m;\n } }", "    for _ in range(n):\n        print(*[randint(1, 10) for _ in range(m)])\nprint(0, 0)\n"),
+            ("4\n1 9 2 7\n0\n", C + "int main() { int n; while (cin >> n, n)\n for (int i = 0, x; i < n; i++)\n cin >> x; }", "range(randint(1, 3)):\n    n = ", "\nprint(0)\n"),
+            ("5\n1 9 3 4 5\n2\n4 4\n0\n", "while True:\n    n = int(input())\n    if n == 0:\n        break\n    print(sum(map(int, input().split())) + n)\n", "range(randint(1, 3)):", "\nprint(0)\n"),
+            ("5 3\n1 2\n7 7\n", "import sys\nfor linea in sys.stdin:\n    a, b = map(int, linea.split())\n    print(a + b)\n", "range(randint(1, 5)):"),
+            ("5 3\n1 2 9\n7\n", "import sys\nfor linea in sys.stdin:\n    print(sum(map(int, linea.split())))\n", "    n = randint(1, 8)\n    print(*[randint(1, 10) for _ in range(n)])\n"),
+            ("hola\nadios\nFIN\n", "s = input()\nwhile s != 'FIN':\n    print(s[::-1])\n    s = input()\n", '\nprint("FIN")\n'),
+            # Y estos no: los bucles son de otra cosa.
+            ("3\n10\n20\n30\n", C + "int main() { int n; cin >> n; vector<int> a(n); for (int& x : a) cin >> x; while (true) { if (n < 2) break; n--; } }", "n = randint(1, 8)\nprint(n)\nfor _ in range(n):\n    print("),
+            ("5\n3 1 4 1 5\n", C + "int main() { int n, x; cin >> n; while (cin >> x) cout << x; }", "print(n)\nprint(*[randint(1, n) for _ in range(n)])"),
+            ("...\n.#.\n#..\n", C + "int main() { string f; vector<string> g; while (cin >> f) g.push_back(f); }", 'for _ in range(n):\n    print("".join(choice("#.") for _ in range(n)))'),
+            ("5\n2 4 0 1 0\n", "n = int(input())\na = list(map(int, input().split()))\ni = 0\nwhile i < n:\n    i += 1\n", "n = randint(1, 8)\nprint(n)\nprint(*["),
+        ):
+            with self.subTest(entrada=entrada, codigo=codigo[-60:]):
+                g, salen = hace(entrada, codigo)
+                for t in trozos:
+                    self.assertIn(t, "\n" + g)
+                if "include" not in codigo:
+                    self.assertEqual([x["error"] for x in prueba("python", codigo, salen, 1.0) if x["error"]], [])
+
     def test_agranda(self):
         """Para ver cuánto tarda: todos los tamaños valen n y los números llegan hasta n; lo que es pequeño por algo se queda."""
         def grande(entrada, codigo="", n=3000):
@@ -138,6 +166,10 @@ class Generador(unittest.TestCase):
         self.assertEqual((len(palabras), max(len(x) for (x,) in palabras[1:])), (3001, 5))
         jefes = grande("5\n-1\n1\n2\n1\n-1\n", "n = int(input())\np = [int(input()) for _ in range(n)]", 100000)                                      # el de cada uno, sin mirar todos los anteriores
         self.assertEqual((len(jefes), jefes[1]), (100001, ["-1"]))
+        casos = grande("3\n1 7 3\n2\n5 6\n0\n", "while True:\n    n = int(input())\n    if n == 0: break\n    a = input()")                               # hasta un 0: uno, y grande
+        self.assertEqual((casos[0], len(casos[1]), casos[2]), (["3000"], 3000, ["0"]))
+        sumas = grande("3 4\n5 6\n1 1\n", "import sys\nfor x in sys.stdin: a, b = map(int, x.split())")
+        self.assertEqual((len(sumas), {len(x) for x in sumas}), (3000, {2}))
         self.assertEqual(agranda("print(7)\n", 3000), "print(7)\n")
 
     def test_si_no_se_sabe(self):
