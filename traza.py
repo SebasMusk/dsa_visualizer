@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Optional, Sequence
 
 from errores_python import explica
 from instrumentor import CodeInstrumentor, tipo_de
+from jueces import pega
 from leetcode import FaltaEntrada, de_cpp, de_python, juez_python, sin_clase
 from tracker import Snapshot, StateTracker
 from vistas import usos_python
@@ -308,3 +309,28 @@ def prueba(lenguaje: str, codigo: str, entradas: Sequence[str], limite: float = 
             err = ins.error_info
             res.append({"salida": ins.output, "error": {"tipo": err["type"], "mensaje": err["msg"], "linea": err["line"] or 0} if err else None})
     return res
+
+
+def coincide(da: str, espera: str) -> bool:
+    """Como la mayoría de los jueces: dato a dato, y con los decimales un margen de una millonésima. Lo mismo que hace web/casos.js."""
+    a, b = da.split(), espera.split()
+    numero = lambda x: re.fullmatch(r"-?\d*\.?\d+(?:e-?\d+)?", x, re.I)      # noqa: E731
+    return len(a) == len(b) and all(x == y or "." in y and numero(x) and numero(y) and abs(float(x) - float(y)) <= 1e-6 * max(1, abs(float(y))) for x, y in zip(a, b))
+
+
+def primer_fallo(lenguaje: str, codigo: str, casos: Sequence[Sequence[str]], limite: float = 1.0, problema: str = "") -> Optional[Dict[str, Any]]:
+    """El primero de los casos (entrada, salida que se espera) con el que el programa falla o da otra cosa. None si van bien todos.
+    Si el `problema` admite varias respuestas, decide su juez (ver jueces.py), y en `pega` va qué tiene de malo la que ha dado."""
+    codigo = codigo.replace("\r\n", "\n")
+    if lenguaje == "cpp" and casos:
+        from cpp import motor
+        if motor().de != codigo:
+            trazar_cpp(codigo, casos[0][0], 1, limite)    # lo deja compilado, o dice por qué no se puede
+    elif casos:
+        trazar_python(codigo, casos[0][0], 2, limite)
+    for entrada, espera in casos:
+        r = prueba(lenguaje, codigo, [entrada], limite)[0]
+        mal = None if r["error"] else pega(problema, entrada, r["salida"], espera)
+        if r["error"] or mal or mal is None and not coincide(r["salida"], espera):
+            return {"entrada": entrada, "esperada": espera, **r, **({"pega": mal} if mal else {})}
+    return None

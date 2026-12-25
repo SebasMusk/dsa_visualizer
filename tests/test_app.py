@@ -6,6 +6,7 @@ import unittest
 
 import app
 import recibidor
+from cpp import falta
 
 
 class Servidor(unittest.TestCase):
@@ -61,6 +62,26 @@ class Servidor(unittest.TestCase):
         self.assertEqual((r["traza"]["salida"], [c["salida"] for c in r["casos"]]), ("4\n", ["3\n", ""]))
         self.assertEqual((r["casos"][0]["error"], r["casos"][1]["error"]["linea"]), (None, 2))
 
+    def test_probar(self):
+        """«Comprobar»: la solución, con todos los casos de ese ejercicio. Si alguno va mal, dice el primero, que es de los más pequeños."""
+        def prueba(codigo, lenguaje="python", archivo="cses-1083-ejemplo.py"):
+            return json.loads(self.pide("POST", "/api/probar", {"lenguaje": lenguaje, "codigo": codigo, "archivo": archivo})[1])
+        bien = "n = int(input())\nprint(n * (n + 1) // 2 - sum(map(int, input().split())))\n"
+        r = prueba(bien)
+        self.assertEqual((r["falla"], r["probados"] >= 20), (None, True))
+        r = prueba(bien.replace("n * (n + 1) // 2", "n * n"))["falla"]
+        self.assertEqual((r["entrada"].split()[0], r["error"], r["salida"] != r["esperada"]), ("2", None, True))
+        self.assertEqual(prueba("n = int(input())\nprint([][n])\n")["falla"]["error"]["linea"], 2)
+        self.assertEqual(prueba("x = = 1")["no_compila"]["linea"], 1)
+        self.assertIn("fallo", prueba(bien, archivo="no-existe.py"))
+        self.assertEqual(prueba("while True:\n    pass\n")["falla"]["error"]["tipo"], "TimeoutError")
+        self.assertEqual(prueba(bien)["falla"], None)         # y sigue en marcha
+        if not falta():
+            c = "#include <iostream>\nint main() { long long n, x, s = 0; std::cin >> n; for (int i = 1; i < n; i++) std::cin >> x, s += x; std::cout << n * (n + 1) / 2 - s; }\n"
+            self.assertEqual(prueba(c, "cpp")["falla"], None)
+            self.assertEqual(prueba(c.replace("i < n", "i <= n"), "cpp")["falla"]["entrada"].split()[0], "2")
+            self.assertEqual(prueba(c.replace("x, s", "x s"), "cpp")["no_compila"]["linea"], 2)
+
     def test_pagina(self):
         """La animación, en un archivo que se abre solo: sin pedir nada a nadie, con los dibujos elegidos y aunque el título lleve cualquier cosa."""
         d = {"lenguaje": "python", "codigo": "a = [3, 1]\na.sort()\nprint(a)\n", "entrada": "", "titulo": "Ordenar </title><script>", "vistas": {"a": "barras"}}
@@ -89,8 +110,12 @@ class Servidor(unittest.TestCase):
         self.assertIn("a: barras", r["texto"])
         self.assertEqual(r["salida"], "[1, 3]\n")
         self.assertIn("tema: ordenar\nnivel: 1\n", r["texto"])
-        for falta in ("autor", "tema", "titulo"):
-            self.assertIn("mal", json.loads(self.pide("POST", "/api/ficha", {**d, falta: ""})[1]), falta)
+        for que in ("autor", "tema", "titulo"):
+            self.assertIn("mal", json.loads(self.pide("POST", "/api/ficha", {**d, que: ""})[1]), que)
+        # Si ya hay casos de ese problema, tienen que salir.
+        d = {**d, "problema": "https://cses.fi/problemset/task/1083", "codigo": "n = int(input())\na = input()\nprint(4)\n", "entrada": "5\n2 3 1 5\n", "vistas": {}}
+        r = json.loads(self.pide("POST", "/api/ficha", d)[1])
+        self.assertRegex(r["mal"][0], "^con la entrada «.*» da «4», y se espera «")
 
     def test_corpus(self):
         """Los ejercicios llegan en el orden del temario."""

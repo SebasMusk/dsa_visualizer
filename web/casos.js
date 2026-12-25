@@ -22,6 +22,7 @@ function veredicto(i) {
   if (r.error) return {bien: false, texto: r.error.linea ? 'Falla en la línea ' + r.error.linea : 'No se puede ejecutar'};
   if (!c.esperada.trim()) return {bien: null, texto: ''};
   if (!r.salida.trim()) return {bien: null, texto: 'Aún no escribe nada'};
+  if (typeof r.pega === 'string') return r.pega ? {bien: false, texto: r.pega[0].toUpperCase() + r.pega.slice(1)} : {bien: true, texto: compara(r.salida, c.esperada) ? 'Vale: hay más de una respuesta' : 'Coincide'};
   const d = compara(r.salida, c.esperada), dato = x => '«' + corta(x, 24) + '»';
   return !d ? {bien: true, texto: 'Coincide'} : {bien: false, texto: d.da === undefined ? 'Falta ' + dato(d.espera) : d.espera === undefined ? 'Sobra ' + dato(d.da) : 'Sale ' + dato(d.da) + ' y se espera ' + dato(d.espera)};
 }
@@ -40,7 +41,11 @@ function ve(i) { cual = i; $('entrada').value = lista[i].entrada; $('esperada').
 function montar(alCambiar) {
   avisa = alCambiar;
   $('entrada').oninput = () => { lista[cual].entrada = $('entrada').value; dio[cual] = null; pinta(); avisa(true); };
-  $('esperada').oninput = () => { lista[cual].esperada = $('esperada').value; pinta(); avisa(false); };      // no hace falta volver a ejecutar
+  $('esperada').oninput = () => {
+    const juez = dio[cual] && typeof dio[cual].pega === 'string';
+    if (juez) delete dio[cual].pega;
+    lista[cual].esperada = $('esperada').value; pinta(); avisa(juez);          // si solo hay que comparar, no hace falta volver a ejecutar
+  };
   $('pestanas').onclick = e => { const b = e.target.closest('button'); if (b && +b.dataset.i !== cual) { ve(+b.dataset.i); avisa(true); } };
   $('caso-mas').onclick = () => { lista.push({entrada: '', esperada: ''}); ve(lista.length - 1); $('entrada').focus(); avisa(true); };
   $('caso-menos').onclick = () => { lista.splice(cual, 1); dio.splice(cual, 1); ve(Math.min(cual, lista.length - 1)); avisa(true); };
@@ -52,14 +57,23 @@ function pon(casos) {
   if (!lista.length) lista = [{entrada: '', esperada: ''}];
   dio = []; ve(0);
 }
-/** Lo que ha escrito el programa: con el caso que se ve y con los demás, en orden. Devuelve cuántos bien y cuántos mal. */
-function recibe(suya, otras) {
+/** Lo que ha escrito el programa: con el caso que se ve y con los demás, en orden. Devuelve cuántos bien y cuántos mal.
+ * `pegas`: en el mismo orden, qué dice el juez de cada salida, si el problema admite varias respuestas. */
+function recibe(suya, otras, pegas) {
   let k = 0;
-  dio = lista.map((_, i) => i === cual ? suya : (otras || [])[k++] || null);
+  const con = (r, i) => r && pegas && typeof pegas[i] === 'string' ? {...r, pega: pegas[i]} : r || null;
+  dio = lista.map((_, i) => i === cual ? con(suya, 0) : con((otras || [])[k++], k));
   const vs = pinta();
   return {bien: vs.filter(v => v.bien === true).length, mal: vs.filter(v => v.bien === false).length};
 }
+/** Pone un caso más y se queda en él. Si ya estaba, va a ese; si no cabe, en lugar del último. */
+function mete(c) {
+  let i = lista.findIndex(x => x.entrada.trim() === c.entrada.trim());
+  if (i < 0) { if (lista.length >= MAXIMO) { lista.pop(); dio.length = lista.length; } i = lista.push({entrada: c.entrada, esperada: c.esperada}) - 1; }
+  ve(i);
+}
 /** Rellena la salida que se espera en el caso que se ve. */
 function espera(texto) { $('esperada').value = texto; $('esperada').oninput(); }
-return {montar, pon, recibe, compara, espera, actual: () => lista[cual], todos: () => lista, entrada: () => lista[cual].entrada, otras: () => lista.filter((_, i) => i !== cual).map(c => c.entrada)};
+return {montar, pon, recibe, compara, espera, mete, actual: () => lista[cual], todos: () => lista, entrada: () => lista[cual].entrada, otras: () => lista.filter((_, i) => i !== cual).map(c => c.entrada),
+        esperadas: () => [lista[cual], ...lista.filter((_, i) => i !== cual)].map(c => c.esperada)};
 })();

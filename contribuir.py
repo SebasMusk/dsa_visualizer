@@ -26,21 +26,23 @@ contribuye) y, detrás de la almohadilla, las señales que había en el código 
 """
 from __future__ import annotations
 
+import json
 import re
 import sys
 import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 from urllib.parse import quote
 
-from traza import LENGUAJES, FaltaEntrada, NoCompila, trazar
+from traza import LENGUAJES, FaltaEntrada, NoCompila, primer_fallo, trazar
 from vistas.aprender import Consejero, Ejemplo
 from vistas.reglas import DIBUJOS
 
 REPO = "SebasMusk/dsa_visualizer"
 CORPUS = Path(__file__).resolve().parent / "corpus"
 RUTA = Path(__file__).resolve().parent / "docs" / "ruta.md"
+CASOS = Path(__file__).resolve().parent / "casos"
 MARCAS = {"cpp": ("/* ---", "--- */"), "python": ('"""---', '---"""')}
 CLAVES = ("titulo", "problema", "tema", "nivel", "autor", "vistas", "entrada", "salida")
 # El temario, en el orden en que se suele aprender. Es el del libro de CSES, con algunos capítulos juntos.
@@ -50,7 +52,7 @@ TEMAS = {"pasos": "Primeros pasos", "ordenar": "Ordenar y buscar", "estructuras"
          "numeros": "Teoría de números", "combinatoria": "Combinatoria, probabilidad y juegos", "cadenas": "Cadenas", "geometria": "Geometría"}
 NIVELES = {1: "Para empezar", 2: "Intermedio", 3: "Avanzado"}
 MAX_CODIGO, MAX_ENTRADA, MAX_URL = 30_000, 5_000, 7_500
-JUECES = [(r"codeforces\.com/(?:problemset/problem|contest|gym)/(\d+)/(?:problem/)?(\w+)", "cf-{0}{1}"), (r"cses\.fi/problemset/\w+/(\d+)", "cses-{0}"),
+ENLACES = [(r"codeforces\.com/(?:problemset/problem|contest|gym)/(\d+)/(?:problem/)?(\w+)", "cf-{0}{1}"), (r"cses\.fi/problemset/\w+/(\d+)", "cses-{0}"),
           (r"atcoder\.jp/contests/\w+/tasks/(\w+)", "at-{0}"), (r"kattis\.com/(?:\w+/)*problems/(\w+)", "kattis-{0}"), (r"leetcode\.com/problems/([\w-]+)", "lc-{0}"),
           (r"aceptaelreto\.com/.*id=(\d+)", "aer-{0}"), (r"spoj\.com/problems/(\w+)", "spoj-{0}"), (r"usaco\.org/.*cpid=(\d+)", "usaco-{0}")]
 
@@ -86,10 +88,14 @@ class Ficha:
         return (list(TEMAS).index(self.tema) if self.tema in TEMAS else len(TEMAS), self.nivel, _llano(self.titulo))
 
     @property
+    def base(self) -> str:
+        """Cómo se llama el problema: juez y número si se reconoce el enlace, y si no, el título."""
+        return next((f.format(*(g.lower() for g in m.groups())) for p, f in ENLACES for m in [re.search(p, self.problema)] if m), "") or _llano(self.titulo) or "solucion"
+
+    @property
     def nombre(self) -> str:
-        """Nombre del archivo: juez y número si se reconoce el enlace, y si no, el título."""
-        base = next((f.format(*(g.lower() for g in m.groups())) for p, f in JUECES for m in [re.search(p, self.problema)] if m), "") or _llano(self.titulo) or "solucion"
-        return f"{base}-{_llano(self.autor) or 'anonimo'}{LENGUAJES[self.lenguaje]}"
+        """El del archivo."""
+        return f"{self.base}-{_llano(self.autor) or 'anonimo'}{LENGUAJES[self.lenguaje]}"
 
     @property
     def idea(self) -> str:
@@ -199,8 +205,8 @@ def ejecuta(f: Ficha, consejero: Optional[Consejero] = None) -> Dict[str, Any]:
     return trazar(f.lenguaje, f.codigo, f.entrada, consejero=consejero)
 
 
-def comprueba(f: Ficha, traza: Optional[Dict[str, Any]] = None) -> List[str]:
-    """Todo: la ficha está bien, el programa compila, acaba sin errores y da la salida que dice."""
+def comprueba(f: Ficha, traza: Optional[Dict[str, Any]] = None, casos: Sequence[Sequence[str]] = ()) -> List[str]:
+    """Todo: la ficha está bien, el programa compila, acaba sin errores, da la salida que dice y acierta los `casos` que haya de ese problema."""
     mal = repasa(f)
     if mal:
         return mal
@@ -227,7 +233,13 @@ def comprueba(f: Ficha, traza: Optional[Dict[str, Any]] = None) -> List[str]:
             mal.append(f"las señales de «{n}» no están al día")
     if any(x.startswith(("falta decir", "las señales")) for x in mal):
         mal.append(f"se arregla solo con: python3 contribuir.py --arregla {f.archivo or 'archivo'}")
-    return mal
+    falla = primer_fallo(f.lenguaje, f.codigo, casos, 3.0, f.base) if casos else None
+    return [*mal, *([cuenta_fallo(falla)] if falla else [])]
+
+
+def cuenta_fallo(r: Dict[str, Any]) -> str:
+    corto = lambda s: " ".join(s.split())[:80] or "nada"      # noqa: E731
+    return f"con la entrada «{corto(r['entrada'])}» " + (f"falla: {r['error']['mensaje']}" if r["error"] else f"da «{corto(r['salida'])}», " + (f"y no vale: {r['pega']}" if r.get("pega") else f"y se espera «{corto(r['esperada'])}»"))
 
 
 def _aparte(d: Dict[str, Any]) -> bool:
@@ -264,6 +276,18 @@ def todas() -> List[Ficha]:
     return res
 
 
+def casos(fichas: Optional[Iterable[Ficha]] = None) -> Dict[str, List[List[str]]]:
+    """Con qué se prueba una solución: [[entrada, salida que se espera], …], de la entrada más corta a la más larga. Se buscan por el archivo
+    del corpus o por el enlace del problema: los de un problema valen para todas las soluciones que haya de él."""
+    res: Dict[str, List[List[str]]] = {}
+    for p in sorted(CASOS.glob("*.json")):
+        res.update(json.loads(p.read_text(encoding="utf-8")))
+    fichas = list(todas() if fichas is None else fichas)
+    res.update({f.problema: res[f.archivo] for f in fichas if f.problema and f.archivo in res})
+    res.update({f.archivo: res[f.problema] for f in fichas if f.problema in res and f.archivo not in res})
+    return res
+
+
 def ejemplos(fichas: Optional[Iterable[Ficha]] = None) -> List[Ejemplo]:
     """De qué aprende el visualizador: una variable revisada por alguien, con sus señales."""
     return [Ejemplo(f.archivo, n, v.clase, v.senales, v.dibujo) for f in (todas() if fichas is None else fichas) for n, v in f.vistas.items() if v.senales]
@@ -284,7 +308,7 @@ def enlace(f: Ficha) -> Tuple[str, bool]:
 def main(args: List[str]) -> int:
     arregla = "--arregla" in args
     rutas = [Path(a) for a in args if not a.startswith("--")] or archivos()
-    c, fallos = consejero(), 0
+    c, banco, fallos = consejero(), casos(), 0
     for p in rutas:
         try:
             f = lee(p.read_text(encoding="utf-8"), p.name)
@@ -292,7 +316,7 @@ def main(args: List[str]) -> int:
             if arregla and t is not None:
                 rellena(f, t)
                 p.write_text(escribe(f), encoding="utf-8")
-            mal = comprueba(f, t)
+            mal = comprueba(f, t, banco.get(p.name) or banco.get(f.problema or "-", ()))
         except FichaMal as e:
             mal = [str(e)]
         except NoCompila as e:

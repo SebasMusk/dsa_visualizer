@@ -173,9 +173,20 @@ class Navegador(unittest.TestCase):
         self.assertGreater(len(p.text_content("#e-idea")), 20)
         self.escribe(p, "n = int(input())\nprint(0)\n")
         self.espera(p, "#veredicto", "Sale «0» y se espera")
+        ejemplo = p.input_value("#esperada").strip()
+        self.escribe(p, f"print({ejemplo})\n")               # el ejemplo sale por casualidad: «Comprobar» encuentra con qué no
+        self.espera(p, "#estado", "Pulsa «Comprobar»")
+        p.click("#e-prueba")
+        self.espera(p, "#estado", "Con este caso no sale")
+        self.assertEqual(p.text_content("#pestanas"), "1 ✓2 ✗")
+        self.assertIn(f"Sale «{ejemplo}» y se espera", p.text_content("#veredicto"))
+        self.assertNotEqual(p.input_value("#entrada"), "")
         mio = "n = int(input())\nprint(n * (n + 1) // 2 - sum(map(int, input().split())))\n"
         self.escribe(p, mio)
-        self.espera(p, "#estado", "Resuelto")
+        self.espera(p, "#estado", "Los 2 casos, bien")
+        p.click("#caso-menos")
+        p.click("#e-prueba")
+        self.espera(p, "#estado", "casos, todos bien")
 
         p.click("#caso-mas")                                 # qué debería salir con otra entrada lo dice la solución
         p.fill("#entrada", "3\n3 1\n")
@@ -183,7 +194,7 @@ class Navegador(unittest.TestCase):
         self.espera(p, "#veredicto", "Coincide")
         self.assertEqual(p.input_value("#esperada").strip(), "2")
 
-        p.click("#e-cambia")                                 # «Ver la solución», y volver a la suya
+        p.click("#e-cambia")                                 # «Solución», y volver a la suya
         self.codigo(p, hecho)
         self.assertEqual(p.text_content("#e-cambia"), "Seguir con la mía")
         p.click("#e-cambia")
@@ -202,6 +213,28 @@ class Navegador(unittest.TestCase):
         p.click("#lista .ido button")
         p.click("#lista .mio >> nth=0 >> [data-m]")
         self.codigo(p, "# Lo mío\nprint(1)\n")
+        self.assertEqual(self.errores, [])
+
+    def test_varias_respuestas(self):
+        """Si valen varias, no hace falta que salga la del ejemplo; y si la suya no vale, se dice por qué."""
+        self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])
+        p = self.pagina(self.sirve(app.servidor(18940)))
+        p.click("#l-python")
+        p.click("#b-ejemplos")
+        p.fill("#busca", "BFS con diccionarios")
+        p.click("#lista [data-a]")
+        self.espera(p, "#veredicto", "Coincide")
+        p.click("#e-cambia")
+        self.codigo(p, "")
+        self.escribe(p, "print(4)\nprint(1, 3, 5, 6)\n")
+        self.espera(p, "#veredicto", "Vale: hay más de una respuesta")
+        self.espera(p, "#pestanas", "1 ✓")
+        self.escribe(p, "print(4)\nprint(1, 2, 5, 6)\n")
+        self.espera(p, "#veredicto", "No se puede ir de 2 a 5")
+        p.fill("#esperada", "4\n1 3 4 6\n")                  # con otra de las buenas, lo mismo
+        self.espera(p, "#veredicto", "No se puede ir de 2 a 5")
+        p.click("#e-prueba")
+        self.espera(p, "#estado", "Con este caso no sale")
         self.assertEqual(self.errores, [])
 
     def test_ir_por_la_ruta(self):
@@ -223,7 +256,7 @@ class Navegador(unittest.TestCase):
         p.click("#e-cambia")                                 # si los va resolviendo, el siguiente también lo empieza en blanco y con la pista tapada
         p.click("#e-sigue")
         self.espera(p, "#e-titulo", titulos[2])
-        self.assertEqual((p.text_content("#e-cambia"), p.is_visible("#e-idea"), p.input_value("#esperada") != ""), ("Ver la solución", False, True))
+        self.assertEqual((p.text_content("#e-cambia"), p.is_visible("#e-idea"), p.input_value("#esperada") != ""), ("Solución", False, True))
         self.escribe(p, "int main() { int x = 3; x = x * 2; }")
         p.wait_for_selector("#scbadges .badge")
         with p.expect_download() as d:

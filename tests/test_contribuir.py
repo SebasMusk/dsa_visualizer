@@ -1,7 +1,9 @@
 """El formato de las contribuciones."""
+import json
 import unittest
 
-from contribuir import MARCAS, RUTA, TEMAS, Ficha, FichaMal, Vista, archivos, comprueba, ejecuta, enlace, escribe, lee, rellena, repasa, ruta
+from contribuir import CASOS, MARCAS, RUTA, TEMAS, Ficha, FichaMal, Vista, archivos, casos, comprueba, ejecuta, enlace, escribe, lee, rellena, repasa, ruta, todas
+from traza import coincide
 
 
 def una(**k):
@@ -71,6 +73,27 @@ class Formato(unittest.TestCase):
         for codigo, idea in (("// Se ordena\n//  y ya\n#include <map>\n// esto no\n", "Se ordena y ya"), ("/* Se ordena\n * y ya */\nint x;\n", "Se ordena y ya"), ("#pragma GCC optimize\n// no\n", ""), ("int x;\n", "")):
             self.assertEqual(Ficha("cpp", codigo).idea, idea)
         self.assertEqual(Ficha("python", "# Se ordena\n# y ya\n\n# esto no\nx = 1\n").idea, "Se ordena y ya")
+
+    def test_casos(self):
+        """casos/<tema>.json: cada ejercicio con los suyos, de menor a mayor. Valen para otra solución del mismo problema."""
+        tema = {f.archivo: f.tema for f in todas()}
+        for p in CASOS.glob("*.json"):
+            for archivo, cs in json.loads(p.read_text(encoding="utf-8")).items():
+                with self.subTest(archivo):
+                    self.assertEqual(tema.get(archivo), p.stem)
+                    self.assertTrue(len(cs) >= 3 and all(len(c) == 2 and all(isinstance(x, str) for x in c) for c in cs))
+                    self.assertEqual(cs, sorted(cs, key=lambda c: (len(c[0]), c[0])))
+        suyos = casos()["https://cses.fi/problemset/task/1083"]
+        self.assertEqual(suyos, casos()["cses-1083-ejemplo.py"])
+        f = una(codigo="n = int(input())\ns = sum(map(int, input().split()))\nprint(n * (n + 1) // 2 - s)\n", entrada="3\n1 3\n", salida="2\n")
+        self.assertEqual(comprueba(f, casos=suyos), [])
+        f.codigo = f.codigo.replace("(n + 1)", "4")
+        self.assertEqual(comprueba(f, casos=suyos), ["con la entrada «2 1» da «3», y se espera «2»"])
+
+    def test_coincide(self):
+        for a, b, si in (("1 2\n3", "1\n2 3\n", True), ("1 2", "1 2 3", False), ("0.3333333", "0.33333333333", True), ("0.333", "0.33333333333", False), ("1e9", "1000000000", False),
+                         ("2", "2.0000001", True), ("2.0", "2", False), ("", "", True), ("YES", "yes", False), ("1000000.5", "1000000.0", True)):
+            self.assertEqual(coincide(a, b), si, (a, b))
 
     def test_ruta(self):
         """docs/ruta.md se escribe a mano: todos los temas, con ejercicios que existen, de ese tema y con su título."""

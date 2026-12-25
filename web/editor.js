@@ -16,7 +16,7 @@ const recuerda = (k, d) => { try { return localStorage.getItem('viz.' + k) ?? d;
 
 let lenguaje = recuerda('lenguaje', 'cpp') === 'python' ? 'python' : 'cpp';
 let doc = {id: null, base: '', ejercicio: null};              // lo que hay abierto (ver abre)
-let elegidas = {}, enVuelo = false, pendiente = null, reloj = 0, ajeno = null, cargando = false, poniendo = false, lineaPaso = null, lineaSigue = null, lineaMal = null, lineaCursor = null;
+let elegidas = {}, avisa = '', enVuelo = false, pendiente = null, reloj = 0, ajeno = null, cargando = false, poniendo = false, lineaPaso = null, lineaSigue = null, lineaMal = null, lineaCursor = null;
 
 const cm = CodeMirror.fromTextArea($('codigo'), {
   lineNumbers: true, indentUnit: 4, tabSize: 4, matchBrackets: true, autoCloseBrackets: true, theme: 'caus', lineWrapping: false,
@@ -81,9 +81,9 @@ function ejecuta() { ajeno = null; lanza(false); }
 async function lanza(vivo) {
   if (enVuelo) { pendiente = vivo; return; }
   enVuelo = true;
-  const tarda = setTimeout(() => di('Calculando…'), 700), codigo = cm.getValue(), suyas = lineas();
+  const tarda = setTimeout(() => di('Calculando…'), 700), codigo = cm.getValue(), suyas = lineas(), e = doc.ejercicio;
   let r;
-  try { r = await pide('/api/trazar', {lenguaje, codigo, entrada: Casos.entrada(), casos: Casos.otras(), vivo}); }
+  try { r = await pide('/api/trazar', {lenguaje, codigo, entrada: Casos.entrada(), casos: Casos.otras(), vivo, ...(e ? {ejercicio: {titulo: e.titulo, problema: e.problema}, esperadas: Casos.esperadas()} : {})}); }
   catch (e) { r = {fallo: 'El visualizador no responde. ¿Sigue abierto en la terminal?'}; }
   clearTimeout(tarda);
   enVuelo = false;
@@ -104,20 +104,24 @@ function recibe(r, vivo, suyas) {            // `suyas`: las líneas del program
     $('estado').title = original;
     return;
   }
-  const t = r.traza;
+  const t = r.traza, dice = avisa;
+  avisa = '';
   viejo(false);
   corregidas(t); asas = suyas;
   cargando = true;
   Visor.cargar(t, vivo ? 'final' : 'inicio', elegidas);
   cargando = false;
-  const cuenta = Casos.recibe({salida: t.salida, error: t.error}, r.casos), van = cuenta.bien + cuenta.mal;
+  const cuenta = Casos.recibe({salida: t.salida, error: t.error}, r.casos, r.pegas), van = cuenta.bien + cuenta.mal;
   if (t.error) {
     lineaMal = marca(ahora(t.error.linea), 'linea-mal', lineaMal);
     di((t.error.linea ? 'Línea ' + t.error.linea + ': ' : '') + t.error.mensaje + (Visor.pista() ? '. ' + Visor.pista() : ''), ['timeout', 'TimeoutError', 'entrada'].includes(t.error.tipo) ? 'ojo' : 'mal');
     if (t.error.original) $('estado').title += '\n' + t.error.original;
   } else if (t.truncada) di('Se ven los ' + t.pasos.length + ' primeros pasos: prueba con una entrada más pequeña', 'ojo');
-  else if (cuenta.mal) di(van === 1 ? 'La salida no es la esperada' : cuenta.bien + ' de ' + van + ' casos bien', 'mal');
-  else if (doc.ejercicio && doc.ejercicio.intento && doc.ejercicio.archivo && van) { haSalido(doc.ejercicio); di(van > 1 ? 'Resuelto: los ' + van + ' casos, bien' : 'Resuelto: la salida coincide', 'bien'); }
+  else if (cuenta.mal) di(dice || (van === 1 ? 'La salida no es la esperada' : cuenta.bien + ' de ' + van + ' casos bien'), 'mal');
+  else if (doc.ejercicio && doc.ejercicio.intento && doc.ejercicio.archivo && van) {
+    if (!$('e-prueba').hidden) return di((van > 1 ? 'Los ' + van + ' casos, bien' : 'La salida coincide') + '. Pulsa «Comprobar» para probarla con más', 'bien');
+    haSalido(doc.ejercicio); di(van > 1 ? 'Resuelto: los ' + van + ' casos, bien' : 'Resuelto: la salida coincide', 'bien');
+  }
   else di('Listo en ' + t.ms + ' ms' + (van > 1 ? '. Los ' + van + ' casos, bien' : van ? '. La salida coincide' : ''));
 }
 // Un dibujo cambiado a mano se recuerda para la próxima vez que una variable se llame igual y se use de la misma manera.
@@ -183,7 +187,7 @@ const deFicha = f => ({archivo: f.archivo, titulo: f.titulo, problema: f.problem
 const intentado = e => Mios.todos().find(m => m.ejercicio && m.ejercicio.intento && m.ejercicio.archivo && m.ejercicio.archivo === e.archivo && m.id !== doc.id);
 function pintaEjercicio() {
   const e = doc.ejercicio;
-  $('ejercicio').hidden = !e;
+  $('ejercicio').hidden = !e; $('e-prueba').hidden = true;
   pintaCalcula();
   if (!e) return;
   const enlace = String(e.problema || '');
@@ -192,7 +196,7 @@ function pintaEjercicio() {
   const ver = !!e.idea && !e.intento && recuerda('idea', 'si') === 'si';              // con la solución delante se explica; si lo está resolviendo, es una pista
   $('e-pista').hidden = !e.idea; $('e-pista').textContent = e.intento ? 'Pista' : 'Idea'; $('e-idea').textContent = e.idea || ''; $('e-idea').hidden = !ver; $('e-pista').setAttribute('aria-expanded', String(ver));
   pintaSigue();
-  $('e-cambia').hidden = !e.archivo; $('e-cambia').textContent = e.intento ? 'Ver la solución' : intentado(e) ? 'Seguir con la mía' : 'Resolverlo yo';
+  $('e-cambia').hidden = !e.archivo; $('e-cambia').textContent = e.intento ? 'Solución' : intentado(e) ? 'Seguir con la mía' : 'Resolverlo yo';
 }
 $('e-pista').onclick = () => { const ver = $('e-idea').hidden; $('e-idea').hidden = !ver; $('e-pista').setAttribute('aria-expanded', String(ver)); if (!doc.ejercicio.intento) guarda('idea', ver ? 'si' : 'no'); cm.refresh(); };
 $('e-cambia').onclick = async () => {
@@ -207,6 +211,19 @@ function intenta(f) {
   abre(intentado(f) || {lenguaje, codigo: VACIO[lenguaje], casos: [{entrada: f.entrada, esperada: f.salida}], ejercicio: {...deFicha(f), intento: true}});
   empieza(); cm.focus();
 }
+/** Como entregarla en el juez, pero si falla con algo se ve con qué: el más pequeño de los casos que no salen. */
+$('e-prueba').onclick = async () => {
+  const e = doc.ejercicio, codigo = cm.getValue();
+  $('e-prueba').disabled = true; di('Probándola con más casos…');
+  const r = await pide('/api/probar', {lenguaje, codigo, archivo: e.archivo}).catch(() => ({fallo: 'El visualizador no responde. ¿Sigue abierto en la terminal?'}));
+  $('e-prueba').disabled = false;
+  if (doc.ejercicio !== e || cm.getValue() !== codigo) return;                  // ha seguido escribiendo, o ha abierto otra cosa
+  if (r.fallo || r.no_compila || r.falta) return recibe(r, false, lineas());
+  if (!r.falla) { haSalido(e); return di('Resuelto: ' + r.probados + ' casos, todos bien', 'bien'); }
+  Casos.mete(r.falla); apunta();
+  avisa = 'Con este caso no sale';
+  lanza(true);
+};
 /** Con la solución delante, se puede saber qué debería salir con cualquier entrada. */
 function pintaCalcula() {
   const e = doc.ejercicio, c = Casos.actual();
@@ -246,8 +263,10 @@ async function pintaSigue() {
   $('e-sigue').hidden = true;
   if (!e || !e.archivo) return;
   if (!fichas.length) await traeFichas().catch(() => {});
-  const f = doc.ejercicio === e && siguiente(e);
+  if (doc.ejercicio !== e) return;
+  const f = siguiente(e), suya = fichas.find(x => x.archivo === e.archivo);
   if (f) { $('e-sigue').hidden = false; $('e-sigue').title = f.titulo; }
+  $('e-prueba').hidden = !(e.intento && suya && suya.casos);
 }
 $('e-sigue').onclick = () => { const e = doc.ejercicio, f = e && siguiente(e); if (f) e.intento ? intenta(f) : abreFicha(f); };
 

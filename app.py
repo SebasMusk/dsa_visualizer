@@ -22,6 +22,7 @@ from typing import Any, Dict, Optional, Sequence
 import contribuir
 import recibidor
 from js_renderer import WEB, archivos_js, html_de_traza
+from jueces import pega
 from traza import LENGUAJES
 
 AQUI = Path(__file__).resolve().parent
@@ -71,21 +72,25 @@ class Obrero:
     def traza(self, codigo: str, entrada: str, vivo: bool, casos: Sequence[str] = ()) -> Dict[str, Any]:
         """La traza con `entrada` y, si hay más casos, lo que escribe el programa con cada uno."""
         limite = LIMITE[self.lenguaje][0 if vivo else 1]
+        return self.pide({"codigo": codigo, "entrada": entrada, "limite": limite, "vivo": vivo, "casos": casos}, limite * (1 + len(casos)))
+
+    def pide(self, trabajo: Dict[str, Any], segundos: float) -> Dict[str, Any]:
+        """Un trabajo para el proceso (ver obrero.py). `segundos`: lo que puede tardar en ejecutar, además de compilar."""
         with self.cerrojo:
             fallo = self.arranca()
             if fallo:
                 self.para()
                 return {"fallo": fallo}
             try:
-                self.p.stdin.write(json.dumps({"codigo": codigo, "entrada": entrada, "limite": limite, "vivo": vivo, "casos": casos}) + "\n")
+                self.p.stdin.write(json.dumps(trabajo) + "\n")
                 self.p.stdin.flush()
-                r = self.lee(limite * (1 + len(casos)) + MARGEN[self.lenguaje])
+                r = self.lee(segundos + MARGEN[self.lenguaje])
             except OSError:
                 r = {}
             if not r:
                 self.para()
                 return {"fallo": "El programa ha tumbado el trazador: ¿usa muchísima memoria o no termina nunca?"}
-            if any(((x or {}).get("error") or {}).get("tipo") == "TimeoutError" for x in (r.get("traza"), *r.get("casos", []))):
+            if any(((x or {}).get("error") or {}).get("tipo") == "TimeoutError" for x in (r.get("traza"), r.get("falla"), *r.get("casos", []))):
                 self.para()                              # en Python puede quedar un hilo que no para nunca
             return r
 
@@ -97,8 +102,30 @@ def trazar(d: Dict[str, Any]) -> Dict[str, Any]:
     len_ = d.get("lenguaje")
     if len_ not in OBREROS:
         return {"fallo": "No conozco ese lenguaje."}
-    casos = d.get("casos") or []
-    return OBREROS[len_].traza(str(d.get("codigo", "")), str(d.get("entrada", "")), bool(d.get("vivo")), [str(c) for c in casos[:MAX_CASOS]] if isinstance(casos, list) else [])
+    entrada, casos = str(d.get("entrada", "")), d.get("casos") or []
+    casos = [str(c) for c in casos[:MAX_CASOS]] if isinstance(casos, list) else []
+    r = OBREROS[len_].traza(str(d.get("codigo", "")), entrada, bool(d.get("vivo")), casos)
+    if d.get("ejercicio") and "traza" in r:
+        juzga(d["ejercicio"], d.get("esperadas"), [entrada, *casos], [r["traza"], *r.get("casos", [])], r)
+    return r
+
+
+def juzga(ejercicio: Any, esperadas: Any, entradas: Sequence[str], salidas: Sequence[Dict[str, Any]], r: Dict[str, Any]) -> None:
+    """Si el problema admite varias respuestas, deja en r["pegas"] qué tiene de malo cada una: "" si vale, None si no se sabe cuál es una buena."""
+    if isinstance(ejercicio, dict) and isinstance(esperadas, list):
+        base = contribuir.Ficha("cpp", "", str(ejercicio.get("titulo", "")), str(ejercicio.get("problema") or "")).base
+        r["pegas"] = [None if s["error"] or not str(b).strip() else pega(base, e, s["salida"], str(b)) for e, s, b in zip(entradas, salidas, esperadas)]
+
+
+def probar(d: Dict[str, Any]) -> Dict[str, Any]:
+    """Una solución de un ejercicio, con todos sus casos: {"probados": cuántos hay, "falla": el primero que va mal, o null}."""
+    len_, archivo = d.get("lenguaje"), str(d.get("archivo", ""))
+    f, casos = next((f for f in contribuir.todas() if f.archivo == archivo), None), contribuir.casos().get(archivo)
+    if len_ not in OBREROS:
+        return {"fallo": "No conozco ese lenguaje."}
+    if not f or not casos:
+        return {"fallo": "Este ejercicio no tiene más casos."}
+    return {"probados": len(casos), **OBREROS[len_].pide({"codigo": str(d.get("codigo", "")), "prueba": casos, "problema": f.base, "limite": 1.0}, 20.0)}
 
 
 def pagina(d: Dict[str, Any]) -> Dict[str, Any]:
@@ -128,6 +155,10 @@ def ficha(d: Dict[str, Any]) -> Dict[str, Any]:
         return {"mal": [f"No compila. Línea {n['linea']}: {n['mensaje']}" if n else r.get("fallo", "No se ha podido ejecutar.")]}
     contribuir.rellena(f, r["traza"])
     mal = contribuir.comprueba(f, r["traza"])
+    casos = contribuir.casos().get(f.problema) if f.problema and not mal else None
+    if casos:                                                    # hay más casos de ese problema: también tienen que salir
+        falla = OBREROS[f.lenguaje].pide({"codigo": f.codigo, "prueba": casos, "problema": f.base, "limite": 1.0}, 20.0).get("falla")
+        mal = [contribuir.cuenta_fallo(falla)] if falla else []
     if mal:
         return {"mal": mal}
     k = 2
@@ -151,9 +182,11 @@ def guardar(d: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def corpus() -> Dict[str, Any]:
+    fichas = contribuir.todas()
+    casos = contribuir.casos(fichas)
     return {"temas": list(contribuir.TEMAS.items()), "ruta": contribuir.ruta(),
             "fichas": [{"archivo": f.archivo, "titulo": f.titulo, "autor": f.autor, "problema": f.problema, "tema": f.tema, "nivel": f.nivel, "lenguaje": f.lenguaje,
-                        "codigo": f.codigo, "idea": f.idea, "entrada": f.entrada, "salida": f.salida, "vistas": {n: v.dibujo for n, v in f.vistas.items()}} for f in sorted(contribuir.todas(), key=lambda f: f.orden)]}
+                        "codigo": f.codigo, "idea": f.idea, "entrada": f.entrada, "salida": f.salida, "casos": len(casos.get(f.archivo, ())), "vistas": {n: v.dibujo for n, v in f.vistas.items()}} for f in sorted(fichas, key=lambda f: f.orden)]}
 
 
 def _pagina(llave: str) -> str:
@@ -167,7 +200,7 @@ def _pagina(llave: str) -> str:
     return s
 
 
-POST = {"/api/trazar": trazar, "/api/pagina": pagina, "/api/ficha": ficha, "/api/guardar": guardar}
+POST = {"/api/trazar": trazar, "/api/probar": probar, "/api/pagina": pagina, "/api/ficha": ficha, "/api/guardar": guardar}
 
 
 class Manejador(BaseHTTPRequestHandler):

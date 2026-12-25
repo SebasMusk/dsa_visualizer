@@ -222,6 +222,8 @@ class Motor:
         self.inst = Instrumentador(self.std, self.extra, self.dir)
         self.inst_leetcode: Optional[Instrumentador] = None
         self.falta = ""
+        self.ultimo: Optional[Path] = None               # el último programa compilado, y su código si no hubo que arreglarle nada (ver arreglos.py)
+        self.de = ""
         # En Linux, lld enlaza en la mitad de tiempo; si no está, se usa el enlazador normal.
         self.enlaza = ["-fuse-ld=lld"] if self.con.es_clang and sys.platform != "darwin" and shutil.which("ld.lld") else []
 
@@ -281,6 +283,7 @@ class Motor:
         """(traza en el formato de docs/formato_traza.md, qué hace el código con cada estructura).
         Lanza ErrorDeCompilacion si no compila. `a_medias`: aún se está escribiendo (ver arreglos.py)."""
         with self.cerrojo:
+            self.de = ""
             t0 = time.perf_counter()
             clase, inst, previo, juez, self.falta = leetcode.de_cpp(codigo, entrada), self.inst, "", "", ""
             if clase:                                     # una clase Solution, como se entrega en LeetCode
@@ -300,7 +303,7 @@ class Motor:
                 if "LEETCODE_TIPO" in e.mensaje:
                     raise leetcode.FaltaEntrada("No sé leer de la entrada, o escribir, algún tipo de los que usa ese método.") from None
                 exe = self.compilar(inst.instrumentar(codigo_c, retornos=False, previo=previo) + juez)
-            self.ultimo = exe
+            self.ultimo, self.de = exe, codigo if codigo_c == codigo else ""
             crudos, salida, stderr, rc = self.ejecutar(exe, entrada, max_pasos, limite)
             if rc == 77 and "LEETCODE falta" in stderr:
                 raise leetcode.FaltaEntrada(self.falta)

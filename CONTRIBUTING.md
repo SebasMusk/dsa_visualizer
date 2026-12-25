@@ -9,7 +9,8 @@
 3. Pulsa **Preparar** y luego **Proponer en GitHub**. Se abre GitHub con el archivo ya escrito:
    *Propose new file* y *Create pull request*. No hace falta saber git.
 
-GitHub ejecuta el programa y comprueba que compila, que acaba bien y que da la salida que dice.
+GitHub ejecuta el programa y comprueba que compila, que acaba bien, que da la salida que dice y, si
+ya hay otra solución de ese problema, que acierta también sus casos.
 Cuando alguien del club lo acepta, sale en la galería y mejora los dibujos de todo el mundo.
 
 Si prefieres hacerlo a mano, pon el archivo en `corpus/`, con la ficha al principio (mira
@@ -31,6 +32,16 @@ python3 contribuir.py --arregla corpus/cf-1167c-tu-usuario.cpp
 ¿No sabes por dónde empezar? En *Ejercicios* se ve cuántos hay de cada tema: los que menos tienen son
 los que más falta hacen. Dos soluciones distintas al mismo problema son bienvenidas. También corregir una que ya está: edita
 su archivo en GitHub y cambia el dibujo en `vistas`.
+
+## Añadir casos
+
+**Comprobar** prueba una solución con los casos de `casos/`, que están por temas: de cada ejercicio, unas decenas de
+entradas con la salida que se espera, de la más corta a la más larga. Valen para todas las soluciones del mismo problema,
+también para las que lleguen nuevas. Si con los que hay se cuela una solución que está mal, añade el caso con el que falla:
+cuanto más pequeño, mejor.
+
+En algunos problemas valen varias respuestas, como cualquier camino que sea el más corto. Ahí no se compara: decide una
+función de `jueces.py`, que además dice qué le pasa a la que no vale. Son cortas; para escribir otra, mira las que hay.
 
 ## Mejorar las explicaciones
 

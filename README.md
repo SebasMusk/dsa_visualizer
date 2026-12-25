@@ -17,7 +17,8 @@ de Sevilla (CAUS).
   punteros nulos o variables sin inicializar, en su línea y en castellano.
 - **Para aprender.** Más de 440 ejercicios resueltos: los de CSES, tema a tema, más algunos de
   Codeforces y los de siempre. Cada tema empieza por lo que hay que saber y unos pocos ejercicios en
-  orden ([la ruta](docs/ruta.md)). Cada uno se puede intentar sin mirar, con una pista y sus casos.
+  orden ([la ruta](docs/ruta.md)). Cada uno se puede intentar sin mirar, con una pista. **Comprobar**
+  prueba la tuya con decenas de casos y, si falla con alguno, te lo enseña dibujado.
 - **Sin IA ni internet.** El programa se ejecuta en tu ordenador y se dibuja lo que pasa de verdad.
 
 Para ver soluciones ya dibujadas sin instalar nada, está la
@@ -115,6 +116,7 @@ otras personas, y te lo recuerda al abrirlas.
 | `vistas/` | qué dibujo le toca a cada variable |
 | `web/` | el editor, el visor y los dibujos, sin dependencias ni compilación |
 | `corpus/` | las soluciones, una por archivo |
+| `casos/`, `jueces.py` | con qué se prueba cada ejercicio, y quién decide cuando valen varias respuestas |
 | `docs/ruta.md` | por qué ejercicios empezar en cada tema |
 | `galeria.py` | la web con todas las soluciones dibujadas |
 

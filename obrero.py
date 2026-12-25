@@ -7,6 +7,8 @@ su resultado en JSON por la salida.
     {"codigo": …, "entrada": …, "limite": 0.3, "vivo": true}  →  {"traza": {…}} | {"no_compila": {…}} | {"fallo": "…"}
 
 Con "casos": ["…", …], otras entradas, la respuesta lleva también "casos": [{"salida": …, "error": …}, …].
+Con "prueba": [["entrada", "salida que se espera"], …] no se dibuja nada: {"falla": el primero que va mal, o null}. "problema" dice cuál es, por
+si admite varias respuestas.
 """
 from __future__ import annotations
 
@@ -26,7 +28,7 @@ def main(lenguaje: str) -> None:
         pass
     from contribuir import CORPUS, consejero
     from leetcode import FaltaEntrada
-    from traza import NoCompila, prueba, trazar
+    from traza import NoCompila, primer_fallo, prueba, trazar
 
     def version() -> float:
         return max((p.stat().st_mtime for p in [CORPUS, *CORPUS.glob("*")] if p.exists()), default=0.0)
@@ -52,6 +54,9 @@ def main(lenguaje: str) -> None:
             if version() != visto:                           # alguien ha contribuido: se vuelve a aprender
                 visto, consejos = version(), consejero()
             limite, casos = t.get("limite", 3.0), t.get("casos") or []
+            if "prueba" in t:
+                di({"falla": primer_fallo(lenguaje, t["codigo"], t["prueba"], limite, t.get("problema", ""))})
+                continue
             r: dict = {"traza": trazar(lenguaje, t["codigo"], t.get("entrada", ""), limite=limite, a_medias=bool(t.get("vivo")), consejero=consejos)}
             if casos:
                 r["casos"] = prueba(lenguaje, t["codigo"], casos, limite)
