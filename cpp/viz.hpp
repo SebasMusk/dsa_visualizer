@@ -16,6 +16,37 @@
 #pragma once
 #include <bits/stdc++.h>
 
+// ── Archivos ──────────────────────────────────────────────────────────────────
+// En USACO y en algunos regionales se lee de «problema.in» y se escribe en «problema.out». Aquí no hay archivos:
+// lo que se abre para leer es la entrada que se ha pegado, y lo que se abre para escribir, la salida.
+namespace std {
+struct __viz_tubo : streambuf {
+  FILE* f;
+  explicit __viz_tubo(FILE* f) : f(f) {}
+  int_type underflow() override { const int c = getc(f); return c == EOF ? traits_type::eof() : ungetc(c, f); }
+  int_type uflow() override { const int c = getc(f); return c == EOF ? traits_type::eof() : c; }
+  int_type overflow(int_type c) override { return c == traits_type::eof() || putc(c, f) == EOF ? traits_type::eof() : c; }
+  int sync() override { return fflush(f); }
+};
+template <class Flujo, int entrada> struct __viz_archivo : Flujo {
+  __viz_tubo tubo;
+  template <class... A> explicit __viz_archivo(const A&...) : Flujo(nullptr), tubo(entrada ? stdin : stdout) { this->rdbuf(&tubo); }
+  template <class... A> void open(const A&...) {}
+  void close() { this->flush_(); }
+  void flush_() { if (!entrada) tubo.pubsync(); }
+  bool is_open() const { return true; }
+};
+using __viz_ifstream = __viz_archivo<istream, 1>;
+using __viz_ofstream = __viz_archivo<ostream, 0>;
+inline FILE* __viz_freopen(const char*, const char*, FILE* f) { return f; }
+inline FILE* __viz_fopen(const char*, const char* modo) { return *modo == 'r' ? stdin : stdout; }
+}  // namespace std
+using std::__viz_freopen, std::__viz_fopen;
+#define ifstream __viz_ifstream
+#define ofstream __viz_ofstream
+#define freopen __viz_freopen
+#define fopen __viz_fopen
+
 namespace __viz {
 
 constexpr int CAP = 300, CAP2 = 64;      // elementos que se guardan de una lista / de una fila larga
