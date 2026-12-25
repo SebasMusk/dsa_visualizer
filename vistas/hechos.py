@@ -439,8 +439,8 @@ def _arbol_en_lista(p: _Programa) -> None:
                 continue
             i = a.indices[0]
             d = _doble(i)
-            if d and ((d[0], a.bucle) in sueltos or any(s.que == "llama" for s in p.cambios(d[0], a.funcion))):
-                dobles[d[0]][d[1]] = f"[{i}]"                             # X[2*v], y también X[v] ahí mismo
+            if d and ((d[0], a.bucle) in sueltos or any(s.que == "llama" and s.linea == a.funcion[0] for s in p.cambios(d[0], a.funcion))):
+                dobles[d[0]][d[1]] = f"[{i}]"                             # X[2*v], y también X[v] ahí mismo, o v es el nodo que se le pasa
         for v, sitios in por_v.items():                                   # la `i` de otro bucle no cuenta, aunque se llame igual
             cambios = [s for s in p.asigna.get(v, []) if any(f[0] == s.linea if s.que == "llama" else b[0] <= s.linea <= b[1] for b, f in sitios)]
             for s in cambios:
@@ -587,9 +587,14 @@ def _ordena_a_mano(p: _Programa) -> None:
                 p.apunta(clave, "ordena_a_mano", f"[{s.acceso.indices[0]}] {s.op} {s.texto}")
 
 
+def _sin_condicion(t: str) -> str:
+    """X[a > b ? g : h]: la fila es g o h; a y b solo deciden."""
+    return re.sub(r"[^?]*\?|\bif\b.*?\belse\b", " ", t)
+
+
 def _parece_vertice(p: _Programa, clave: str, v: str, rangos: Set[Rango]) -> bool:
     """¿Se usa `v` como los que eligen fila en X? nivel[v] y nivel[u], dfs(v)…"""
-    idx = {n for a in p.accesos[clave] if a.indices for n in nombres(a.indices[0])}
+    idx = {n for a in p.accesos[clave] if a.indices for n in nombres(_sin_condicion(a.indices[0]))}
     if any(re.fullmatch(rf"\(?{re.escape(v)}\)?", s.texto) for n in idx for s in p.asigna.get(n, []) if s.que == "llama"):
         return True
     saca = {m.group(1) for n in idx for s in p.asigna.get(n, []) for m in [re.match(r"\(?(\w+)\.(?:front|top|back|popleft|pop)\(", s.texto)] if m}      # u = q.front() … q.push(v)
@@ -662,7 +667,7 @@ def _grafos(p: _Programa) -> None:
                     p.apunta(clave, "vecinos", f"[{i}].{s.nombre}({s.texto})")
         if "recorre_fila" not in u.hechos:
             continue
-        idx = {n for a in p.accesos[clave] if a.indices for n in nombres(a.indices[0])}
+        idx = {n for a in p.accesos[clave] if a.indices for n in nombres(_sin_condicion(a.indices[0]))}
         rec = set(u.recorre) - eligen[clave] or set(u.recorre)
         prueba = u.hechos["recorre_fila"]
         por_v = lambda ts: any(re.fullmatch(rf"\(?{re.escape(v)}\)?{_PRIMERO}", t) for t in ts for v in rec)      # noqa: E731
@@ -690,7 +695,8 @@ def _grafos(p: _Programa) -> None:
             if s.que == "asigna" and s.op == "=" and s.acceso and len(s.acceso.indices) == 1 and s.acceso.indices[0] in rec and s.texto in idx and _pisan([s.acceso.bucle], u.recorre[s.acceso.indices[0]]):
                 p.apunta(clave, "bipartito", f"{s.destino} = {s.texto}")
                 u.datos.setdefault("pareja", s.acceso.clave)
-        if "bipartito" not in u.hechos and (ajena and variable or _solo_compara(p, clave)):
+        contadas = all(i.isdigit() for i, _ in filas)                     # rondas[0].push_back(…), rondas[1].push_back(…): dos listas, no los vecinos de 0 y de 1
+        if "bipartito" not in u.hechos and (ajena and variable or filas and contadas or _solo_compara(p, clave)):
             p.apunta(clave, "filas_ajenas", prueba)
 
 
@@ -947,9 +953,14 @@ def _saltos(p: _Programa) -> Dict[Rango, List[Tuple[str, Pieza, str, Acceso]]]:
     """Cada u = izq[u], o recorre(izq[u]) dentro de recorre: función → (variable, pieza, asigna o llama, el acceso)."""
     res: Dict[Rango, List[Tuple[str, Pieza, str, Acceso]]] = defaultdict(list)
     for s in p.sucesos:
-        q = _pieza(s.texto, s.dentro) if s.que in ("asigna", "llama") and s.op == "=" and s.nombre else None
-        if q and (q[1] == s.nombre if s.que == "asigna" else s.linea == q[3].funcion[0]):
-            res[q[3].funcion].append((q[1], (q[0], q[2]), s.que, q[3]))
+        if s.que not in ("asigna", "llama") or s.op != "=" or not s.nombre:
+            continue
+        van = [_pieza(s.texto, s.dentro)]
+        if s.que == "llama" and NOMBRE.fullmatch(s.texto):                  # int a = izq[u], b = der[u]; recorre(a); recorre(b);
+            van = [q for x in p.asigna.get(s.texto, []) if x.op == "=" and x.dentro for q in [_pieza(x.texto, x.dentro)] if q and q[1] == s.nombre]
+        for q in van:
+            if q and (q[1] == s.nombre if s.que == "asigna" else s.linea == q[3].funcion[0]):
+                res[q[3].funcion].append((q[1], (q[0], q[2]), s.que, q[3]))
     return res
 
 

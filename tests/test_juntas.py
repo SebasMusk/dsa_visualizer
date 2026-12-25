@@ -52,6 +52,32 @@ int baja(int u, int cabe) {
 }
 int main() { memset(h, -1, sizeof h); add(1, 2, 5); add(2, 3, 4); cout << baja(1, 100); }
 """
+KD = H + """
+struct Nodo { int x, y, izq = -1, der = -1; };
+vector<Nodo> t;
+int monta(vector<pair<int, int>>& p, int a, int b) {
+    if (a >= b) return -1;
+    int m = (a + b) / 2, yo = t.size();
+    t.push_back({p[m].first, p[m].second});
+    int izq = monta(p, a, m), der = monta(p, m + 1, b);
+    t[yo].izq = izq, t[yo].der = der;
+    return yo;
+}
+int lejos(int u, int x, int y) { return u == -1 ? 99 : abs(t[u].x - x) + abs(t[u].y - y); }
+void busca(int u, int x, int y, int& mejor) {
+    if (u == -1) return;
+    mejor = min(mejor, lejos(u, x, y));
+    int a = t[u].izq, b = t[u].der;
+    if (lejos(b, x, y) < lejos(a, x, y)) swap(a, b);
+    busca(a, x, y, mejor);
+    busca(b, x, y, mejor);
+}
+int main() {
+    vector<pair<int, int>> p = {{1, 2}, {3, 4}, {5, 1}};
+    int mejor = 99, raiz = monta(p, 0, 3);
+    busca(raiz, 4, 4, mejor);
+}
+"""
 SEGMENTOS = H + """
 int ls[999], rs[999], suma[999], n, raiz;
 void pon(int &p, int l, int r, int x) {
@@ -195,6 +221,8 @@ class Juntas(unittest.TestCase):
         self.assertEqual((t["variables"]["raiz"]["nodo"], t["variables"]["p"]["nodo"]), ([[0, 10**9]], [[5, 11]]))
         _, _, n = self.acaba("cpp", PERSISTENTE)
         self.assertEqual({i: (c["s"], c["izq"], c["der"]) for i, c in n.items()}, {1: (1, {"@": 2}, None), 2: (1, None, None), 3: (2, {"@": 2}, {"@": 4}), 4: (1, None, None)}, "la segunda versión comparte un hijo con la primera")
+        _, _, n = self.acaba("cpp", KD)                          # los hijos se guardan en a y en b, y luego se baja por ellos
+        self.assertEqual({i: (c["x"], c["y"], c["izq"], c["der"]) for i, c in n.items()}, {0: (3, 4, {"@": 1}, {"@": 2}), 1: (1, 2, None, None), 2: (5, 1, None, None)})
         t, _, n = self.acaba("cpp", SPLAY)
         self.assertEqual({i: (c["v"], c["izq"], c["der"], c["padre"]) for i, c in n.items()}, {1: (5, {"@": 2}, {"@": 3}, None), 2: (2, None, None, {"@": 1}), 3: (8, None, None, {"@": 1})})
 
