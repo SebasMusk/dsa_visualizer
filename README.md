@@ -15,7 +15,7 @@ de Sevilla (CAUS).
 - **Tu código, tal cual.** Con tu plantilla, tus macros y tus nombres. No hay que añadir nada.
 - **Los errores, explicados.** «v[i+1]: i+1 vale 5, y v tiene 5». Índices, desbordamientos,
   punteros nulos o variables sin inicializar, en su línea y en castellano.
-- **Para aprender.** Más de 440 ejercicios resueltos: los de CSES, tema a tema, más algunos de
+- **Para aprender.** Más de 500 ejercicios resueltos: los de CSES, tema a tema, más algunos de
   Codeforces y los de siempre. Cada tema empieza por lo que hay que saber y unos pocos ejercicios en
   orden ([la ruta](docs/ruta.md)). Cada uno se puede intentar sin mirar, con una pista. **Comprobar**
   prueba la tuya con decenas de casos y, si falla con alguno, te lo enseña dibujado.

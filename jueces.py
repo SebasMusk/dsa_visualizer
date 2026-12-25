@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter, deque
-from itertools import combinations
+from itertools import accumulate, combinations
 from math import gcd, log2
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
@@ -291,6 +291,43 @@ def cses_1697(e: Datos, o: Datos, b: Datos) -> None:
         exige(len({frozenset(p) for p in partidas}) == len(partidas), "hay una partida repetida")
         for i, k in enumerate(quiere, 1):
             exige(juega[i] == k, f"el {i} juega {juega[i]} partidas, y quiere {k}")
+
+
+@juez
+def cses_3361(e: Datos, o: Datos, b: Datos) -> None:
+    n = e.entero()
+    p, q = e.enteros(n), e.enteros(n)
+
+    def media(d: Datos) -> float:
+        i, j = d.enteros(2)
+        exige(1 <= i <= n and 1 <= j <= n, f"de cada lista se cogen entre 1 y {n} números")
+        return (sum(p[:i]) + sum(q[:j])) / (i + j)
+
+    suya, mejor = media(o), media(b)
+    exige(suya >= mejor * (1 - 1e-6), f"la media es {suya:.6g}, y puede ser {mejor:.6g}")
+
+
+@juez
+def cses_2414(e: Datos, o: Datos, b: Datos) -> None:
+    n = e.entero()
+    pide, a = Counter(e.enteros(n * (n - 1) // 2)), o.enteros(n)
+    exige(min(a) > 0, "tienen que ser positivos")
+    falta = pide - Counter(x + y for x, y in combinations(a, 2))
+    exige(not falta, f"falta una pareja que sume {min(falta, default=0)}")
+
+
+@juez
+def cses_2432(e: Datos, o: Datos, b: Datos) -> None:
+    n = e.entero()
+    filas, columnas = e.enteros(n), e.enteros(n)
+    if hay(o, b, "-1"):
+        g = o.palabras(n)
+        exige(all(re.fullmatch("[X.]+", f) and len(f) == n for f in g), f"cada fila tiene que tener {n} casillas, X o .")
+        for i in range(n):
+            exige(g[i].count("X") == filas[i], f"en la fila {i + 1} hay {g[i].count('X')}, y tiene que haber {filas[i]}")
+        for j in range(n):
+            hay_ = sum(f[j] == "X" for f in g)
+            exige(hay_ == columnas[j], f"en la columna {j + 1} hay {hay_}, y tiene que haber {columnas[j]}")
 
 
 # ── Construir algo que cumpla unas condiciones ────────────────────────────────
@@ -617,6 +654,50 @@ def cses_1696(e: Datos, o: Datos, b: Datos) -> None:
     exige(len({x for x, _ in p}) == len({y for _, y in p}) == len(p), "alguien está en dos parejas")
 
 
+@juez
+def cses_1709(e: Datos, o: Datos, b: Datos) -> None:
+    n = e.entero()
+    g, quita = e.palabras(n), set(o.grupos(cuantos(o, b, "movimientos")))
+    exige(all(t in (1, 2) and 1 <= x <= n for t, x in quita), "cada movimiento es un 1 y una fila, o un 2 y una columna")
+    for f, c in busca(g, "o"):
+        exige((1, f + 1) in quita or (2, c + 1) in quita, f"queda la moneda de la fila {f + 1}, columna {c + 1}")
+
+
+@juez
+def cses_3213(e: Datos, o: Datos, b: Datos) -> None:
+    cabe, tiene, x, movida = {"A": e.entero(), "B": e.entero()}, {"A": 0, "B": 0}, e.entero(), 0
+    if hay(o, b, "-1"):
+        (n, total), mejor = o.enteros(2), b.enteros(2)[1]
+        o.quedan(2 * n)
+        for i in range(n):
+            que, cual = o.palabras(2)
+            exige(que in ("FILL", "EMPTY", "MOVE") and cual in cabe, f"«{que} {cual}» no es un movimiento")
+            if que == "FILL":
+                agua, tiene[cual] = cabe[cual] - tiene[cual], cabe[cual]
+            elif que == "EMPTY":
+                agua, tiene[cual] = tiene[cual], 0
+            else:
+                otra = "B" if cual == "A" else "A"
+                exige(o.palabra() == otra, "se pasa de una jarra a la otra: MOVE A B o MOVE B A")
+                agua = min(tiene[cual], cabe[otra] - tiene[otra])
+                tiene[cual], tiene[otra] = tiene[cual] - agua, tiene[otra] + agua
+            exige(agua, f"el movimiento {i + 1} no mueve nada")
+            movida += agua
+        exige(tiene["A"] == x, f"en A quedan {tiene['A']}, no {x}")
+        exige(movida == total, f"en total se mueven {movida}, no {total}")
+        exige(total == mejor, f"se puede moviendo solo {mejor}")
+
+
+@juez
+def cses_3294(e: Datos, o: Datos, b: Datos) -> None:
+    n, m = e.enteros(2)
+    pide = e.grupos(m, 3)
+    if dice_si(o, b):
+        pre = [0, *accumulate(o.enteros(n))]
+        for i, j, s in pide:
+            exige(pre[j] - pre[i - 1] == s, f"de {i} a {j} suman {pre[j] - pre[i - 1]}, no {s}")
+
+
 def _rutas(e: Datos, o: Datos, k: int, n: int, E: Sequence[Pareja]) -> int:
     """k caminos de 1 a n, cada uno con su largo delante, que no repiten ninguna arista. Devuelve cuántas usan."""
     usa: Set[Pareja] = set()
@@ -795,6 +876,19 @@ def cses_3403(e: Datos, o: Datos, b: Datos) -> None:
     p, q, s = e.enteros(n), e.enteros(m), o.enteros(cuantos(o, b, "lo que mide la más larga"))
     exige(es_subsecuencia(s, p), "no está, en ese orden, en la primera lista")
     exige(es_subsecuencia(s, q), "no está, en ese orden, en la segunda lista")
+
+
+@juez
+def cses_3404(e: Datos, o: Datos, b: Datos) -> None:
+    cses_3403(e, o, b)
+
+
+@juez
+def cses_1087(e: Datos, o: Datos, b: Datos) -> None:
+    s, r, mejor = e.palabra(), o.palabra(), len(b.palabra())
+    exige(not set(r) - set("ACGT"), "las letras son A, C, G y T")
+    exige(not es_subsecuencia(r, s), "sí que aparece")
+    exige(len(r) == mejor, f"hay una que mide {mejor}")
 
 
 @juez
