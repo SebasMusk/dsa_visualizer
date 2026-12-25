@@ -264,6 +264,24 @@ class Dibujos(unittest.TestCase):
         self.assertEqual(r["textos"], {"a": ["1e9+6", "5e8+4", "837261512", "4e18"], "b": ["-1e9-7", "1e5", "68e5", "1e6+1", "99"]})
 
     @unittest.skipIf(falta(), "hace falta g++ y libclang")
+    def test_filas_y_vertices_que_son_letras(self):
+        """Donde cada fila, cada vértice o cada conjunto es una letra, se ve la letra, y solo las que se usan."""
+        r = dibuja({"t": trazar("cpp", H + """
+vector<int> ady[26], sitios[26];
+int p[26], hasta[26][7];
+int busca(int x) { return p[x] == x ? x : p[x] = busca(p[x]); }
+int main() {
+    string s = "banana";
+    for (int i = 0; i < 26; i++) p[i] = i;
+    for (int i = 0; i < 6; i++) sitios[s[i] - 'a'].push_back(i);
+    for (int i = 0; i < 6; i++) for (int c = 0; c < 26; c++) hasta[c][i + 1] = hasta[c][i] + (c == s[i] - 'a');
+    ady['b' - 'a'].push_back('d' - 'a');
+    for (int v : ady[1]) p[busca('c' - 'a')] = busca(v);
+    cout << hasta['n' - 'a'][6];
+}""")})["t"]
+        self.assertEqual((r["mal"], r["vistas"]["sitios"], r["rotulos"]["sitios"], r["rotulos"]["ady"], r["rotulos"]["p"], r["rotulos"]["hasta"][:3]), ([], "cubetas", ["a", "b", "n"], ["b", "d"], ["c", "d"], ["a", "b", "c"]))
+
+    @unittest.skipIf(falta(), "hace falta g++ y libclang")
     def test_cola_de_prioridad_llamada_q(self):
         """El tipo manda sobre el nombre, y los infinitos de una lista devuelta se leen."""
         r = dibuja({"t": trazar("cpp", H + "vector<long long> f(int n) { vector<long long> d(n, 4e18); d[0] = 0; return d; }\nint main() { priority_queue<int> q; q.push(3); q.push(5); q.pop(); set<int> st; st.insert(2); st.erase(2); auto a = f(2); cout << a[0]; }")})["t"]

@@ -123,7 +123,8 @@ quita la cola repetida: de un `int a[200005]` con 6 valores, viajan esos 6. El t
 | `pares` | en una matriz, qué dos nombres la indexan juntos: `[["i", "j", [[4, 6]]]]` |
 | `base` | `0` si el Fenwick o el árbol de segmentos empieza en 0. Si no está, en 1 |
 | `bits` | `true` si se usa como un conjunto de bits: `mask & (1 << i)` |
-| `letra` | en `cnt[c - 'a']`, `"a"`: la letra de la posición 0 |
+| `letra` | en `cnt[c - 'a']`, `"a"`: la letra de la posición 0. Con dos índices, es la del último |
+| `letra_fila` | lo mismo, si la letra es la que elige la fila: `ady[c - 'a']`, `pos[c - 'a'].push_back(i)` |
 | `campo` | si las filas de un grafo son structs, qué campo dice a dónde va la arista: `"to"` |
 | `aristas_en` | si las filas de un grafo guardan números de arista, la lista donde están las aristas: `"aristas"` |
 | `aristas` | en una lista de aristas, dónde están los extremos en cada elemento, cómo los llama el código y si importa el sentido: `{"campos": [[1], [2]], "nombres": ["a", "b"], "dirigida": false}` |

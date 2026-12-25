@@ -39,17 +39,31 @@ Visor.dibujo({id: 'rejilla', nombre: 'Rejilla', entero: true,
 
 // Tabla hash (y cualquier lista de listas): cada fila, con lo que tiene dentro.
 const HF = 30;
+let conAlgo = new Map();
+/** Qué filas se ven: todas, salvo que cada una sea una letra; entonces, solo las que llegan a tener algo. */
+function cuales(v, ctx) {
+  const todas = Object.keys(v);
+  if (!ctx || !ctx.info || !ctx.info.letra_fila || !Array.isArray(v)) return todas;
+  if (!conAlgo.has(ctx.nombre)) {
+    const c = new Set();
+    let ultimo = null;
+    for (const p of ctx.pasos) { const x = p.vars[ctx.nombre]; if (Array.isArray(x) && x !== ultimo) x.forEach((f, i) => { if (f.length) c.add(String(i)); }); ultimo = x; }
+    conAlgo.set(ctx.nombre, c);
+  }
+  const c = conAlgo.get(ctx.nombre);
+  return c.size ? todas.filter(i => c.has(i)) : todas;
+}
 Visor.dibujo({id: 'cubetas', nombre: 'Filas', entero: true, indices: true,
+  alCargar() { conAlgo = new Map(); },
   vale: v => v !== null && typeof v === 'object' && !('@' in v) && Object.keys(v).length > 0 && Object.values(v).every(f => Array.isArray(f) && f.every(x => esSimple(x) || Array.isArray(x) && x.every(esSimple))),
-  alto: v => { const n = Object.keys(v).length; return 10 + HF * Math.min(MAXF, n) + (n > MAXF ? 18 : 0); },
-  pinta(L, v, {hl, antes}) {
-    const claro = x => Array.isArray(x) ? x.map(texto).join(x.length === 2 ? ': ' : ', ') : texto(x), toca = new Set((hl.casilla || []).map(String));
-    const claves = Array.isArray(v) ? null : Object.keys(v), W0 = claves ? Math.max(30, Math.min(100, 14 + 7.5 * Math.max(...claves.map(k => k.length)))) : 30;      // un map de listas: a la izquierda, la clave
-    if (claves) { antes = antes && claves.map(k => antes[k]); v = Object.values(v); }
-    v.slice(0, MAXF).forEach((f, i) => {
-      const y = 6 + i * HF, k0 = claves ? claves[i] : i, act = (hl.current || []).some(q => String(q) === String(k0)), e = hl.labels && hl.labels[k0], a = Array.isArray(antes) && antes[i];
+  alto(v, W, inf, ctx) { const n = cuales(v, ctx).length; return 10 + HF * Math.min(MAXF, n) + (n > MAXF ? 18 : 0); },
+  pinta(L, v, ctx) {
+    const {hl, antes, info} = ctx, llama = rotulador(info, null, 0, 0), claro = x => Array.isArray(x) ? x.map(texto).join(x.length === 2 ? ': ' : ', ') : texto(x), toca = new Set((hl.casilla || []).map(String));
+    const filas = cuales(v, ctx), deMapa = !Array.isArray(v), W0 = deMapa ? Math.max(30, Math.min(100, 14 + 7.5 * Math.max(...filas.map(k => k.length)))) : 30;      // un map de listas: a la izquierda, la clave
+    filas.slice(0, MAXF).forEach((k0, i) => {
+      const f = v[k0], y = 6 + i * HF, act = (hl.current || []).some(q => String(q) === k0), e = hl.labels && hl.labels[k0], a = antes && antes[k0];
       L.rect('c' + i, 40, y, W0, HF - 6, act ? '#5a3300' : '#26263f', act ? {stroke: RC.frontier, 'stroke-width': 2} : {});
-      L.texto('i' + i, 40 + W0 / 2, y + 16, claves ? corta(claves[i], Math.floor((W0 - 10) / 7)) : i, act ? '#ffd9a8' : GRIS, {'font-size': 12});
+      L.texto('i' + i, 40 + W0 / 2, y + 16, deMapa ? corta(k0, Math.floor((W0 - 10) / 7)) : llama(k0), act ? '#ffd9a8' : GRIS, {'font-size': 12});
       if (e) L.texto('e' + i, 34, y + 16, corta(e, 5), RC.frontier, {'text-anchor': 'end', 'font-weight': 700});
       let x = 40 + W0;
       for (let k = 0; k < f.length; k++) {
@@ -57,12 +71,12 @@ Visor.dibujo({id: 'cubetas', nombre: 'Filas', entero: true, indices: true,
         if (x + 14 + w > L.W - (k < f.length - 1 ? 34 : 2)) { L.texto('m' + i, x + 12, y + 16, '… y ' + (f.length - k) + ' más', GRIS, {'text-anchor': 'start', 'font-size': 11}); break; }
         const nuevo = a && (k >= a.length || !igual(a[k], f[k])), fondo = nuevo ? RC.updated : '#00a5a5';
         L.linea('l' + i + '-' + k, x, y + 12, x + 12, y + 12, '#50507c');
-        L.rect('r' + i + '-' + k, x + 14, y, w, HF - 6, fondo, toca.has(i + ',' + k) ? {stroke: RC.frontier, 'stroke-width': 3} : {});
+        L.rect('r' + i + '-' + k, x + 14, y, w, HF - 6, fondo, toca.has(k0 + ',' + k) ? {stroke: RC.frontier, 'stroke-width': 3} : {});
         L.texto('v' + i + '-' + k, x + 14 + w / 2, y + 16, t, tinta(fondo), {'font-size': 12.5, 'font-weight': 700});
         x += 14 + w;
       }
     });
-    if (v.length > MAXF) L.texto('mas', L.W / 2, 10 + HF * MAXF + 10, 'y ' + (v.length - MAXF) + ' filas más', GRIS, {'font-size': 12});
+    if (filas.length > MAXF) L.texto('mas', L.W / 2, 10 + HF * MAXF + 10, 'y ' + (filas.length - MAXF) + ' filas más', GRIS, {'font-size': 12});
   }});
 
 // vector<struct>: una fila por elemento y una columna por campo.

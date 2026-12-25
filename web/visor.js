@@ -55,7 +55,8 @@ function papel(hl, clave) {                 // papel que manda en una celda o no
 const nombresDe = expresiones => [...new Set(expresiones.flatMap(e => e.match(/[A-Za-z_]\w*/g) || []))];
 /** Cómo se rotula la posición k: el número, la letra que representa (cnt[c - 'a']) o sus bits (dp[mask]). `dim`: 0 filas, 1 columnas. */
 function rotulador(inf, infoDe, largo, dim) {
-  if (inf.letra && dim !== 0) return k => k < (/\d/.test(inf.letra) ? 10 : 26) ? String.fromCharCode(inf.letra.charCodeAt(0) + k) : String(k);
+  const letra = dim === 0 ? inf.letra_fila : inf.letra;
+  if (letra) return k => { const c = String.fromCharCode(letra.charCodeAt(0) + +k); return (/[/-9]/.test(letra) ? /\d/ : /[A-Za-z]/).test(c) ? c : String(k); };
   const nombres = nombresDe(dim === undefined ? [...Object.keys(inf.indices || {}), ...(inf.accesos || []).map(q => q[0][0])] : [...(inf.pares || []).map(q => q[dim]), ...(inf.accesos || []).map(q => q[0][dim] || '')]);
   if (largo > 1 && largo <= 64 && !(largo & largo - 1) && infoDe && nombres.some(n => infoDe(n).bits)) { const n = Math.log2(largo); return k => k.toString(2).padStart(n, '0'); }
   return String;

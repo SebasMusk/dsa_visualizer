@@ -92,6 +92,9 @@ cpp("un mapa tampoco", "char g[9][9]; void dfs(int x,int y){ g[x][y]=1; dfs(x+1,
 cpp("arista con campos", "struct E{int hacia,w;}; vector<E> g[9]; int d[9]; int main(){ g[1].push_back({2,3}); int u=1; for(auto& e:g[u]) d[e.hacia]=d[u]+e.w; }", g=["vecinos", {"campo": "hacia"}])
 cpp("tabla hash", "int h(int x){ return x%7; } int main(){ vector<list<int>> t(7); vector<int> u[7],w[9]; int x=5,i=x%7; t[h(x)].push_back(x); u[x%7].push_back(x); w[i].push_back(3); }", t=["cubetas"], u=["cubetas"], w=["cubetas"])
 cpp("letras", "int main(){ string s=\"ab\"; int cnt[26]={},to[9][26]={},f[9]={}; int u=0; for(char c:s){ cnt[c-'a']++; int k=c-'a'; u=to[u][k]; f[u]++; } }", cnt=[{"letra": "a"}], to=[{"letra": "a"}], f=[{"letra": None}])
+cpp("letras en las filas", "int main(){ string s=\"ab\"; vector<vector<int>> pos(26),ady(26); int pre[26][9]={},cnt[27]={}; for(int i=0;i<2;i++){ pos[s[i]-'a'].push_back(i); ady[s[0]-'a'].push_back(s[1]-'a'); pre[s[i]-'a'][i+1]++; cnt[s[i]-'a'+1]++; } for(int v:ady[0]) cout<<pos[v].size(); }",
+    pos=["filas_ajenas", {"letra_fila": "a", "letra": None}], ady=["-filas_ajenas", {"letra_fila": "a"}], pre=[{"letra_fila": "a", "letra": None}], cnt=[{"letra": "`", "letra_fila": None}])
+python("letras en las filas", "s='ab'\npos=[[] for _ in range(26)]\nfor i,c in enumerate(s): pos[ord(c)-97].append(i)", pos=["filas_ajenas", {"letra_fila": "a"}])
 python("aristas por posición", "e=[]\nd=[0]*9\nfor x in e:\n    d[x[1]]=min(d[x[1]],d[x[0]]+x[2])\n", e=[{"aristas": {"campos": [[0], [1]], "nombres": ["x[0]", "x[1]"], "dirigida": True}}])
 python("polígono", "p=[(0,0),(1,0),(1,1)]\nn=3\ns=0\nfor i in range(n):\n    s+=p[i][0]*p[(i+1)%n][1]-p[(i+1)%n][0]*p[i][1]\nq=[1,2]\nfor i in range(2):\n    s+=q[i]-q[(i+1)%2]\n", p=["geometria"], q=["seguidos", "da_la_vuelta"])
 

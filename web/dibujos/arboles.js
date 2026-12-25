@@ -1,6 +1,6 @@
 /* Árboles guardados en listas: binario (hijo izquierdo y derecho) y bosque (el padre de cada uno). */
 {
-const {RC, BASE, ARISTA, esEntero, papel, tienePapel, etiqueta, texto, corta} = Visor.util;
+const {RC, BASE, ARISTA, esEntero, papel, tienePapel, etiqueta, texto, corta, rotulador} = Visor.util;
 
 // ── Árbol binario: dos listas left/right, o un dict {nodo: (izq, der)} ────────
 function modelo(v) {
@@ -47,15 +47,19 @@ function modo(ctx) {                          // se decide una vez, mirando la t
   const n = ctx.nombre;
   if (modos.has(n)) return modos.get(n);
   let primero = null, ultimo = null, uno = false, sueltoEl0 = true;
+  const juntas = new Set();                    // si cada uno es una letra, solo se ven las que se juntan con alguna: se empieza a mirar cuando ya van todas por su cuenta
+  let sueltas = false;
   for (const p of ctx.pasos) {
     const v = p.vars[n];
     if (!Array.isArray(v) || !v.length || v === ultimo) continue;
     ultimo = v; primero = primero || v;
     if (v.some((x, i) => i && x === 0) || v[0] > 0) sueltoEl0 = false;
+    sueltas = sueltas || v.every((x, i) => x === i || x < 0);
+    if (ctx.info.letra && sueltas) v.forEach((x, i) => { if (x !== i && x >= 0 && x < v.length) juntas.add(i).add(x); });
     for (const [k, x] of Object.entries(p.vars)) if (/(^|\.)(n|N|V|nodos)$/.test(k) && x === v.length - 1) uno = true;
   }
   const nadie0 = !!primero && primero.length > 1 && primero.every(x => x === 0);   // padre 0 = "no tiene"
-  const m = {nadie0, oculta0: nadie0 || uno && sueltoEl0};
+  const m = {nadie0, oculta0: !ctx.info.letra && (nadie0 || uno && sueltoEl0), juntas: ctx.info.letra && juntas.size ? juntas : null};
   modos.set(n, m);
   return m;
 }
@@ -63,7 +67,7 @@ const esRaiz = (v, i, m) => v[i] === i || !esEntero(v[i]) || v[i] < 0 || v[i] >=
 function coloca(v, W, m, N) {
   const hijos = v.map(() => []), bloques = [], visto = new Set();
   v.forEach((_, i) => { if (!(m.oculta0 && i === 0) && !esRaiz(v, i, m)) hijos[v[i]].push(i); });
-  const ids = v.map((_, i) => i).filter(i => !(m.oculta0 && i === 0) && !(N && i > N && esRaiz(v, i, m) && !hijos[i].length));      // int p[100]: lo que sobra no se dibuja
+  const ids = v.map((_, i) => i).filter(i => !(m.oculta0 && i === 0) && !(N && i > N && esRaiz(v, i, m) && !hijos[i].length) && !(m.juntas && !m.juntas.has(i)));      // int p[100]: lo que sobra no se dibuja
   const pon = i => { const b = Colocar.arbol(i, k => hijos[k]); for (const k of b.pos.keys()) visto.add(k); if (b.h) b.nota = 48; bloques.push(b); };
   for (const i of ids) if (esRaiz(v, i, m)) pon(i);
   for (const i of ids) if (!visto.has(i)) pon(i);                                  // ciclos (listas "siguiente")
@@ -77,13 +81,14 @@ Visor.dibujo({id: 'bosque', nombre: 'Bosque (padres, DSU)', entero: true, indice
   pinta(L, v, ctx) {
     if (v.length > 150) return L.aviso('Son ' + v.length + ' nodos: demasiados para dibujarlos.');
     const {hl, vars, nombre} = ctx, m = modo(ctx), {ids, pos, r} = coloca(v, L.W, m, ctx.N), pref = nombre.slice(0, nombre.lastIndexOf('.') + 1), aristas = [];
+    const llama = rotulador(ctx.info, null, 0);
     let hermana = null, rotulo = '';
     for (const [k, t] of Object.entries(HERMANAS)) if (Array.isArray(vars[pref + k]) && vars[pref + k].length === v.length) { hermana = vars[pref + k]; rotulo = t; break; }
     for (const i of ids) if (!esRaiz(v, i, m) && pos.has(v[i])) aristas.push({id: i, a: i, b: v[i], flecha: true, color: tienePapel(hl, i, 'updated') ? RC.updated : ARISTA, grosor: tienePapel(hl, i, 'updated') ? 2.8 : 1.6});
     const conHijos = new Set(aristas.map(e => e.b));
     L.red(ids.map(i => {
       const raiz = esRaiz(v, i, m), p = papel(hl, i), t = !raiz ? '' : hermana ? conHijos.has(i) ? rotulo + ' ' + hermana[i] : '' : v[i] < -1 ? 'tam ' + -v[i] : '';
-      return {id: i, ...pos.get(i), r, texto: i, relleno: p ? RC[p] : raiz && conHijos.has(i) ? '#1f6f5c' : BASE, borde: tienePapel(hl, i, 'current') ? '#fff' : raiz ? '#00ff88' : undefined, etiqueta: etiqueta(hl, i), nota: t};
+      return {id: i, ...pos.get(i), r, texto: llama(i), relleno: p ? RC[p] : raiz && conHijos.has(i) ? '#1f6f5c' : BASE, borde: tienePapel(hl, i, 'current') ? '#fff' : raiz ? '#00ff88' : undefined, etiqueta: etiqueta(hl, i), nota: t};
     }), aristas);
   }});
 }

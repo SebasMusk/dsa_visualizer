@@ -1,6 +1,6 @@
 /* Grafos, estén guardados como estén: listas de adyacencia, lista de aristas, matriz, el siguiente de cada uno, o dos lados. */
 {
-const {RC, BASE, ARISTA, igual, esEntero, esSimple, esPonderada, papel, etiqueta, tienePapel, texto, corta, evalua, activos} = Visor.util;
+const {RC, BASE, ARISTA, igual, esEntero, esSimple, esPonderada, papel, etiqueta, tienePapel, texto, corta, evalua, activos, rotulador} = Visor.util;
 const TOPE = 60;
 // Un color por grupo: componentes, los dos lados de un grafo bipartito… Se repiten si hay más de ocho.
 const GRUPO = ['#4a86d8', '#8a63d2', '#a8703a', '#b25c86', '#1f9e9e', '#c0a040', '#6c7a89', '#5f8f3e'];
@@ -69,6 +69,7 @@ function plano(ctx, forma) {
     }
   }
   const usados = new Set([...pares.values()].flat()), desde0 = usados.has('0');
+  if (lista && (inf.letra_fila || inf.letra) && usados.size) for (const k of claves) if (!usados.has(k)) claves.delete(k);        // de las letras, solo las que tienen alguna arista
   if (lista && !desde0 && claves.size > 1) claves.delete('0');       // en 1..n, el 0 sobra
   if (lista && ctx.N) for (const k of claves) if (!usados.has(k) && +k >= ctx.N + !desde0) claves.delete(k);      // int g[100]: de lo que sobra no se dibuja nada
   const ids = [...claves].sort((a, b) => !isNaN(a) && !isNaN(b) ? a - b : a.length - b.length || (a < b ? -1 : 1));
@@ -126,7 +127,8 @@ function pinta(L, v, ctx, forma, H, elegidas = new Set()) {
     aristas.push({id: k, a, b, texto: w, flecha: P.dirigido, curva: a !== b && forma !== 'bipartito' && esquiva(a, b) || (doble ? 18 : 0), tenue: tenues.has(k),
       color: viva ? RC.frontier : puesta ? RC.visited : enCamino ? RC.path : padre ? RC.visited : ARISTA, grosor: viva || enCamino || puesta ? 3.4 : padre ? 2.8 : 1.6});
   }
-  L.red(P.ids.map(id => ({id, ...pos.get(id), y: pos.get(id).y + dy, r, sitio: forma === 'bipartito' ? id[0] : '', texto: forma === 'bipartito' ? id.slice(1) : id, relleno: relleno(hl, id),
+  const llama = rotulador(inf, null, 0, forma === 'funcional' ? 1 : 0), nombre = id => isNaN(id) ? id : llama(id);      // si cada vértice es una letra, se ve la letra
+  L.red(P.ids.map(id => ({id, ...pos.get(id), y: pos.get(id).y + dy, r, sitio: forma === 'bipartito' ? id[0] : '', texto: forma === 'bipartito' ? id.slice(1) : nombre(id), relleno: relleno(hl, id),
     borde: tienePapel(hl, id, 'current') ? '#fff' : undefined, etiqueta: etiqueta(hl, id)})), aristas);
 }
 

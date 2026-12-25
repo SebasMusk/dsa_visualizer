@@ -339,22 +339,28 @@ def _seguidos(p: _Programa) -> None:
 
 
 def _letras(p: _Programa) -> None:
-    """X[c - 'a']: la posición k es la letra 'a' + k. Se mira el último índice, y de dónde sale si es un nombre."""
+    """X[c - 'a']: la posición k es la letra 'a' + k. `letra` si es el último índice; `letra_fila`, si es el de las filas. De dónde sale, si es un nombre."""
     def base(t: str, sigue: int = 2) -> Optional[str]:
         while "[" in t and "]" in t and t != (t := re.sub(r"\[[^\[\]]*\]", "", t)):      # to[u][c-'a'] no es una letra: es lo que hay en su casilla
             pass
-        m = re.search(r"-'(\w)'|-ord\('(\w)'\)", t)
+        m = re.search(r"-'(\w)'(?:\+(\d+)(?![\w*]))?|-ord\('(\w)'\)(?:\+(\d+)(?![\w*]))?", t)
         if m or not sigue:
-            return m and (m.group(1) or m.group(2))
-        if re.fullmatch(r"ord\(.+\)-(97|65|48)|.+-(97|65|48)", t):
+            return m and chr(ord(m.group(1) or m.group(3)) - int(m.group(2) or m.group(4) or 0))      # c - 'a' + 1: la 'a' está en la 1
+        if re.fullmatch(r"ord\(.+\)-(9[67]|6[45]|48)|.+-(9[67]|6[45]|48)", t):
             return chr(int(re.search(r"\d+$", t).group()))
         if NOMBRE.fullmatch(t):
             return next((b for s in p.asigna.get(t, []) if s.op == "=" for b in [base(s.texto, sigue - 1)] if b), None)
         return None
     for clave, accesos in p.accesos.items():
-        letra = next((b for a in accesos if a.indices for b in [base(a.indices[-1])] if b), None)
-        if letra:
-            p.usos[clave].datos["letra"] = letra
+        por_dentro = any(s.que in ("metodo", "recorre") and s.acceso.indices and s.nombre != "size" for s in p.sobre[clave])      # pos[c - 'a'].push_back(i): lo que hay ahí es otra lista
+        hondo = max([len(a.indices) for a in accesos] + [1 + max([len(s.acceso.indices) for s in p.sobre[clave] if s.que in ("metodo", "recorre")] or [0])] * por_dentro)
+        for dato, cual in (("letra", hondo - 1), ("letra_fila", 0)) if hondo > 1 else (("letra", 0),):
+            letra = next((b for a in accesos if len(a.indices) > cual for b in [base(a.indices[cual])] if b), None)
+            if letra:
+                p.usos[clave].datos[dato] = letra
+        metidos = [s.texto for s in p.sobre[clave] if s.que == "metodo" and s.acceso.indices and s.texto]
+        if "letra_fila" in p.usos[clave].datos and metidos and not any(base(re.split(",", re.sub(r"^[({]+|^\w+\(", "", t))[0]) for t in metidos):
+            p.apunta(clave, "filas_ajenas", f"[c - '{p.usos[clave].datos['letra_fila']}'] ← {metidos[0]}")      # dónde sale cada letra: no son vecinas
     for s in p.sucesos:                                                   # un trie de structs: t[u].next[c - 'a']
         m = re.search(r"(\w+)\[[^\[\]]*\]\.\w+\[([^\[\]]*)\]", s.texto or s.destino) if s.que == "asigna" else None
         for clave in [k for k in p.usos if m and k.split(".")[-1] == m.group(1)]:

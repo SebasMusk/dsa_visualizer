@@ -28,8 +28,11 @@ const ultimo = n => n.split('.').pop().replace(/_*(\[\])?$/, '');
 const pon = (hl, r, k) => { const a = hl[r] || (hl[r] = []); if (!a.some(x => igual(x, k))) a.push(k); };
 /** Un «0» o una 'a' señalan una casilla, pero no la bautizan. */
 const tieneNombre = e => /(^|[^'\w])[A-Za-z_]/.test(e);
+/** De «c - 'a'» o «ord(c) - ord('a')», c: la casilla ya dice qué letra es. */
+const sinLetra = e => e.replace(/\bord\(([^()]+)\)-(?:ord\('\w'\)|9[67]|6[45]|48)/g, '$1').replace(/^([\w.[\]+-]+)-'\w'$/, '$1');
 function rotula(hl, k, n) {
   if (!tieneNombre(n)) return;
+  n = sinLetra(n);
   const L = hl.labels || (hl.labels = {}), c = String(k), ya = L[c] ? L[c].split(',') : [];
   if (!ya.includes(n)) L[c] = [...ya, n].join(',');
 }
