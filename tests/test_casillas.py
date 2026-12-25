@@ -60,6 +60,34 @@ class Casillas(unittest.TestCase):
             self.assertEqual(self.marcas("cpp", codigo, "for (int i = 1", "p", cual="linea", vez=0), ([], [], {}))
             self.assertEqual(self.marcas("cpp", codigo, "for (int i = 1", "p", cual="linea", vez=1), ([0, 1], [], {"0": "i-1", "1": "i"}))
 
+    def test_quien_espera_y_quien_esta_visto(self):
+        """Lo dice lo que se mete y lo que se mira, se llame como se llame: en una cola de (coste, fila, columna) la casilla es lo segundo y lo
+        tercero, y en una de (vértice, pasos), el vértice es lo primero."""
+        mapa = "g = ['..#', '...']\n"
+        casos = {
+            "bfs en una rejilla": ("python", mapa + "from collections import deque\nmarcado = [[False] * 3 for _ in range(2)]\nmarcado[0][0] = True\npendientes = deque([(0, 0)])\nwhile pendientes:\n    f, c = pendientes.popleft()\n"
+                                   "    for a, b in ((0, 1), (1, 0)):\n        nf, nc = f + a, c + b\n        if nf < 2 and nc < 3 and g[nf][nc] == '.' and not marcado[nf][nc]:\n            marcado[nf][nc] = True\n            pendientes.append((nf, nc))\n", "g",
+                                   (11, 2, [[0, 1], [1, 0]], [[0, 0], [0, 1], [1, 0]])),
+            "un set de casillas": ("python", mapa + "hechas = {(0, 0)}\nluego = [(0, 0)]\nwhile luego:\n    f, c = luego.pop()\n    for nf, nc in ((f, c + 1), (f + 1, c)):\n"
+                                   "        if nf < 2 and nc < 3 and g[nf][nc] == '.' and (nf, nc) not in hechas:\n            hechas.add((nf, nc))\n            luego.append((nf, nc))\n", "g",
+                                   (9, 2, [[0, 1], [1, 0]], [[0, 0], [0, 1], [1, 0]])),
+            "dijkstra en una rejilla": ("cpp", H + "int main() {\nvector<vector<int>> g = {{1, 2}, {1, 1}}, lejos(2, vector<int>(2, 1e9));\npriority_queue<array<int, 3>> salen;\nlejos[0][0] = 0;\nsalen.push({0, 0, 0});\nwhile (!salen.empty()) {\n"
+                                        "auto [d, f, c] = salen.top();\nsalen.pop();\nif (-d > lejos[f][c]) continue;\nfor (auto [a, b] : {pair{0, 1}, {1, 0}}) {\nint nf = f + a, nc = c + b;\nif (nf > 1 || nc > 1 || lejos[nf][nc] <= -d + g[nf][nc]) continue;\n"
+                                        "lejos[nf][nc] = -d + g[nf][nc];\nsalen.push({-lejos[nf][nc], nf, nc});\n}\n}\n}", "g", (16, 2, [[0, 1], [1, 0]], [[0, 0], [0, 1], [1, 0]])),
+            "un grafo": ("python", "ady = [[1, 2], [3], [3], []]\nmirados = [False] * 4\nmirados[0] = True\nluego = [(0, 0)]\nwhile luego:\n    u, pasos = luego.pop(0)\n    for v in ady[u]:\n        if not mirados[v]:\n            mirados[v] = True\n"
+                         "            luego.append((v, pasos + 1))\n", "ady", (10, 2, ["1", "2"], ["0", "1", "2"])),
+            "pares que no son casillas": ("cpp", H + "int main() {\nvector<string> g(2, \"..\");\nvector<int> falta = {1, 1};\nfor (int f = 0; f < 2; f++) {\npriority_queue<pair<int, int>> pq;\nfor (int c = 0; c < 2; c++) pq.push({falta[c], c});\n"
+                                          "auto [x, c] = pq.top();\ng[f][c] = 'X';\nfalta[c]--;\n}\n}", "g", (8, 1, [], [])),
+        }
+        for titulo, (lenguaje, codigo, nombre, (linea, vez, frontera, vistas)) in casos.items():
+            if lenguaje == "cpp" and falta():
+                continue
+            with self.subTest(titulo):
+                r = dibuja({"t": {**trazar(lenguaje, codigo, ""), "marcas": True}})["t"]
+                self.assertEqual(r["mal"], [])
+                hl = [m[nombre] for m in r["marcas"] if m["aqui"] == linea and nombre in m][vez - 1]
+                self.assertEqual((sorted(hl.get("frontier", [])), sorted(hl.get("visited", []))), (frontera, vistas))
+
     def test_letras(self):
         self.en_los_dos("s = 'cab'\nc = [0] * 4\nfor i in range(3):\n    c[ord(s[i]) - 97] += 1\n", "string s = \"cab\"; int c[4] = {};\nfor (int i = 0; i < 3; i++)\nc[s[i] - 'a']++;",
                         ("c[ord", "c[s[i]"), "c", [1], [], {"1": "s[i]"})

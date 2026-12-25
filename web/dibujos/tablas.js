@@ -17,7 +17,7 @@ Visor.dibujo({id: 'rejilla', nombre: 'Rejilla', entero: true,
   },
   pinta(L, v, {hl, info, infoDe}) {
     const {f, c, cs, cw, arriba} = this.medida(v, L.W, info), x0 = Math.max(30, (L.W - c * cw) / 2), rol = {}, fila_ = rotulador(info, infoDe, v.length, 0), col_ = rotulador(info, infoDe, c, 1);
-    for (const r of ['path', 'visited', 'frontier', 'updated', 'current']) for (const k of hl[r] || []) if (Array.isArray(k) && !rol[k]) rol[k] = r;
+    for (const r of ['path', 'updated', 'current', 'frontier', 'visited']) for (const k of hl[r] || []) if (Array.isArray(k) && !rol[k]) rol[k] = r;
     const E = hl.labels || {}, toca = new Set((hl.casilla || []).map(String));
     for (let r = 0; r < f; r++) {
       const fila = filaDe(v[r]);

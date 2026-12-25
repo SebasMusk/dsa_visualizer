@@ -128,7 +128,7 @@ def _grafo(traza: Dict[str, Any], cabezas: str, sigue: List[Any], destino: List[
         return False
     d = variables[cabezas]
     variables[nombre] = {"tipo": "weighted_adj" if valores else "list", "vista": "grafo", "por": "regla", "motivo": "el código lo recorre como un grafo", "deriva": todas,
-                         **{k: d[k] for k in ("visto", "grupo", "recorre") if k in d}}
+                         **{k: d[k] for k in ("visto", "grupo", "esperan", "recorre") if k in d}}
     _guarda(variables, todas)
     return True
 

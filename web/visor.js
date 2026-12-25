@@ -9,7 +9,7 @@ const SVG = 'http://www.w3.org/2000/svg';
 
 // ── Colores por papel ─────────────────────────────────────────────────────────
 const RC = {current:'#f92672', frontier:'#ff8c00', visited:'#00cc66', path:'#a6e22e', updated:'#e6db74'};
-const RP = ['path', 'visited', 'frontier', 'updated', 'current'];     // el primero que aparece, gana
+const RP = ['path', 'frontier', 'visited', 'updated', 'current'];     // el primero que aparece, gana: el que espera en la cola ya está visto, pero dice más que esté esperando
 const BASE = '#2d2d4e', CELDA = '#00d4d4', GRIS = '#9a9a9a', ARISTA = '#50507c';
 
 // ── Utilidades que también usan los dibujos ───────────────────────────────────

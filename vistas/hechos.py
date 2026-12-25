@@ -1157,6 +1157,20 @@ def _destino(p: _Programa, cabeza: Acceso, piezas: List[Tuple[Pieza, str]], u: S
     return None, set()
 
 
+def _pregunta_si_visto(lineas: List[str], corto: str, x: str, v: str) -> Optional[Tuple[int, int, Any]]:
+    """La primera línea que mira si ya se ha llegado a `v`: (seguridad, línea, cómo se sabe que aún no). `x` es su casilla en la lista `corto`:
+    `if (!vis[v])`, `dist[v] == -1`, `v in vistos`, `d + w < dist[v]`…"""
+    for i, li in enumerate(lineas):
+        nulo = re.search(rf"{x}(?:==|!=)(-1|0|[Ff]alse|None|nullptr)\b", li)
+        if re.search(rf"(?<![\w.]){v} ?(?:not )?in {corto}\b|{corto}\.(?:count|contains|find)\({v}\)", li):
+            return 3, i, "fuera"
+        if nulo or re.search(rf"(?:!|\bnot |&&|\|\||\band |\bor |\bif ?\(?|\bwhile ?\(?){x}(?![\w.\[+*/%<>=!-])", li):
+            return 3, i, -1 if nulo and nulo.group(1) == "-1" else 0
+        if re.search(rf"[<>]=?{x}|{x}[<>]", li):                          # dist[u] + w < dist[v]
+            return 1, i, None
+    return None
+
+
 def _vistos(p: _Programa) -> None:
     """En qué lista apunta el programa a qué vértices ha llegado (vis[v], dist[v] == -1, v in vistos) y, si la hay, de qué
     grupo es cada uno (comp[u] = k, color[v] = 3 - color[u]). Se llamen como se llamen."""
@@ -1174,19 +1188,9 @@ def _vistos(p: _Programa) -> None:
             corto = rf"(?<![\w.]){re.escape(otra.split('.')[-1])}"
             x = rf"{corto}\[{v}\]"
             cuenta = any(re.search(rf"(\+\+|--){x}|{x}(\+\+|--|[-+]=)", li) for li in p.lineas)      # el grado de cada vértice no es una marca
-            for i, li in enumerate(lineas if not cuenta else []):
-                nulo = re.search(rf"{x}(?:==|!=)(-1|0|[Ff]alse|None|nullptr)\b", li)
-                if re.search(rf"\b{v} (?:not )?in {corto}\b|{corto}\.(?:count|contains|find)\({v}\)", li):
-                    seguro, vacio = 3, "fuera"
-                elif nulo or re.search(rf"(?:!|\bnot |&&|\|\||\band |\bor |\bif ?\(?|\bwhile ?\(?){x}(?![\w.\[+*/%<>=!-])", li):
-                    seguro, vacio = 3, -1 if nulo and nulo.group(1) == "-1" else 0
-                elif re.search(rf"[<>]=?{x}|{x}[<>]", li):                # dist[u] + w < dist[v]
-                    seguro, vacio = 1, None
-                else:
-                    continue
-                if not mejor[0] or (seguro, -i) > mejor:
-                    mejor, u.datos["visto"] = (seguro, -i), {"lista": otra, "vacio": vacio}
-                break
+            hay = None if cuenta else _pregunta_si_visto(lineas, corto, x, v)
+            if hay and (not mejor[0] or (hay[0], -hay[1]) > mejor):
+                mejor, u.datos["visto"] = (hay[0], -hay[1]), {"lista": otra, "vacio": hay[2]}
             for s in p.sobre[otra] if not w.hechos.keys() & {"busca_raiz", "raiz_negativa", "salta"} else []:
                 k = s.texto
                 if s.que != "asigna" or s.op != "=" or len(s.acceso.indices) != 1:
@@ -1198,6 +1202,82 @@ def _vistos(p: _Programa) -> None:
                 reloj = p.es_contador(k) and any(z.que == "asigna" and z.acceso and (k in (z.texto.strip("+"),) and (z.texto != k or z.acceso.clave != otra)) for z in p.sucesos)
                 if otro_color or NOMBRE.fullmatch(k) and k not in verts and (sigue or p.es_contador(k) and not llega and not reloj):
                     u.datos.setdefault("grupo", otra)
+
+
+_METE = {"append", "appendleft", "push", "push_back", "push_front", "emplace", "emplace_back", "emplace_front", "add", "insert", "put"}
+_SACA = {"popleft", "pop", "get", "pop_front", "pop_back"}
+_JUNTA = re.compile(r"(?:(?:std::)?(?:make_pair|make_tuple|mp|mt|tuple|pair(?:<[\w:, ]*>)?|[a-z]{2,3}|[A-Z]\w*))?(?=[({\[])")
+
+
+def _partes(t: str, donde: Tuple[int, ...] = ()) -> Dict[Tuple[int, ...], str]:
+    """'(d,(r,c))' → {(0,): 'd', (1, 0): 'r', (1, 1): 'c'}. También {d,{r,c}}, make_pair(d,c) o lo que recibe un emplace: d,r,c."""
+    m, prof, ini, trozos = _JUNTA.match(t), 0, 0, []
+    dentro = t
+    if m and t[-1:] in ")}]":
+        for i in range(m.end(), len(t)):
+            prof += (t[i] in "([{") - (t[i] in ")]}")
+            if prof == 0:
+                dentro = t[m.end() + 1:-1] if i == len(t) - 1 else t
+                break
+    prof = 0
+    for i, ch in enumerate(dentro + ","):
+        prof += (ch in "([{") - (ch in ")]}")
+        if ch == "," and prof <= 0:
+            trozos.append(dentro[ini:i])
+            ini = i + 1
+    if len(trozos) == 1:
+        return {donde: dentro}
+    return {k: x for n, trozo in enumerate(trozos) for k, x in _partes(trozo, (*donde, n)).items()}
+
+
+def _esperan(p: _Programa) -> None:
+    """Qué sitios guarda una cola, una pila o un conjunto, por lo que se mete: q.push({nf, nc}) guarda casillas de g si en esa función se mira
+    g[nf][nc], y heappush(pq, (d, v)), vértices. Si de ahí se van sacando, están esperando; y si no, son los visitados."""
+    mete: List[Tuple[str, bool, Dict[Tuple[int, ...], str], Suceso]] = []
+    salen: Dict[str, Set[str]] = {}                       # en qué nombres se deja lo que se saca: u = q.front()
+    for q, sobre in p.sobre.items():
+        metodos, corto = [s for s in sobre if s.que == "metodo"], rf"(?<![\w.]){re.escape(q.split('.')[-1])}"
+        # Se saca hasta vaciarla: while (!q.empty()). Una lista de la que se quita el último al volver atrás es un camino.
+        vacia = re.compile(rf"\bwhile\b.*(?:{corto}\.(?:empty|size|qsize)\(|\b(?:len|size|empty)\({corto}\)|(?<=while |..and |...or ){corto}(?::| and| or|$))|\bfor\([^;]*;[^;]*{corto}\.(?:empty|size)\(")
+        saca = any(s.nombre in _SACA or s.texto.startswith("heappop") for s in metodos) and any(map(vacia.search, p.lineas))
+        if not saca and next((s.nombre in ("remove", "discard", "erase") for s in metodos if s.nombre in ("add", "insert", "emplace", "remove", "discard", "erase")), False):
+            continue                                                   # lo primero que se hace es quitar: son los que quedan libres, no los vistos
+        mete += [(q, saca, _partes(s.texto.removeprefix("heappush,")), s) for s in metodos if not s.acceso.indices and (s.nombre in _METE or s.texto.startswith("heappush,"))]
+        if saca:
+            de = re.compile(rf"{corto}\.(?:front|top|back|popleft|pop|get)\(|{corto}\[-?[01]\]|heappop\({corto}\)")
+            uno = {n for n, ss in p.asigna.items() if any(de.search(s.texto) for s in ss)}
+            salen[q] = uno | {n for n, ss in p.asigna.items() for s in ss for m in [re.match(r"(\w+)(?:[.\[]|$)", s.texto)] if m and m.group(1) in uno}
+    def casillas(clave: str, escritas: bool = False) -> Set[Tuple[str, str, Rango]]:
+        van = p.accesos[clave] if not escritas else [s.acceso for s in p.sobre[clave] if s.que == "asigna" and not re.search(r"input\(|split\(|stdin", s.texto)]
+        return {(*a.indices[:2], a.funcion) for a in van if len(a.indices) > 1 and all(map(NOMBRE.search, a.indices[:2]))}
+
+    rejillas = {k: casillas(k) for k, u in p.usos.items() if "dos_indices" in u.hechos and not u.hechos.keys() & {"vecinos", "matriz", "bipartito", "salto_binario", "crea_nodo"}}
+    for clave, suyas in rejillas.items():
+        u, mejor, escritas = p.usos[clave], (0, 0), casillas(clave, True)      # donde se escribe al pasar no hace falta decir lo visitado: ya se ve
+        for q, saca, partes, s in mete:
+            sitio = next(((i, j) for i, a in partes.items() for j, b in partes.items() if i != j and (a, b, s.acceso.funcion) in suyas), None)
+            if sitio and saca:
+                u.datos.setdefault("esperan", {})[q] = [list(i) for i in sitio]
+            elif sitio and s.nombre in ("add", "insert", "emplace") and (partes[sitio[0]], partes[sitio[1]], s.acceso.funcion) not in escritas:
+                u.datos.setdefault("visto", {"lista": q, "vacio": "fuera", "donde": [list(i) for i in sitio]})
+        for f, c, funcion in suyas - escritas:            # otra matriz del mismo tamaño, en la que se apunta a cuáles se ha llegado
+            lineas = p.lineas[max(0, funcion[0] - 1):funcion[1]]
+            for otra in rejillas if "visto" not in u.datos or mejor[0] else ():
+                if otra == clave or (f, c, funcion) not in rejillas[otra]:
+                    continue
+                corto = rf"(?<![\w.]){re.escape(otra.split('.')[-1])}"
+                hay = _pregunta_si_visto(lineas, corto, rf"{corto}\[{re.escape(f)}\]\[{re.escape(c)}\]", rf"[({{]{re.escape(f)},{re.escape(c)}[)}}]")
+                pone = [s.texto for s in p.sobre[otra] if s.que == "asigna" and s.op == "=" and len(s.acceso.indices) == 2 and s.acceso.funcion == funcion]
+                vacias = {0: ("0", "false", "False"), -1: ("-1",)}.get(hay[2], ()) if hay else ()
+                if hay and any(x not in vacias for x in pone) and (not mejor[0] or (hay[0], -hay[1]) > mejor):      # si lo que se pone es el 0, es que se borra
+                    mejor, u.datos["visto"] = (hay[0], -hay[1]), {"lista": otra, "vacio": hay[2]}
+    for clave, u in p.usos.items():
+        if u.hechos.keys() & {"vecinos", "aristas", "estrella"}:
+            llegan = {n for s in p.sobre[clave] if s.que == "recorre" for n in (s.nombres or [s.nombre])} & set(u.recorre)
+            for q, saca, partes, s in mete:
+                van = [k for k, x in partes.items() if x in u.recorre]
+                if saca and van and salen[q] & set(u.recorre):
+                    u.datos.setdefault("esperan", {}).setdefault(q, [list(next((k for k in van if partes[k] in llegan), van[-1]))])
 
 
 def _padres(p: _Programa) -> None:
@@ -1317,7 +1397,7 @@ def reunir(sucesos: List[Suceso], codigo: str = "") -> Dict[str, Uso]:
     """Sucesos (y el código, por si hay algo que solo se ve leyéndolo entero) → qué se sabe de cada estructura."""
     sin_fallar(_desenvuelve, sucesos, codigo)
     p = _Programa(sucesos, codigo)
-    for detector in (_indices, _seguidos, _letras, _dsu, _arbol_en_lista, _dos_dimensiones, _trie_de_structs, _otros, _ordena_a_mano, _grafos, _aristas, _flujos, _intervalos, _rectas, _matrices, _cubetas, _repartidas, _vistos, _padres, _a_mano, _ventanas):
+    for detector in (_indices, _seguidos, _letras, _dsu, _arbol_en_lista, _dos_dimensiones, _trie_de_structs, _otros, _ordena_a_mano, _grafos, _aristas, _flujos, _intervalos, _rectas, _matrices, _cubetas, _repartidas, _vistos, _esperan, _padres, _a_mano, _ventanas):
         sin_fallar(detector, p)
     m = _COORDENADAS.search(_junto(codigo))
     for u in p.usos.values() if m else ():
