@@ -1,5 +1,6 @@
 """---
 titulo: Árbol binario por niveles
+tema: arboles
 autor: ejemplo
 vistas:
   valores: lista  # 1d fija list no_enteros
@@ -7,7 +8,6 @@ vistas:
   hijos: lista  # 1d crece list no_enteros
   q: cola  # 2d crece deque mengua
   niveles: rejilla  # 2d_desigual crece fila_crece list no_nodos
-  fila: lista  # 1d list no_enteros
 entrada: |
   7
   3 9 20 - 4 15 7

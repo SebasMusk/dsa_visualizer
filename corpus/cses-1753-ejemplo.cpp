@@ -1,6 +1,7 @@
 /* ---
 titulo: KMP
 problema: https://cses.fi/problemset/task/1753
+tema: cadenas
 autor: ejemplo
 vistas:
   s: texto  # fija str texto

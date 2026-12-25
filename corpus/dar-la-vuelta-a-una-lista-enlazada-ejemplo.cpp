@@ -1,5 +1,6 @@
 /* ---
 titulo: Dar la vuelta a una lista enlazada
+tema: estructuras
 autor: ejemplo
 vistas:
 entrada: |

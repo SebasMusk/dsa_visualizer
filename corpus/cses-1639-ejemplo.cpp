@@ -1,6 +1,7 @@
 /* ---
 titulo: Distancia de edición
 problema: https://cses.fi/problemset/task/1639
+tema: dp
 autor: ejemplo
 vistas:
   dp: rejilla  # 2d dos_indices list

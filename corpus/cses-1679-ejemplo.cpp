@@ -1,6 +1,7 @@
 /* ---
 titulo: Orden topológico
 problema: https://cses.fi/problemset/task/1679
+tema: dirigidos
 autor: ejemplo
 vistas:
   g: grafo  # 2d_desigual fila_crece list recorre_fila vecinos

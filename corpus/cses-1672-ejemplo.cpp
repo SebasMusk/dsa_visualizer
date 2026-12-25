@@ -1,6 +1,7 @@
 /* ---
 titulo: Floyd-Warshall
 problema: https://cses.fi/problemset/task/1672
+tema: caminos
 autor: ejemplo
 vistas:
   d: rejilla  # 2d dos_indices list

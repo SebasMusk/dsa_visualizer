@@ -1,5 +1,6 @@
 /* ---
 titulo: Recorrer un árbol binario guardado en dos arrays
+tema: arboles
 autor: ejemplo
 vistas:
   izq: lista  # 1d list salta

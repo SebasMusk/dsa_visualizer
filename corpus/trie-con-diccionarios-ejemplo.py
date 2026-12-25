@@ -1,5 +1,6 @@
 """---
 titulo: Trie con diccionarios
+tema: cadenas
 autor: ejemplo
 vistas:
   palabra: texto  # str texto

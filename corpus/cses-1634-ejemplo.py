@@ -1,6 +1,7 @@
 """---
 titulo: Monedas: DP en una lista
 problema: https://cses.fi/problemset/task/1634
+tema: dp
 autor: ejemplo
 vistas:
   monedas: lista  # 1d fija list

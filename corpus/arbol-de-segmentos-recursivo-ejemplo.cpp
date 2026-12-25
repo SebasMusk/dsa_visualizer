@@ -1,5 +1,6 @@
 /* ---
 titulo: Árbol de segmentos recursivo
+tema: rangos
 autor: ejemplo
 vistas:
   a: lista  # 1d list

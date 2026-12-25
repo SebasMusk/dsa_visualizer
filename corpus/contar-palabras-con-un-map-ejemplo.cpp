@@ -1,5 +1,6 @@
 /* ---
 titulo: Contar palabras con un map
+tema: estructuras
 autor: ejemplo
 vistas:
   veces: mapa  # cuenta map mapa

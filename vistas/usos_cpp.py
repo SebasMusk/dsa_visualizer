@@ -158,6 +158,9 @@ class _Lector:
                 a = self.acceso(dueno[0]) or (self.en(self.clave(dueno[0]), []) if self.clave(dueno[0]) else None)
                 if a:
                     self.sucesos.append(Suceso("metodo", acceso=a, nombre=metodo, texto=",".join(map(self.texto, args))))
+        if nombre in ("swap", "exchange") and len(args) == 2:
+            for a in filter(None, map(self.acceso, args)):
+                self.sucesos.append(Suceso("metodo", acceso=a, nombre="swap", texto=self.texto(args[1])))
         if nombre in ("iota", "sort", "make_heap", "push_heap"):
             for x in c.walk_preorder():
                 k = self.clave(x)

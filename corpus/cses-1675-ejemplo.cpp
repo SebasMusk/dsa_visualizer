@@ -1,6 +1,7 @@
 /* ---
 titulo: Kruskal
 problema: https://cses.fi/problemset/task/1675
+tema: conexion
 autor: ejemplo
 vistas:
   padre: bosque  # 1d busca_raiz identidad list raiz_igual salta todos_saltan

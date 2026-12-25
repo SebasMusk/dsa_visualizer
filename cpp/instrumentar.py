@@ -366,7 +366,8 @@ class Instrumentador:
             primero = hijos[0]
             for d in (list(primero.get_children()) if primero.kind == K.DECL_STMT else [primero]):
                 if d.kind == K.VAR_DECL and d.spelling and not d.spelling.startswith("["):
-                    propias.append((d.spelling, d.type))
+                    if not (st.kind == K.CXX_FOR_RANGE_STMT and self.es_fila(d, hijos[1:-1])):
+                        propias.append((d.spelling, d.type))
                 elif d.kind in (K.VAR_DECL, K.UNEXPOSED_DECL):
                     propias += [(n, None) for n in self.enlaces(d)]
         b = hijos[0] if st.kind == K.DO_STMT else hijos[-1]
@@ -379,6 +380,13 @@ class Instrumentador:
             cab += f"__viz::vz_step({linea});"
         self.cuerpo(b, cab)
         self.pon(self.fin(st), mira)
+
+    @staticmethod
+    def es_fila(d, donde) -> bool:
+        """for (auto& fila : m): es un trozo de m, que ya se ve."""
+        t = d.type.get_canonical()
+        return t.kind == TK.LVALUEREFERENCE and re.match(r"(const )?std::(vector|array|deque)<", t.get_pointee().spelling) is not None and \
+            any(x.kind in (K.DECL_REF_EXPR, K.MEMBER_REF_EXPR) for x in donde)
 
     def ramas(self, st, hijos):
         """El «entonces» y el «si no» de un if: lo que hay detrás del paréntesis de la condición."""

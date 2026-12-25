@@ -1,6 +1,7 @@
 """---
 titulo: Contar habitaciones
 problema: https://cses.fi/problemset/task/1192
+tema: grafos
 autor: ejemplo
 vistas:
   grid: rejilla  # 2d dos_indices fija list

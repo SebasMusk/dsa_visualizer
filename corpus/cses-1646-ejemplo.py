@@ -1,6 +1,7 @@
 """---
 titulo: Fenwick en Python
 problema: https://cses.fi/problemset/task/1646
+tema: rangos
 autor: ejemplo
 vistas:
   arr: lista  # 1d fija list

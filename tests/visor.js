@@ -40,7 +40,7 @@ function choques(ns) {
 const DIBUJOS = new Map(Visor.dibujos().map(d => [d.id, d])), res = {};
 for (const [nombre, traza] of process.argv[2] === '--dibujos' ? [] : Object.entries(JSON.parse(fs.readFileSync(process.argv[2], 'utf8')))) {
   const r = res[nombre] = {mal: [], choques: 0, usados: {}, pintado: 0};
-  Visor.prepara(traza);
+  Visor.prepara(traza); Visor.mira();
   const pasos = Visor.pasos();
   for (const W of [380, 760]) for (let i = 0; i < pasos.length; i++) for (const q of Visor.examina(i, W)) {
     const d = DIBUJOS.get(q.tipo), ctx = q.ctx;

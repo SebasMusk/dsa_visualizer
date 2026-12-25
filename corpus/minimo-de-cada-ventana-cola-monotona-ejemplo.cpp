@@ -1,5 +1,6 @@
 /* ---
 titulo: Mínimo de cada ventana: cola monótona
+tema: estructuras
 autor: ejemplo
 vistas:
   x: lista  # 1d list

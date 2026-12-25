@@ -57,6 +57,11 @@ class _Lector(ast.NodeVisitor):
     def _asigna(self, destino: ast.AST, op: str, valor: ast.AST, juntos: Sequence[str] = ()) -> None:
         if isinstance(destino, (ast.Tuple, ast.List)):
             if isinstance(valor, (ast.Tuple, ast.List)) and len(valor.elts) == len(destino.elts):
+                if len(destino.elts) == 2 and [texto(d) for d in destino.elts] == [texto(v) for v in valor.elts][::-1]:      # a[i], a[j] = a[j], a[i]
+                    for d in destino.elts:
+                        a = self.acceso(d)
+                        if a:
+                            self.anota("metodo", acceso=a, nombre="swap", texto=texto(valor.elts[0]))
                 for d, v in zip(destino.elts, valor.elts):
                     self._asigna(d, op, v)
             else:                                 # d, u = heappop(pq): los dos salen de ahí

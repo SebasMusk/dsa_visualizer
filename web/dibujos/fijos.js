@@ -1,6 +1,6 @@
-/* Paneles que no salen de una variable: rango de búsqueda binaria y llamadas a funciones. */
+/* Paneles que no salen de una variable: rango de búsqueda binaria, llamadas a funciones y tabla de vueltas. */
 {
-const {esc, GRIS} = Visor.util;
+const {esc, GRIS, RC, BASE, ARISTA, igual, corta} = Visor.util;
 
 Visor.dibujo({id: 'rango', nombre: 'Rango de búsqueda', entero: true, interno: true, html: true, vale: () => false,
   pinta(div, {cfg, L0, H0, act, ans, filas}, {W}) {
@@ -36,5 +36,38 @@ Visor.dibujo({id: 'llamadas', nombre: 'Llamadas', interno: true, html: true, val
     div.innerHTML = '<div class="calllist" style="min-height:' + 21 * filas + 'px">' + (hechas.map(c => fila(c.ret === true ? 'ctrue' : c.ret === false ? 'cfalse' : 'cneu', '↩ ' + c.texto)).join('') +
       (nivel > abiertas.length ? fila('cnone', nivel - abiertas.length === 1 ? '⋯ otra llamada por encima' : '⋯ ' + (nivel - abiertas.length) + ' llamadas por encima') : '') +
       abiertas.map((c, i) => fila('copen', '\u00a0'.repeat(2 * i) + '⋯ ' + c.texto)).join('') || fila('cnone', '(sin llamadas todavía)')) + '</div>';
+  }});
+
+// Recursión: cada llamada cuelga de la que la hizo. El sitio de cada una se sabe desde el principio, para que nada se mueva.
+const HN = 34, caja = n => Math.max(26, 12 + 7.4 * Math.max(corta(n.texto, 12).length, n.valor === null ? 0 : 2 + corta(valor(n), 9).length));
+const valor = n => typeof n.valor === 'string' ? n.valor : 'nodo';
+function plano(nodos, W) {
+  const hijos = nodos.map(() => []), w = Math.max(...nodos.map(caja));
+  for (const n of nodos) if (n.padre !== null) hijos[n.padre].push(n.id);
+  const bloques = nodos.filter(n => n.padre === null).map(n => Colocar.arbol(n.id, i => hijos[i])), ancho = bloques.reduce((s, b) => s + (b.w + 1) * (w + 8) + 10, 0);
+  return {bloques, w, ancho, hondo: Math.max(...bloques.map(b => b.h))};
+}
+Visor.dibujo({id: 'recursion', nombre: 'Árbol de llamadas', interno: true, entero: true, vale: () => false,
+  cabe: (nodos, W) => { const P = plano(nodos, W); return P.ancho <= Math.max(W, 320) * 1.15 && P.hondo <= 9; },
+  alto(v, W) { return 26 + (plano(v.nodos, W).hondo + 1) * (HN + 18); },
+  pinta(L, {nodos, cur}, {W}) {
+    const P = plano(nodos, W), dx = Math.min(P.w + 14, (W - 16) / (P.bloques.reduce((s, b) => s + b.w + 1.1, 0))), pos = new Map(), total = P.bloques.reduce((s, b) => s + (b.w + 1.1) * dx, 0);
+    let x = (W - total) / 2 + dx / 2;
+    for (const b of P.bloques) { for (const [id, p] of b.pos) pos.set(id, {x: x + p.x * dx, y: 24 + p.y * (HN + 18)}); x += (b.w + 1.1) * dx; }
+    const ya = nodos.filter(n => n.entra <= cur), abiertas = ya.filter(n => n.sale > cur), tope = abiertas[abiertas.length - 1];
+    L.red(ya.map(n => {
+      const abierta = n.sale > cur, t = corta(n.texto, 12), v = !abierta && n.valor !== null ? '→ ' + corta(valor(n), 9) : null;
+      return {id: n.id, ...pos.get(n.id), w: Math.min(P.w, dx - 5), h: HN - 4, lineas: v ? [t, v] : [t], relleno: n === tope ? RC.current : abierta ? '#5a3300' : v === '→ true' ? '#1f6f5c' : BASE, borde: abierta ? RC.frontier : undefined};
+    }), ya.filter(n => n.padre !== null).map(n => ({id: n.id, a: n.padre, b: n.id, color: n.sale > cur ? RC.frontier : ARISTA, grosor: n.sale > cur ? 2.4 : 1.4})));
+  }});
+
+Visor.dibujo({id: 'vueltas', nombre: 'Vuelta a vuelta', interno: true, html: true, vale: () => false,
+  pinta(div, {filas, nombres, cur}) {
+    const ya = filas.filter(p => p.i <= cur), ven = ya.slice(-40), escribe = v => v === undefined ? '' : Array.isArray(v) ? '(' + v.join(', ') + ')' : String(v);
+    div.innerHTML = '<table class="vtabla"><thead><tr><th></th>' + nombres.map(n => '<th>' + esc(n) + '</th>').join('') + '</tr></thead><tbody>' + ven.map((p, k) => {
+      const antes = ya[ya.length - ven.length + k - 1], ultima = k === ven.length - 1;
+      return '<tr class="' + (ultima ? 'tact' : '') + '"><th>' + (ya.length - ven.length + k + (filas[0].tras === filas[1].tras)) + '</th>' + nombres.map(n => '<td class="' + (ultima && antes && !igual(antes.vars[n], p.vars[n]) ? 'tcam' : '') + '">' + esc(corta(escribe(p.vars[n]), 24)) + '</td>').join('') + '</tr>';
+    }).join('') + '</tbody></table>' + (ya.length ? '' : '<p class="vmas">Una fila por cada vuelta del bucle.</p>');
+    div.scrollTop = 1e6;
   }});
 }

@@ -22,6 +22,7 @@ aquí se miran esos sucesos y se apuntan hechos de cada estructura, da igual có
     salta           x = X[x]                    comprime       X[x] = busca(X[x])
     identidad       X[i] = i                    cuenta         X[i] += …
     seguidos        X[i] y X[i+1] a la vez      da_la_vuelta   X[(i+1) % n]
+    intercambia     swap(X[i], X[j])            ordena_a_mano  además, compara X[i] con X[j]
 
 Las reglas se afinaron leyendo unos 2000 programas de gente distinta: casi todo lo que parece
 una rareza de este archivo viene de un caso real.
@@ -363,15 +364,37 @@ def _otros(p: _Programa) -> None:
                 elif m in ("push_back", "emplace_back", "append", "insert", "add", "emplace", "push_front", "appendleft"):
                     p.apunta(clave, "fila_crece" if a.indices else "crece", m)
                 elif m in ("pop_back", "pop", "popleft", "pop_front"):
-                    p.apunta(clave, "mengua", m)
+                    p.apunta(clave, "fila_mengua" if a.indices else "mengua", m)
+                elif m == "swap":
+                    p.apunta(clave, "intercambia", f"swap([{a.indices[0]}])")
                 elif m == "iota":
                     p.apunta(clave, "identidad", "iota")
                 elif m == "sort":
                     p.apunta(clave, "ordena", "sort")
 
 
+def _ordena_a_mano(p: _Programa) -> None:
+    """Compara elementos de X entre sí y los cambia de sitio: es un algoritmo de ordenación, sea el que sea."""
+    for clave, sobre in p.sobre.items():
+        mueve = "intercambia" in p.usos[clave].hechos or any(s.que == "asigna" and s.op == "=" and len(s.acceso.indices) == 1 and len(s.dentro) == 1 and s.dentro[0].clave == clave
+                                                             and s.texto.endswith("]") and s.dentro[0].indices[0] != s.acceso.indices[0] for s in sobre)
+        if not mueve:
+            continue
+        corto = re.escape(clave.split(".")[-1])
+        suyo = re.compile(rf"([\w.]+(\.|->))?{corto}\[[^\]]*\]")
+        for s in sobre:
+            if s.que == "compara" and len(s.acceso.indices) == 1 and s.op in ("<", ">", "<=", ">=") and (
+                    suyo.fullmatch(s.texto) or NOMBRE.fullmatch(s.texto) and any(a.op == "=" and suyo.fullmatch(a.texto) for a in p.asigna.get(s.texto, []))):
+                p.apunta(clave, "ordena_a_mano", f"[{s.acceso.indices[0]}] {s.op} {s.texto}")
+
+
 def _grafos(p: _Programa) -> None:
     """vector<vector<int>> puede ser un grafo o consultas agrupadas: ¿es lo de X[u] de la misma clase que u?"""
+    eligen: Dict[str, Set[str]] = defaultdict(set)                        # estructura → nombres que eligen la fila, no lo que hay en ella
+    for clave, sobre in p.sobre.items():
+        for s in sobre:
+            if s.que == "recorre" and s.acceso.indices:
+                eligen[clave] |= nombres(s.acceso.indices[0])
     for clave, u in p.usos.items():
         # El vecino puede llegar en dos pasos: e = X[u][i] o for e in X[u], y luego v = e.first.
         for v, ss in p.asigna.items():
@@ -380,6 +403,7 @@ def _grafos(p: _Programa) -> None:
                     for a in s.dentro:
                         if a.clave == clave and len(a.indices) == (2 if s.texto.count("[") > 1 else 1):
                             p.apunta(clave, "recorre_fila", f"{v} = {s.texto}")
+                            eligen[clave] |= nombres(a.indices[0])
                             for n in {v} | nombres(a.indices[0]):
                                 u.recorre.setdefault(n, set()).add(a.bucle)
         for v, ss in p.asigna.items():
@@ -407,7 +431,7 @@ def _grafos(p: _Programa) -> None:
         if "recorre_fila" not in u.hechos:
             continue
         idx = {n for a in p.accesos[clave] if a.indices for n in nombres(a.indices[0])}
-        rec = set(u.recorre) - {n for s in p.sobre[clave] if s.que == "recorre" and s.acceso.indices for n in nombres(s.acceso.indices[0])} or set(u.recorre)
+        rec = set(u.recorre) - eligen[clave] or set(u.recorre)
         prueba = u.hechos["recorre_fila"]
         por_v = lambda ts: any(re.fullmatch(rf"\(?{re.escape(v)}\)?{_PRIMERO}", t) for t in ts for v in rec)      # noqa: E731
         ajena, variable = False, any(s.que == "recorre" and s.acceso.indices and nombres(s.acceso.indices[0]) for s in p.sobre[clave])
@@ -571,7 +595,7 @@ def _pisan(a: Iterable[Rango], b: Iterable[Rango]) -> bool:
 def reunir(sucesos: List[Suceso], codigo: str = "") -> Dict[str, Uso]:
     """Sucesos (y el código, por si hay algo que solo se ve leyéndolo entero) → qué se sabe de cada estructura."""
     p = _Programa(sucesos, codigo)
-    for detector in (_indices, _seguidos, _letras, _dsu, _arbol_en_lista, _dos_dimensiones, _trie_de_structs, _otros, _grafos, _aristas, _intervalos, _matrices, _cubetas):
+    for detector in (_indices, _seguidos, _letras, _dsu, _arbol_en_lista, _dos_dimensiones, _trie_de_structs, _otros, _ordena_a_mano, _grafos, _aristas, _intervalos, _matrices, _cubetas):
         detector(p)
     m = _COORDENADAS.search(_junto(codigo))
     for u in p.usos.values() if m else ():

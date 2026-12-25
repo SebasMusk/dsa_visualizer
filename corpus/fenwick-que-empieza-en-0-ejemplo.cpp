@@ -1,5 +1,6 @@
 /* ---
 titulo: Fenwick que empieza en 0
+tema: rangos
 autor: ejemplo
 vistas:
   ft.s: fenwick  # clase:FT 1d cuenta list lowbit0

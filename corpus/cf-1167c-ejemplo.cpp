@@ -1,6 +1,7 @@
 /* ---
 titulo: Grupos de amigos con DSU
 problema: https://codeforces.com/problemset/problem/1167/C
+tema: conexion
 autor: ejemplo
 vistas:
   uf.e: bosque  # clase:UF 1d busca_raiz comprime cuenta list raiz_negativa salta

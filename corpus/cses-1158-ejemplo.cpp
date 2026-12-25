@@ -1,6 +1,7 @@
 /* ---
 titulo: Mochila
 problema: https://cses.fi/problemset/task/1158
+tema: dp
 autor: ejemplo
 vistas:
   h: lista  # 1d list

@@ -1,5 +1,6 @@
 /* ---
 titulo: Treap
+tema: arboles
 autor: ejemplo
 vistas:
 entrada: |

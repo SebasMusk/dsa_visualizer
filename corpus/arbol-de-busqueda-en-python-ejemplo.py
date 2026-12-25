@@ -1,5 +1,6 @@
 """---
 titulo: Árbol de búsqueda en Python
+tema: arboles
 autor: ejemplo
 vistas:
 entrada: |

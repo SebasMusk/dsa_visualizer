@@ -1,6 +1,7 @@
 /* ---
 titulo: Trie en una matriz
 problema: https://cses.fi/problemset/task/1731
+tema: cadenas
 autor: ejemplo
 vistas:
   sig: trie  # 2d crea_nodo dos_indices list salta2

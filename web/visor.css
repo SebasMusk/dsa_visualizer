@@ -51,7 +51,7 @@ button,select,input,textarea{font:inherit;color:inherit}
 .vsvg{display:block;width:100%;overflow:visible;font-family:var(--mono)}
 .suave{transition:fill .25s ease,stroke .25s ease}
 .halo{paint-order:stroke;stroke:var(--panel);stroke-width:4px;stroke-linejoin:round}
-.vhtml{max-height:250px;overflow:auto}
+.vhtml{max-height:250px;overflow:auto}[data-panel=__vueltas] .vhtml{max-height:520px}
 .vtabla{border-collapse:collapse;font-size:13px}.vtabla th,.vtabla td{padding:3px 11px;text-align:right;border-bottom:1px solid var(--borde);white-space:nowrap}
 .vtabla thead th{color:var(--gris);font-weight:400;position:sticky;top:0;background:var(--panel)}.vtabla tbody th{color:var(--gris);font-weight:400}
 .vtabla b{color:var(--naranja)}.vtabla .tcam{color:#111;background:#e6db74;font-weight:700}.vtabla tr.tact th,.vtabla tr.tact td:not(.tcam){background:#3a2a12}

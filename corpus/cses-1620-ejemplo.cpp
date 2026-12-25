@@ -1,6 +1,7 @@
 /* ---
 titulo: Máquinas de una fábrica: buscar la respuesta
 problema: https://cses.fi/problemset/task/1620
+tema: ordenar
 autor: ejemplo
 vistas:
   k: lista  # 1d list

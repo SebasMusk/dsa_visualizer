@@ -1,6 +1,7 @@
 /* ---
 titulo: Subordinados: DFS en un árbol
 problema: https://cses.fi/problemset/task/1674
+tema: arboles
 autor: ejemplo
 vistas:
   hijos: grafo  # 2d_desigual fila_crece list recorre_fila vecinos

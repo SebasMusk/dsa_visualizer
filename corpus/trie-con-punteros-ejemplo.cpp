@@ -1,5 +1,6 @@
 /* ---
 titulo: Trie con punteros
+tema: cadenas
 autor: ejemplo
 vistas:
   s: texto  # str texto

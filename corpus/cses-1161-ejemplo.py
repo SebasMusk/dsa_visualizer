@@ -1,6 +1,7 @@
 """---
 titulo: Unir archivos: Huffman
 problema: https://cses.fi/problemset/task/1161
+tema: voraces
 autor: ejemplo
 vistas:
   heap: monticulo  # 1d heapq list

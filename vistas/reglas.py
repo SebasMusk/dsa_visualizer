@@ -68,8 +68,8 @@ def senales(info: Dict[str, Any], uso: Optional[Uso], muestra: Dict[str, Any]) -
         s.add("fija")
     if muestra["forma"] == "1d" and not muestra["enteros"]:
         s.add("no_enteros")
-    if muestra["forma"] == "2d_desigual" and muestra["no_nodos"]:
-        s.add("no_nodos")                                 # lo que hay en sus filas no puede ser un vértice
+    if muestra["forma"] == "2d_desigual" and (muestra["no_nodos"] or uso and not s & {"vecinos", "fila_crece", "recorre_fila", "bipartito", "matriz"}):
+        s.add("no_nodos")                                 # lo que hay en sus filas no puede ser un vértice, o nadie lo usa como tal
     if muestra["parejas"]:
         s.add("parejas")                                  # cada elemento son dos números: puede ser un punto
     if muestra["todos"] and "salta" in s:
@@ -105,7 +105,9 @@ def regla(nombre: str, senal: Set[str]) -> Tuple[Optional[str], str]:
     if ("1d" in s or "structs" in s) and not s & {"deque", "stack", "heap", "set", "str", "heapq"}:
         for h in ("hijos1", "hijos0"):
             if h in s:
-                return "segmentos", h
+                return ("monticulo" if "intercambia" in s and "1d" in s else "segmentos"), h
+    if lista and "ordena_a_mano" in s and "no_enteros" not in s:
+        return "barras", "ordena_a_mano"
     if s & {"2d", "2d_desigual"}:
         if {"salta2", "crea_nodo"} <= s and "2d_desigual" not in s:
             return "trie", "crea_nodo"
@@ -114,9 +116,11 @@ def regla(nombre: str, senal: Set[str]) -> Tuple[Optional[str], str]:
                 return dibujo, h
         if "matriz" in s and "2d_desigual" not in s:
             return "matriz", "matriz"
+        if {"fila_crece", "fila_mengua"} <= s:                # varias pilas, como las torres de Hanoi
+            return "cubetas", "fila_mengua"
         for h in ("no_nodos", "filas_ajenas"):
             if h in s:
-                return "rejilla", h
+                return "cubetas" if "2d_desigual" in s else "rejilla", h
         if "fila_crece" in s and "dos_indices" not in s:
             return None, ""
         if "dos_indices" in s:

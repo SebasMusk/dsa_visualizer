@@ -493,6 +493,7 @@ class CodeInstrumentor:
         self._module = 0                           # id() of the module's frame
         self._global_names: Set[str] = set()       # those of the `global x` statements
         self._with_result: Set[int] = set()        # first line of the functions with a `return something`
+        self._loop_names: Set[str] = set()         # `row` in `for row in grid`
 
         self.output: str = ""
         self.stderr_output: str = ""
@@ -646,6 +647,9 @@ class CodeInstrumentor:
                     if outer[id(v)].rstrip(_MARK) != name:
                         self.alias.add((outer[id(v)].rstrip(_MARK), name))
                     return
+                if name in self._loop_names and isinstance(v, (list, dict, set, deque)) and any(
+                        x is v for w in (*self.tracker.watched.values(), *names.values()) if isinstance(w, (list, tuple, deque)) and len(w) <= 500 for x in w):
+                    return                          # a row of something that can already be seen
                 res[_key(name, v)] = v
             else:
                 return
@@ -998,6 +1002,7 @@ class CodeInstrumentor:
         self._node_cls = _node_classes(tree)
         self._ifs = _tests_of(tree)
         self._global_names = {k for n in ast.walk(tree) if isinstance(n, ast.Global) for k in n.names}
+        self._loop_names = {n.target.id for n in ast.walk(tree) if isinstance(n, ast.For) and isinstance(n.target, ast.Name)}
         self._with_result = {line for f in ast.walk(tree) if isinstance(f, ast.FunctionDef) and any(isinstance(n, ast.Return) and n.value is not None for n in ast.walk(f))
                              for line in (f.lineno, *(d.lineno for d in f.decorator_list))}
 

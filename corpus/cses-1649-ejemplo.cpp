@@ -1,6 +1,7 @@
 /* ---
 titulo: Árbol de segmentos iterativo
 problema: https://cses.fi/problemset/task/1649
+tema: rangos
 autor: ejemplo
 vistas:
   t.s: segmentos  # clase:Tree 1d hijos1 list
