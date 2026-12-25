@@ -176,5 +176,5 @@ function seguido(trozos) {
 }
 /** La condición del if o del while de una línea, como está escrita. '' si no hay. */
 function condicion(codigo, py) { const s = sinComentario(codigo, py), q = parte(s, py); return q && !q.izq && !q.vuelta && !LEE.test(s) ? s.slice(q.a, q.b).trim() : ''; }
-return {mira, escribe, seguido, condicion};
+return {mira, escribe, seguido, condicion, sinComentario};
 })();

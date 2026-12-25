@@ -87,7 +87,7 @@ Visor.dibujo({id: 'bosque', nombre: 'Bosque (padres, DSU)', entero: true, indice
     for (const i of ids) if (!esRaiz(v, i, m) && pos.has(v[i])) aristas.push({id: i, a: i, b: v[i], flecha: true, color: tienePapel(hl, i, 'updated') ? RC.updated : ARISTA, grosor: tienePapel(hl, i, 'updated') ? 2.8 : 1.6});
     const conHijos = new Set(aristas.map(e => e.b));
     L.red(ids.map(i => {
-      const raiz = esRaiz(v, i, m), p = papel(hl, i), t = !raiz ? '' : hermana ? conHijos.has(i) ? rotulo + ' ' + hermana[i] : '' : v[i] < -1 ? 'tam ' + -v[i] : '';
+      const raiz = esRaiz(v, i, m), p = papel(hl, i), t = !raiz ? '' : hermana ? conHijos.has(i) && hermana[i] ? rotulo + ' ' + hermana[i] : '' : v[i] < -1 ? 'tam ' + -v[i] : '';
       return {id: i, ...pos.get(i), r, texto: llama(i), relleno: p ? RC[p] : raiz && conHijos.has(i) ? '#1f6f5c' : BASE, borde: tienePapel(hl, i, 'current') ? '#fff' : raiz ? '#00ff88' : undefined, etiqueta: etiqueta(hl, i), nota: t};
     }), aristas);
   }});

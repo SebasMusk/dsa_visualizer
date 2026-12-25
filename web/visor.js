@@ -770,7 +770,7 @@ function decision(l, i) {
 }
 /** Una línea del programa y, si `l` trae sus cuentas, lo que valía cada cosa justo debajo. `delante`: lo que va antes del código. */
 function conCuentas(delante, linea, l) {
-  const codigo = T.codigo[linea - 1] || '';
+  const codigo = Lupa.sinComentario(T.codigo[linea - 1] || '', T.lenguaje !== 'cpp').trimEnd();
   return '<div><span class="delante">' + esc(delante) + '</span>' + esc(codigo.trim() || '—') + '</div>' + (l ? '<div class="lupa"><span>' + ' '.repeat(delante.length) + Lupa.escribe(l.trozos, codigo.length - codigo.trimStart().length, esc, (t, c) => '<b class="' + c + '">' + t + '</b>') + '</span>' +
     (l.fin ? '<b>' + esc(l.fin) + '</b>' : '') + '</div>' : '');
 }
@@ -877,7 +877,7 @@ function pregunta(q) {
   const numeros = q.vale.every(v => typeof v === 'number'), si = typeof q.vale[0] === 'boolean', opciones = q.tipo === 'si' ? ['Sí', 'No'] : T.lenguaje === 'cpp' ? ['true', 'false'] : ['True', 'False'];
   const dice = {si: '¿Se cumple?', vale: (numeros ? '¿Cuánto va' : '¿Qué va') + (q.vale.length > 1 ? 'n' : '') + ' a valer ' + q.que + '?', saca: '¿Qué sale de ' + q.que + '?', devuelve: '¿Qué va a devolver ' + q.que + '?'}[q.tipo];
   SEGUIA = tocando; para(); DUDA = q;
-  const b = ocupa('duda', '<div class="dtexto"><div>' + esc(dice) + '</div><div class="dlinea">' + esc((T.codigo[q.linea - 1] || '').trim()) + '</div></div><form>' +
+  const b = ocupa('duda', '<div class="dtexto"><div>' + esc(dice) + '</div><div class="dlinea">' + esc(Lupa.sinComentario(T.codigo[q.linea - 1] || '', q.py).trim()) + '</div></div><form>' +
     (si ? opciones.map((t, k) => '<button type="button" value="' + (k ? 'no' : 'si') + '">' + t + '</button>').join('') : '<input autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="' + esc(dice) + '"><button>Comprobar</button>') + '<button type="button" value="nose">No lo sé</button></form>');
   ir(cur);
   const f = b.querySelector('form'), caja = f.querySelector('input');
