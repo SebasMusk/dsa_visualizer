@@ -56,6 +56,21 @@ class Casillas(unittest.TestCase):
         self.en_los_dos("s = 'cab'\nc = [0] * 4\nfor i in range(3):\n    c[ord(s[i]) - 97] += 1\n", "string s = \"cab\"; int c[4] = {};\nfor (int i = 0; i < 3; i++)\nc[s[i] - 'a']++;",
                         ("c[ord", "c[s[i]"), "c", [1], [], {"1": "s[i]"})
 
+    def test_una_funcion_que_recibe_cada_vez_una(self):
+        """por(r, base) y luego por(base, base): se marca la que toca en cada llamada, y en la segunda, las dos casillas en la misma."""
+        python = "def por(a, b, i, j, k):\n    x = a[i][k] * b[k][j]\n    return x\nr, base = [[1, 2], [3, 4]], [[5, 6], [7, 8]]\npor(r, base, 0, 1, 1)\npor(base, base, 0, 1, 1)\n"
+        cpp = H + "using M = vector<vector<int>>;\nint por(const M& a, const M& b, int i, int j, int k) {\nint x = a[i][k] * b[k][j];\nreturn x;\n}\nint main() {\nM r = {{1, 2}, {3, 4}}, base = {{5, 6}, {7, 8}};\npor(r, base, 0, 1, 1);\npor(base, base, 0, 1, 1);\n}"
+        for lenguaje, codigo in (("python", python), ("cpp", cpp)):
+            if lenguaje == "cpp" and falta():
+                continue
+            for vez, en_r, en_base in ((0, [[0, 1]], [[1, 1]]), (-1, [], [[0, 1], [1, 1]])):
+                with self.subTest(lenguaje, vez=vez):
+                    self.assertEqual((self.marcas(lenguaje, codigo, "= a[i][k]", "r", vez=vez)[1], self.marcas(lenguaje, codigo, "= a[i][k]", "base", vez=vez)[1]), (en_r, en_base))
+            t = trazar(lenguaje, codigo)
+            self.assertEqual([p["son"] for p in t["pasos"] if "son" in p], [{"a": "r", "b": "base"}, {"a": "base", "b": "base"}])
+            r = dibuja({"t": t})["t"]
+            self.assertEqual([x for x in r["llamadas"] if "→" in x], ["por(a=r, b=base, i=0, j=1, k=1) → 16", "por(a=base, b=base, i=0, j=1, k=1) → 48"])
+
     def test_mapa(self):
         self.en_los_dos("a = [3, 5, 4]\nv = {}\nr = -1\nfor x in a:\n    if 9 - x in v:\n        r = v[9 - x]\n    v[x] = 1\n",
                         "vector<int> a = {3, 5, 4}; map<int, int> v; int r = -1;\nfor (int x : a) {\nif (v.count(9 - x))\nr = v[9 - x];\nv[x] = 1;\n}",

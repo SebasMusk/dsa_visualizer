@@ -215,11 +215,13 @@ const dibujo = d => { DIBUJOS.set(d.id, d); };
 let T = null, PASOS = [], cur = 0, INFO = {}, ELEGIDAS = {}, RANGO = null, HAY_LLAMADAS = false, HAY_PANELES = false;
 let N = 0, FILAS_LLAMADAS = 0, AVISOS = {}, tocando = false, reloj = null, velocidad = 1;
 
+/** «por(a, b)» → «por(a=r, b=base)», si es lo que se le ha dado. En Python, también en lugar de «a=list[2]». */
+const conNombres = (texto, son) => Object.entries(son || {}).reduce((t, [n, v]) => t.replace(new RegExp('([(,] ?)' + n + '(?:=(?:list|dict|set|deque)\\[\\d+\\])?(?=[,)])'), (_, a) => a + n + '=' + v), texto);
 // La traza solo guarda lo que cambia en cada paso: aquí se reconstruye el estado completo.
 function expandir(t) {
   const orden = new Map();
   let vars = {}, nodos = {};
-  const py = t.lenguaje !== 'cpp', previos = [];             // el último paso de cada llamada abierta
+  const py = t.lenguaje !== 'cpp', previos = [], sones = [];             // el último paso de cada llamada abierta, y qué es en cada una lo que recibe
   return t.pasos.map((p, i) => {
     if (p.cambia || p.quita) {
       vars = {...vars, ...p.cambia};
@@ -233,9 +235,10 @@ function expandir(t) {
     }
     const nivel = p.nivel || 0, linea = p.linea || 0, previo = p.llamada && p.llamada.tipo === 'entra' ? -1 : previos[nivel] ?? -1;
     previos.length = nivel; previos[nivel] = i;
+    const son = sones[i] = p.son || (previo < 0 ? null : sones[previo]);
     // `aqui`: la línea de la que habla el paso, que es la que acaba de correr. `linea`: la siguiente. `previo`: el paso anterior de esta misma llamada.
-    return {i, linea, aqui: p.llamada ? linea : p.tras || linea, previo, py, nivel, salida: p.salida || 0, vars, nodos, vueltas: p.vueltas || [], tipoDe: n => info(n).tipo,
-            llamada: p.llamada ? {...p.llamada, texto: legible(p.llamada.texto), ...typeof p.llamada.valor === 'string' ? {valor: legible(p.llamada.valor)} : {}} : null, resalta: p.resalta || {}, extra: p.extra || null, tras: p.tras || 0,
+    return {i, linea, aqui: p.llamada ? linea : p.tras || linea, previo, py, nivel, son, salida: p.salida || 0, vars, nodos, vueltas: p.vueltas || [], tipoDe: n => info(n).tipo,
+            llamada: p.llamada ? {...p.llamada, texto: conNombres(legible(p.llamada.texto), son), ...typeof p.llamada.valor === 'string' ? {valor: legible(p.llamada.valor)} : {}} : null, resalta: p.resalta || {}, extra: p.extra || null, tras: p.tras || 0,
             sinCambio: new Set([...p.vuelven || [], ...p.llamada && p.llamada.args || []]),      // se vuelven a ver, o acaban de nacer
             fin: !!p.fin, error: p.error || null};
   });
@@ -254,6 +257,22 @@ function justoAntes(p) {
   return p.antes;
 }
 const info = n => INFO[n] || (INFO[n] = {});
+/** Lo que señala a una estructura en ese paso. Si unas funciones la reciben con un nombre y otras con otro, cuenta lo que se hace con el nombre que tiene en esta llamada. */
+function infoEn(n, p) {
+  const inf = info(n);
+  if (!inf.segun || !p.son) return inf;
+  const suyo = n.replace(/\[\]$/, ''), van = Object.keys(inf.segun).filter(k => k ? p.son[k] === n : !(suyo in p.son)), clave = van.join();
+  inf.en = inf.en || {};
+  if (!inf.en[clave]) {
+    const junta = inf.en[clave] = {...inf, indices: {}, recorre: {}, pares: [], accesos: [], vueltas: []};
+    for (const q of van.map(k => inf.segun[k])) {
+      for (const c of ['indices', 'recorre']) for (const [k, r] of Object.entries(q[c] || {})) junta[c][k] = [...junta[c][k] || [], ...r];
+      for (const c of ['pares', 'accesos', 'vueltas']) junta[c].push(...q[c] || []);
+    }
+    for (const c of ['recorre', 'pares', 'accesos', 'vueltas']) if (!inf[c]) delete junta[c];
+  }
+  return inf.en[clave];
+}
 
 // ── Qué dibujo le toca a cada variable ────────────────────────────────────────
 // 1. lo que ha elegido la persona   2. lo que propone la traza (reglas o modelo)   3. la forma del valor
@@ -633,7 +652,7 @@ function elige(nombre, id) {
 /** Todo lo que un dibujo puede necesitar saber del paso, además del valor que pinta. */
 function contexto(p, q, W) {
   const prev = p.i ? PASOS[p.i - 1] : null, {nombre} = q, seVeia = !q.interno && prev && nombre in prev.vars && !p.sinCambio.has(nombre) && vistaDe(nombre, prev.vars[nombre]) === q.tipo;
-  const antes = seVeia ? prev.vars[nombre] : undefined, hl = q.interno ? {} : Marcas.de(q, p, antes, DIBUJOS.get(q.tipo), PASOS, info);
+  const antes = seVeia ? prev.vars[nombre] : undefined, hl = q.interno ? {} : Marcas.de(q, p, antes, DIBUJOS.get(q.tipo), PASOS, n => infoEn(n, p));
   return {W, hl, antes, info: info(q.nombre), nombre: q.nombre, vars: p.vars, nodos: p.nodos, prev, paso: p, pasos: PASOS, N, infoDe: info, letras: T.letras};
 }
 /** Que un fallo al pintar una parte no deje sin ver las demás. Se queja en la consola, y ahí lo ven las pruebas. */
@@ -698,7 +717,7 @@ function pintaSalida(p, prev) {
 function miraLinea(p, l, si) {
   if (p.fin || !l || p.previo < 0) return null;
   const antes = justoAntes(p);
-  const alias = n => { if (n in antes.vars) return n; const van = Object.keys(antes.vars).filter(x => (info(x).alias || []).includes(n)); return van.length === 1 ? van[0] : n; };
+  const alias = n => { if (p.son && n in p.son) return p.son[n]; if (n in antes.vars) return n; const van = Object.keys(antes.vars).filter(x => (info(x).alias || []).includes(n)); return van.length === 1 ? van[0] : n; };
   const cambian = Object.keys(T.pasos[p.i].cambia || {}), cambia = n => !!T.pasos[p.i].nodos || cambian.some(k => [n, alias(n)].includes(k.replace(/\[\]$/, '')) || k.endsWith('.' + n) || k.startsWith(n + '.'));
   let enBits = false;                          // lo que queda se escribe en binario si en la cuenta había algo así
   const breve = (v, t, queda) => {

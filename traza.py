@@ -87,6 +87,8 @@ def se_llama(pasos: List[Dict[str, Any]], ahora: Dict[str, Any], info: Dict[str,
             for c in ("quita", "vuelven"):
                 if c in p and (i or c == "vuelven"):
                     p[c] = [b if k == a else k for k in p[c]]
+            if a in p.get("son", {}).values():
+                p["son"] = {k: b if v == a else v for k, v in p["son"].items()}
             if "cambia" in p:
                 p["cambia"] = {b if k == a else k: v for k, v in p["cambia"].items()}
                 for v in p["cambia"].values():
@@ -128,6 +130,8 @@ def nombra(traza: Dict[str, Any]) -> None:
     if not pone:
         return
     for p in traza["pasos"]:
+        if "son" in p:
+            p["son"] = {k: pone.get(v + MARCA, v) for k, v in p["son"].items()}
         if "cambia" in p:
             p["cambia"] = {pone.get(k, k): v for k, v in p["cambia"].items()}
             for v in p["cambia"].values():       # un iterador lleva dentro el nombre de la estructura
@@ -167,6 +171,8 @@ def desde_snapshots(snaps: Sequence[Snapshot], codigo: Sequence[str] = (), salid
             p["nodos"] = {k: v if v is None else {"t": v["t"], "c": seguro(v["c"])} for k, v in m["__nodes__"].items()}
         if m.get("__back__"):
             p["vuelven"] = [k for k in m["__back__"] if k in cambia]
+        if m.get("__same__"):
+            p["son"] = dict(m["__same__"])
         if m.get("__turns__"):
             p["vueltas"] = [list(x) for x in m["__turns__"]]
         if m.get("__ran__") and (cambia or m.get("__turns__") or m.get("__nodes__") or pasos and p["salida"] != pasos[-1]["salida"]):

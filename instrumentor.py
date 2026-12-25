@@ -503,6 +503,7 @@ class CodeInstrumentor:
         self._owner: Dict[str, int] = {}   # var name → id() of the frame that last set it
         self._classes: Dict[str, str] = {} # 'dsu.parent' → 'DSU'
         self.alias: Set[Tuple[str, str]] = set()   # (visible name, other name of the same object)
+        self._same_as: Dict[str, str] = {}
         self._objects: Dict[str, Tuple[Any, int]] = {}       # 's', 's.queue' → the object opened up under that name, and the frame that shows it
         self._selfs: Dict[int, list] = {}          # id(obj) → [obj, first and last step in which it was only «self», its fields then]
         self.renames: List[Tuple[int, str, str, int, int]] = []   # step, 'self.top', 's.top', first and last step in which it was only «self»
@@ -722,6 +723,7 @@ class CodeInstrumentor:
         known = {id(o): n for n, (o, f) in self._objects.items() if f != fid}
         res: Dict[str, Any] = {}
         opened: Dict[str, Any] = {}
+        same = self._same_as = {}                  # what this function calls `a` can already be seen as `base`
 
         def add(name: str, v: Any, depth: int, cls: str) -> None:
             if _is_user_object(v) or isinstance(v, dict) and self._is_node(v):
@@ -740,6 +742,7 @@ class CodeInstrumentor:
                 if isinstance(v, _CONTAINER) and not isinstance(v, (tuple, frozenset)) and id(v) in outer:
                     if outer[id(v)].rstrip(_MARK) != name:
                         self.alias.add((outer[id(v)].rstrip(_MARK), name))
+                        same[name] = outer[id(v)].rstrip(_MARK)
                     return
                 if name in self._loop_names and isinstance(v, (list, dict, set, deque)) and any(
                         x is v for w in (*self.tracker.watched.values(), *names.values()) if isinstance(w, (list, tuple, deque)) and len(w) <= 500 for x in w):
@@ -871,6 +874,7 @@ class CodeInstrumentor:
         if self._given:
             names = {k: v for k, v in names.items() if self._given.get(k, self) is not v}
         current = self._visible(names, fid)
+        same = self._same_as if call and call['kind'] == 'call' else {}
         if frame.f_back is not None and '.sort(' in self._src(frame.f_back.f_lineno):      # while it is being sorted, Python shows the list empty
             current.update({k: self._prev[k] for k, v in current.items() if isinstance(v, list) and not v and self._prev.get(k)})
         back, fresh = [], []
@@ -919,7 +923,7 @@ class CodeInstrumentor:
 
         src = self._src(lineno)
         self.tracker.set_meta(line=lineno, source=src, __kinds__=dict(self._kinds), __sizes__=dict(self._sizes),
-                              __classes__=dict(self._classes), __nodes__=nodes, out_len=out_len, __ran__=ran, __tests__=self._tests, __turns__=self._turns, __back__=back, __fresh__=fresh,
+                              __classes__=dict(self._classes), __nodes__=nodes, out_len=out_len, __ran__=ran, __tests__=self._tests, __turns__=self._turns, __back__=back, __fresh__=fresh, __same__=same,
                               depth=self._depth() if depth is None else depth, call=call)
         self._tests = []
         self._turns = []

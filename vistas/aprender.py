@@ -182,6 +182,22 @@ def _junta(rangos) -> List[List[int]]:
     return res
 
 
+def _senala(u: Uso, quietas: Set[str]) -> Dict[str, Any]:
+    """Qué nombres señalan casillas de una estructura, cuáles toca cada línea y qué bucles la recorren."""
+    q = u.senala(quietas)
+    d: Dict[str, Any] = {"indices": {k: _junta(r) for k, r in sorted(q["indices"].items())}}
+    if u.recorre:
+        d["recorre"] = {k: _junta(u.indices.get(k, set()) | u.recorre.get(k, set())) for k in sorted({*u.indices, *u.recorre} - quietas)}
+    if q["pares"]:
+        d["pares"] = [[a, b, _junta(r)] for (a, b), r in q["pares"].items()]
+    if q["accesos"]:
+        d["accesos"] = [[list(e), sorted(r)] for e, r in q["accesos"].items() if r]
+    if u.vueltas:
+        d["vueltas"] = [{"nombres": list(n), "lineas": list(r), **({"fila": list(e)} if e else {}), **({"orden": list(o)} if o != ("0", 1) else {})}
+                        for n, r, e, o in sorted(u.vueltas, key=lambda x: x[1])]
+    return d
+
+
 def _aparta_lo_que_sobra(traza: Dict[str, Any], ms: Dict[str, Dict[str, Any]]) -> None:
     """Un array que se declara, lleno de ceros, y luego no se usa: solo quita sitio a los demás."""
     escrito = Counter(re.findall(r"[^\W\d]\w*", re.sub(r"//.*|#(?!define).*|\"[^\"\n]*\"", "", "\n".join(traza["codigo"]))))
@@ -232,20 +248,15 @@ def completa(traza: Dict[str, Any], usos: Dict[str, Uso], consejero: Optional[Co
         if not gemela:                        # self.parent, mientras se construye, es el mismo dsu.parent de después
             d["senales"] = s
         if u:
-            q = u.senala(quietas)
-            d["indices"] = {k: _junta(r) for k, r in sorted(q["indices"].items())}
-            if u.recorre:
-                d["recorre"] = {k: _junta(u.indices.get(k, set()) | u.recorre.get(k, set())) for k in sorted({*u.indices, *u.recorre} - quietas)}
-            if q["pares"]:
-                d["pares"] = [[a, b, _junta(r)] for (a, b), r in q["pares"].items()]
-            if q["accesos"]:
-                d["accesos"] = [[list(e), sorted(r)] for e, r in q["accesos"].items() if r]
-            if u.vueltas:
-                d["vueltas"] = [{"nombres": list(n), "lineas": list(r), **({"fila": list(e)} if e else {}), **({"orden": list(o)} if o != ("0", 1) else {})}
-                                for n, r, e, o in sorted(u.vueltas, key=lambda x: x[1])]
+            d.update(_senala(u, quietas))
             if "lowbit0" in u.hechos or "hijos0" in u.hechos:
                 d["base"] = 0
             d.update(u.datos)
+    # por(r, base) y luego por(base, base): lo que la función llama `a` unas veces es una y otras otra. Se cuenta por separado, y cada llamada dice cuál es (`son`).
+    veces = Counter(otro for n, otro in {(n, otro) for n, otro in alias if n in ms})
+    for n in {n for n, otro in alias if n in ms and (veces[otro] > 1 or len(variables[n].get("alias", ())) > 1)}:
+        solo = une_usos(usos, {n: variables[n]}, ()).get(n)
+        variables[n]["segun"] = {"": _senala(solo, quietas) if solo else {}, **{otro: _senala(propios.get(otro) or usos[otro], quietas) for m, otro in alias if m == n and (otro in propios or otro in usos)}}
     _aparta_lo_que_sobra(traza, ms)
     for n in list(variables):
         if "junta" in variables[n]:

@@ -438,9 +438,9 @@ void paso(int linea, const char* llamada, bool detras) {
 
   // Se enseñan las estructuras de todas las funciones abiertas, y las variables sueltas
   // solo de la que está corriendo (más las globales y los punteros de main).
-  static std::string cambia, vuelven, quita, nuevas, red, alias, eran, val, fila;
+  static std::string cambia, vuelven, quita, nuevas, red, alias, son, eran, val, fila;
   static std::unordered_map<const void*, std::string> vistas; static std::unordered_map<std::string, size_t> cual;
-  for (std::string* s : {&cambia, &vuelven, &quita, &nuevas, &red, &alias, &eran}) s->clear();
+  for (std::string* s : {&cambia, &vuelven, &quita, &nuevas, &red, &alias, &son, &eran}) s->clear();
   vistas.clear(); cual.clear();
   const int arriba = (int)marcos().size();
   auto& V = vivas();
@@ -454,8 +454,11 @@ void paso(int linea, const char* llamada, bool detras) {
     for (size_t i = guarda.fijas; i < V.size(); ++i) if (V[i].de == ESTE && V[i].suelta && V[i].marco == arriba) mias.insert(V[i].p);
     if (!mias.empty()) for (const Viva& e : V) if (e.de != ESTE && e.suelta && !e.objeto && mias.count(e.p)) suyas.insert(e.p);
   }
+  const bool entra = llamada && !strncmp(llamada, "{\"tipo\":\"entra", 14);
   auto otro_nombre = [&](const std::string& visible, const Viva& e) {
-    if (e.de != ESTE && visible != e.nombre && t.dicha.insert(visible + "=" + e.nombre).second) { con_coma(alias); alias += '['; esc(alias, visible); alias += ','; esc(alias, e.nombre); alias += ']'; }
+    if (e.de == ESTE || visible == e.nombre) return;
+    if (entra && e.marco == arriba) { con_coma(son); esc(son, e.nombre); son += ':'; esc(son, visible); }        // en esta llamada, a es base
+    if (t.dicha.insert(visible + "=" + e.nombre).second) { con_coma(alias); alias += '['; esc(alias, visible); alias += ','; esc(alias, e.nombre); alias += ']'; }
   };
   for (const size_t i : orden) {
     const Viva& e = V[i];
@@ -563,6 +566,7 @@ void paso(int linea, const char* llamada, bool detras) {
   }
   if (!nuevas.empty()) l += ",\"nuevas\":{" + nuevas + "}";
   if (!alias.empty()) l += ",\"alias\":[" + alias + "]";
+  if (!son.empty()) l += ",\"son\":{" + son + "}";
   if (!eran.empty()) l += ",\"eran\":[" + eran + "]";
   if (!cambia.empty()) l += ",\"cambia\":{" + cambia + "}";
   if (!vuelven.empty()) l += ",\"vuelven\":[" + vuelven + "]";
