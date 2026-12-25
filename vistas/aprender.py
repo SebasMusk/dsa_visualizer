@@ -198,6 +198,21 @@ def _senala(u: Uso, quietas: Set[str]) -> Dict[str, Any]:
     return d
 
 
+def _otros_vertices(grafo: Dict[str, Any], variables: Dict[str, Dict[str, Any]]) -> None:
+    """lca(a, b) no toca el grafo, pero mira up[a][j] y prof[b]. Son listas que van por vértices, porque en el DFS se usan con la misma u que el
+    grafo: así que a y b también lo son, y se marcan en él."""
+    van = {n: list(map(tuple, rs)) for n, rs in grafo["recorre"].items()}
+    def pisa(n: str, a: int, b: int) -> bool:
+        return any(a <= y and x <= b for x, y in van.get(n, ()))
+    for d in variables.values():
+        if d is grafo or d.get("tipo") not in ("list", "set", "dict") or d.get("vista") in ("grafo", "aristas"):
+            continue
+        suyas = {n: rs for n, rs in d.get("indices", {}).items() if re.fullmatch(r"\w+", n) and n in {es[0] for es, _ in d.get("accesos", ())}}
+        if any(pisa(n, *r) for n, rs in suyas.items() for r in rs):
+            for n, rs in suyas.items():
+                grafo["recorre"][n] = _junta([*map(tuple, grafo["recorre"].get(n, ())), *(tuple(r) for r in rs if not pisa(n, *r))])
+
+
 def _aparta_lo_que_sobra(traza: Dict[str, Any], ms: Dict[str, Dict[str, Any]]) -> None:
     """Un array que se declara, lleno de ceros, y luego no se usa: solo quita sitio a los demás."""
     escrito = Counter(re.findall(r"[^\W\d]\w*", re.sub(r"//.*|#(?!define).*|\"[^\"\n]*\"", "", "\n".join(traza["codigo"]))))
@@ -261,6 +276,8 @@ def completa(traza: Dict[str, Any], usos: Dict[str, Uso], consejero: Optional[Co
     for n in list(variables):
         if "junta" in variables[n]:
             sin_fallar(junta, traza, n, variables[n].pop("junta"))
+    for d in [d for d in variables.values() if d.get("vista") == "grafo" and "recorre" in d]:
+        sin_fallar(_otros_vertices, d, variables)
 
 
 def informe(ejemplos: Sequence[Ejemplo]) -> str:

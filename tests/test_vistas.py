@@ -50,6 +50,17 @@ class Reglas(unittest.TestCase):
         t = trazar("python", "a = [1, 2, 3]\nb = [4, 5, 6]\nfor i in range(3):\n    a[i] += 1\nfor i in range(3):\n    b[i] += 1\n")
         self.assertEqual((t["variables"]["a"]["indices"], t["variables"]["b"]["indices"]), ({"i": [[3, 4]]}, {"i": [[5, 6]]}))
 
+    def test_otros_vertices(self):
+        """lca(a, b) no toca el grafo, pero a y b son vértices: miran las mismas listas que la u del DFS. La k de una lista que no va por vértices, no."""
+        t = trazar("python", "n, q = map(int, input().split())\nady = [[] for _ in range(n + 1)]\nfor _ in range(n - 1):\n    x, y = map(int, input().split())\n    ady[x].append(y)\n    ady[y].append(x)\npadre = [0] * (n + 1)\nprof = [0] * (n + 1)\n"
+                   "def dfs(u, p):\n    padre[u] = p\n    for v in ady[u]:\n        if v != p:\n            prof[v] = prof[u] + 1\n            dfs(v, u)\ndfs(1, 0)\ndef lca(a, b):\n    while a != b:\n        if prof[a] < prof[b]:\n            a, b = b, a\n        a = padre[a]\n    return a\n"
+                   "res = [0] * q\nfor k in range(q):\n    c, d = map(int, input().split())\n    res[k] = lca(c, d)\nprint(*res)\n", "5 2\n1 2\n1 3\n3 4\n3 5\n4 5\n2 5\n")
+        self.assertEqual(t["salida"].split(), ["3", "1"])
+        d = t["variables"]["ady"]
+        self.assertEqual((d["vista"], sorted(d["recorre"])), ("grafo", ["a", "b", "u", "v", "x", "y"]))
+        linea = 1 + next(i for i, li in enumerate(t["codigo"]) if "a = padre[a]" in li)
+        self.assertTrue(any(a <= linea <= b for a, b in d["recorre"]["a"]))
+
 
 def corpus_inventado(n):
     """n programas con dos listas: una normal y otra, llamada alturas, que la gente corrige a barras."""
