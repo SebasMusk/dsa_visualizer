@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 const $ = id => document.getElementById(id), {esc} = Visor.util, trazas = new Map();
-let I = {soluciones: [], nombres: {}, temas: [], niveles: {}}, filtro = '', abierta = null;
+let I = {soluciones: [], nombres: {}, temas: [], niveles: {}, saber: {}}, filtro = '', abierta = null;
 const JUEZ = u => { try { return new URL(u).hostname.replace(/^(www|open)\./, ''); } catch (e) { return ''; } };
 const lenguaje = s => s.lenguaje === 'cpp' ? 'C++' : 'Python';
 const llano = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -29,7 +29,7 @@ function pinta() {
   const tarjeta = s => '<li><a href="#' + esc(s.id) + '"><div class="mini" data-id="' + esc(s.id) + '"></div><h3>' + esc(s.titulo) + '</h3><p><i class="nivel n' + s.nivel + '">' + esc(I.niveles[s.nivel] || '') + '</i><br>' +
     esc([lenguaje(s), s.etiquetas.map(e => I.nombres[e] || e).join(', ')].filter(Boolean).join(': ')) + (s.autor === 'ejemplo' ? '' : '<br>de ' + esc(s.autor)) + '</p></a></li>';
   const grupos = I.temas.map(([id, nombre]) => [id, nombre, v.filter(s => s.tema === id)]).filter(g => g[2].length);
-  $('tarjetas').innerHTML = grupos.map(([id, nombre, suyas]) => '<section data-t="' + esc(id) + '"><h2>' + esc(nombre) + '</h2><ul>' + suyas.map(tarjeta).join('') + '</ul></section>').join('');
+  $('tarjetas').innerHTML = grupos.map(([id, nombre, suyas]) => '<section data-t="' + esc(id) + '"><h2>' + esc(nombre) + '</h2>' + (q || filtro ? '' : (I.saber[id] || []).map(p => '<p class="saber">' + esc(p).replace(/`([^`]+)`/g, '<code>$1</code>') + '</p>').join('')) + '<ul>' + suyas.map(tarjeta).join('') + '</ul></section>').join('');
   $('temas').innerHTML = grupos.map(([id, nombre, suyas]) => '<button type="button" data-t="' + esc(id) + '">' + esc(nombre) + '<i>' + suyas.length + '</i></button>').join('');
   $('nada').hidden = v.length > 0;
   document.querySelectorAll('.mini').forEach(m => vigia.observe(m));
@@ -54,6 +54,7 @@ async function abre() {
   $('d-datos').innerHTML = [s.autor === 'ejemplo' ? 'Ejemplo del proyecto' : 'De <a href="https://github.com/' + encodeURIComponent(s.autor) + '">' + esc(s.autor) + '</a>',
     segura(s.problema) && '<a href="' + segura(s.problema) + '">Enunciado en ' + esc(JUEZ(s.problema)) + '</a>',
     '<a href="https://github.com/' + esc(I.repo) + '/blob/main/corpus/' + encodeURIComponent(s.archivo) + '">Ver o corregir en GitHub</a>'].filter(Boolean).join('. ') + '.';
+  $('d-idea').textContent = s.idea || ''; $('d-idea').hidden = !s.idea;
   scrollTo(0, 0);
   try {
     const t = await traza(id);
