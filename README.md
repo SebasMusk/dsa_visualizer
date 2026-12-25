@@ -56,6 +56,9 @@ enseña el programa desde el primer paso, y con las flechas del teclado avanzas 
 una estructura no se dibuja como debería, elige otro dibujo en el desplegable que tiene encima: la
 próxima vez se acordará. El botón **?** explica los colores.
 
+Para enseñárselo a alguien, el botón **⤓** descarga la animación en un archivo que se abre en
+cualquier navegador, sin instalar nada.
+
 Las clases que se entregan en LeetCode también valen, sin `main`: pega tu `class Solution` y pon la
 entrada como sale en el enunciado, `nums = [2,7,11,15], target = 9`.
 

@@ -378,6 +378,22 @@ $('f-atras').onclick = () => { $('ficha').hidden = false; $('f-hecha').hidden = 
 $('f-copia').onclick = async () => { try { await navigator.clipboard.writeText(preparada.texto); $('f-nota').textContent = 'Copiado.'; } catch (e) { getSelection().selectAllChildren($('f-texto')); $('f-nota').textContent = 'Cópialo desde aquí abajo: ya está seleccionado.'; } };
 $('f-guarda').onclick = async () => { const r = await pide('/api/guardar', datos()); $('f-nota').textContent = r.guardado ? 'Guardado en ' + r.guardado + '. Súbelo con git add, commit y push.' : (r.mal || [r.fallo]).join(' '); };
 
+// ── Llevarse la animación ─────────────────────────────────────────────────────
+$('b-baja').onclick = async () => {
+  if (!Visor.pasos().length) return di('Primero, que funcione: escribe el programa y ejecútalo', 'ojo');
+  const titulo = doc.ejercicio ? doc.ejercicio.titulo : Mios.titulo({codigo: cm.getValue()}) || 'Mi programa';
+  $('b-baja').disabled = true;
+  const r = await pide('/api/pagina', {lenguaje, codigo: cm.getValue(), entrada: Casos.entrada(), titulo, vistas: Visor.elegidas()}).catch(() => ({fallo: 'El visualizador no responde. ¿Sigue abierto en la terminal?'}));
+  $('b-baja').disabled = false;
+  if (!r.html) return di(r.fallo, 'mal');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([r.html], {type: 'text/html'}));
+  a.download = (sinTildes(titulo).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'programa') + '.html';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  di('Descargada: ' + a.download, 'bien');
+};
+
 $('b-ayuda').onclick = () => $('d-ayuda').showModal();
 
 // ── En marcha ─────────────────────────────────────────────────────────────────

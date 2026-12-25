@@ -21,7 +21,7 @@ from typing import Any, Dict, Optional, Sequence
 
 import contribuir
 import recibidor
-from js_renderer import WEB, archivos_js
+from js_renderer import WEB, archivos_js, html_de_traza
 from traza import LENGUAJES
 
 AQUI = Path(__file__).resolve().parent
@@ -101,6 +101,17 @@ def trazar(d: Dict[str, Any]) -> Dict[str, Any]:
     return OBREROS[len_].traza(str(d.get("codigo", "")), str(d.get("entrada", "")), bool(d.get("vivo")), [str(c) for c in casos[:MAX_CASOS]] if isinstance(casos, list) else [])
 
 
+def pagina(d: Dict[str, Any]) -> Dict[str, Any]:
+    """La animación en un archivo que se abre solo, para mandársela a alguien. Con los dibujos que se hayan elegido."""
+    r = trazar({**d, "vivo": False, "casos": []})
+    if "traza" not in r:
+        return {"fallo": r.get("fallo") or r.get("falta") or "No compila."}
+    vistas = d.get("vistas")
+    for n, v in vistas.items() if isinstance(vistas, dict) else ():
+        r["traza"]["variables"].setdefault(str(n), {})["vista"] = str(v)
+    return {"html": html_de_traza(r["traza"], " ".join(str(d.get("titulo", "")).split())[:80] or "Mi programa")}
+
+
 def ficha(d: Dict[str, Any]) -> Dict[str, Any]:
     """Prepara una contribución: ejecuta el programa, rellena la ficha y dice qué falta."""
     f = contribuir.Ficha(d.get("lenguaje", ""), str(d.get("codigo", "")), *(" ".join(str(d.get(k, "")).split()) for k in ("titulo", "problema", "autor")), str(d.get("entrada", "")))
@@ -156,7 +167,7 @@ def _pagina(llave: str) -> str:
     return s
 
 
-POST = {"/api/trazar": trazar, "/api/ficha": ficha, "/api/guardar": guardar}
+POST = {"/api/trazar": trazar, "/api/pagina": pagina, "/api/ficha": ficha, "/api/guardar": guardar}
 
 
 class Manejador(BaseHTTPRequestHandler):

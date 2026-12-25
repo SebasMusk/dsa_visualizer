@@ -224,6 +224,18 @@ class Navegador(unittest.TestCase):
         p.click("#e-sigue")
         self.espera(p, "#e-titulo", titulos[2])
         self.assertEqual((p.text_content("#e-cambia"), p.is_visible("#e-idea"), p.input_value("#esperada") != ""), ("Ver la solución", False, True))
+        self.escribe(p, "int main() { int x = 3; x = x * 2; }")
+        p.wait_for_selector("#scbadges .badge")
+        with p.expect_download() as d:
+            p.click("#b-baja")
+        self.assertEqual(d.value.suggested_filename, "la-criba-de-eratostenes.html")
+        q = self.nav.new_page()
+        self.addCleanup(q.close)
+        with tempfile.TemporaryDirectory() as dir_:
+            d.value.save_as(Path(dir_) / "x.html")
+            q.goto((Path(dir_) / "x.html").as_uri())
+        self.espera(q, "#counter", "/")
+        self.assertEqual(q.title(), titulos[2])
         self.assertEqual(self.errores, [])
 
     def test_recuerda_los_dibujos(self):

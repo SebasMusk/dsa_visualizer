@@ -61,6 +61,15 @@ class Servidor(unittest.TestCase):
         self.assertEqual((r["traza"]["salida"], [c["salida"] for c in r["casos"]]), ("4\n", ["3\n", ""]))
         self.assertEqual((r["casos"][0]["error"], r["casos"][1]["error"]["linea"]), (None, 2))
 
+    def test_pagina(self):
+        """La animación, en un archivo que se abre solo: sin pedir nada a nadie, con los dibujos elegidos y aunque el título lleve cualquier cosa."""
+        d = {"lenguaje": "python", "codigo": "a = [3, 1]\na.sort()\nprint(a)\n", "entrada": "", "titulo": "Ordenar </title><script>", "vistas": {"a": "barras"}}
+        html = json.loads(self.pide("POST", "/api/pagina", d)[1])["html"]
+        self.assertIn("<title>Ordenar &lt;/title>&lt;script></title>", html)
+        self.assertIn('"vista":"barras"', html)
+        self.assertNotRegex(html, r'(src|href)="')
+        self.assertIn("fallo", json.loads(self.pide("POST", "/api/pagina", {**d, "codigo": "x = = 1"})[1]))
+
     def test_problema(self):
         recibidor.BUZON.espera(0)                            # si otra prueba ha dejado una página esperando, que no se lo lleve ella
         recibidor.BUZON.mete({"titulo": "Suma", "casos": []})
