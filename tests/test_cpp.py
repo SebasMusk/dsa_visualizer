@@ -187,6 +187,15 @@ class Cpp(unittest.TestCase):
         self.assertIn({"@": ["a", 1]}, [p["cambia"]["p"] for p in t["pasos"] if "p" in p.get("cambia", {})])
         self.assertEqual([t["variables"][n]["tipo"] for n in "amgq"], ["list", "list", "list", "iter"])
 
+    def test_numeros_enormes(self):
+        """Un long long de los grandes llega como texto, porque JavaScript no los tiene, pero se lee como un número."""
+        t = trazar("cpp", H + "struct R { long long a, b; long long en(long long x) const { return a * x + b; } };\nstruct N { R r{0, LLONG_MIN}; N* s = nullptr; };\n"
+                              "long long f(long long x, string s) {\nreturn x;\n}\nint main() {\nN* n = new N;\nlong long k = n->r.en(3) + 0;\nf(LLONG_MAX, \"ñañañañañañañaña\");\n}")
+        self.assertIsNone(t["error"])
+        dice = [p["llamada"]["texto"] for p in t["pasos"] if "llamada" in p]
+        self.assertEqual(dice[1::2], ["R.en(x=3) → -9223372036854775808", 'f(x=9223372036854775807, s="ñañañaña…) → 9223372036854775807'])
+        self.assertEqual([n["c"]["r"] for p in t["pasos"] for n in p.get("nodos", {}).values()], [{"a": 0, "b": "-9223372036854775808"}])
+
     def test_objetos(self):
         """Se ven los campos del objeto en cuyo método se está, y los de uno al que se llega por un puntero. Con el nombre que tendrá, desde el constructor."""
         t = trazar("cpp", H + "struct Pila {\nint n = 0;\nint* v;\nPila(int k) {\nv = new int[k];\n}\nvoid mete(int x) {\nv[n] = x;\nn++;\n}\n};\n"

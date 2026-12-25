@@ -16,6 +16,7 @@ function campos(n, letras = {}) {             // separa los datos de los puntero
     else if (Array.isArray(v) && v.some(x => esRef(x) || x === null) && v.every(x => esRef(x) || x === null)) v.forEach((x, i) => { if (x) hijos.push([letras[k] || v.length === 26 ? String.fromCharCode((letras[k] || 'a').charCodeAt(0) + i) : v.length === 2 ? String(i) : k + i, String(x['@'])]); });
     else if (typeof v === 'object' && !Array.isArray(v) && Object.values(v).length && Object.values(v).every(esRef)) for (const [i, x] of Object.entries(v)) hijos.push([i, String(x['@'])]);
     else if (typeof v !== 'object' || Array.isArray(v) && v.length && v.length <= 6 && v.every(x => typeof x !== 'object')) datos.push([k, v]);
+    else if (!Array.isArray(v) && Object.values(v).length && Object.values(v).length <= 6 && Object.values(v).every(x => typeof x !== 'object')) datos.push([k, Object.values(v)]);      // struct dentro del nodo: {Recta r; Nodo *izq, *der;}
   }
   datos.sort((a, b) => (DATO.indexOf(a[0]) + 1 || 99) - (DATO.indexOf(b[0]) + 1 || 99));
   return {datos, hijos, vuelta};

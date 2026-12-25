@@ -339,6 +339,7 @@ function valorSuelto(v, tipo) {
   if (v === null) return py ? 'None' : 'nullptr';
   if (typeof v === 'boolean') return py ? v ? 'True' : 'False' : String(v);
   if (typeof v === 'string') v = v.replace(/\0/g, '');
+  if (typeof v === 'string' && tipo !== 'str' && /^-?\d{16,}$/.test(v)) return v;             // un long long que no cabe en un número de JavaScript
   if (typeof v === 'string') return tipo === 'str' ? "'" + corta(v, 40) + "'" : v === NADA ? 'sin inicializar' : AVISO.test(v) ? v : "'" + corta(v, 40) + "'";
   if (Array.isArray(v)) return tipo && tipo !== 'tuple' ? corta(JSON.stringify(v), 40) : '(' + v.map(x => typeof x === 'string' ? x : valorSuelto(x)).join(', ') + ')';
   if (typeof v === 'object') return '@' in v ? '→ ' + nombreNodo(v) : corta(JSON.stringify(v), 40);

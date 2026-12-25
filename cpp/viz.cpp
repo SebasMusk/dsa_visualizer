@@ -578,6 +578,12 @@ static std::string llamada(const char* tipo, const std::string& texto, int ret =
   if (ret >= 0) o += ret ? ",\"ret\":true" : ",\"ret\":false";
   return o + mas + "}";
 }
+std::string recorta(const std::string& v) {      // lo que cabe en el texto de una llamada; un long long de los grandes llega entre comillas, para JavaScript, pero es un número
+  if (v.size() > 17 && v[0] == '"' && v.find_first_not_of("0123456789", v[1] == '-' ? 2 : 1) == v.size() - 1) return v.substr(1, v.size() - 2);
+  size_t k = v.size() <= 18 ? v.size() : 14;
+  while (k < v.size() && k && ((unsigned char)v[k] & 0xC0) == 0x80) --k;
+  return k < v.size() ? v.substr(0, k) + "…" : v;
+}
 bool dentro_de_funcion() { return marcos().size() > 1 && !traza().acabada; }
 void sale(int linea, const std::string& valor, int ret, const std::string& nodo) {
   Marco& m = marcos().back(); m.sale = true;
@@ -601,7 +607,7 @@ void vz_frame::vz_entra(int linea) {
     v.clear(); quedan = 12;
     if (!strcmp(e.tipo, "iter")) continue;
     if (!strcmp(e.tipo, "ptr")) { const void* q; memcpy(&q, e.p, sizeof q); if (!q) x += "=nullptr"; }
-    else if (e.fn(v, e.p)) { x += '='; x += v.size() <= 18 ? v : v.substr(0, 14) + "…"; }
+    else if (e.fn(v, e.p)) { x += '='; x += recorta(v); }
   }
   marcos().back().texto = x + ')';
   const std::string s = llamada("entra", x + ')', -1, nombres.empty() ? "" : ",\"args\":[" + nombres + "]");

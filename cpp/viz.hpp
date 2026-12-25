@@ -410,6 +410,7 @@ template <class T> std::string corto(const T& x) {      // "3", "'a'", "[5]"…:
   else {
     std::string s; quedan = 12;
     if (!dump(s, x)) return "…";
+    if constexpr (std::is_integral_v<D> && sizeof(D) >= 8) if (s[0] == '"') return s.substr(1, s.size() - 2);      // los que no caben en un número de JavaScript
     if (s.size() <= 18) return s;
     if constexpr (es_rango<D>::value && !es_texto<D>) return s.size() <= 40 && quedan > 0 ? s : std::to_string(std::distance(std::begin(x), std::end(x))) + " elementos";
     size_t k = 16; while (k && ((unsigned char)s[k] & 0xC0) == 0x80) --k;
