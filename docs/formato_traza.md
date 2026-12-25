@@ -112,8 +112,11 @@ quita la cola repetida: de un `int a[200005]` con 6 valores, viajan esos 6. El t
 | `bits` | `true` si se usa como un conjunto de bits: `mask & (1 << i)` |
 | `letra` | en `cnt[c - 'a']`, `"a"`: la letra de la posición 0 |
 | `campo` | si las filas de un grafo son structs, qué campo dice a dónde va la arista: `"to"` |
+| `aristas_en` | si las filas de un grafo guardan números de arista, la lista donde están las aristas: `"aristas"` |
 | `aristas` | en una lista de aristas, dónde están los extremos en cada elemento, cómo los llama el código y si importa el sentido: `{"campos": [[1], [2]], "nombres": ["a", "b"], "dirigida": false}` |
 | `simetrica` | `true` si una matriz de adyacencia se rellena en los dos sentidos |
+| `visto` | en un grafo, dónde apunta el programa a qué vértices ha llegado, y qué vale donde aún no: `{"lista": "dist", "vacio": -1}`. `"fuera"` si basta con estar (un `set`), y `null` si es el valor con el que nace |
+| `grupo` | en un grafo, la lista que dice de qué grupo es cada vértice: su componente, su color… |
 | `pareja` | en un emparejamiento, la lista que dice con quién va cada uno del lado derecho |
 | `tramo` | en una lista de intervalos, dónde están el principio y el final, y la variable con la que se comparan: `{"campos": [[1], [0]], "nombres": ["l", "r"], "raya": "fin"}` |
 

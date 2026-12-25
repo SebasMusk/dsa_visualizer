@@ -107,6 +107,9 @@ class Uso:
         solos = {_SUBE.sub("", e) for es in self.casillas for e in es if NOMBRE.fullmatch(_SUBE.sub("", e))}
         juntos = {es for es in self.pares if not {*es} <= quietas}
         for es, sitios in self.casillas.items():
+            sitios = {s for s in sitios if len(es) > 1 or not any(len(x) > 1 and x[0] == es[0] and s in y for x, y in self.casillas.items())}      # de X[i][j] no cuenta también X[i]
+            if not sitios:
+                continue
             es, bucles = es[:2], {b for _, b in sitios}
             nom = [_mueven(e) for e in es]
             vivos = [n - quietas for n in nom]
@@ -435,6 +438,14 @@ def _ordena_a_mano(p: _Programa) -> None:
                 p.apunta(clave, "ordena_a_mano", f"[{s.acceso.indices[0]}] {s.op} {s.texto}")
 
 
+def _parece_vertice(p: _Programa, clave: str, v: str, rangos: Set[Rango]) -> bool:
+    """¿Se usa `v` como los que eligen fila en X? nivel[v] y nivel[u], dfs(v)…"""
+    idx = {n for a in p.accesos[clave] if a.indices for n in nombres(a.indices[0])}
+    if any(re.fullmatch(rf"\(?{re.escape(v)}\)?", s.texto) for n in idx for s in p.asigna.get(n, []) if s.que == "llama"):
+        return True
+    return any(otra != clave and v in w.indices and _pisan(w.indices[v], rangos) and set(w.indices) & idx for otra, w in p.usos.items())
+
+
 def _grafos(p: _Programa) -> None:
     """vector<vector<int>> puede ser un grafo o consultas agrupadas: ¿es lo de X[u] de la misma clase que u?"""
     eligen: Dict[str, Set[str]] = defaultdict(set)                        # estructura → nombres que eligen la fila, no lo que hay en ella
@@ -457,6 +468,28 @@ def _grafos(p: _Programa) -> None:
             for e, rangos in list(u.recorre.items()):
                 if any(s.op == "=" and re.fullmatch(rf"\(?{re.escape(e)}\)?{_PRIMERO[:-1]}", s.texto) and any(r[0] <= s.linea <= r[1] for r in rangos) for s in ss):
                     u.recorre.setdefault(v, set()).update(rangos)
+        # O la fila guarda números de arista: for i in X[u], y luego v = aristas[i].v
+        for e in list(u.recorre) if "recorre_fila" in u.hechos else []:
+            for lista, w in p.usos.items():
+                if lista == clave or e not in w.indices or not _pisan(w.indices[e], u.recorre[e]):
+                    continue
+                suyo, campo = rf"\(?{re.escape(lista.split('.')[-1])}\[{re.escape(e)}\]", None
+                for v, ss in p.asigna.items():
+                    for s in ss:                                          # auto [v, cap] = aristas[i];  int v = aristas[i].v
+                        m = re.fullmatch(suyo + r"(?:\.(\w+))?\)?", s.texto) if s.que == "asigna" and s.op == "=" else None
+                        k = m and (m.group(1) or (s.nombres.index(v) if v in s.nombres else None))
+                        if k is not None and _parece_vertice(p, clave, v, u.recorre[e]):
+                            u.recorre.setdefault(v, set()).update(u.recorre[e])
+                            campo = k
+                for t in [t for x in p.accesos.values() for a in x for t in a.indices] + [s.texto for ss in p.asigna.values() for s in ss if s.que == "llama"]:
+                    m = re.fullmatch(suyo + r"\.(\w+)", t)               # nivel[aristas[i].v];  dfs(aristas[i].v)
+                    if m and campo is None:
+                        campo = m.group(1)
+                        u.recorre.setdefault(t, set()).update(u.recorre[e])
+                if campo is not None:
+                    p.apunta(clave, "vecinos", f"{lista}[{e}].{campo}")
+                    u.recorre.pop(e, None)                                # la arista no es un vértice
+                    u.datos.update(aristas_en=lista, campo={"first": 0, "second": 1}.get(campo, campo))
         # Si los vecinos son structs, qué campo dice a quién llevan: e.to
         for e in list(u.recorre):
             usados = [m.group(1) for ts in ([t for w in p.accesos.values() for a in w for t in a.indices], [s.texto for ss in p.asigna.values() for s in ss if s.que == "llama" or s.op == "="])
@@ -615,9 +648,52 @@ def _matrices(p: _Programa) -> None:
         for (i, j), rangos in u.pares.items():
             llega = any(s.que == "llama" and s.texto == j and s.desde and any(r[0] <= s.desde <= r[1] for r in rangos) for s in p.asigna.get(i, [])) and \
                 not any(s.que == "llama" and s.texto == j and any(r[0] <= s.desde <= r[1] for r in rangos) for s in p.asigna.get(j, []))
-            sale = any(s.que == "asigna" and any(j in metidos and re.search(rf"\b{re.escape(c)}(\.|\[|\b.*pop)", s.texto) for c, metidos in empuja.items()) for s in p.asigna.get(i, []))
+            def sale_de(v: str) -> bool:                                  # v = q.front(), y j es de lo que se mete en q
+                return any(s.que == "asigna" and any(j in metidos and re.search(rf"\b{re.escape(c)}(\.|\[|\b.*pop)", s.texto) for c, metidos in empuja.items()) for s in p.asigna.get(v, []))
+            sale = sale_de(i) and not sale_de(j)                          # si salen los dos, son las coordenadas de una casilla
             if llega or sale:
                 p.apunta(clave, "matriz", f"[{i}][{j}]")
+
+
+def _vistos(p: _Programa) -> None:
+    """En qué lista apunta el programa a qué vértices ha llegado (vis[v], dist[v] == -1, v in vistos) y, si la hay, de qué
+    grupo es cada uno (comp[u] = k, color[v] = 3 - color[u]). Se llamen como se llamen."""
+    grafos = {"vecinos", "matriz", "aristas"}
+    for clave, u in p.usos.items():
+        verts = {n for n in u.recorre if NOMBRE.fullmatch(n)} | {n for par in u.pares for n in par if "matriz" in u.hechos}
+        if not verts or not u.hechos.keys() & grafos:
+            continue
+        v, mejor = "(?:" + "|".join(sorted(map(re.escape, verts))) + ")", (0, 0)      # (seguridad, lo pronto que sale)
+        dentro = {s.acceso.funcion for s in p.sobre[clave] if s.que == "recorre"} or {a.funcion for a in p.accesos[clave]}      # las funciones que miran los vecinos
+        lineas = [li for i, li in enumerate(p.lineas, 1) if any(a <= i <= b for a, b in dentro)]
+        for otra, w in p.usos.items():
+            if otra == clave or w.hechos.keys() & {*grafos, "dos_indices"}:
+                continue
+            corto = rf"(?<![\w.]){re.escape(otra.split('.')[-1])}"
+            x = rf"{corto}\[{v}\]"
+            cuenta = any(re.search(rf"(\+\+|--){x}|{x}(\+\+|--|[-+]=)", li) for li in p.lineas)      # el grado de cada vértice no es una marca
+            for i, li in enumerate(lineas if not cuenta else []):
+                nulo = re.search(rf"{x}(?:==|!=)(-1|0|[Ff]alse|None|nullptr)\b", li)
+                if re.search(rf"\b{v} (?:not )?in {corto}\b|{corto}\.(?:count|contains|find)\({v}\)", li):
+                    seguro, vacio = 3, "fuera"
+                elif nulo or re.search(rf"(?:!|\bnot |&&|\|\||\band |\bor |\bif ?\(?|\bwhile ?\(?){x}(?![\w.\[+*/%<>=!-])", li):
+                    seguro, vacio = 3, -1 if nulo and nulo.group(1) == "-1" else 0
+                elif re.search(rf"[<>]=?{x}|{x}[<>]", li):                # dist[u] + w < dist[v]
+                    seguro, vacio = 1, None
+                else:
+                    continue
+                if not mejor[0] or (seguro, -i) > mejor:
+                    mejor, u.datos["visto"] = (seguro, -i), {"lista": otra, "vacio": vacio}
+                break
+            for s in p.sobre[otra] if not w.hechos.keys() & {"busca_raiz", "raiz_negativa", "salta"} else []:
+                k = s.texto
+                if s.que != "asigna" or s.op != "=" or len(s.acceso.indices) != 1:
+                    continue
+                otro_color = re.fullmatch(rf"(?:[13]?-|!|not ){corto}\[\w+\]|{corto}\[\w+\]\^1|1\^{corto}\[\w+\]", k)
+                llega = [a.texto for a in p.asigna.get(k, []) if a.que == "llama"]
+                if otro_color or NOMBRE.fullmatch(k) and k not in verts and (                 # k es un parámetro que se pasa tal cual, o un contador
+                        llega and not any(re.search(rf"\b{k}\+(?!\+)|(?<!\+)\+{k}\b|\[", t) for t in llega) or p.es_contador(k) and not llega):
+                    u.datos.setdefault("grupo", otra)
 
 
 def _cubetas(p: _Programa) -> None:
@@ -642,7 +718,7 @@ def _pisan(a: Iterable[Rango], b: Iterable[Rango]) -> bool:
 def reunir(sucesos: List[Suceso], codigo: str = "") -> Dict[str, Uso]:
     """Sucesos (y el código, por si hay algo que solo se ve leyéndolo entero) → qué se sabe de cada estructura."""
     p = _Programa(sucesos, codigo)
-    for detector in (_indices, _seguidos, _letras, _dsu, _arbol_en_lista, _dos_dimensiones, _trie_de_structs, _otros, _ordena_a_mano, _grafos, _aristas, _intervalos, _matrices, _cubetas):
+    for detector in (_indices, _seguidos, _letras, _dsu, _arbol_en_lista, _dos_dimensiones, _trie_de_structs, _otros, _ordena_a_mano, _grafos, _aristas, _intervalos, _matrices, _cubetas, _vistos):
         detector(p)
     m = _COORDENADAS.search(_junto(codigo))
     for u in p.usos.values() if m else ():

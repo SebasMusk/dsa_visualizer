@@ -118,5 +118,5 @@ function valor(texto, p, py) {
   const f = LEIDAS.get(texto), v = f ? f(p, py) : undefined;
   return typeof v === 'number' && isNaN(v) ? undefined : v;
 }
-return {valor};
+return {valor, busca};
 })();

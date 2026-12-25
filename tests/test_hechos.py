@@ -53,6 +53,7 @@ cpp("kruskal con pares", UF + "int main(){ vector<pair<int,pair<int,int>>> e; fo
 cpp("kruskal por índice", UF + "struct E{int u,v,w;}; E e[99]; int main(){ int m=3; for(int i=0;i<m;i++) if(find(e[i].u)!=find(e[i].v)) une(e[i].u,e[i].v); }", e=[{"aristas": {"campos": [["u"], ["v"]], "nombres": ["e[i].u", "e[i].v"], "dirigida": False}}])
 cpp("kruskal con get", UF + "int main(){ vector<tuple<int,int,int>> e; for(auto& t:e){ int a=get<1>(t),b=get<2>(t); if(find(a)!=find(b)) une(a,b); } }", e=[{"aristas": {"campos": [[1], [2]], "nombres": ["a", "b"], "dirigida": False}}])
 cpp("los intervalos no son aristas", "int main(){ vector<pair<int,int>> v; int fin=0,n=0; for(auto [l,r]:v) if(l>=fin){ n++; fin=r; } }", v=["-aristas"])
+cpp("casillas en una cola", "int main(){ vector<vector<char>> por(3,vector<char>(3,' ')); queue<pair<int,int>> q; q.push({0,0}); while(!q.empty()){ auto [i,j]=q.front(); q.pop(); if(por[i][j]=='x') continue; por[i][j]='x'; if(i<2) q.push({i+1,j}); } }", por=["-matriz"])
 cpp("la i de otro bucle", "int main(){ int n=8; int a[9],bit[9]={}; for(int i=1;i<=n;i++) cin>>a[i]; for(int i=3;i<=n;i+=i&-i) bit[i]++; }", bit=["lowbit1"], a=["-lowbit1"])
 cpp("intervalos ordenados por su final", "int main(){ vector<pair<int,int>> v; int fin=0,n=0; for(auto [r,l]:v) if(l>=fin){ n++; fin=r; } }", v=["intervalos", {"tramo": {"campos": [[1], [0]], "nombres": ["l", "r"], "raya": "fin"}}])
 cpp("juntar intervalos", "struct T{int a,b;}; int main(){ vector<T> v; int fin=0; for(int i=0;i<3;i++){ if(v[i].a<=fin) fin=max(fin,v[i].b); else fin=v[i].b; } }", v=["intervalos", {"tramo": {"campos": [["a"], ["b"]], "nombres": ["v[i].a", "v[i].b"], "raya": "fin"}}])
@@ -66,6 +67,23 @@ cpp("tabla hash", "int h(int x){ return x%7; } int main(){ vector<list<int>> t(7
 cpp("letras", "int main(){ string s=\"ab\"; int cnt[26]={},to[9][26]={},f[9]={}; int u=0; for(char c:s){ cnt[c-'a']++; int k=c-'a'; u=to[u][k]; f[u]++; } }", cnt=[{"letra": "a"}], to=[{"letra": "a"}], f=[{"letra": None}])
 python("aristas por posición", "e=[]\nd=[0]*9\nfor x in e:\n    d[x[1]]=min(d[x[1]],d[x[0]]+x[2])\n", e=[{"aristas": {"campos": [[0], [1]], "nombres": ["x[0]", "x[1]"], "dirigida": True}}])
 python("polígono", "p=[(0,0),(1,0),(1,1)]\nn=3\ns=0\nfor i in range(n):\n    s+=p[i][0]*p[(i+1)%n][1]-p[(i+1)%n][0]*p[i][1]\nq=[1,2]\nfor i in range(2):\n    s+=q[i]-q[(i+1)%2]\n", p=["geometria"], q=["seguidos", "da_la_vuelta"])
+
+D = "vector<int> ady[9];\n"
+cpp("visto con otro nombre", D + "bool pasado[9]; void dfs(int u){ pasado[u]=true; for(int v:ady[u]) if(!pasado[v]) dfs(v); } int main(){ ady[1].push_back(2); dfs(1); }", ady=[{"visto": {"lista": "pasado", "vacio": 0}, "grupo": None}])
+cpp("visto: distancia", D + "int lejos[9]; int main(){ memset(lejos,-1,sizeof lejos); queue<int> c; c.push(0); lejos[0]=0; while(!c.empty()){ int a=c.front(); c.pop(); for(int b:ady[a]) if(lejos[b]==-1){ lejos[b]=lejos[a]+1; c.push(b); } } }", ady=[{"visto": {"lista": "lejos", "vacio": -1}, "grupo": None}])
+cpp("visto: Dijkstra", "vector<pair<int,int>> ady[9]; int main(){ vector<long long> c(9,1e18); int u=1; for(auto [v,w]:ady[u]) if(c[u]+w<c[v]) c[v]=c[u]+w; c[ady[1][0].first]=0; }", ady=[{"visto": {"lista": "c", "vacio": None}}])
+cpp("el grado no es una marca", D + "int g[9]; int main(){ queue<int> q; int u=1; q.push(u); u=q.front(); for(int v:ady[u]) if(--g[v]==0) q.push(v); for(int v=0;v<9;v++) if(g[v]==0) q.push(v); }", ady=[{"visto": None, "grupo": None}])
+cpp("números de arista", "struct E{int v,c;}; vector<E> es; vector<int> ady[9]; int h[9]; int dfs(int u){ for(int i:ady[u]){ auto [v,c]=es[i]; if(c==0||h[v]!=h[u]+1) continue; dfs(v); } return 0; } int main(){ ady[1].push_back(es.size()); es.push_back({2,3}); dfs(1); }",
+    ady=["vecinos", {"aristas_en": "es", "campo": 0}])
+cpp("números de arista, sin nombre", "struct E{int ve,c;}; vector<E> es; vector<vector<int>> ady; vector<int> h; int main(){ int u=1; for(int i:ady[u]) if(h[es[i].ve]==-1) h[es[i].ve]=h[u]+1; }", ady=["vecinos", {"aristas_en": "es", "campo": "ve"}])
+cpp("consultas por número", "vector<int> qs[9]; vector<pair<int,int>> q; int r[9]; int main(){ for(int i=0;i<9;i++) for(int k:qs[i]) r[k]=q[k].first+i; }", qs=["-vecinos", {"aristas_en": None}])
+cpp("grupos: componentes", D + "int de[9]; void dfs(int u,int k){ de[u]=k; for(int v:ady[u]) if(!de[v]) dfs(v,k); } int main(){ int k=0; for(int u=0;u<9;u++) if(!de[u]) dfs(u,++k); }", ady=[{"visto": {"lista": "de", "vacio": 0}, "grupo": "de"}])
+cpp("grupos: dos colores", D + "int c[9]; void dfs(int u){ for(int v:ady[u]) if(!c[v]){ c[v]=3-c[u]; dfs(v); } } int main(){ c[0]=1; dfs(0); }", ady=[{"grupo": "c"}])
+cpp("la profundidad no es un grupo", D + "int h[9]; void dfs(int u,int p,int d){ h[u]=d; for(int v:ady[u]) if(v!=p) dfs(v,u,d+1); } int main(){ dfs(0,0,0); }", ady=[{"grupo": None}])
+cpp("dos recorridos", D + "vector<int> rev[9]; bool vis[9]; int cc[9]; void d1(int u){ vis[u]=1; for(int v:ady[u]) if(!vis[v]) d1(v); } void d2(int u,int k){ cc[u]=k; for(int v:rev[u]) if(!cc[v]) d2(v,k); } int main(){ d1(0); d2(0,1); }",
+    ady=[{"visto": {"lista": "vis", "vacio": 0}}], rev=[{"visto": {"lista": "cc", "vacio": 0}, "grupo": "cc"}])
+python("visto en un set", "ady = {1: [2], 2: [1]}\ndentro = {1}\ncola = [1]\nwhile cola:\n    u = cola.pop()\n    for v in ady[u]:\n        if v not in dentro:\n            dentro.add(v)\n            cola.append(v)\n", ady=[{"visto": {"lista": "dentro", "vacio": "fuera"}}])
+python("visto en una lista", "ady = [[1], [0]]\nya = [False] * 2\ndef dfs(u):\n    ya[u] = True\n    for v in ady[u]:\n        if not ya[v]:\n            dfs(v)\ndfs(0)\n", ady=[{"visto": {"lista": "ya", "vacio": 0}}])
 
 
 class Hechos(unittest.TestCase):

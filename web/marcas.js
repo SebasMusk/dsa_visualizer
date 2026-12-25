@@ -12,7 +12,7 @@
  * Sale de lo que la traza sabe de cada variable: `indices`, `pares`, `accesos`, `vueltas` y `recorre`
  * (docs/formato_traza.md). Los nombres de abajo solo cuentan donde el código no puede decirlo.
  *
- * El resultado es {papel: [claves], casilla: [[fila, columna]], labels: {clave: rótulo}, padre}.
+ * El resultado es {papel: [claves], casilla: [[fila, columna]], labels: {clave: rótulo}, padre, grupo: {vértice: número}}.
  */
 const Marcas = (() => {
 'use strict';
@@ -132,18 +132,37 @@ function nodosEn(v, tipo, cuantos) {          // nodos que nombra un «visited»
   }
   return v && typeof v === 'object' ? Object.entries(v).filter(([, x]) => x && x !== -1).map(([k]) => k) : [];
 }
-let PRIMEROS = new Map();
+let PRIMEROS = new Map(), GRUPOS = new Map();
 /** Con qué nace una lista: el «infinito» de dist, por ejemplo. */
 function primerValor(n, pasos) {
   if (!PRIMEROS.has(n)) { const s = pasos.find(q => Array.isArray(q.vars[n]) && q.vars[n].length); PRIMEROS.set(n, s && s.vars[n][s.vars[n].length - 1]); }
   return PRIMEROS.get(n);
 }
+const esInfinito = y => typeof y === 'number' && Math.abs(y) >= 1e9;
+/** Los vértices a los que ya ha llegado el programa, según la lista en la que lo apunta: {lista, vacio}. */
+function vistos({lista, vacio}, p, claves, pasos, infoDe) {
+  const x = Cuentas.busca(p.vars, lista);
+  if (x === undefined) return [];
+  if (vacio === 'fuera') return (Array.isArray(x) ? nodosEn(x, infoDe(lista).tipo || 'set', Infinity) : Object.keys(x || {})).filter(k => claves.has(k));
+  if (!Array.isArray(x)) return Object.keys(x || {}).filter(k => claves.has(k) && x[k] !== vacio && x[k] !== false && !esInfinito(x[k]));
+  const nada = y => vacio === 0 ? !y || y === '¿?' : vacio === -1 ? y === -1 : igual(y, primerValor(lista, pasos)) || esInfinito(y);
+  return x.map((y, i) => nada(y) ? null : String(i)).filter(k => k !== null && claves.has(k));
+}
+/** De qué grupo es cada vértice. Una lista en la que nunca hay dos iguales no son grupos: es un orden. */
+function grupos(lista, p, pasos) {
+  const lleno = x => Array.isArray(x) ? x.filter(y => esEntero(y) && y > 0 || y === true) : [];
+  if (!GRUPOS.has(lista)) GRUPOS.set(lista, pasos.some(q => { const y = lleno(Cuentas.busca(q.vars, lista)); return new Set(y).size < y.length; }));
+  const x = Cuentas.busca(p.vars, lista);
+  return GRUPOS.get(lista) && Array.isArray(x) ? Object.fromEntries(x.map((y, i) => [i, +y]).filter(q => q[1] > 0)) : null;
+}
 function enGrafo(hl, claves, panel, p, pasos, infoDe) {
   const {nombre, tipo} = panel, {vars} = p, inf = infoDe(nombre), listas = Object.entries(vars).filter(([, x]) => Array.isArray(x));
-  let visitado = false;
+  let visitado = !!inf.visto;
+  if (inf.visto) for (const id of vistos(inf.visto, p, claves, pasos, infoDe)) pon(hl, 'visited', id);
+  if (inf.grupo) hl.grupo = grupos(inf.grupo, p, pasos);
   for (const [n, x] of Object.entries(vars)) {
     const c = ultimo(n), marca = (rol, t) => { for (const id of nodosEn(x, t, claves.size)) if (claves.has(id)) pon(hl, rol, id); };
-    if (NOM_VISITADO.includes(c)) { visitado = true; marca('visited', infoDe(n).tipo); }
+    if (!inf.visto && NOM_VISITADO.includes(c)) { visitado = true; marca('visited', infoDe(n).tipo); }
     if (NOM_FRONTERA.includes(c) && Array.isArray(x)) marca('frontier', infoDe(n).tipo || 'deque');
   }
   if (tipo !== 'arbol') {
@@ -194,10 +213,10 @@ function de(panel, p, antes, dibujo, pasos, infoDe) {
   else if (tipo === 'mapa') enMapa(hl, v, inf, p, cambio, pasos);
   else if (tipo === 'rejilla') enRejilla(hl, v, nombre, inf, p, cambio, pasos, infoDe);
   else if (dibujo.nodos) {
-    const claves = new Set(dibujo.nodos(v, inf));
+    const claves = new Set(dibujo.nodos(v, inf, p.vars));
     if (tipo === 'bipartito') enParejas(hl, claves, inf, p); else enGrafo(hl, claves, panel, p, pasos, infoDe);
   }
   return hl;
 }
-return {de, alCargar() { PRIMEROS = new Map(); }};
+return {de, alCargar() { PRIMEROS = new Map(); GRUPOS = new Map(); }};
 })();
