@@ -16,6 +16,23 @@ def final(traza):
 
 
 class Python(unittest.TestCase):
+    def test_objetos(self):
+        """Un objeto se llama siempre igual: también mientras se construye, dentro de sus métodos y si lo cambia otra función."""
+        t = trazar("python", "class Pila:\n    def __init__(self, n):\n        self.tope = -1\n        self.v = [0] * n\n    def mete(self, x):\n        self.tope += 1\n        self.v[self.tope] = x\n"
+                             "def llena(p):\n    p.mete(5)\n    p.nombre = 'llena'\ns = Pila(3)\ns.mete(4)\nllena(s)\nprint(s.tope)\n")
+        self.assertIsNone(t["error"])
+        self.assertEqual({k for p in t["pasos"] for k in p.get("cambia", {})}, {"n", "x", "s.tope", "s.v", "s.nombre"})
+        self.assertEqual([(p["tras"], p["cambia"]["s.tope"]) for p in t["pasos"] if "s.tope" in p.get("cambia", {})], [(3, -1), (6, 0), (6, 1)])
+        self.assertEqual([p["cambia"]["s.nombre"] for p in t["pasos"] if "s.nombre" in p.get("cambia", {})], ["llena"])
+        t = trazar("python", "class Nota:\n    def __init__(self, v):\n        self.v = v\nclass Caja:\n    def __init__(self):\n        self.n = 1\n        self.nota = Nota(7)\n        self.n = 2\n"
+                             "    def sube(self):\n        self.nota.v += 1\n        return self.nota.v\nprint(Caja().sube())\nc = Caja()\nc.sube()\n")
+        self.assertIsNone(t["error"])
+        ultimo = {}
+        for p in t["pasos"]:
+            ultimo.update(p.get("cambia", {}))
+        self.assertEqual({k: v for k, v in ultimo.items() if k[:2] == "c."}, {"c.n": 2, "c.nota.v": 8})
+        self.assertEqual({k: v for k, v in ultimo.items() if k[:5] == "self."}, {"self.n": 2, "self.nota.v": 8, "self.v": 7} if "self.v" in ultimo else {"self.n": 2, "self.nota.v": 8})
+
     def test_campos_de_una_clase(self):
         t = trazar("python", "class DSU:\n    def __init__(self, n):\n        self.p = list(range(n))\n    def une(self, a, b):\n        self.p[a] = b\nd = DSU(3)\nd.une(0, 2)\n")
         self.assertEqual(final(t), {"d.p": [2, 1, 2]})

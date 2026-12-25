@@ -302,8 +302,9 @@ def _only_numbers(v: Optional[ast.AST]) -> bool:
 
 
 def _node_classes(tree: Optional[ast.AST]) -> Set[str]:
-    """Classes whose objects link to other objects: self.next = None, children = {}…"""
-    res = set()
+    """Classes whose objects link to other objects: self.next = None, children = {}… Not when a link is a number
+    (self.link = -1): then they live in a list, and their links are positions in it."""
+    res, by_position = set(), set()
     for c in ast.walk(tree) if tree is not None else ():
         if not isinstance(c, ast.ClassDef):
             continue
@@ -316,7 +317,10 @@ def _node_classes(tree: Optional[ast.AST]) -> Set[str]:
                 empty = v is None or isinstance(v, ast.Constant) and v.value is None or isinstance(v, (ast.Dict, ast.List, ast.ListComp, ast.Name, ast.Tuple, ast.Call, ast.BinOp))
                 if name.lower() in _LINK_NAMES and empty and not _only_numbers(v) and not (name.lower() in ('parent', 'padre') and isinstance(v, (ast.ListComp, ast.List, ast.Call, ast.BinOp))):
                     res.add(c.name)
-    return res
+                number = v.operand if isinstance(v, ast.UnaryOp) else v
+                if own and name.lower() in _LINK_NAMES and isinstance(number, ast.Constant) and type(number.value) is int:
+                    by_position.add(c.name)
+    return res - by_position
 
 
 class _Ref:
@@ -653,6 +657,7 @@ class CodeInstrumentor:
         return self._out.tell() if self._out is not None else 0
 
     def _release(self, fid: int) -> None:
+        self._objects = {n: q for n, q in self._objects.items() if q[1] != fid}
         owned = [k for k, owner in self._owner.items() if owner == fid]
         for k in owned:
             self._forget(k)
@@ -679,23 +684,59 @@ class CodeInstrumentor:
             return True
         return False
 
-    def _visible(self, names: Dict[str, Any], fid: int) -> Dict[str, Any]:
+    def _open(self, name: str, obj: Any, depth: int = 0) -> Iterator[Tuple[str, Any, str]]:
+        """'s' → ('s.top', 3, 'Stack'), ('s.items', [...], 'Stack')…"""
+        for k, x in _fields(obj):
+            if k.startswith('__'):
+                continue
+            if _is_user_object(x) or isinstance(x, dict) and self._is_node(x):
+                if self._is_node(x):
+                    yield f"{name}.{k}", _Ref(x), type(obj).__name__
+                elif depth < 1:
+                    yield from self._open(f"{name}.{k}", x, depth + 1)
+            elif x is None or isinstance(x, (*_ATOMIC, *_CONTAINER)):
+                yield _key(f"{name}.{k}", x), x, type(obj).__name__
+
+    def _refresh_objects(self, fid: int) -> None:
+        """The objects that outer functions show can change inside this one: s.push(3) moves s.top."""
+        watched = self.tracker.watched
+        for name, (obj, owner) in list(self._objects.items()):
+            if owner == fid or '.' in name:
+                continue
+            now = {k: v for k, v, _ in self._open(name, obj)}
+            for k in [k for k, o in self._owner.items() if o == owner and k.startswith(name + '.') and k not in now]:
+                self._forget(k)
+                self.tracker.unwatch(k)
+            seen = {id(v) for v in watched.values() if isinstance(v, _CONTAINER)}
+            for k, v in now.items():
+                if self._owner.get(k) == owner or k not in self._owner and not (isinstance(v, _CONTAINER) and id(v) in seen):
+                    watched[k] = v
+                    self._owner[k] = owner
+                    self._classes[k] = type(obj).__name__
+
+    def _visible(self, names: Dict[str, Any], fid: int, whole: bool = True) -> Dict[str, Any]:
         """Variables of a frame as they are shown: objects opened up, nodes as pointers, and
-        nothing twice when an outer function already shows the same list under another name."""
+        nothing twice when an outer function already shows the same list or object under another name."""
         outer = {id(v.obj if isinstance(v, _Ref) else v): n for n, v in self.tracker.watched.items()
                  if self._owner.get(n) != fid and isinstance(v, _CONTAINER)}
+        known = {id(o): n for n, (o, f) in self._objects.items() if f != fid}
         res: Dict[str, Any] = {}
+        opened: Dict[str, Any] = {}
 
         def add(name: str, v: Any, depth: int, cls: str) -> None:
             if _is_user_object(v) or isinstance(v, dict) and self._is_node(v):
                 if self._is_node(v):
                     res[name] = _Ref(v)
+                elif known.get(id(v), name) != name:
+                    self.alias |= {(f"{known[id(v)]}.{k}", f"{name}.{k}") for k, x in _fields(v) if isinstance(x, _CONTAINER) and not isinstance(x, (tuple, frozenset))}
+                    return
                 elif depth < 2:
+                    opened[name] = v
                     for k, x in _fields(v):
                         if not k.startswith('__'):
                             add(f"{name}.{k}", x, depth + 1, type(v).__name__)
                     return
-            elif cls and (v is None or isinstance(v, (*_ATOMIC, *_CONTAINER))) or not cls and _is_trackable(name, v):
+            elif cls and (v is None or isinstance(v, (*_ATOMIC, *_CONTAINER))) or not cls and (v is None or _is_trackable(name, v)):
                 if isinstance(v, _CONTAINER) and not isinstance(v, (tuple, frozenset)) and id(v) in outer:
                     if outer[id(v)].rstrip(_MARK) != name:
                         self.alias.add((outer[id(v)].rstrip(_MARK), name))
@@ -713,7 +754,26 @@ class CodeInstrumentor:
             if not k.startswith('_') and (self.watch_vars is None or k in self.watch_vars):
                 add(k, v, 0, "")
         add = None      # it refers to itself: without this, the objects seen would outlive their variables
+        if whole:
+            self._objects = {n: q for n, q in self._objects.items() if q[1] != fid}
+            self._objects.update({n: (o, fid) for n, o in opened.items()})
+            self._name_new_objects(opened, res)
         return res
+
+    def _name_new_objects(self, opened: Dict[str, Any], res: Dict[str, Any]) -> None:
+        """While it was being built, an object was only «self». Once it has a name, those steps get it too."""
+        now = len(self.tracker)
+        for name, obj in opened.items():
+            was = self._selfs.get(id(obj))
+            if name == 'self':
+                if was is None or was[0] is not obj:
+                    was = self._selfs[id(obj)] = [obj, now, now, {}]
+                was[2] = now
+                was[3].update(dict.fromkeys(k for k in res if k.startswith('self.')))
+            elif was is not None and was[0] is obj:
+                if was[2] >= now - 1:
+                    self.renames += [(now, k.rstrip(_MARK), name + k.rstrip(_MARK)[4:], was[1]) for k in was[3]]
+                del self._selfs[id(obj)]
 
     # ── Copies for the snapshots ──────────────────────────────────────────────
 
@@ -833,6 +893,8 @@ class CodeInstrumentor:
         self.tracker.watch(**current)
         if fid != self._module and self._globals is not None:
             self._refresh_globals()
+        if self._objects:
+            self._refresh_objects(fid)
 
         watched = self.tracker.watched
         for v in watched.values():                  # number the nodes before looking for changes
@@ -866,7 +928,7 @@ class CodeInstrumentor:
         """A function may have given a module variable a new value: `global x; x += 1`."""
         mine = self._module
         for name in self._global_names & self._globals.keys():
-            now = {k: v for k, v in self._visible({name: self._globals[name]}, mine).items() if self._owner.get(k, mine) == mine}
+            now = {k: v for k, v in self._visible({name: self._globals[name]}, mine, whole=False).items() if self._owner.get(k, mine) == mine}
             for k in (name, name + _MARK):          # it was a number and now it is a list
                 if k not in now and self._owner.get(k) == mine:
                     self._forget(k)
@@ -1039,6 +1101,9 @@ class CodeInstrumentor:
         self._sizes     = {}
         self._owner     = {}
         self._classes   = {}
+        self._objects   = {}
+        self._selfs     = {}
+        self.renames    = []
         self.alias      = set()
         self._nodes     = {}
         self._node_count = 0
@@ -1085,6 +1150,8 @@ class CodeInstrumentor:
         self._final_snapshot(self.output, traced['error'])
         self._globals = None
         self._nodes = {}
+        self._objects = {}
+        self._selfs = {}
 
         if traced['error']:
             self.error_info = traced['error']
