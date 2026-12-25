@@ -1,0 +1,40 @@
+/* ---
+titulo: El juego de Grundy: partir montones
+problema: https://cses.fi/problemset/task/2207
+tema: combinatoria
+nivel: 3
+autor: ejemplo
+vistas:
+  grundy: lista  # 1d cuenta list
+  salen: lista  # 1d crece set
+entrada: |
+  3
+  6
+  7
+  8
+salida: |
+  first
+  second
+  first
+--- */
+// Partir un montón en dos distintos es jugar a dos juegos a la vez: su valor es el XOR.
+// El de n es el menor número que no sale en ninguna jugada (mex).
+#include <bits/stdc++.h>
+using namespace std;
+
+int main() {
+    const int N = 14;
+    vector<int> grundy(N + 1);
+    for (int n = 1; n <= N; n++) {
+        set<int> salen;
+        for (int a = 1; 2 * a < n; a++) salen.insert(grundy[a] ^ grundy[n - a]);
+        while (salen.count(grundy[n])) grundy[n]++;
+    }
+    int t;
+    cin >> t;
+    while (t--) {
+        int n;
+        cin >> n;
+        cout << (grundy[n] ? "first" : "second") << "\n";
+    }
+}
