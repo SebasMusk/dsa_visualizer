@@ -6,9 +6,9 @@ tema: geometria
 nivel: 3
 autor: ejemplo
 vistas:
-  mayor: fenwick  # 1d list lowbit1
   p: rejilla  # 2d dos_indices list
   res: lista  # 1d list
+  mayor: fenwick  # 1d list lowbit1
 entrada: |
   3 3
   2 3
@@ -27,24 +27,22 @@ salida: |
 #include <bits/stdc++.h>
 using namespace std;
 
-const int MAX = 1e6 + 1;
-int mayor[MAX + 1];
-
 int main() {
-    int n, m;
+    int n, m, lado = 0;
     cin >> n >> m;
     vector<array<int, 3>> p(n + m);             // x, y, y qué número tiene
     for (int i = 0; i < n + m; i++) {
         cin >> p[i][0] >> p[i][1];
         p[i][2] = i;
+        lado = max({lado, p[i][0], p[i][1]});
     }
     vector<int> res(n + m, INT_MAX);
     for (int vuelta = 0; vuelta < 4; vuelta++) {
-        fill(mayor, mayor + MAX + 1, INT_MIN);
+        vector<int> mayor(lado + 1, INT_MIN);
         sort(p.begin(), p.end());
         for (auto [x, y, i] : p) {
             if (i < n)
-                for (int j = y; j <= MAX; j += j & -j) mayor[j] = max(mayor[j], x + y);
+                for (int j = y; j <= lado; j += j & -j) mayor[j] = max(mayor[j], x + y);
             else
                 for (int j = y; j > 0; j -= j & -j)
                     if (mayor[j] != INT_MIN) res[i] = min(res[i], x + y - mayor[j]);
@@ -52,7 +50,7 @@ int main() {
         for (auto& q : p) {                     // un cuarto de vuelta
             int x = q[0];
             q[0] = q[1];
-            q[1] = MAX - x;
+            q[1] = lado + 1 - x;
         }
     }
     for (int i = n; i < n + m; i++) cout << res[i] << "\n";
