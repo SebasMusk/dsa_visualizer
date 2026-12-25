@@ -10,7 +10,7 @@ const conHuecos = q => q.flatMap((k, i) => k === (i ? q[i - 1] : -1) + 1 ? [i] :
 function medidas(v, W, inf, extra) {
   const largo = Math.max(1, ...v.map(x => celda(x).length), ...(extra || []).map(x => x.length), inf.casillas ? .85 * String(inf.casillas[inf.casillas.length - 1]).length - .5 : 0);      // y que no se pisen los rótulos
   inf.ancho = Math.max(inf.ancho || 0, Math.min(84, Math.max(34, 14 + 8 * largo)));
-  const n = Math.min(inf.casillas ? conHuecos(inf.casillas).length : v.length, MAX), comodo = Math.min(64, (W - 12) / Math.max(1, n));
+  const n = inf.casillas ? conHuecos(inf.casillas).length : Math.min(v.length, MAX), comodo = Math.min(64, (W - 12) / Math.max(1, n));
   const justo = (W - 8) / Math.max(1, n), cw = justo < inf.ancho && justo >= .84 * inf.ancho ? justo : Math.max(inf.ancho, comodo);       // por unos píxeles no se parte en dos filas
   const porFila = Math.max(1, Math.floor((W - 8) / cw + 1e-9));
   return {cw, porFila, filas: Math.max(1, Math.ceil(n / porFila)), n};
@@ -68,9 +68,9 @@ function pintaCeldas(L, v, ctx, o = {}) {
     const a = Math.max(ven[0], f * m.porFila), b = Math.min(ven[1], (f + 1) * m.porFila - 1), x = libres + (a % m.porFila) * m.cw;
     L.rect('ven' + f, x - 4, y0 + f * FILA + 14, (b - a + 1) * m.cw + 4, 44, 'none', {rx: 8, stroke: RC.updated, 'stroke-width': 2});
   }
-  if (v.length > MAX) L.texto('mas', L.W / 2, L.H - 4, 'y ' + (v.length - MAX) + ' más', GRIS, {'font-size': 11});
+  if (v.length > MAX && !van) L.texto('mas', L.W / 2, L.H - 4, 'y ' + (v.length - MAX) + ' más', GRIS, {'font-size': 11});
 }
-const alto = (v, W, inf) => Math.max(1, medidas(v, W, inf).filas) * FILA + (v.length > MAX ? 16 : 0);
+const alto = (v, W, inf) => Math.max(1, medidas(v, W, inf).filas) * FILA + (v.length > MAX && !(inf && inf.casillas) ? 16 : 0);
 Object.assign(Visor.util, {celdas: {pinta: pintaCeldas, alto}, tramoVivo});            // para los dibujos que llevan una lista debajo
 const plana = v => Array.isArray(v) && v.every(x => !Array.isArray(x) || x.every(esSimple));
 

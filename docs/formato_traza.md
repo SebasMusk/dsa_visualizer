@@ -120,6 +120,9 @@ acaba con un `break` o un `return`, o el programa se rompe en una vuelta que no 
 esa. Solo hay `"truncada": true` si ni así cabe, que es lo que pasa cuando lo que se repite no son
 vueltas de un bucle, sino llamadas.
 
+Lo mismo pasa al subir por un Fenwick o por un árbol de segmentos de 200000 hojas cuando solo se usan seis:
+las vueltas por nodos que no se dibujan van en un solo paso.
+
 ## Las variables
 
 `variables` dice qué se sabe de cada una sin mirar los pasos:
@@ -130,6 +133,7 @@ vueltas de un bucle, sino llamadas.
 | `clase` | struct o clase a la que pertenece: `UF` |
 | `n` | tamaño real, si se ha recortado |
 | `casillas` | de una lista enorme, qué casillas son las que han viajado, si no son las primeras |
+| `niveles` | de un árbol de segmentos enorme, qué niveles se dibujan: `[0, 14, 15, 16, 17]`. En los demás cada nodo tiene un solo hijo con algo, y no pasa nada nuevo |
 | `suelta` | `true` si se lee mejor como variable que como dibujo |
 | `alias` | con qué otros nombres la usa el código: los de los parámetros que la reciben por referencia |
 | `segun` | si no siempre se la recibe con el mismo nombre, o ese nombre es unas veces una y otras otra: los `indices`, `accesos`, `pares`, `vueltas` y `recorre` de cada nombre por separado, `{"": {…}, "a": {…}}`. `""` es el suyo. Con `son` se sabe cuáles valen en cada llamada |
@@ -141,7 +145,7 @@ vueltas de un bucle, sino llamadas.
 | `indices` | qué nombres la recorren, y en qué líneas: `{"i": [[4, 6]]}`. Si el código solo usa `X[i - 1]`, lo que señala es `"i-1"` |
 | `accesos` | qué casillas toca cada línea: `[[["i-1", "j-peso"], [14]], …]`, los índices y las líneas |
 | `vueltas` | los bucles que van elemento a elemento: `[{"nombres": ["x"], "lineas": [4, 6]}]`. Con `"fila": ["i"]`, los que recorren `X[i]`. Con `"orden": ["1", 1]`, en qué posición empiezan (negativa, desde el final) y cuánto avanzan, si no es `["0", 1]`: en `reversed(X)`, `["-1", -1]` |
-| `recorre` | en un grafo, nombres que toman vértices |
+| `recorre` | en un grafo, nombres que toman vértices. También los que solo salen en otras listas que van por vértices: en `lca(a, b)`, la `a` de `prof[a]` |
 | `pares` | en una matriz, qué dos nombres la indexan juntos: `[["i", "j", [[4, 6]]]]` |
 | `base` | `0` si el Fenwick o el árbol de segmentos empieza en 0. Si no está, en 1 |
 | `bits` | `true` si se usa como un conjunto de bits: `mask & (1 << i)` |

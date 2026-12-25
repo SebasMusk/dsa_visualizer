@@ -14,7 +14,8 @@ de Sevilla (CAUS).
   cuánto va a valer `dp[i][j]`, si se cumple un `if` o qué sale de la cola. También con tu código.
 - **Tu código, tal cual.** Con tu plantilla, tus macros y tus nombres. No hay que añadir nada.
 - **Aunque precalcules un millón.** De un bucle largo se ven las primeras vueltas, y luego «⋯ 999 980 vueltas más,
-  de golpe». De un `cnt[1000001]`, solo las casillas que tocas.
+  de golpe». De un `cnt[1000001]`, solo las casillas que tocas, y de un árbol de segmentos con `4 * N`, los nodos por
+  los que pasas.
 - **Los errores, explicados.** «v[i+1]: i+1 vale 5, y v tiene 5». Índices, desbordamientos,
   punteros nulos o variables sin inicializar, en su línea y en castellano.
 - **Encuentra con qué falla.** «Buscar un fallo» prueba tu programa con mil entradas pequeñas al azar y

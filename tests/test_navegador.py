@@ -571,6 +571,20 @@ class Navegador(unittest.TestCase):
         self.assertEqual(p.input_value("[data-panel='h'] .vcomo"), "barras")
         self.assertEqual(self.errores, [])
 
+    def test_listas_largas(self):
+        """Dos listas de cien casillas no caben: se quedan en unas filas, y la casilla por la que va el programa está siempre a la vista."""
+        self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])
+        p = self.pagina(self.sirve(app.servidor(18870)))
+        p.click("#l-python")
+        self.escribe(p, "n = 100\na = [i * i % 7 for i in range(n)]\nb = [0] * n\nfor i in range(n):\n    b[i] = a[i] + 1\nprint(b[99])\n")
+        p.wait_for_selector("[data-panel='b'] svg")
+        self.assertLessEqual(p.evaluate("document.querySelector('#right').scrollHeight - document.querySelector('#right').clientHeight"), 4)
+        se_ve = """() => [...document.querySelectorAll('#right .vrueda')].map(r => { const c = r.querySelector('rect[stroke="#ff8c00"]'), a = r.getBoundingClientRect(), b = c && c.getBoundingClientRect(); return b && b.top >= a.top && b.bottom <= a.bottom; })"""
+        for i in (0, 50, 99, 3):
+            p.evaluate("i => { const P = Visor.pasos(); Visor.ir(P.findIndex(q => q.vars.i === i && q.linea === 5)); }", i)
+            self.assertEqual(p.evaluate(se_ve), [True, True], i)
+        self.assertEqual(self.errores, [])
+
     def test_un_dibujo_que_falla(self):
         """Se escribe su valor, y el resto sigue: el programa se tiene que poder leer igual."""
         self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])

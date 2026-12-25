@@ -154,9 +154,9 @@ def nombra(traza: Dict[str, Any]) -> None:
 
 
 def desde_snapshots(snaps: Sequence[Snapshot], codigo: Sequence[str] = (), salida: str = "", entrada: str = "",
-                    alias: Sequence = (), consejero: Optional[Consejero] = None, cambian: Sequence = (), lejos: Optional[Dict[str, List[int]]] = None) -> Dict[str, Any]:
+                    alias: Sequence = (), consejero: Optional[Consejero] = None, cambian: Sequence = (), lejos: Optional[Dict[str, Dict[int, Any]]] = None) -> Dict[str, Any]:
     """Los Snapshot de StateTracker (los de instrumentor.py o unos hechos a mano) → la traza común. `lejos`: de una lista enorme, las casillas
-    que se han ido pidiendo aparte (ver vistas/recorte.py)."""
+    que se han ido pidiendo aparte y qué había en ellas (ver vistas/recorte.py)."""
     js, variables, pasos, antes = _largo_js(salida), {}, [], {}
     for s in snaps:
         m = s.metadata
@@ -165,7 +165,7 @@ def desde_snapshots(snaps: Sequence[Snapshot], codigo: Sequence[str] = (), salid
         for k, v in m.get("__far__", {}).items():
             if k in ahora:
                 ahora[k] = recorte.Lista(ahora[k])
-                ahora[k].lejos = seguro(v)
+                ahora[k].lejos = {i: seguro(x) for i, x in v.items()}
                 texto[k] += json.dumps(ahora[k].lejos)
         p: Dict[str, Any] = {"linea": m.get("line") or 0, "salida": js(int(m.get("out_len") or 0))}
         if m.get("depth"):
@@ -222,7 +222,7 @@ def desde_snapshots(snaps: Sequence[Snapshot], codigo: Sequence[str] = (), salid
         d.setdefault("tipo", "")
     for k, ks in (lejos or {}).items():
         if k in variables:
-            variables[k]["lejos"] = ks
+            variables[k]["lejos"] = {i: seguro(x) for i, x in ks.items()}
     traza = {"formato": 1, "lenguaje": "python", "codigo": lineas(codigo), "entrada": entrada, "salida": salida, "variables": variables, "pasos": pasos,
              "error": None, "truncada": False, "alias": alias}
     nombra(traza)

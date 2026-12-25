@@ -79,7 +79,7 @@ const etiqueta = (hl, clave) => (hl.labels && hl.labels[String(clave)]) || '';
 let ANIMAR = false;
 class Lienzo {
   constructor(svg) { this.svg = svg; this.els = new Map(); this.pos = new Map(); this.reloj = 0; }
-  empezar(ancho, alto) { this.W = ancho; this.H = alto; this.usados = new Set(); cancelAnimationFrame(this.reloj); }
+  empezar(ancho, alto) { this.W = ancho; this.H = alto; this.usados = new Set(); this.focos = []; cancelAnimationFrame(this.reloj); }      // `focos`: a qué altura está lo que se señala
   pon(tag, id, attrs, txt, capa) {
     let el = this.els.get(id);
     if (el && el.tagName !== tag) { el.remove(); el = null; }
@@ -94,6 +94,7 @@ class Lienzo {
     return el;
   }
   rect(id, x, y, w, h, relleno, mas = {}) {
+    if (mas.stroke === RC.frontier || relleno === RC.updated) this.focos.push({de: y, a: y + h, va: mas.stroke === RC.frontier});
     return this.pon('rect', id, {x, y, width: Math.max(1, w), height: h, rx: 4, fill: relleno, stroke: 'none', 'stroke-width': 0, class: 'suave', ...mas});
   }
   texto(id, x, y, txt, color, mas = {}) {
@@ -666,8 +667,10 @@ function caja(p, d) {
   }
   const lienzo = d.html ? document.createElement('div') : document.createElementNS(SVG, 'svg');
   lienzo.setAttribute('class', d.html ? 'vhtml' : 'vsvg');
-  w.appendChild(lienzo);
-  lienzos.set(p.nombre, {tipo: p.tipo, el: lienzo, L: d.html ? null : new Lienzo(lienzo), alto: 0, caja: w});
+  const rueda = ['lista', 'cola', 'prioridad', 'texto', 'mapa'].includes(p.tipo) ? document.createElement('div') : null;       // una larga se puede quedar en unas filas (ver encaja)
+  if (rueda) { rueda.className = 'vrueda'; rueda.appendChild(lienzo); }
+  w.appendChild(rueda || lienzo);
+  lienzos.set(p.nombre, {tipo: p.tipo, el: lienzo, L: d.html ? null : new Lienzo(lienzo), alto: 0, caja: w, rueda});
   return w;
 }
 function elige(nombre, id) {
@@ -704,6 +707,26 @@ function pintaPaneles(p, prev, lista) {
     const z = lienzos.get(q.nombre), aviso = z.caja.querySelector('.sindibujo');
     if (aviso) { aviso.remove(); z.el.style.display = ''; }
     intenta(() => pintaPanel(p, q, z), () => enTexto(q, z));
+  }
+  intenta(() => encaja(der, lista.map(q => lienzos.get(q.nombre)).filter(z => z.rueda)));
+}
+/** Si no cabe todo, las listas largas se quedan en unas filas, con la que señala el programa siempre a la vista. */
+let encajadas = '';
+function encaja(der, listas) {
+  const como = [claveAnterior, der.clientHeight, ...listas.map(z => z.alto)].join();
+  if (como !== encajadas) {
+    encajadas = como;
+    const H = der.clientHeight, limita = tope => { for (const z of listas) z.rueda.style.maxHeight = z.alto > tope * 1.15 ? tope + 'px' : ''; };
+    for (const parte of [Infinity, .85, .75, .65, .55, .45]) {       // lo más altas que se pueda sin que haya que bajar para verlo todo
+      limita(Math.max(250, Math.round(H * parte)));
+      if (der.scrollHeight <= H + 4) break;
+    }
+  }
+  for (const {rueda, L} of listas) {
+    const van = L.focos.some(f => f.va) ? L.focos.filter(f => f.va) : L.focos, alto = rueda.clientHeight;
+    if (!rueda.style.maxHeight || !van.length) continue;
+    const de = Math.min(...van.map(f => f.de)) - 20, a = Math.max(...van.map(f => f.a)) + 24;       // con su índice encima y su nombre debajo
+    if (de < rueda.scrollTop || a > rueda.scrollTop + alto) rueda.scrollTop = a - de > alto ? de : (de + a - alto) / 2;
   }
 }
 function pintaPanel(p, q, z) {

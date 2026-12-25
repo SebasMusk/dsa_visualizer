@@ -59,6 +59,7 @@ button,select,input,textarea{font:inherit;color:inherit}
 .vcomo option{background:#1e1e1e;color:#e6e6e6}
 @supports(field-sizing:content){.vcomo{field-sizing:content}}
 .vsvg{display:block;width:100%;overflow:visible;font-family:var(--mono)}
+.vrueda{overflow:hidden auto}
 .suave{transition:fill .25s ease,stroke .25s ease}
 .halo{paint-order:stroke;stroke:var(--panel);stroke-width:4px;stroke-linejoin:round}
 .vhtml{max-height:250px;overflow:auto}[data-panel=__vueltas] .vhtml{max-height:520px}

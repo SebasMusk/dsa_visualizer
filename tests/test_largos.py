@@ -1,4 +1,5 @@
 """Programas con constantes de concurso: bucles de un millón de vueltas y arrays de 200005. Lo que sobra no se enseña, y se dice."""
+import shutil
 import time
 import unittest
 
@@ -160,6 +161,45 @@ class Listas(unittest.TestCase):
                 self.assertEqual((t["salida"].strip(), t["variables"]["t"]["vista"], final(t)["t"]), ("14", "fenwick", [0, 3, 4, 4, 9, 5, 14, 2, 31]))
                 self.assertEqual({k for _, k in saltos(t)}, {14})      # 16, 32… 131072
                 self.assertLess(len(t["pasos"]), 130)
+
+    def test_las_que_se_consultan(self):
+        """De una criba, las primeras y las que se miran luego. Si no, con un millón, todo lo que se ve son múltiplos de tres."""
+        programas = {"python": "N = 1000001\nmenor = list(range(N))\nfor i in range(2, 1001):\n    if menor[i] == i:\n        for j in range(i * i, N, i):\n            if menor[j] == j:\n                menor[j] = i\nx = int(input())\nwhile x > 1:\n    print(menor[x])\n    x //= menor[x]\n",
+                     "cpp": H + "const int N = 1000001;\nint menor[N];\nint main() {\nfor (int i = 1; i < N; i++) menor[i] = i;\nfor (int i = 2; i * i < N; i++) {\nif (menor[i] == i) {\nfor (int j = i * i; j < N; j += i) if (menor[j] == j) menor[j] = i;\n}\n}\nint x;\ncin >> x;\nwhile (x > 1) {\ncout << menor[x] << ' ';\nx /= menor[x];\n}\n}\n"}
+        for lenguaje in LENGUAJES:
+            with self.subTest(lenguaje):
+                t = trazar(lenguaje, programas[lenguaje], "999978\n")
+                van = t["variables"]["menor"]["casillas"]
+                self.assertEqual((t["salida"].split(), van[:80]), (["2", "3", "7", "29", "821"], list(range(80))))
+                self.assertLess(len(van), 120)
+                self.assertEqual([final(t)["menor"][van.index(k)] for k in (999978, 499989, 166663, 23809, 821)], [2, 3, 7, 29, 821])
+
+    def test_arbol_de_segmentos(self):
+        """Con 262144 hojas y seis números: solo los nodos por los que se pasa, y de los niveles en los que no hay nada nuevo no se cuenta uno a uno."""
+        programas = {"python": "N = 1 << 18\nt = [0] * (2 * N)\ndef pon(i, x):\n    i += N\n    t[i] = x\n    while i > 1:\n        i //= 2\n        t[i] = t[2 * i] + t[2 * i + 1]\ndef suma(l, r):\n    s = 0\n    l += N\n    r += N\n    while l < r:\n        if l & 1:\n            s += t[l]\n            l += 1\n        if r & 1:\n            r -= 1\n            s += t[r]\n        l //= 2\n        r //= 2\n    return s\n"
+                               "for i, x in enumerate(map(int, input().split())):\n    pon(i, x)\nprint(suma(1, 5))\n",
+                     "cpp": H + "const int N = 1 << 18;\nint t[2 * N];\nvoid pon(int i, int x) {\ni += N;\nt[i] = x;\nwhile (i > 1) {\ni /= 2;\nt[i] = t[2 * i] + t[2 * i + 1];\n}\n}\nint suma(int l, int r) {\nint s = 0;\nfor (l += N, r += N; l < r; l >>= 1, r >>= 1) {\nif (l & 1) s += t[l++];\nif (r & 1) s += t[--r];\n}\nreturn s;\n}\n"
+                               "int main() {\nint x;\nfor (int i = 0; cin >> x; i++) pon(i, x);\ncout << suma(1, 5);\n}\n"}
+        for lenguaje in LENGUAJES:
+            with self.subTest(lenguaje):
+                t = trazar(lenguaje, programas[lenguaje], "3 1 4 1 5 9\n")
+                d, v = t["variables"]["t"], final(t)["t"]
+                self.assertEqual((t["salida"].strip(), d["vista"], d["niveles"]), ("11", "segmentos", [0, 15, 16, 17, 18]))
+                self.assertEqual([v[d["casillas"].index(k)] for k in (1, 32768, 65536, 65537, 1 << 18, (1 << 18) + 5)], [23, 23, 9, 14, 3, 9])
+                primera = next(p["cambia"]["t"] for p in t["pasos"] if "t" in p.get("cambia", {}))
+                self.assertEqual(set(primera), {0})          # y al principio no había nada
+                linea = next(k for k, li in enumerate(t["codigo"], 1) if li.lstrip().startswith("while") and "> 1" in li)
+                self.assertEqual({l for l, _ in saltos(t)}, {linea})
+                self.assertLess(len(t["pasos"]), 150)
+
+    @unittest.skipUnless(shutil.which("node"), "hace falta node")
+    def test_se_dibujan(self):
+        from tests.test_visor import dibuja
+        arbol = "N = 1 << 17\nt = [0] * (2 * N)\ndef sube(v, l, r, p):\n    t[v] += 1\n    if l == r:\n        return\n    m = (l + r) // 2\n    if p <= m:\n        sube(2 * v, l, m, p)\n    else:\n        sube(2 * v + 1, m + 1, r, p)\nfor p in map(int, input().split()):\n    sube(1, 0, N - 1, p)\nprint(t[1])\n"
+        t = trazar("python", arbol, "5 3 100000 4\n")
+        self.assertGreater(max(t["variables"]["t"]["casillas"]), 1 << 17)
+        r = dibuja({"arbol": t})["arbol"]
+        self.assertEqual((r["mal"], r["pintado"] > 0), ([], True))
 
     def test_indices(self):
         v = {"i": 7, "a": [4, 5, [1, 2]], "p": {"x": 3}, "s": "abc", "d.n": 9, "c": "c", "q": [6, 8]}

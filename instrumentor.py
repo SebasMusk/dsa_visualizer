@@ -604,8 +604,9 @@ class CodeInstrumentor:
         self._light: Any = None                    # and this one, when nothing else is going to be shown
         self._lost_nodes: Dict[str, Any] = {}      # changes of the nodes in steps that are not there any more
         self._subs: Dict[int, List[Tuple[ast.AST, str]]] = {}
-        self._far: Dict[str, List[int]] = {}       # of a huge list, places beyond the ones that a snapshot keeps where the program goes
-        self._far_prev: Dict[str, List[Any]] = {}  # and what there was in them in the last one
+        self._far: Dict[str, Dict[int, Any]] = {}  # of a huge list, places beyond the ones that a snapshot keeps where the program goes, and what there was before
+        self._far_prev: Dict[str, Dict[int, Any]] = {}     # and what there was in them in the last one
+        self._far_step: Dict[Tuple[str, int], int] = {}    # and the step in which the program went there first
 
         self.output: str = ""
         self.stderr_output: str = ""
@@ -819,7 +820,7 @@ class CodeInstrumentor:
         self._long |= {key for s in snaps for key, _, turns in s.metadata['__loops__'] if turns > limit} | {x.span.key for x in self._running if x.turns > limit}
         shown = self.turns_shown = min(self.turns_shown or VUELTAS, limit)
         kept_snaps: List[Any] = []
-        where = []                                 # each step → the one that it is now
+        where, gone = [], set()                    # each step → the one that it is now; and the ones that go
         group: Optional[Tuple[int, Any, Any, Dict[str, Any]]] = None       # number of a loop, the loops around it, the last step of the turns that go, and what they did to the nodes
 
         def shut() -> None:                        # the last one stays, to say what has happened in all of them
@@ -839,6 +840,7 @@ class CodeInstrumentor:
             if k is None:
                 kept_snaps.append(s)
             else:
+                gone.add(len(where) - 1)
                 nodes = {**group[3], **s.metadata['__nodes__']} if group else dict(s.metadata['__nodes__'])
                 group = (loops[k][1], loops[:k], s, nodes)
         top = next((x for x in self._running if x.turns > shown and x.span.key in self._long), None)
@@ -850,6 +852,13 @@ class CodeInstrumentor:
             return False
         now = lambda i: where[i] if i < len(where) else len(kept_snaps)      # noqa: E731
         snaps[:] = kept_snaps
+        for (name, k), step in list(self._far_step.items()):       # what only those looked at makes room for others
+            del self._far_step[name, k]
+            if step in gone:
+                self._far[name].pop(k, None)
+                self._far_prev.get(name, {}).pop(k, None)
+            else:
+                self._far_step[name, k] = now(step)
         self.renames = [(now(a), was, name, now(b), now(c)) for a, was, name, b, c in self.renames]
         for q in self._selfs.values():
             q[1], q[2] = now(q[1]), now(q[2])
@@ -1059,8 +1068,10 @@ class CodeInstrumentor:
             if k is None or not _SNAP_MAX_ITEMS <= k < len(v) or isinstance(v[k], (list, dict, set)):
                 continue
             name = next((n for n, x in self.tracker.watched.items() if x is v), None)
-            if name is not None and k not in self._far.setdefault(name, []) and len(self._far[name]) < 200:
-                self._far[name].append(k)
+            if name is not None and k not in self._far.setdefault(name, {}) and len(self._far[name]) < 400:
+                self._far[name][k] = v[k]
+                self._far_prev.setdefault(name, {})[k] = v[k]
+                self._far_step[name, k] = len(self.tracker.snapshots)
 
     # ── Copies for the snapshots ──────────────────────────────────────────────
 
@@ -1219,9 +1230,9 @@ class CodeInstrumentor:
         if self._lost_nodes:
             nodes, self._lost_nodes = {**self._lost_nodes, **nodes}, {}
         if self._subs and call is None and skipped is None:
-            self._look_far(names, lineno)
-        far = {k: [v[i] if i < len(v) else None for i in ks] for k, ks in self._far.items() if isinstance(v := watched.get(k), list)} if self._far else {}
-        moved = any(x[:len(self._far_prev.get(k, ()))] != self._far_prev.get(k, x[:0]) for k, x in far.items())
+            self._look_far(names if fid == self._module else _collections.ChainMap(names, self._globals or {}), lineno)
+        far = {k: {i: v[i] if i < len(v) else None for i in ks} for k, ks in self._far.items() if isinstance(v := watched.get(k), list)} if self._far else {}
+        moved = any(self._far_prev.get(k, x).get(i, y) != y for k, x in far.items() for i, y in x.items())
         if not force and not fresh and not nodes and not moved and (not watched or not self._changed(watched)):
             return
         self._far_prev = far
@@ -1458,7 +1469,7 @@ class CodeInstrumentor:
         self._tests = []
         self._covered = {}
         self._own_frame, self._begins, self._resumed, self._totals, self._lost_nodes = {}, {}, {}, {}, {}
-        self._far, self._far_prev = {}, {}
+        self._far, self._far_prev, self._far_step = {}, {}, {}
         self._running, self._entered, self._long, self.turns_shown, self._skipping, self._fast = [], 0, set(), 0, None, None
         self.output = self.stderr_output = ""
         self.truncated = False
