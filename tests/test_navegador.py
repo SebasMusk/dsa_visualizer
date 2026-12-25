@@ -251,6 +251,8 @@ class Navegador(unittest.TestCase):
         p.click("#caso-mide")
         self.assertRegex(titulo(), r"^En un segundo da tiempo hasta n = [\d\u202f]+, más o menos$")
         self.assertRegex(p.text_content("#m-porque"), r"^Al doblar n, tarda [345](,\d)? veces más: crece como n[²³]\.$")
+        self.assertEqual(p.locator("#m-formas th").all_text_contents(), ["ya ordenados", "de mayor a menor", "todos iguales"])
+        self.assertEqual(p.text_content("#m-peor"), "")
         filas = p.locator("#m-barras tr")
         self.assertGreater(filas.count(), 5)
         self.assertTrue(p.is_visible("#m-tam"))
@@ -264,6 +266,14 @@ class Navegador(unittest.TestCase):
         p.click("#caso-mide")
         self.assertEqual(titulo(), "Con n = 64 se rompe")
         self.assertRegex(p.text_content("#m-porque"), "^Línea 5: ")
+        p.click("#d-mide .dcab button")
+
+        self.escribe(p, lee + "for i in range(1, n):\n    if a[i] < a[i - 1]:\n        break\nelse:\n    while a: pass\n")      # con los datos ordenados no acaba
+        self.espera(p, "#estado", "Listo")
+        p.click("#caso-mide")
+        self.assertRegex(titulo(), "^Con n = 200\u202f000 tarda .*, pero no siempre$")
+        self.assertEqual(p.text_content("#m-peor"), "Con los datos ya ordenados, tarda más de 2 segundos.")
+        self.assertGreater(p.locator("#m-formas .tarde").first.bounding_box()["width"], 100)
         p.click("#d-mide .dcab button")
 
         self.escribe(p, "print(7)\n")

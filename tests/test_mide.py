@@ -6,6 +6,8 @@ import subprocess
 import unittest
 from pathlib import Path
 
+from generador import FORMAS
+
 WEB = Path(__file__).resolve().parent.parent / "web"
 # Mide como lo haría la página, pero con lo que tardaría un programa que hace f(n) cuentas: mil millones por segundo, y 1,5 ms solo en arrancar.
 JS = """
@@ -42,6 +44,19 @@ class Mide(unittest.TestCase):
         self.assertEqual(r["subconjuntos"]["dice"][0], "En un segundo da tiempo hasta n = 25, más o menos")
         self.assertRegex(r["fibonacci"]["dice"][1], r"^Por cada uno que se suma a n, tarda 1,6 veces más")
         self.assertEqual(r["permutaciones"]["dice"][0], "Con n = 13 ya tarda más de 2 segundos")
+
+    def test_con_otros_datos(self):
+        """Ordenados, iguales, en fila…: solo se dice si va mucho peor que al azar, y la peor de todas."""
+        js = JS.split("const {Mide} = mundo")[0] + "console.log(JSON.stringify(JSON.parse(process.argv[2]).map(([f, ms]) => mundo.Mide.peor(f, ms))))"
+        casos = [[[{"forma": "ordenados", "ms": 90}, {"forma": "iguales", "ms": 40}], 45], [[], 45],
+                 [[{"forma": "ordenados", "ms": 90}, {"forma": "al revés", "ms": 640}, {"forma": "iguales", "ms": 200}], 45],
+                 [[{"forma": "en estrella", "ms": 900}, {"forma": "en fila", "ms": None, "por": "Tarda más de 2 segundos."}], 80],
+                 [[{"forma": "en fila", "ms": None, "roto": True, "por": "Línea 7: recursión demasiado profunda"}], 3],
+                 [[{"forma": "iguales", "ms": 20}], 2]]
+        r = json.loads(subprocess.run(["node", "-e", js, str(WEB / "mide.js"), json.dumps(casos)], capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(r, ["", "", "Con los datos de mayor a menor, tarda 640 ms, 14 veces más.", "Con los datos unidos en fila, tarda más de 2 segundos.",
+                             "Con los datos unidos en fila, se rompe. Línea 7: recursión demasiado profunda", ""])
+        self.assertEqual([f for f in FORMAS if f"'{f}': " not in (WEB / "mide.js").read_text(encoding="utf-8")], [])      # las mismas que sabe hacer generador.py
 
     def test_con_que_tamanos(self):
         """Hasta 28 de cuatro en cuatro, que es donde se notan los que prueban todo; luego deprisa, y doblando cuando ya se puede medir. No más de TOPE."""

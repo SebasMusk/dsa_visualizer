@@ -2,9 +2,10 @@
 import random
 import re
 import unittest
+from collections import Counter
 
 import contribuir
-from generador import NO_SE, agranda, deduce
+from generador import FORMAS, NO_SE, agranda, con_forma, deduce
 from traza import coincide, corre, prueba, trazar
 
 VECES = 12
@@ -171,6 +172,33 @@ class Generador(unittest.TestCase):
         sumas = grande("3 4\n5 6\n1 1\n", "import sys\nfor x in sys.stdin: a, b = map(int, x.split())")
         self.assertEqual((len(sumas), {len(x) for x in sumas}), (3000, {2}))
         self.assertEqual(agranda("print(7)\n", 3000), "print(7)\n")
+
+    def test_formas(self):
+        """Los datos que suelen dar problemas. Lo que no se puede poner así, igual que estaba."""
+        def con(forma, entrada, codigo="", n=50):
+            g = agranda(deduce(entrada, codigo), n)
+            otra = con_forma(g, forma)
+            r = corre(otra)
+            self.assertIsNone(r["error"], otra)
+            return None if otra == g else [x.split() for x in r["salida"].splitlines()]
+        random.seed(8)
+        lista, dos = "6\n3 1 4 1 5 2\n", "n = int(input())\nfor _ in range(n - 1): a, b = map(int, input().split())"
+        a, b, c = (list(map(int, con(f, lista)[1])) for f in FORMAS[:3])
+        self.assertEqual((a, b, len(set(c)), len(c)), (sorted(a), sorted(b, reverse=True), 1, 50))
+        self.assertEqual([con(f, lista) for f in FORMAS[3:]], [None, None])
+        self.assertEqual([con(f, "5\n3 1 4 5 2\n")[1] for f in FORMAS[:2]], [[str(x) for x in range(1, 51)], [str(x) for x in range(50, 0, -1)]])      # una permutación
+        self.assertEqual(len(set(con("iguales", "abcab\n", "s = input()")[0][0])), 1)
+        filas = con("ordenados", "3\n4 1\n2 7\n2 3\n", "n = int(input())\nfor _ in range(n): a, b = map(int, input().split())")[1:]               # filas de números
+        self.assertEqual(filas, sorted(filas, key=lambda f: tuple(map(int, f))))
+        for f, mas in (("en fila", 2), ("en estrella", 49)):
+            aristas = con(f, "5\n1 2\n1 3\n3 4\n3 5\n", dos)[1:]                                                                                  # un árbol
+            self.assertEqual((len(aristas), max(Counter(sum(aristas, [])).values())), (49, mas))
+            jefes = con(f, "5\n1 1 2 3\n", "n = int(input())\np = list(map(int, input().split()))")[1]                                             # y con el padre de cada uno
+            self.assertEqual(jefes, [str(i) for i in range(1, 50)] if mas == 2 else ["1"] * 49)
+            cab, *ar = con(f, "5 6\n1 2\n1 3\n2 4\n3 4\n4 5\n2 5\n", "n, m = map(int, input().split())\nfor _ in range(m): a, b = map(int, input().split())")      # un grafo
+            self.assertEqual((cab, len(ar), len({tuple(x) for x in ar})), (["50", "50"], 50, 50))
+            self.assertTrue(all(1 <= int(u) < int(v) <= 50 for u, v in ar))
+        self.assertIsNone(con("ordenados", "7\n", "n = int(input())"))
 
     def test_si_no_se_sabe(self):
         """Lo que no se entiende se deja como estaba, y se dice; y con nada, por dónde empezar."""

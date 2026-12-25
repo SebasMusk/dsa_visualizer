@@ -657,7 +657,8 @@ class _Caso:
         if nadie in (0, -1) and cae and all(nadie in v and x <= len(v) and (x > 0 or x == nadie) for v in vs for x in v) and all(_acaban(v) for v in vs):
             if all(v.count(nadie) == 1 for v in vs):
                 return f"[{nadie}] + [randint(1, i - 1) for i in range(2, {n} + 1)]"
-            return f"[choice([{nadie}, *range(1, i)]) for i in range(1, {n} + 1)]"
+            if max(map(max, vs)) > 1:                          # con solo ceros y unos, son síes y noes
+                return f"[choice([{nadie}, *range(1, i)]) for i in range(1, {n} + 1)]"
         if max(map(len, vs)) > 3 and all(v == sorted(v) for v in vs) and any(v[0] < v[-1] for v in vs):
             todas = Trozo("lista", [], {})
             todas.vistas = [Vista([[x] for x in f], v.vale) for v, f in zip(t.vistas, listas) if f]
@@ -902,6 +903,27 @@ def agranda(genera: str, n: int) -> str:
         if m and m[2] not in pocas and not (m[2].isdigit() and int(m[2]) < 6):
             dentro.append(len(m[1]))
     return "\n".join(filas)
+
+
+FORMAS = ("ordenados", "al revés", "iguales", "en fila", "en estrella")
+
+
+def con_forma(genera: str, forma: str) -> str:
+    """El mismo programa, pero con la entrada de una de las FORMAS que suelen dar problemas. Si no tiene nada que se pueda poner así, sale igual."""
+    numeros = r"randint\([^()]*\)"
+    if forma in ("ordenados", "al revés"):
+        fin = ", reverse=True" if forma == "al revés" else ""
+        g = re.sub(rf"(?<!sorted\()\[{numeros} for _ in range\((?!\d\))[^()]*\)\]", rf"sorted(\g<0>{fin})", genera)
+        g = re.sub(r"^( *print\()\*sample\((range\((?:1, (\w+) \+ 1|(\w+))\)), (?:\3|\4)\)\)$", rf"\1*sorted(\2{fin}))", g, flags=re.M)      # una permutación
+        fila = rf"\[?{numeros}(?:, {numeros})*\]?|sorted\(sample\(range\([^()]*\), 2\)\)"
+        return re.sub(rf"^( *)for _ in range\((\w+)\):\n\1    print\(\*?({fila})\)$", lambda m: f"{m[1]}for x in sorted([{m[3] if m[3][0] in 's[' else f'[{m[3]}]'} for _ in range({m[2]})]{fin}):\n{m[1]}    print(*x)", genera if g == genera else g, flags=re.M)
+    if forma == "iguales":
+        g = re.sub(rf"\[({numeros}) for _ in range\((?!\d\))([^()]*)\)\]", r"[\1] * (\2)", genera)
+        return re.sub(r'"".join\((choice\("[^"]*"\)) for _ in range\((\w+)\)\)', r"\1 * \2", g)
+    antes, dos = ("i - 1", "i % (n - 1) + 1, i % (n - 1) + 2 + i // (n - 1)") if forma == "en fila" else ("0", "1 + i // (n - 1), i % (n - 1) + 2 + i // (n - 1)")      # la que sobra al dar la vuelta, otra distinta
+    g = re.sub(r"\borden\[randint\(0, i - 1\)\]", f"orden[{antes}]", genera)
+    g = re.sub(r"\brandint\(1, i - 1\)", "i - 1" if forma == "en fila" else "1", g)
+    return re.sub(r"^( *)for _ in range\((\w+)\):\n\1    u, v = sorted\(sample\(range\(1, n \+ 1\), 2\)\)\n(\1    print\()(?:\*sample\(\[u, v\], 2\)|u, v)", rf"\1for i in range(\2):\n\1    u, v = {dos}\n\3u, v", g, flags=re.M)
 
 
 def _agranda(x: str, n: int, dentro: Optional[set]) -> str:

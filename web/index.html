@@ -110,7 +110,7 @@
   <h3>Buscar un fallo</h3>
   <p>Cuando un juez dice que está mal y no dice con qué: prueba el programa con mil entradas pequeñas al azar y se queda con la más corta que falle. Para saber qué tendría que salir, se compara con la solución del ejercicio o con otro programa tuyo, más lento pero más sencillo.</p>
   <h3>¿Cuánto tarda?</h3>
-  <p>Cuando se pasa de tiempo, o para saberlo antes de enviarlo: lo mide con entradas cada vez más grandes, sin dibujar nada, y de cuánto tarda más al doblar <code>n</code> saca cómo crece y hasta qué <code>n</code> da tiempo en un segundo.</p>
+  <p>Cuando se pasa de tiempo, o para saberlo antes de enviarlo: lo mide con entradas cada vez más grandes, sin dibujar nada, y de cuánto tarda más al doblar <code>n</code> saca cómo crece y hasta qué <code>n</code> da tiempo en un segundo. Al final prueba con los datos que suelen dar problemas: ya ordenados, todos iguales, un árbol en fila…</p>
   <h3>Con el teclado</h3>
   <dl class="leyenda">
     <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Un paso atrás o adelante, si no estás escribiendo.</dd>
@@ -143,9 +143,10 @@
 
 <dialog id="d-mide" aria-labelledby="t-mide">
   <form method="dialog" class="dcab"><h2 id="t-mide">¿Cuánto tarda?</h2><button class="b">Cerrar</button></form>
-  <p id="m-titulo" role="status"></p><p id="m-porque"></p><p id="m-otra"></p>
-  <table id="m-tabla"><thead><tr><th scope="col">n</th><th scope="col"><span>un segundo</span></th><th scope="col"></th></tr></thead><tbody id="m-barras"></tbody></table>
-  <p class="nota">Se mide como en un juez, sin dibujar nada. <span id="m-tam">Todos los tamaños de la entrada valen n, y los números, al azar, van de 1 a n: con la peor entrada puede tardar más.</span> <button type="button" class="enlace" id="m-como">Ver cómo se hacen las entradas</button></p>
+  <p id="m-titulo" role="status"></p><p id="m-porque"></p><p id="m-peor"></p><p id="m-otra"></p>
+  <table id="m-tabla" class="mide"><thead><tr><th scope="col">n</th><th scope="col"><span>un segundo</span></th><th scope="col"></th></tr></thead><tbody id="m-barras"></tbody></table>
+  <table id="m-tabla2" class="mide" hidden><caption id="m-cuantos"></caption><tbody id="m-formas"></tbody></table>
+  <p class="nota">Se mide como en un juez, sin dibujar nada. <span id="m-tam">Todos los tamaños de la entrada valen n, y los números van de 1 a n, al azar.</span> <button type="button" class="enlace" id="m-como">Ver cómo se hacen las entradas</button></p>
 </dialog>
 
 <dialog id="d-contribuye" aria-labelledby="t-contribuye">

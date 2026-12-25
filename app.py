@@ -23,7 +23,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import arranque
 import contribuir
 import recibidor
-from generador import NO_SE, agranda, deduce
+from generador import FORMAS, NO_SE, agranda, con_forma, deduce
 from js_renderer import WEB, archivos_js, html_de_traza
 from jueces import pega
 from traza import LENGUAJES
@@ -206,7 +206,7 @@ def _tanda(d: Dict[str, Any], otro: Optional[Dict[str, Any]], semilla: str, cuan
 def medir(d: Dict[str, Any]) -> Dict[str, Any]:
     """Cuánto tarda el programa con una entrada de tamaño n: {"ms"}, o {"error"} si se rompe o tarda demasiado. {"mal"}: no se puede hacer
     una entrada así de grande. "letras": lo que ocupa la entrada. Si no se sabe agrandar la del ejemplo, se mide con esa: {"fija": true}. Con "solucion": archivo, se mide la de ese
-    ejercicio con la misma entrada."""
+    ejercicio con la misma entrada. Con "forma", una de FORMAS, con los datos así: {"igual": true} si no tiene nada que poner así."""
     genera, n = str(d.get("genera") or "") or deducir(d)["genera"], min(max(int(d.get("n") or 0), 1), MAX_N)
     if d.get("solucion"):
         d = {**d, **(_solucion(str(d["solucion"])) or {"lenguaje": ""})}
@@ -215,6 +215,11 @@ def medir(d: Dict[str, Any]) -> Dict[str, Any]:
         return {"fallo": "No conozco ese lenguaje."}
     grande = agranda(genera, n)
     fija = genera == NO_SE or grande == agranda(genera, n + 1)
+    if d.get("forma") in FORMAS:
+        otra = con_forma(grande, d["forma"])
+        if otra == grande:
+            return {"igual": True}
+        grande = otra
     if not fija:
         r = OBREROS["python"].pide({"codigo": grande, "corre": "", "semilla": n, "limite": 4.0}, 6.0)
         mal = _que_le_pasa(r)

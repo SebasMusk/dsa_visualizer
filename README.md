@@ -18,7 +18,8 @@ de Sevilla (CAUS).
 - **Encuentra con qué falla.** «Buscar un fallo» prueba tu programa con mil entradas pequeñas al azar y
   se queda con la más corta que salga mal. Sabe cómo son por tu ejemplo.
 - **Dice si entra en tiempo.** «¿Cuánto tarda?» lo mide con entradas cada vez más grandes: «Al doblar n,
-  tarda 4 veces más: crece como n². En un segundo da tiempo hasta n = 70 000».
+  tarda 4 veces más: crece como n². En un segundo da tiempo hasta n = 70 000». Y con las que ponen los
+  jueces para pillarte: los datos ya ordenados, todos iguales, un árbol en fila.
 - **Para aprender.** Más de 530 ejercicios resueltos: todos los de
   [CSES](https://cses.fi/problemset/) menos los seis interactivos, tema a tema, más algunos de
   Codeforces y los de siempre. Cada tema empieza por lo que hay que saber y unos pocos ejercicios en
@@ -69,7 +70,8 @@ como un caso más, y se ve paso a paso.
 
 Y si dice que tarda demasiado, **¿Cuánto tarda?**. Hace las entradas igual, pero grandes, y ejecuta tu
 programa sin dibujar nada, como en un juez. Si con alguna se rompe (un array de 1000 y una `n` de
-200 000), dice en qué línea.
+200 000), dice en qué línea. Al final repite con los datos ordenados, al revés, todos iguales o unidos en
+fila: ahí se ven el quicksort que elige mal el pivote y la recursión que se pasa de honda.
 
 Para enseñárselo a alguien, el botón **⤓** descarga la animación en un archivo que se abre en
 cualquier navegador, sin instalar nada.

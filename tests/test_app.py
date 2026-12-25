@@ -136,6 +136,11 @@ class Servidor(unittest.TestCase):
         self.assertTrue(mide("print(7)\n", 100, entrada="")["fija"])          # nada que agrandar: se mide con lo que hay
         self.assertTrue(mide("print(input())\n", 100, genera="print(7)\n")["fija"])
         self.assertIn("Línea 2: ", mide(lee, 100, genera="n = randint(1, 8)\nprnt(n)\n".replace("randint(1, 8)", "8 + 0 * len('randint(1, 8)')"))["mal"])
+        pasa = lee + "for i in range(1, n):\n    if a[i] < a[i - 1]: break\nelse: 1 / 0\n"                    # solo se rompe si vienen ordenados
+        self.assertIsNone(mide(pasa, 300)["error"])
+        self.assertEqual(mide(pasa, 300, forma="ordenados")["error"]["linea"], 5)
+        self.assertIsNone(mide(pasa, 300, forma="al revés")["error"])
+        self.assertEqual(mide(pasa, 300, forma="en fila"), {"igual": True})
         self.assertEqual(mide("x = = 1", 8)["no_compila"]["linea"], 1)
         self.assertIn("fallo", mide("", 8, "cobol"))
         if not falta():
