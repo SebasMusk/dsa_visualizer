@@ -2,6 +2,7 @@
 titulo: Mochila
 problema: https://cses.fi/problemset/task/1158
 tema: dp
+nivel: 2
 autor: ejemplo
 vistas:
   h: lista  # 1d list

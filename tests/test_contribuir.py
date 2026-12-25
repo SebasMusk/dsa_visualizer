@@ -6,7 +6,7 @@ from contribuir import MARCAS, Ficha, FichaMal, Vista, archivos, comprueba, ejec
 
 def una(**k):
     d = dict(lenguaje="python", codigo="n = int(input())\na = [0] * n\nfor i in range(n):\n    a[i] = i\nprint(sum(a))\n", titulo="Suma: fácil", problema="https://cses.fi/problemset/task/1083",
-             autor="SebasMusk", entrada="4\n\n")
+             tema="pasos", nivel=1, autor="SebasMusk", entrada="4\n\n")
     return Ficha(**{**d, **k})
 
 
@@ -15,7 +15,7 @@ class Formato(unittest.TestCase):
         for len_ in MARCAS:
             f = una(lenguaje=len_, entrada="3\n  con sangría\n\núltima\n", salida="1\n", vistas={"uf.e": Vista("bosque", ("1d", "comprime"), "UF"), "g": Vista("lista")})
             g = lee(escribe(f), f.nombre)
-            for c in ("lenguaje", "codigo", "titulo", "problema", "autor", "entrada", "salida", "vistas"):
+            for c in ("lenguaje", "codigo", "titulo", "problema", "tema", "nivel", "autor", "entrada", "salida", "vistas"):
                 self.assertEqual(getattr(f, c), getattr(g, c), c)
 
     def test_nombres(self):
@@ -30,6 +30,8 @@ class Formato(unittest.TestCase):
         self.assertTrue(repasa(una(problema="javascript:alert(1)")))
         self.assertTrue(repasa(una(autor="a b")))
         self.assertTrue(repasa(una(titulo="")))
+        self.assertTrue(repasa(una(tema="magia")))
+        self.assertTrue(repasa(una(nivel=7)))
         self.assertTrue(repasa(una(entrada='"""')))
         self.assertTrue(repasa(una(vistas={"a": Vista("dibujo_que_no_existe")})))
 

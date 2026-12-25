@@ -2,6 +2,7 @@
 titulo: DSU en una clase
 problema: https://cses.fi/problemset/task/1676
 tema: conexion
+nivel: 2
 autor: ejemplo
 vistas:
   dsu.parent: bosque  # clase:DSU 1d busca_raiz comprime identidad list raiz_igual salta todos_saltan

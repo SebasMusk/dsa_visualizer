@@ -1,6 +1,7 @@
 """---
 titulo: Ordenar contando
 tema: ordenar
+nivel: 1
 autor: ejemplo
 vistas:
   a: lista  # 1d fija list

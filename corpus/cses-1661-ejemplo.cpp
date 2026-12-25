@@ -2,6 +2,7 @@
 titulo: Tramos que suman x
 problema: https://cses.fi/problemset/task/1661
 tema: ordenar
+nivel: 2
 autor: ejemplo
 vistas:
   veces: mapa  # cuenta map mapa

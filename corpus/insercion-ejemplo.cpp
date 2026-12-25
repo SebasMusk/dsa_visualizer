@@ -1,6 +1,7 @@
 /* ---
 titulo: Inserción
 tema: ordenar
+nivel: 1
 autor: ejemplo
 vistas:
   a: barras  # 1d list ordena_a_mano

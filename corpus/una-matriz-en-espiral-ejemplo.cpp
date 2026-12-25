@@ -1,6 +1,7 @@
 /* ---
 titulo: Una matriz en espiral
 tema: pasos
+nivel: 1
 autor: ejemplo
 vistas:
   m: rejilla  # 2d dos_indices list

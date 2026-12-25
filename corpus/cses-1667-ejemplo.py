@@ -2,6 +2,7 @@
 titulo: BFS con diccionarios
 problema: https://cses.fi/problemset/task/1667
 tema: grafos
+nivel: 1
 autor: ejemplo
 vistas:
   adj: grafo  # fila_crece map mapa_listas recorre_fila vecinos

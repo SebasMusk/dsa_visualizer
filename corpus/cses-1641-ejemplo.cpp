@@ -2,6 +2,7 @@
 titulo: Tres que sumen x
 problema: https://cses.fi/problemset/task/1641
 tema: ordenar
+nivel: 2
 autor: ejemplo
 vistas:
   a: lista  # 2d parejas tuple_list

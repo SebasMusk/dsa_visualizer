@@ -1,6 +1,7 @@
 /* ---
 titulo: Quicksort
 tema: ordenar
+nivel: 2
 autor: ejemplo
 vistas:
   a: barras  # 1d intercambia list ordena_a_mano

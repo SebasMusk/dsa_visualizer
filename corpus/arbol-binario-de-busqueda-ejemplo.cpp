@@ -1,6 +1,7 @@
 /* ---
 titulo: Árbol binario de búsqueda
 tema: arboles
+nivel: 1
 autor: ejemplo
 vistas:
   orden: lista  # 1d crece list

@@ -1,6 +1,7 @@
 /* ---
 titulo: Tabla hash con listas
 tema: estructuras
+nivel: 2
 autor: ejemplo
 vistas:
   tabla: cubetas  # 2d_desigual cubetas fila_crece list no_nodos recorre_fila

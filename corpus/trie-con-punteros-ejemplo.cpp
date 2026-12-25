@@ -1,6 +1,7 @@
 /* ---
 titulo: Trie con punteros
 tema: cadenas
+nivel: 2
 autor: ejemplo
 vistas:
   s: texto  # str texto

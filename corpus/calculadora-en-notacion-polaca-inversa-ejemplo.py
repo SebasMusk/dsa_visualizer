@@ -1,6 +1,7 @@
 """---
 titulo: Calculadora en notación polaca inversa
 tema: estructuras
+nivel: 1
 autor: ejemplo
 vistas:
   pila: pila  # 1d crece list mengua

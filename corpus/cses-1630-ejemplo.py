@@ -2,6 +2,7 @@
 titulo: Tareas y fechas de entrega
 problema: https://cses.fi/problemset/task/1630
 tema: voraces
+nivel: 1
 autor: ejemplo
 vistas:
   tareas: lista  # 2d crece ordena parejas tuple_list

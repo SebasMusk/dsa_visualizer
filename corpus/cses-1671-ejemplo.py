@@ -2,6 +2,7 @@
 titulo: Dijkstra con heapq
 problema: https://cses.fi/problemset/task/1671
 tema: caminos
+nivel: 2
 autor: ejemplo
 vistas:
   adj: grafo  # 2d_desigual fila_crece recorre_fila vecinos weighted_adj

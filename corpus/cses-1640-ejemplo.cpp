@@ -2,6 +2,7 @@
 titulo: Dos punteros: pareja que suma x
 problema: https://cses.fi/problemset/task/1640
 tema: ordenar
+nivel: 1
 autor: ejemplo
 vistas:
   a: lista  # 2d parejas tuple_list

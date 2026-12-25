@@ -64,9 +64,9 @@
 </div>
 
 <dialog id="d-ejemplos" aria-labelledby="t-ejemplos">
-  <form method="dialog" class="dcab"><h2 id="t-ejemplos">Ejemplos del corpus</h2><button class="b" aria-label="Cerrar">Cerrar</button></form>
-  <input type="search" id="busca" placeholder="Busca por título, estructura o autor" aria-label="Buscar">
-  <ul id="lista"></ul>
+  <form method="dialog" class="dcab"><h2 id="t-ejemplos">Ejercicios hechos</h2><button class="b" id="b-blanco" type="button">Empezar en blanco</button><button class="b" aria-label="Cerrar">Cerrar</button></form>
+  <input type="search" id="busca" placeholder="Busca un problema, un algoritmo o una estructura" aria-label="Buscar">
+  <div id="temario"><nav id="temas" aria-label="Temas"></nav><ul id="lista"></ul></div>
 </dialog>
 
 <dialog id="d-contribuye" aria-labelledby="t-contribuye">
@@ -74,6 +74,7 @@
   <form id="ficha">
     <label>Título<input id="f-titulo" required maxlength="80" placeholder="News Distribution"></label>
     <label>Enlace al problema <small>si lo hay</small><input id="f-problema" type="url" pattern="https://.*" placeholder="https://codeforces.com/problemset/problem/1167/C"></label>
+    <div class="dos"><label>Tema<select id="f-tema" required><option value="">Elige uno</option>{{TEMAS}}</select></label><label>Nivel<select id="f-nivel">{{NIVELES}}</select></label></div>
     <label>Tu usuario de GitHub<input id="f-autor" required maxlength="39" autocomplete="username"></label>
     <fieldset><legend>¿Se ve cada cosa como toca?</legend>
       <p>De esto aprende el visualizador. Si algo está mal, cámbialo.</p>
@@ -98,10 +99,7 @@
 <script src="/web/vendor/codemirror/closebrackets.js"></script>
 <script src="/web/vendor/codemirror/matchbrackets.js"></script>
 <script src="/web/vendor/codemirror/comment.js"></script>
-<script src="/web/colocar.js"></script>
-<script src="/web/valores.js"></script>
-<script src="/web/visor.js"></script>
-{{DIBUJOS}}
+{{VISOR}}
 <script src="/web/editor.js"></script>
 </body>
 </html>

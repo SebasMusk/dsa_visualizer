@@ -2,6 +2,7 @@
 titulo: Cuántos distintos
 problema: https://cses.fi/problemset/task/1621
 tema: ordenar
+nivel: 1
 autor: ejemplo
 vistas:
   vistos: lista  # 1d crece set

@@ -1,6 +1,7 @@
 /* ---
 titulo: Sudoku de 4 × 4
 tema: completa
+nivel: 2
 autor: ejemplo
 vistas:
   t: rejilla  # 2d dos_indices list

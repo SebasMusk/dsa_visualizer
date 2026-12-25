@@ -2,6 +2,7 @@
 titulo: Sumas acumuladas
 problema: https://cses.fi/problemset/task/1646
 tema: rangos
+nivel: 1
 autor: ejemplo
 vistas:
   pre: lista  # 1d cuenta list

@@ -2,6 +2,7 @@
 titulo: Todos los palos igual de largos
 problema: https://cses.fi/problemset/task/1074
 tema: ordenar
+nivel: 1
 autor: ejemplo
 vistas:
   p: lista  # 1d list

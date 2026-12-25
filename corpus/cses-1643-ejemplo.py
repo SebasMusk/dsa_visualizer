@@ -2,6 +2,7 @@
 titulo: El tramo que más suma
 problema: https://cses.fi/problemset/task/1643
 tema: dp
+nivel: 1
 autor: ejemplo
 vistas:
   a: lista  # 1d fija list recorre_fila

@@ -2,6 +2,7 @@
 titulo: Josefo: uno sí y otro no
 problema: https://cses.fi/problemset/task/2162
 tema: estructuras
+nivel: 2
 autor: ejemplo
 vistas:
   circulo: cola  # 1d deque mengua

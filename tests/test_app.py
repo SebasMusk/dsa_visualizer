@@ -62,11 +62,20 @@ class Servidor(unittest.TestCase):
         self.assertEqual(self.traza("print(1)")["traza"]["salida"], "1\n")
 
     def test_ficha(self):
-        d = {"lenguaje": "python", "codigo": "a = [3, 1]\na.sort()\nprint(a)\n", "entrada": "", "titulo": "Ordenar", "autor": "yo", "problema": "", "vistas": {"a": "barras"}}
+        d = {"lenguaje": "python", "codigo": "a = [3, 1]\na.sort()\nprint(a)\n", "entrada": "", "titulo": "Ordenar", "autor": "yo", "problema": "", "tema": "ordenar", "nivel": "1", "vistas": {"a": "barras"}}
         r = json.loads(self.pide("POST", "/api/ficha", d)[1])
         self.assertIn("a: barras", r["texto"])
         self.assertEqual(r["salida"], "[1, 3]\n")
-        self.assertIn("mal", json.loads(self.pide("POST", "/api/ficha", {**d, "autor": ""})[1]))
+        self.assertIn("tema: ordenar\nnivel: 1\n", r["texto"])
+        for falta in ("autor", "tema", "titulo"):
+            self.assertIn("mal", json.loads(self.pide("POST", "/api/ficha", {**d, falta: ""})[1]), falta)
+
+    def test_corpus(self):
+        """Los ejercicios llegan en el orden del temario."""
+        r = json.loads(self.pide("GET", "/api/corpus")[1])
+        temas = [t for t, _ in r["temas"]]
+        orden = [(temas.index(f["tema"]), f["nivel"]) for f in r["fichas"]]
+        self.assertEqual(orden, sorted(orden))
 
 
 if __name__ == "__main__":

@@ -2,6 +2,7 @@
 titulo: Que no baje nunca
 problema: https://cses.fi/problemset/task/1094
 tema: pasos
+nivel: 1
 autor: ejemplo
 vistas:
   a: barras  # 1d list ordena_a_mano

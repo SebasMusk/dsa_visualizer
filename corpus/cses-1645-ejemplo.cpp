@@ -2,6 +2,7 @@
 titulo: Menor más cercano: pila monótona
 problema: https://cses.fi/problemset/task/1645
 tema: estructuras
+nivel: 2
 autor: ejemplo
 vistas:
   a: barras  # 1d list

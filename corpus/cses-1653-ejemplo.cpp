@@ -2,6 +2,7 @@
 titulo: Viajes en ascensor
 problema: https://cses.fi/problemset/task/1653
 tema: dp
+nivel: 3
 autor: ejemplo
 vistas:
   peso: lista  # 1d list

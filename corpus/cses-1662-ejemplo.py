@@ -2,6 +2,7 @@
 titulo: Tramos divisibles entre n
 problema: https://cses.fi/problemset/task/1662
 tema: ordenar
+nivel: 2
 autor: ejemplo
 vistas:
   a: lista  # 1d fija list

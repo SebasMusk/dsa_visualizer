@@ -1,6 +1,7 @@
 /* ---
 titulo: Heapsort
 tema: ordenar
+nivel: 2
 autor: ejemplo
 vistas:
   a: monticulo  # 1d hijos0 intercambia list ordena_a_mano seguidos

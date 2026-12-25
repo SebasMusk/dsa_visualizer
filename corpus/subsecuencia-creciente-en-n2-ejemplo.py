@@ -1,6 +1,7 @@
 """---
 titulo: Subsecuencia creciente, en n²
 tema: dp
+nivel: 1
 autor: ejemplo
 vistas:
   a: lista  # 1d fija list

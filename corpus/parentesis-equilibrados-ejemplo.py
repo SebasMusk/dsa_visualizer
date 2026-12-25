@@ -1,6 +1,7 @@
 """---
 titulo: Paréntesis equilibrados
 tema: estructuras
+nivel: 1
 autor: ejemplo
 vistas:
   s: texto  # fija str texto

@@ -1,6 +1,7 @@
 """---
 titulo: Lista enlazada: mezclar dos ordenadas
 tema: estructuras
+nivel: 2
 autor: ejemplo
 vistas:
   valores: lista  # 1d list

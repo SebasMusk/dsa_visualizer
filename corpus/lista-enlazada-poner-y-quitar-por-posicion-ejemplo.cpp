@@ -1,6 +1,7 @@
 /* ---
 titulo: Lista enlazada: poner y quitar por posición
 tema: estructuras
+nivel: 2
 autor: ejemplo
 vistas:
 entrada: |

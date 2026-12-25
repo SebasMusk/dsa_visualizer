@@ -1,6 +1,7 @@
 /* ---
 titulo: Un montículo a mano
 tema: estructuras
+nivel: 2
 autor: ejemplo
 vistas:
   h: monticulo  # 1d crece hijos1 intercambia list mengua ordena_a_mano seguidos

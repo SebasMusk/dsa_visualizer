@@ -6,6 +6,7 @@ Cada archivo es el programa tal cual, con una ficha en un comentario al principi
     titulo: News Distribution
     problema: https://codeforces.com/problemset/problem/1167/C
     tema: conexion
+    nivel: 1
     autor: SebasMusk
     vistas:
       uf.e: bosque     # clase:UF 1d comprime list raiz_negativa salta
@@ -40,12 +41,13 @@ from vistas.reglas import DIBUJOS
 REPO = "SebasMusk/dsa_visualizer"
 CORPUS = Path(__file__).resolve().parent / "corpus"
 MARCAS = {"cpp": ("/* ---", "--- */"), "python": ('"""---', '---"""')}
-CLAVES = ("titulo", "problema", "tema", "autor", "vistas", "entrada", "salida")
+CLAVES = ("titulo", "problema", "tema", "nivel", "autor", "vistas", "entrada", "salida")
 # El temario, en el orden en que se suele aprender. Es el del libro de CSES, con algunos capítulos juntos.
 TEMAS = {"pasos": "Primeros pasos", "ordenar": "Ordenar y buscar", "estructuras": "Estructuras de datos", "completa": "Búsqueda completa y vuelta atrás", "voraces": "Voraces",
          "dp": "Programación dinámica", "rangos": "Consultas por rangos", "bits": "Bits", "grafos": "Recorrer grafos", "caminos": "Caminos mínimos",
          "dirigidos": "Grafos dirigidos", "conexion": "Conectividad y árboles de expansión", "flujos": "Circuitos, flujos y emparejamientos", "arboles": "Árboles",
          "numeros": "Teoría de números", "combinatoria": "Combinatoria, probabilidad y juegos", "cadenas": "Cadenas", "geometria": "Geometría"}
+NIVELES = {1: "Para empezar", 2: "Intermedio", 3: "Avanzado"}
 MAX_CODIGO, MAX_ENTRADA, MAX_URL = 30_000, 5_000, 7_500
 JUECES = [(r"codeforces\.com/(?:problemset/problem|contest|gym)/(\d+)/(?:problem/)?(\w+)", "cf-{0}{1}"), (r"cses\.fi/problemset/\w+/(\d+)", "cses-{0}"),
           (r"atcoder\.jp/contests/\w+/tasks/(\w+)", "at-{0}"), (r"kattis\.com/(?:\w+/)*problems/(\w+)", "kattis-{0}"), (r"leetcode\.com/problems/([\w-]+)", "lc-{0}"),
@@ -75,6 +77,12 @@ class Ficha:
     vistas: Dict[str, Vista] = field(default_factory=dict)
     archivo: str = ""
     tema: str = ""
+    nivel: int = 2
+
+    @property
+    def orden(self) -> Tuple[int, int, str]:
+        """El del temario: por tema, y dentro, de lo más fácil a lo más difícil."""
+        return (list(TEMAS).index(self.tema) if self.tema in TEMAS else len(TEMAS), self.nivel, _llano(self.titulo))
 
     @property
     def nombre(self) -> str:
@@ -95,7 +103,7 @@ def escribe(f: Ficha) -> str:
     s = f"{ini}\ntitulo: {f.titulo}\n"
     if f.problema:
         s += f"problema: {f.problema}\n"
-    s += f"tema: {f.tema}\nautor: {f.autor}\nvistas:\n"
+    s += f"tema: {f.tema}\nnivel: {f.nivel}\nautor: {f.autor}\nvistas:\n"
     for n, v in f.vistas.items():
         nota = " ".join(([f"clase:{v.clase}"] if v.clase else []) + list(v.senales))
         s += f"  {n}: {v.dibujo}" + (f"  # {nota}" if nota else "") + "\n"
@@ -134,6 +142,8 @@ def lee(texto: str, archivo: str = "") -> Ficha:
                 f.vistas[v.group(1)] = Vista(v.group(2), tuple(s for s in nota if not s.startswith("clase:")), next((s[6:] for s in nota if s.startswith("clase:")), ""))
         elif clave in ("entrada", "salida"):
             setattr(f, clave, "\n".join(dentro).rstrip("\n") + "\n" if valor == "|" else valor + "\n")
+        elif clave == "nivel":
+            f.nivel = int(valor) if valor.strip().isdigit() else 0
         else:
             setattr(f, clave, valor.strip())
     return f
@@ -148,7 +158,9 @@ def repasa(f: Ficha) -> List[str]:
     if not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}", f.autor):
         mal.append("falta tu usuario de GitHub en «autor»")
     if f.tema not in TEMAS:
-        mal.append(f"el tema tiene que ser uno de estos: {', '.join(TEMAS)}")
+        mal.append(f"el tema tiene que ser uno de estos: {', '.join(TEMAS)}" if f.tema else "falta elegir el tema")
+    if f.nivel not in NIVELES:
+        mal.append("el nivel tiene que ser 1, 2 o 3")
     if f.problema and not re.fullmatch(r"https://[\w.-]+/[^\s\"'<>]*", f.problema):
         mal.append("el enlace del problema tiene que empezar por https://")
     if len(f.codigo) > MAX_CODIGO:

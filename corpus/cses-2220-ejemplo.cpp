@@ -2,6 +2,7 @@
 titulo: Números sin cifras iguales seguidas
 problema: https://cses.fi/problemset/task/2220
 tema: dp
+nivel: 3
 autor: ejemplo
 vistas:
   n: texto  # str texto

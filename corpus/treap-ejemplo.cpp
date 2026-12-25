@@ -1,6 +1,7 @@
 /* ---
 titulo: Treap
 tema: arboles
+nivel: 3
 autor: ejemplo
 vistas:
 entrada: |

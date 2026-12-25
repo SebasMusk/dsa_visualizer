@@ -2,6 +2,7 @@
 titulo: Fenwick: sumas que cambian
 problema: https://cses.fi/problemset/task/1648
 tema: rangos
+nivel: 2
 autor: ejemplo
 vistas:
   f.bit: fenwick  # clase:BIT 1d cuenta list lowbit1

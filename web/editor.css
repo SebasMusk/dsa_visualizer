@@ -47,10 +47,14 @@ dialog{margin:auto;width:min(720px,calc(100vw - 32px));max-height:min(86vh,900px
 dialog::backdrop{background:rgba(0,0,0,.6)}
 .dcab{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.dcab h2{font:600 19px/1.25 var(--sans);color:#f2f2f2}
 dialog input:not([type=checkbox]),dialog select{width:100%;background:#101010;border:1px solid #3a3a3a;border-radius:6px;padding:9px 11px;font:15px var(--sans);color:#ececec}
-#lista{list-style:none;margin-top:10px}
-#lista button{width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--borde);padding:11px 4px;cursor:pointer;font:15px/1.4 var(--sans);display:grid;grid-template-columns:1fr auto;gap:2px 14px}
-#lista button:hover{background:#202020}#lista b{font-weight:600;color:#ececec}#lista small{color:var(--gris);font-size:13px}#lista .len{color:var(--verde);font:12px var(--mono);align-self:center}
-#lista p{padding:18px 4px;color:var(--gris)}
+#d-ejemplos{width:min(940px,calc(100vw - 32px));height:min(86vh,760px);overflow:hidden}#d-ejemplos[open]{display:flex;flex-direction:column}
+#d-ejemplos h2{flex:1}#d-ejemplos .dcab{flex-wrap:wrap;gap:8px}#temario{display:grid;grid-template-columns:270px minmax(0,1fr);gap:18px;flex:1;min-height:0;margin-top:14px}#temas,#lista{overflow-y:auto;min-height:0}
+#temas button{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;background:none;border:0;border-radius:6px;padding:7px 10px;color:#c9c9c9;font:14.5px/1.35 var(--sans);cursor:pointer}
+#temas button:hover{background:#202020}#temas button[aria-pressed=true]{background:#1d3a2c;color:#eafff4}#temas i{font-style:normal;color:var(--gris)}
+#lista{list-style:none}#lista button{width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--borde);padding:10px 8px;cursor:pointer;font:15px/1.4 var(--sans);display:grid;grid-template-columns:1fr auto;gap:2px 14px}
+#lista button:hover{background:#202020}#lista b{font-weight:600;color:#ececec}#lista small{color:var(--gris);font-size:13px}#lista .len{color:var(--gris);font:12px var(--mono);align-self:center}
+#lista p{padding:18px 8px;color:var(--gris)}.nivel{font-style:normal}.nivel::before{content:'';display:inline-block;width:8px;height:8px;border-radius:4px;margin-right:6px;background:#2fae74}.n2::before{background:#d9a13c}.n3::before{background:#d0567f}
+.dos{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:14px}
 #ficha{display:grid;gap:14px}#ficha label:not(.casilla){display:grid;gap:5px;font-weight:500}#ficha small{font-weight:400;color:var(--gris)}
 #ficha fieldset{border:1px solid var(--borde);border-radius:8px;padding:10px 14px 14px}#ficha legend{padding:0 6px;font-weight:500}#ficha fieldset p{color:var(--gris);font-size:14px;margin-bottom:8px}
 .vfila{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,220px);gap:12px;align-items:center;padding:4px 0}.vfila code{font:14px var(--mono);color:var(--verde);overflow-wrap:anywhere}
@@ -63,4 +67,5 @@ dialog input:not([type=checkbox]),dialog select{width:100%;background:#101010;bo
 @media(max-width:760px){
   body{height:auto;overflow:auto}#left{width:100%}#sep{display:none}.CodeMirror{height:340px;flex:none}
   #estado{flex:1 1 100%;max-width:none;min-height:36px}
+  #temario{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:10px}#temas{display:flex;overflow:auto hidden;gap:6px;padding-bottom:6px}#temas button{width:auto;flex:none;border:1px solid var(--borde)}
 }

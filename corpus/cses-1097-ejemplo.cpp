@@ -2,6 +2,7 @@
 titulo: Quitar de los extremos
 problema: https://cses.fi/problemset/task/1097
 tema: dp
+nivel: 2
 autor: ejemplo
 vistas:
   a: lista  # 1d list

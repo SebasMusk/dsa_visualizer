@@ -2,6 +2,7 @@
 titulo: Torres de cubos
 problema: https://cses.fi/problemset/task/1073
 tema: voraces
+nivel: 2
 autor: ejemplo
 vistas:
   cimas: lista  # 1d crece set

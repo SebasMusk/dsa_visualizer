@@ -2,6 +2,7 @@
 titulo: LCA con saltos de potencias de 2
 problema: https://cses.fi/problemset/task/1688
 tema: arboles
+nivel: 3
 autor: ejemplo
 vistas:
   up: rejilla  # 2d dos_indices list salta2 salto_binario

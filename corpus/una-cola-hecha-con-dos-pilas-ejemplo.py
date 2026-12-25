@@ -1,6 +1,7 @@
 """---
 titulo: Una cola hecha con dos pilas
 tema: estructuras
+nivel: 1
 autor: ejemplo
 vistas:
   orden: lista  # 1d list no_enteros

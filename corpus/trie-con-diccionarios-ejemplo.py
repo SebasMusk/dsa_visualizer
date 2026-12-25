@@ -1,6 +1,7 @@
 """---
 titulo: Trie con diccionarios
 tema: cadenas
+nivel: 1
 autor: ejemplo
 vistas:
   palabra: texto  # str texto

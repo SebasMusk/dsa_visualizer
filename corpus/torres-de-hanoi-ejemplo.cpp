@@ -1,6 +1,7 @@
 /* ---
 titulo: Torres de Hanoi
 tema: pasos
+nivel: 2
 autor: ejemplo
 vistas:
   torre: cubetas  # 2d_desigual fila_crece fila_mengua list recorre_fila

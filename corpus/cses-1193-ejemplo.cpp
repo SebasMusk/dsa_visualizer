@@ -2,6 +2,7 @@
 titulo: Laberinto
 problema: https://cses.fi/problemset/task/1193
 tema: grafos
+nivel: 1
 autor: ejemplo
 vistas:
   g: rejilla  # dos_indices list textos

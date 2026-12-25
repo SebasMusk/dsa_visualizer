@@ -42,7 +42,7 @@ def construye(destino: Path = SITIO, artefacto: bool = False) -> int:
         shutil.rmtree(destino)
     (destino / "datos").mkdir(parents=True)
     indice, consejero = [], contribuir.consejero()
-    for f in contribuir.todas():
+    for f in sorted(contribuir.todas(), key=lambda f: f.orden):
         try:
             t = contribuir.ejecuta(f, consejero)
         except NoCompila as e:
@@ -52,9 +52,9 @@ def construye(destino: Path = SITIO, artefacto: bool = False) -> int:
             t["variables"].setdefault(n, {})["vista"] = v.dibujo
         clave = f.archivo.replace(".", "-")
         (destino / "datos" / f"{clave}.json").write_text(json.dumps(t, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-        indice.append({"id": clave, "archivo": f.archivo, "titulo": f.titulo, "autor": f.autor, "problema": f.problema, "lenguaje": f.lenguaje,
+        indice.append({"id": clave, "archivo": f.archivo, "titulo": f.titulo, "autor": f.autor, "problema": f.problema, "tema": f.tema, "nivel": f.nivel, "lenguaje": f.lenguaje,
                        "pasos": len(t["pasos"]), "etiquetas": etiquetas(t, f)})
-    datos = {"repo": contribuir.REPO, "nombres": NOMBRES, "soluciones": sorted(indice, key=lambda x: x["titulo"].lower())}
+    datos = {"repo": contribuir.REPO, "nombres": NOMBRES, "temas": list(contribuir.TEMAS.items()), "niveles": contribuir.NIVELES, "soluciones": indice}
     (destino / "datos" / "indice.json").write_text(json.dumps(datos, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     for f in (*archivos_js(), WEB / "visor.css", WEB / "galeria.css", WEB / "galeria.js", WEB / "logo.svg"):
         shutil.copy(f, destino / f.name)

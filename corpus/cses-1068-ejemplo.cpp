@@ -2,6 +2,7 @@
 titulo: Algoritmo raro: 3n + 1
 problema: https://cses.fi/problemset/task/1068
 tema: pasos
+nivel: 1
 autor: ejemplo
 vistas:
 entrada: |

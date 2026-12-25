@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <!--cabeza-->
 <title>Galería del visualizador</title>
-<meta name="claude:search" content="Galería de estructuras de datos y algoritmos de programación competitiva, dibujados paso a paso a partir de programas reales en C++ y Python. Se filtra por estructura (grafo, DSU, Fenwick, árbol de segmentos, trie, punteros) y cada solución se reproduce como una animación con su código al lado.">
+<meta name="claude:search" content="Galería de estructuras de datos y algoritmos de programación competitiva, dibujados paso a paso a partir de programas reales en C++ y Python. Ordenada por temas, de los primeros pasos a la geometría, y con filtro por estructura (grafo, DSU, Fenwick, árbol de segmentos, trie, punteros). Cada solución se reproduce como una animación con su código al lado.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="description" content="Soluciones de programación competitiva dibujadas paso a paso.">
 <link rel="icon" href="logo.svg">
@@ -23,7 +23,7 @@
     <a class="gb" id="repo" href="https://github.com/{{REPO}}">Añade la tuya</a>
   </header>
   <div class="filtros"><input type="search" id="busca" placeholder="Busca un problema o un algoritmo" aria-label="Buscar"><div id="chips" role="group" aria-label="Filtrar por estructura"></div></div>
-  <ul id="tarjetas"></ul>
+  <div class="cuerpo"><nav id="temas" aria-label="Temas"></nav><div id="tarjetas"></div></div>
   <p id="nada" hidden>No hay ninguna con eso. Podría ser la tuya.</p>
 </main>
 <section id="detalle" hidden>

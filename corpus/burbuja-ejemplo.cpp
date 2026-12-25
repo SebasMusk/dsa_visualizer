@@ -1,6 +1,7 @@
 /* ---
 titulo: Burbuja
 tema: ordenar
+nivel: 1
 autor: ejemplo
 vistas:
   a: barras  # 1d intercambia list ordena_a_mano seguidos

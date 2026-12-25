@@ -2,6 +2,7 @@
 titulo: Pisos y solicitantes
 problema: https://cses.fi/problemset/task/1084
 tema: ordenar
+nivel: 1
 autor: ejemplo
 vistas:
   quiere: lista  # 1d list

@@ -124,19 +124,32 @@ function pon(len, codigo, entrada) {
 }
 for (const l of ['cpp', 'python']) $('l-' + l).onclick = () => { if (l !== lenguaje) { ajeno = null; pon(l, recuerda(l + '.codigo', INICIO[l]), recuerda(l + '.entrada', ENTRADA)); empieza(); } };
 
-let fichas = [];
+// Los ejercicios, por temas. Al buscar se mira en todos.
+const NOMBRE = Object.fromEntries(Visor.dibujos().map(d => [d.id, d.nombre]));
+const sinTildes = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), PUNTOS = {1: 'Para empezar', 2: 'Intermedio', 3: 'Avanzado'};
+let fichas = [], temas = [], tema = recuerda('tema', 'pasos');
 function pintaLista() {
-  const q = $('busca').value.trim().toLowerCase(), v = fichas.filter(f => [f.titulo, f.autor, f.archivo, ...Object.values(f.vistas)].join(' ').toLowerCase().includes(q));
-  $('lista').innerHTML = (q ? '' : '<li><button type="button" data-a=""><b>En blanco</b><small>Empezar de cero</small></button></li>') + v.map(f => '<li><button type="button" data-a="' + esc(f.archivo) + '"><b>' + esc(f.titulo) + '</b><span class="len">' + (f.lenguaje === 'cpp' ? 'C++' : 'Python') + '</span><small>' +
-    esc([...new Set(Object.values(f.vistas))].filter(x => x !== 'oculta').join(', ') || 'nodos con punteros') + (f.autor === 'ejemplo' ? '' : ' · de ' + esc(f.autor)) + '</small></button></li>').join('') || '<p>Nada con ese nombre.</p>';
+  const palabras = sinTildes($('busca').value).split(/\s+/).filter(Boolean), nombreTema = Object.fromEntries(temas);
+  const texto = f => sinTildes([f.titulo, f.autor, f.archivo, nombreTema[f.tema] || '', f.lenguaje === 'cpp' ? 'c++ cpp' : 'python', ...Object.values(f.vistas).map(v => NOMBRE[v] || '')].join(' '));
+  const van = fichas.filter(f => palabras.length ? palabras.every(p => texto(f).includes(p)) : f.tema === tema);
+  $('temas').innerHTML = temas.map(([id, nombre]) => { const n = fichas.filter(f => f.tema === id).length; return n ? '<button type="button" data-t="' + id + '" aria-pressed="' + (!palabras.length && id === tema) + '">' + esc(nombre) + '<i>' + n + '</i></button>' : ''; }).join('');
+  $('lista').innerHTML = van.map(f => '<li><button type="button" data-a="' + esc(f.archivo) + '"><b>' + esc(f.titulo) + '</b><span class="len">' + (f.lenguaje === 'cpp' ? 'C++' : 'Python') + '</span><small>' +
+    (palabras.length ? esc(nombreTema[f.tema] || '') + '. ' : '') + '<i class="nivel n' + f.nivel + '">' + PUNTOS[f.nivel] + '</i>' + (f.autor === 'ejemplo' ? '' : ', de ' + esc(f.autor)) + '</small></button></li>').join('') || '<p>Nada con ese nombre.</p>';
 }
-$('b-ejemplos').onclick = async () => { $('d-ejemplos').showModal(); fichas = (await pide('/api/corpus')).fichas || []; pintaLista(); };
+$('b-ejemplos').onclick = async () => {
+  $('busca').value = '';
+  $('d-ejemplos').showModal();
+  ({fichas = [], temas = []} = await pide('/api/corpus'));
+  if (!fichas.some(f => f.tema === tema)) tema = (fichas[0] || {}).tema;
+  pintaLista();
+};
 $('busca').oninput = pintaLista;
+$('temas').onclick = e => { const b = e.target.closest('button'); if (b) { tema = b.dataset.t; guarda('tema', tema); $('busca').value = ''; pintaLista(); $('lista').scrollTop = 0; } };
+$('b-blanco').onclick = () => { $('d-ejemplos').close(); ajeno = null; pon(lenguaje, INICIO[lenguaje], ENTRADA); empieza(); cm.focus(); };
 $('lista').onclick = e => {
   const b = e.target.closest('button'), f = b && fichas.find(x => x.archivo === b.dataset.a);
-  if (!b) return;
+  if (!f) return;
   $('d-ejemplos').close();
-  if (!f) { ajeno = null; pon(lenguaje, INICIO[lenguaje], ENTRADA); empieza(); return cm.focus(); }
   ajeno = f.autor === 'ejemplo' ? null : f.autor;                              // el código de otra persona no se ejecuta solo
   pon(f.lenguaje, f.codigo, f.entrada);
   elegidas = {};
@@ -157,10 +170,9 @@ $('sep').onpointerdown = e => {
 $('sep').onkeydown = e => { const d = {ArrowLeft: -3, ArrowRight: 3}[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); ancho(parseFloat(getComputedStyle($('main')).getPropertyValue('--izq') || 45) + d); Visor.ir(Visor.paso()); } };
 
 // ── Contribuir ────────────────────────────────────────────────────────────────
-const NOMBRE = Object.fromEntries(Visor.dibujos().map(d => [d.id, d.nombre]));
 let preparada = null;
 function datos() {
-  return {lenguaje, codigo: cm.getValue(), entrada: $('entrada').value, titulo: $('f-titulo').value, problema: $('f-problema').value.trim(), autor: $('f-autor').value.trim(),
+  return {lenguaje, codigo: cm.getValue(), entrada: $('entrada').value, titulo: $('f-titulo').value, problema: $('f-problema').value.trim(), tema: $('f-tema').value, nivel: $('f-nivel').value, autor: $('f-autor').value.trim(),
     vistas: Object.fromEntries([...$('f-vistas').querySelectorAll('select')].map(s => [s.dataset.v, s.value]))};
 }
 $('b-contribuye').onclick = () => {

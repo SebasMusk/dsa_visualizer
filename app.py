@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 import contribuir
-from js_renderer import WEB
+from js_renderer import WEB, archivos_js
 from traza import LENGUAJES
 
 AQUI = Path(__file__).resolve().parent
@@ -103,6 +103,7 @@ def ficha(d: Dict[str, Any]) -> Dict[str, Any]:
     f = contribuir.Ficha(d.get("lenguaje", ""), str(d.get("codigo", "")), *(" ".join(str(d.get(k, "")).split()) for k in ("titulo", "problema", "autor")), str(d.get("entrada", "")))
     if f.lenguaje not in OBREROS:
         return {"mal": ["No conozco ese lenguaje."]}
+    f.tema, f.nivel = str(d.get("tema", "")), int(d["nivel"]) if str(d.get("nivel", "")).isdigit() else 2
     f.vistas = {str(n): contribuir.Vista(str(v)) for n, v in (d.get("vistas") or {}).items()}
     mal = contribuir.repasa(f)
     if mal:
@@ -136,8 +137,20 @@ def guardar(d: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def corpus() -> Dict[str, Any]:
-    return {"fichas": [{"archivo": f.archivo, "titulo": f.titulo, "autor": f.autor, "problema": f.problema, "lenguaje": f.lenguaje, "codigo": f.codigo, "entrada": f.entrada,
-                        "vistas": {n: v.dibujo for n, v in f.vistas.items()}} for f in contribuir.todas()]}
+    return {"temas": list(contribuir.TEMAS.items()),
+            "fichas": [{"archivo": f.archivo, "titulo": f.titulo, "autor": f.autor, "problema": f.problema, "tema": f.tema, "nivel": f.nivel, "lenguaje": f.lenguaje,
+                        "codigo": f.codigo, "entrada": f.entrada, "vistas": {n: v.dibujo for n, v in f.vistas.items()}} for f in sorted(contribuir.todas(), key=lambda f: f.orden)]}
+
+
+def _pagina(llave: str) -> str:
+    """El editor, con los guiones del visor y las listas de temas y niveles ya puestas."""
+    opciones = lambda d: "".join(f'<option value="{k}">{v}</option>' for k, v in d.items())      # noqa: E731
+    pone = {"LLAVE": llave, "VISOR": "".join(f'<script src="/web/{f.relative_to(WEB).as_posix()}"></script>\n' for f in archivos_js()),
+            "TEMAS": opciones(contribuir.TEMAS), "NIVELES": opciones(contribuir.NIVELES)}
+    s = (WEB / "index.html").read_text(encoding="utf-8")
+    for k, v in pone.items():
+        s = s.replace("{{" + k + "}}", v)
+    return s
 
 
 POST = {"/api/trazar": trazar, "/api/ficha": ficha, "/api/guardar": guardar}
@@ -176,9 +189,7 @@ class Manejador(BaseHTTPRequestHandler):
         if not self.es_de_casa(con_llave=ruta.startswith("/api/")):
             return self.json({"fallo": "No permitido."}, 403)
         if ruta == "/":
-            dibujos = "".join(f'<script src="/web/dibujos/{f.name}"></script>\n' for f in sorted((WEB / "dibujos").glob("*.js")))
-            pagina = (WEB / "index.html").read_text(encoding="utf-8").replace("{{LLAVE}}", self.llave).replace("{{DIBUJOS}}\n", dibujos)
-            return self.responde(200, pagina.encode(), "text/html; charset=utf-8")
+            return self.responde(200, _pagina(self.llave).encode(), "text/html; charset=utf-8")
         if ruta == "/api/corpus":
             return self.json(corpus())
         archivo = (WEB / ruta.removeprefix("/web/")).resolve()

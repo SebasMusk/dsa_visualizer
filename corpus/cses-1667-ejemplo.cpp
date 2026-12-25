@@ -2,6 +2,7 @@
 titulo: BFS y camino más corto
 problema: https://cses.fi/problemset/task/1667
 tema: grafos
+nivel: 1
 autor: ejemplo
 vistas:
   adj: grafo  # 2d_desigual fila_crece list recorre_fila vecinos

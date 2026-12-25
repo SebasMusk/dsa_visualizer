@@ -2,6 +2,7 @@
 titulo: El cartel más grande de la valla
 problema: https://cses.fi/problemset/task/1142
 tema: estructuras
+nivel: 3
 autor: ejemplo
 vistas:
   h: barras  # 1d crece list

@@ -2,6 +2,7 @@
 titulo: De cuántas maneras suman n unos dados
 problema: https://cses.fi/problemset/task/1633
 tema: dp
+nivel: 1
 autor: ejemplo
 vistas:
   formas: lista  # 1d list

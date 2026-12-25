@@ -2,6 +2,7 @@
 titulo: Árbol de segmentos en Python
 problema: https://cses.fi/problemset/task/1649
 tema: rangos
+nivel: 2
 autor: ejemplo
 vistas:
   a: lista  # 1d fija list

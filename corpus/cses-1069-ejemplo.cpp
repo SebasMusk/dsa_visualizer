@@ -2,6 +2,7 @@
 titulo: La racha más larga
 problema: https://cses.fi/problemset/task/1069
 tema: pasos
+nivel: 1
 autor: ejemplo
 vistas:
   s: texto  # str texto

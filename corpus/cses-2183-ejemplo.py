@@ -2,6 +2,7 @@
 titulo: La menor suma que no se puede pagar
 problema: https://cses.fi/problemset/task/2183
 tema: voraces
+nivel: 2
 autor: ejemplo
 vistas:
   monedas: lista  # 1d fija list

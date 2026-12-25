@@ -2,6 +2,7 @@
 titulo: Cuántas películas enteras
 problema: https://cses.fi/problemset/task/1629
 tema: voraces
+nivel: 1
 autor: ejemplo
 vistas:
   pelis: intervalos  # 2d intervalos parejas tuple_list

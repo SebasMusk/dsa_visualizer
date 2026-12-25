@@ -2,6 +2,7 @@
 titulo: Monedas: DP en una lista
 problema: https://cses.fi/problemset/task/1634
 tema: dp
+nivel: 1
 autor: ejemplo
 vistas:
   monedas: lista  # 1d fija list

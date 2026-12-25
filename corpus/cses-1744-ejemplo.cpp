@@ -2,6 +2,7 @@
 titulo: Cortar un rectángulo en cuadrados
 problema: https://cses.fi/problemset/task/1744
 tema: dp
+nivel: 2
 autor: ejemplo
 vistas:
   cortes: rejilla  # 2d dos_indices list

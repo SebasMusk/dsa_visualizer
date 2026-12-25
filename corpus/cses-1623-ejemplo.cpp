@@ -2,6 +2,7 @@
 titulo: Repartir manzanas en dos montones
 problema: https://cses.fi/problemset/task/1623
 tema: completa
+nivel: 1
 autor: ejemplo
 vistas:
   p: lista  # 1d list

@@ -2,6 +2,7 @@
 titulo: Caminos en una rejilla con trampas
 problema: https://cses.fi/problemset/task/1638
 tema: dp
+nivel: 1
 autor: ejemplo
 vistas:
   mapa: rejilla  # dos_indices list textos

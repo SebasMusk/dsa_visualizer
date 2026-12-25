@@ -1,6 +1,7 @@
 """---
 titulo: Fibonacci sin repetir cuentas
 tema: dp
+nivel: 1
 autor: ejemplo
 vistas:
   memoria: mapa  # map mapa

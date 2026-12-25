@@ -2,6 +2,7 @@
 titulo: Dos grupos que suman lo mismo
 problema: https://cses.fi/problemset/task/1092
 tema: pasos
+nivel: 2
 autor: ejemplo
 vistas:
   uno: lista  # 1d crece list

@@ -1,6 +1,7 @@
 /* ---
 titulo: Ordenar por mezcla
 tema: ordenar
+nivel: 2
 autor: ejemplo
 vistas:
   a: lista  # 1d list

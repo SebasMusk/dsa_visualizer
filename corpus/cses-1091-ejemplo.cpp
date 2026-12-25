@@ -2,6 +2,7 @@
 titulo: Entradas para un concierto
 problema: https://cses.fi/problemset/task/1091
 tema: estructuras
+nivel: 2
 autor: ejemplo
 vistas:
   entradas: lista  # 1d crece set

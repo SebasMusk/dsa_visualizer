@@ -2,6 +2,7 @@
 titulo: Proyectos que no se pisan
 problema: https://cses.fi/problemset/task/1140
 tema: dp
+nivel: 3
 autor: ejemplo
 vistas:
   p: rejilla  # 2d list

@@ -93,6 +93,7 @@ class Navegador(unittest.TestCase):
         p.click("#b-contribuye")                             # preparar una contribución cambiando un dibujo
         p.select_option("[data-v='a']", "barras")
         p.fill("#f-titulo", "Ordenar tres números")
+        p.select_option("#f-tema", "ordenar")
         p.fill("#f-autor", "SebasMusk")
         for c in p.query_selector_all("#ficha input[type=checkbox]"):
             c.check()

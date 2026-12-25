@@ -2,6 +2,7 @@
 titulo: Ventana sin repetidos
 problema: https://cses.fi/problemset/task/1141
 tema: ordenar
+nivel: 2
 autor: ejemplo
 vistas:
   k: lista  # 1d fija list

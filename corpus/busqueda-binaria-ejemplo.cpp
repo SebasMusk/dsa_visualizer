@@ -1,6 +1,7 @@
 /* ---
 titulo: Búsqueda binaria
 tema: ordenar
+nivel: 1
 autor: ejemplo
 vistas:
   a: lista  # 1d list

@@ -2,6 +2,7 @@
 titulo: Repartir una lista en k tramos
 problema: https://cses.fi/problemset/task/1085
 tema: ordenar
+nivel: 2
 autor: ejemplo
 vistas:
   a: lista  # 1d list

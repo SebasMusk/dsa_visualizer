@@ -2,6 +2,7 @@
 titulo: Monedas sin importar el orden
 problema: https://cses.fi/problemset/task/1636
 tema: dp
+nivel: 2
 autor: ejemplo
 vistas:
   formas: lista  # 1d list

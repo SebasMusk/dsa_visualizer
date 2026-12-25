@@ -2,6 +2,7 @@
 titulo: Recoger los números en orden
 problema: https://cses.fi/problemset/task/2216
 tema: ordenar
+nivel: 2
 autor: ejemplo
 vistas:
   donde: lista  # 1d list

@@ -1,6 +1,7 @@
 """---
 titulo: Árbol binario por niveles
 tema: arboles
+nivel: 1
 autor: ejemplo
 vistas:
   valores: lista  # 1d fija list no_enteros

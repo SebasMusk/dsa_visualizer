@@ -2,6 +2,7 @@
 titulo: Cubrir un tablero con fichas de dominó
 problema: https://cses.fi/problemset/task/2181
 tema: dp
+nivel: 3
 autor: ejemplo
 vistas:
   dp: lista  # 1d list

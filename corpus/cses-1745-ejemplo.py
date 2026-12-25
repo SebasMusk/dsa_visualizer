@@ -2,6 +2,7 @@
 titulo: Qué cantidades se pueden pagar
 problema: https://cses.fi/problemset/task/1745
 tema: dp
+nivel: 2
 autor: ejemplo
 vistas:
   monedas: lista  # 1d fija list

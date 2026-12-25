@@ -2,6 +2,7 @@
 titulo: Quitar cifras hasta llegar a cero
 problema: https://cses.fi/problemset/task/1637
 tema: dp
+nivel: 1
 autor: ejemplo
 vistas:
   pasos: lista  # 1d list

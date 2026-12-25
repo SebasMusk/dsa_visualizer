@@ -1,6 +1,7 @@
 """---
 titulo: Todas las permutaciones
 tema: completa
+nivel: 1
 autor: ejemplo
 vistas:
   usado: lista  # 1d list no_enteros

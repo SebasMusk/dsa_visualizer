@@ -2,6 +2,7 @@
 titulo: Habitaciones de hotel
 problema: https://cses.fi/problemset/task/1164
 tema: voraces
+nivel: 3
 autor: ejemplo
 vistas:
   clientes: rejilla  # 2d dos_indices list

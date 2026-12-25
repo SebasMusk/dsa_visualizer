@@ -2,9 +2,10 @@
 (() => {
 'use strict';
 const $ = id => document.getElementById(id), {esc} = Visor.util, trazas = new Map();
-let I = {soluciones: [], nombres: {}}, filtro = '', abierta = null;
+let I = {soluciones: [], nombres: {}, temas: [], niveles: {}}, filtro = '', abierta = null;
 const JUEZ = u => { try { return new URL(u).hostname.replace(/^(www|open)\./, ''); } catch (e) { return ''; } };
 const lenguaje = s => s.lenguaje === 'cpp' ? 'C++' : 'Python';
+const llano = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const segura = u => /^https:\/\//.test(u) ? esc(u) : '';
 
 function traza(id) {
@@ -22,11 +23,14 @@ async function mini(caja) {
 }
 
 function pinta() {
-  const q = $('busca').value.trim().toLowerCase();
+  const q = llano($('busca').value.trim()), nombreTema = Object.fromEntries(I.temas);
   const v = I.soluciones.filter(s => (!filtro || s.etiquetas.includes(filtro) || s.lenguaje === filtro) &&
-    [s.titulo, s.autor, s.archivo, lenguaje(s), ...s.etiquetas.map(e => I.nombres[e])].join(' ').toLowerCase().includes(q));
-  $('tarjetas').innerHTML = v.map(s => '<li><a href="#' + esc(s.id) + '"><div class="mini" data-id="' + esc(s.id) + '"></div><h3>' + esc(s.titulo) + '</h3><p>' +
-    esc([lenguaje(s), s.etiquetas.map(e => I.nombres[e] || e).join(', ')].join(': ')) + (s.autor === 'ejemplo' ? '' : '<br>de ' + esc(s.autor)) + '</p></a></li>').join('');
+    llano([s.titulo, s.autor, s.archivo, lenguaje(s), nombreTema[s.tema], ...s.etiquetas.map(e => I.nombres[e])].join(' ')).includes(q));
+  const tarjeta = s => '<li><a href="#' + esc(s.id) + '"><div class="mini" data-id="' + esc(s.id) + '"></div><h3>' + esc(s.titulo) + '</h3><p><i class="nivel n' + s.nivel + '">' + esc(I.niveles[s.nivel] || '') + '</i><br>' +
+    esc([lenguaje(s), s.etiquetas.map(e => I.nombres[e] || e).join(', ')].filter(Boolean).join(': ')) + (s.autor === 'ejemplo' ? '' : '<br>de ' + esc(s.autor)) + '</p></a></li>';
+  const grupos = I.temas.map(([id, nombre]) => [id, nombre, v.filter(s => s.tema === id)]).filter(g => g[2].length);
+  $('tarjetas').innerHTML = grupos.map(([id, nombre, suyas]) => '<section data-t="' + esc(id) + '"><h2>' + esc(nombre) + '</h2><ul>' + suyas.map(tarjeta).join('') + '</ul></section>').join('');
+  $('temas').innerHTML = grupos.map(([id, nombre, suyas]) => '<button type="button" data-t="' + esc(id) + '">' + esc(nombre) + '<i>' + suyas.length + '</i></button>').join('');
   $('nada').hidden = v.length > 0;
   document.querySelectorAll('.mini').forEach(m => vigia.observe(m));
 }
@@ -38,6 +42,7 @@ function chips() {
 }
 $('chips').onclick = e => { const b = e.target.closest('button'); if (b) { filtro = filtro === b.dataset.e ? '' : b.dataset.e; chips(); pinta(); } };
 $('busca').oninput = pinta;
+$('temas').onclick = e => { const b = e.target.closest('button'); if (b) document.querySelector('section[data-t="' + b.dataset.t + '"]').scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}); };
 
 async function abre() {
   const id = decodeURIComponent(location.hash.slice(1)), s = I.soluciones.find(x => x.id === id);

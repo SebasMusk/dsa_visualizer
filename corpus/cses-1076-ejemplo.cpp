@@ -2,6 +2,7 @@
 titulo: La mediana de cada ventana
 problema: https://cses.fi/problemset/task/1076
 tema: estructuras
+nivel: 3
 autor: ejemplo
 vistas:
   a: lista  # 1d list

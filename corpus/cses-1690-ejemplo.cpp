@@ -2,6 +2,7 @@
 titulo: Visitar todas las ciudades una vez
 problema: https://cses.fi/problemset/task/1690
 tema: dp
+nivel: 3
 autor: ejemplo
 vistas:
   entra: grafo  # 2d_desigual fila_crece list recorre_fila vecinos

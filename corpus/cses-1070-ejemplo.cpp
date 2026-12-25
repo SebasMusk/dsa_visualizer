@@ -2,6 +2,7 @@
 titulo: Sin vecinos seguidos
 problema: https://cses.fi/problemset/task/1070
 tema: pasos
+nivel: 1
 autor: ejemplo
 vistas:
   p: lista  # 1d crece list

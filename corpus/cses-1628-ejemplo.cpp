@@ -2,6 +2,7 @@
 titulo: Encontrarse a mitad de camino
 problema: https://cses.fi/problemset/task/1628
 tema: completa
+nivel: 3
 autor: ejemplo
 vistas:
   izq: lista  # 1d list

@@ -1,6 +1,7 @@
 /* ---
 titulo: Dar la vuelta a una lista enlazada
 tema: estructuras
+nivel: 1
 autor: ejemplo
 vistas:
 entrada: |

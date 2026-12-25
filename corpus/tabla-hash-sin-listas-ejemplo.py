@@ -1,6 +1,7 @@
 """---
 titulo: Tabla hash sin listas
 tema: estructuras
+nivel: 2
 autor: ejemplo
 vistas:
   tabla: lista  # 1d list no_enteros

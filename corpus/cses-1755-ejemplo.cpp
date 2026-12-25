@@ -2,6 +2,7 @@
 titulo: Reordenar para que sea palíndromo
 problema: https://cses.fi/problemset/task/1755
 tema: pasos
+nivel: 2
 autor: ejemplo
 vistas:
   s: texto  # str texto

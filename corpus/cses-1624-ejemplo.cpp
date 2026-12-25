@@ -2,6 +2,7 @@
 titulo: Cuatro reinas: vuelta atrás
 problema: https://cses.fi/problemset/task/1624
 tema: completa
+nivel: 2
 autor: ejemplo
 vistas:
   tablero: rejilla  # dos_indices list textos

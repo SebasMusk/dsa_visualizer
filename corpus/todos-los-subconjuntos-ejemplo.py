@@ -1,6 +1,7 @@
 """---
 titulo: Todos los subconjuntos
 tema: completa
+nivel: 1
 autor: ejemplo
 vistas:
   a: lista  # 1d fija list

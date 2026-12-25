@@ -2,6 +2,7 @@
 titulo: Dos equipos: colorear un grafo
 problema: https://cses.fi/problemset/task/1668
 tema: grafos
+nivel: 2
 autor: ejemplo
 vistas:
   ady: grafo  # 2d_desigual fila_crece list recorre_fila vecinos

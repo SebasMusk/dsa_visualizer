@@ -2,6 +2,7 @@
 titulo: Semáforos en una calle
 problema: https://cses.fi/problemset/task/1163
 tema: estructuras
+nivel: 2
 autor: ejemplo
 vistas:
   semaforos: lista  # 1d crece set

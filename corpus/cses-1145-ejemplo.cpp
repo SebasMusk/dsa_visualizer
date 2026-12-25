@@ -2,6 +2,7 @@
 titulo: Subsecuencia creciente más larga
 problema: https://cses.fi/problemset/task/1145
 tema: dp
+nivel: 3
 autor: ejemplo
 vistas:
   fin: lista  # 1d crece list

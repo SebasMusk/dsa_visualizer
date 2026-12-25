@@ -2,6 +2,7 @@
 titulo: La noria: parejas que no pasen de x
 problema: https://cses.fi/problemset/task/1090
 tema: ordenar
+nivel: 1
 autor: ejemplo
 vistas:
   pesos: lista  # 1d fija list
