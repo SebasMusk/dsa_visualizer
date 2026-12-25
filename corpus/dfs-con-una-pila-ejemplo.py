@@ -6,7 +6,8 @@ autor: ejemplo
 vistas:
   adj: grafo  # fila_crece map mapa_listas recorre_fila vecinos
   pila: pila  # 1d crece list mengua
-  visitados: lista  # 1d crece list
+  visto: lista  # 1d list no_enteros
+  orden: lista  # 1d crece list
 entrada: |
   7 7
   1 2
@@ -28,13 +29,15 @@ for _ in range(m):
     adj[b].append(a)
 
 pila = [1]
-visitados = []
+visto = [False] * (n + 1)
+orden = []
 while pila:
     u = pila.pop()
-    if u in visitados:
+    if visto[u]:
         continue
-    visitados.append(u)
+    visto[u] = True
+    orden.append(u)
     for v in sorted(adj[u], reverse=True):      # al revés, para sacar antes el más pequeño
-        if v not in visitados:
+        if not visto[v]:
             pila.append(v)
-print(*visitados)
+print(*orden)
