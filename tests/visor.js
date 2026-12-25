@@ -64,6 +64,7 @@ for (const [nombre, traza] of process.argv[2] === '--dibujos' ? [] : Object.entr
   }
   if (traza.marcas) r.marcas = pasos.map((p, i) => ({linea: p.linea, aqui: p.fin ? 0 : p.aqui, ...Object.fromEntries(Visor.examina(i, 760).map(q => [q.nombre, q.ctx.hl]))}));
   r.vistas = Visor.vistas();
+  r.pista = Visor.pista();
   r.valores = Visor.valores(pasos.length - 1, 200);
 }
 console.log(JSON.stringify(process.argv[2] === '--dibujos' ? [...DIBUJOS.values()].map(d => ({id: d.id, nombre: d.nombre, interno: !!d.interno})) : res));

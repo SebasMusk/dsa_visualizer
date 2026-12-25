@@ -9,10 +9,13 @@ quien escriba un trazador para otro lenguaje solo tiene que producir lo mismo.
 from __future__ import annotations
 
 import json
+import keyword
+import re
 import time
 from collections import deque
 from typing import Any, Dict, List, Optional, Sequence
 
+from errores_python import explica
 from instrumentor import CodeInstrumentor, tipo_de
 from tracker import Snapshot, StateTracker
 from vistas import usos_python
@@ -191,9 +194,13 @@ def trazar_python(codigo: str, entrada: str = "", max_pasos: int = 1500, limite:
     ins.run(codigo, entrada, measure=medir)
     e = ins.error_info
     if e and e["type"] == "SyntaxError":
-        raise NoCompila(e["line"] or 0, "error de sintaxis: " + e["msg"], e["msg"])
+        raise NoCompila(e["line"] or 0, explica("SyntaxError", e["msg"]), e["msg"])
     t = desde_snapshots(tracker.snapshots, codigo.split("\n"), ins.output, entrada, sorted(ins.alias), consejero)
-    t.update(error={"tipo": e["type"], "mensaje": e["msg"], "linea": e["line"] or 0} if e else None, truncada=ins.truncated,
+    if e:                                                    # los nombres del programa, por si uno está mal escrito
+        dice = explica(e["type"], e["msg"], set(re.findall(r"[^\W\d]\w*", codigo)) - set(keyword.kwlist))
+        t["error"] = {"tipo": e["type"], "mensaje": dice, "linea": e["line"] or 0, **({"original": f"{e['type']}: {e['msg']}"} if dice != e["msg"] else {})}
+        t["pasos"][-1]["error"] = dice
+    t.update(truncada=ins.truncated,
              ms=round((time.perf_counter() - t0) * 1000))
     if ins.exec_time_ms is not None:
         t["ms_programa"] = round(ins.exec_time_ms, 3)

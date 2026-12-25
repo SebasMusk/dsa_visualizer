@@ -105,7 +105,8 @@ function recibe(r, vivo) {
   const cuenta = Casos.recibe({salida: t.salida, error: t.error}, r.casos), van = cuenta.bien + cuenta.mal;
   if (t.error) {
     lineaMal = marca(t.error.linea, 'linea-mal', lineaMal);
-    di('Línea ' + t.error.linea + ': ' + t.error.mensaje, t.error.tipo === 'timeout' || t.error.tipo === 'TimeoutError' ? 'ojo' : 'mal');
+    di('Línea ' + t.error.linea + ': ' + t.error.mensaje + (Visor.pista() ? '. ' + Visor.pista() : ''), t.error.tipo === 'timeout' || t.error.tipo === 'TimeoutError' ? 'ojo' : 'mal');
+    if (t.error.original) $('estado').title += '\n' + t.error.original;
   } else if (t.truncada) di('Se ven los ' + t.pasos.length + ' primeros pasos: prueba con una entrada más pequeña', 'ojo');
   else if (cuenta.mal) di(van === 1 ? 'La salida no es la esperada' : cuenta.bien + ' de ' + van + ' casos bien', 'mal');
   else if (doc.ejercicio && doc.ejercicio.intento && doc.ejercicio.archivo && van) { haSalido(doc.ejercicio); di(van > 1 ? 'Resuelto: los ' + van + ' casos, bien' : 'Resuelto: la salida coincide', 'bien'); }

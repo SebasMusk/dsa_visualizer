@@ -613,7 +613,7 @@ function pintaSalida(p, prev) {
   const S = T.salida || '', n = Math.min(S.length, p.salida), a = prev ? Math.min(n, prev.salida) : 0, mal = p.fin && p.error;
   caja.classList.toggle('fin', p.fin && !mal); caja.classList.toggle('finerr', !!mal);
   let h = n > 0 ? '<span class="oold">' + esc(S.slice(0, a)) + '</span><span class="onew">' + esc(S.slice(a, n)) + '</span>' : mal ? '' : '<span class="oph">' + (p.fin ? '(el programa no ha escrito nada)' : '(sin salida todavía)') + '</span>';
-  if (mal) h += (n > 0 && !S.slice(0, n).endsWith('\n') ? '\n' : '') + '<span class="oerr">✖ ' + esc(p.error) + '</span>';
+  if (mal) h += (n > 0 && !S.slice(0, n).endsWith('\n') ? '\n' : '') + '<span class="oerr">✖ ' + esc(p.error) + (pista() ? '. ' + esc(pista()) : '') + '</span>';
   pre.innerHTML = h; pre.scrollTop = pre.scrollHeight;
 }
 function pintaRotulo(p) {
@@ -628,6 +628,26 @@ function pintaRotulo(p) {
 }
 
 // ── Moverse por la traza ──────────────────────────────────────────────────────
+/** Si el programa ha fallado por un índice, cuál ha sido: «v[i+1]: i+1 vale 5, y v tiene 5 (del 0 al 4)». Lo dice la línea que falla y cómo estaba todo. */
+function pista() {
+  const e = T && T.error;
+  if (!e || !e.linea || !/índice|fuera de la lista/i.test(e.mensaje)) return '';
+  const van = PASOS.slice(0, -1), p = van.reverse().find(q => q.linea === e.linea) || van[0], codigo = T.codigo[e.linea - 1] || '';
+  if (!p) return '';
+  for (const [n, inf] of Object.entries(INFO)) for (const [es, lineas] of inf.accesos || []) {
+    let v = p.vars[n], hasta = [n.replace(/\[\]$/, ''), ...(inf.alias || [])].find(m => new RegExp('(^|\\W)' + m.replace(/\W/g, '\\$&') + '\\s*\\[').test(codigo)) || n;
+    if (!lineas.includes(e.linea) || !v) continue;
+    for (const x of es) {
+      if (!Array.isArray(v) && typeof v !== 'string') break;
+      const k = evalua(x, p), largo = v === p.vars[n] ? Math.max(v.length, inf.n || 0) : v.length, atras = p.py ? -largo : 0;
+      if (!esEntero(k)) break;
+      if (k >= largo || k < atras) return hasta + '[' + x + ']: ' + (x === String(k) ? '' : x + ' vale ' + k + ', y ') + hasta + (largo ? ' tiene ' + largo + (largo > 1 ? ' (del 0 al ' + (largo - 1) + ')' : '') : ' está vacía');
+      v = v[k < 0 ? k + largo : k]; hasta += '[' + x + ']';
+    }
+  }
+  const vacia = Object.keys(p.vars).find(n => Array.isArray(p.vars[n]) && !p.vars[n].length && new RegExp('(^|\\W)' + n.replace(/\W/g, '\\$&') + '\\s*\\[').test(codigo));
+  return vacia ? vacia + ' está vacía' : '';
+}
 /** Los paneles de un paso: los de las variables y, delante, los que no salen de ninguna. */
 function todos(i, W) {
   const lista = paneles(PASOS[i]), r = estadoRango(i), propio = {fijo: true, interno: true};
@@ -775,7 +795,7 @@ function miniatura(traza, svg, W) {
   return !!mejor;
 }
 
-return {dibujo, montar, prepara, mira, cargar, ir, vistas, opciones, miniatura, parar: para, colorea, examina, valores, modoValores, pasoEn,
+return {dibujo, montar, prepara, mira, cargar, ir, vistas, opciones, pista, miniatura, parar: para, colorea, examina, valores, modoValores, pasoEn,
         elegidas: () => ({...ELEGIDAS}), cargarElegidas: e => { ELEGIDAS = {...e}; ir(cur); }, paso: () => cur, pasos: () => PASOS, dibujos: () => [...DIBUJOS.values()],
         util: {RC, BASE, CELDA, GRIS, ARISTA, esEntero, esSimple, igual, esc, corta, listaDeEnteros, tinta, texto, papel, tienePapel, etiqueta, esPonderada, evalua, activos, rotulador, sitioRotulo}};
 })();

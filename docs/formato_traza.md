@@ -133,7 +133,8 @@ Un trazador nuevo solo tiene que rellenar `tipo`, `clase` y `n`: el resto lo pon
 
 ## Si algo sale mal
 
-`error` es `null` o `{"tipo", "mensaje", "linea"}`. `truncada` es `true` si el programa dio más
+`error` es `null` o `{"tipo", "mensaje", "linea"}`, y `original` si el mensaje es una traducción. El último
+paso enseña cómo estaba todo al fallar, con las variables de la función que ha fallado. `truncada` es `true` si el programa dio más
 pasos de los que caben (1500): el resto se ejecuta, pero no se dibuja.
 
 Un programa que no compila no tiene traza: `trazar` lanza `NoCompila`, con `linea`, `mensaje` y el

@@ -176,7 +176,7 @@ def _al_ejecutar(que: str, stderr: str, linea: str = "") -> str:
     if que in ("nulo", "segfault", "trap") and re.search(r"\.(top|front|back|pop\w*)\(\)", linea) and "->" not in linea:
         return VACIO                                      # no todas las librerías lo comprueban
     if que == "abort":
-        if "Assertion '__n < this->size()'" in stderr or "_M_range_check" in stderr or "out_of_range" in stderr:
+        if "Assertion '__n < this->size()'" in stderr or "Assertion '__pos <= size()'" in stderr or "_M_range_check" in stderr or "out_of_range" in stderr:
             return "Índice fuera de rango"
         if "!this->empty()" in stderr:
             return VACIO

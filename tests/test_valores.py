@@ -66,6 +66,20 @@ class Valores(unittest.TestCase):
         self.assertEqual((c["auto it = s.lower_bound(x);"], c["s.insert(x);"]), ("it → 9 4 end()", "s +5 +1 +12"))
         self.assertEqual((c['auto q = m.find("ana");'], c["q->second++;"]), ("q → ana: 7", "m[ana] = 8"))
 
+    def test_que_indice_ha_fallado(self):
+        """Además de la línea, qué índice se ha salido y cuánto mide lo que se indexa."""
+        for lenguaje, codigo, dice in (
+                ("python", "a = [1, 2, 3]\nfor i in range(3):\n    if a[i] > a[i + 1]:\n        print(i)\n", "a[i+1]: i+1 vale 3, y a tiene 3 (del 0 al 2)"),
+                ("python", "def f(v, k):\n    return v[k]\nx = [4, 5]\nf(x, 7)\n", "v[k]: k vale 7, y v tiene 2 (del 0 al 1)"), ("python", "a = []\nprint(a[0])\n", "a está vacía"),
+                ("cpp", H + "int main() {\nvector<vector<int>> g(2, vector<int>(3));\nfor (int i = 0; i < 2; i++)\nfor (int j = 0; j < 4; j++)\ng[i][j] = 1;\n}\n", "g[i][j]: j vale 3, y g[i] tiene 3 (del 0 al 2)"),
+                ("cpp", H + "int a[5];\nint main() {\nint s = 0;\nfor (int i = 0; i <= 5; i++) s += a[i];\n}\n", "a[i]: i vale 5, y a tiene 5 (del 0 al 4)")):
+            if lenguaje == "python" or not falta():
+                with self.subTest(codigo):
+                    t = trazar(lenguaje, codigo)
+                    self.assertIsNotNone(t["error"])
+                    if dice.startswith("g[i][j]") or "rango" in t["error"]["mensaje"] or "ndice" in t["error"]["mensaje"] or "lista" in t["error"]["mensaje"]:
+                        self.assertEqual(dibuja({"t": t})["t"]["pista"], dice)
+
     def test_grafo(self):
         self.en_los_dos("from collections import deque\ng = [[1, 2], [], []]\nvis = [False] * 3\nq = deque([0])\nwhile q:\n    u = q.popleft()\n    for v in g[u]:\n        if not vis[v]:\n            vis[v] = True\n            q.append(v)\n",
                         "int main() {\nvector<vector<int>> g = {{1, 2}, {}, {}};\nvector<bool> vis(3);\nqueue<int> q;\nq.push(0);\nwhile (!q.empty()) {\nint u = q.front();\nq.pop();\nfor (int v : g[u])\nif (!vis[v]) {\nvis[v] = true;\nq.push(v);\n}\n}\n}", [

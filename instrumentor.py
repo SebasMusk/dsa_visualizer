@@ -503,6 +503,7 @@ class CodeInstrumentor:
         self._module = 0                           # id() of the module's frame
         self._global_names: Set[str] = set()       # those of the `global x` statements
         self._with_result: Set[int] = set()        # first line of the functions with a `return something`
+        self._raised: Optional[int] = None         # how many steps there were when an exception that nobody has caught yet was raised
         self._loop_names: Set[str] = set()         # `row` in `for row in grid`
 
         self.output: str = ""
@@ -552,7 +553,12 @@ class CodeInstrumentor:
         # 'line' fires BEFORE a line runs; 'return' lets us capture the effect
         # of the last line of a function / of the whole program.
         if event not in ('line', 'return'):
+            if event == 'exception' and self._raised is None and not self._stopped and len(self.tracker) < self.max_snapshots - 1:
+                self._record(frame, frame.f_lineno, self._out_len(), ran=frame.f_lineno)       # what the line did before failing
+                self._raised = len(self.tracker)
             return self._line_hook
+        if event == 'line':
+            self._raised = None                    # somebody caught it
         try:
             if time.perf_counter() > self._deadline:
                 raise _Timeout()
@@ -591,10 +597,10 @@ class CodeInstrumentor:
                 # Always a step when a user function returns, with its result.
                 text = self._call_text.get(id(frame)) or _clip(f"{name}()")
                 ret = arg if isinstance(arg, bool) else None
-                value = _short(arg, 40) if arg is not None or frame.f_code.co_firstlineno in self._with_result else None
+                value = _short(arg, 40) if arg is not None or frame.f_code.co_firstlineno in self._with_result and self._raised is None else None
                 self._record(frame, lineno, out_len, force=True, ran=ran, call={
                     'kind': 'return', 'name': name, 'ret': ret, 'value': self._node_ref(arg) if value and self._is_node(arg) else value,
-                    'text': text if value is None else _clip(f"{text} → {value}", 2 * _CALL_TEXT_MAX)})
+                    'text': f"{text} ✗" if self._raised is not None else text if value is None else _clip(f"{text} → {value}", 2 * _CALL_TEXT_MAX)})
             else:
                 self._record(frame, lineno, out_len, force=new_turn, ran=ran)
 
@@ -851,9 +857,11 @@ class CodeInstrumentor:
 
     def _final_snapshot(self, output: str, error: Optional[Dict[str, Any]]) -> None:
         """Always-present last step: module-level state + full output (+ error)."""
+        if error and self._raised is not None:
+            del self.tracker.snapshots[self._raised:]      # what came after was only leaving the functions: the last step shows how things were when it failed
         self.tracker.replace_watched()
         self._owner = {}
-        raw = self._visible({k: v for k, v in list((self._globals or {}).items()) if k not in _SAFE_MODULES}, 0)
+        raw = {} if error and self._raised is not None and self.tracker.snapshots else self._visible({k: v for k, v in list((self._globals or {}).items()) if k not in _SAFE_MODULES}, 0)
         if raw:
             self.tracker.replace_watched(**raw)
             kinds = {k: kd for k, v in raw.items() if (kd := tipo_de(v)) is not None}
@@ -1010,6 +1018,7 @@ class CodeInstrumentor:
         self._out = None
         self._globals = None
         self._stopped = False
+        self._raised = None
         self._calls = 0
         self._call_text = {}
         self._ran = {}

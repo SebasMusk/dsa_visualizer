@@ -1,4 +1,5 @@
 """El trazador de Python: clases, nodos, variables de fuera de la función y sandbox."""
+import sys
 import unittest
 
 from traza import NoCompila, trazar
@@ -59,6 +60,34 @@ class Python(unittest.TestCase):
             trazar("python", "x = (1,\ny = 2\n")
         self.assertIn(c.exception.linea, (1, 2))
         self.assertEqual(trazar("python", "while True:\n    pass\n", limite=.3)["error"]["tipo"], "TimeoutError")
+
+    def test_como_estaba_al_fallar(self):
+        """El último paso enseña las variables de la función que ha fallado, con lo que esa línea ya había hecho."""
+        t = trazar("python", "a = [1]\ndef f(k):\n    a.append(2); a[k]\ndef g(k):\n    f(k + 1)\ng(6)\n")
+        self.assertEqual((final(t), t["error"]["linea"], t["pasos"][-1]["fin"]), ({"a": [1, 2], "k": 7}, 3, True))
+        self.assertEqual([p["llamada"]["tipo"] for p in t["pasos"] if "llamada" in p], ["entra", "entra"], "no se sale de las funciones: se ha parado dentro")
+
+    def test_error_que_se_captura(self):
+        t = trazar("python", "def f(n):\n    if n == 0:\n        raise ValueError\n    return f(n - 1)\ntry:\n    f(1)\nexcept ValueError:\n    y = 1\nz = 2\n")
+        self.assertIsNone(t["error"])
+        self.assertEqual([p["llamada"]["texto"] for p in t["pasos"] if p.get("llamada", {}).get("tipo") == "sale"], ["f(n=0) ✗", "f(n=1) ✗"])
+        self.assertEqual(final(t), {"y": 1, "z": 2})
+
+    def test_mensajes(self):
+        """En castellano y con qué hacer. El de Python se guarda aparte."""
+        for codigo, dice in (("cola = deque()", "from collections import deque"), ("suma = 1\nprint(sumaa)", "¿querías decir «suma»?"), ("a = [1]\na.push(2)", "¿append?"), ("a = [3, 1].sort()\na[0]", "None"),
+                             ("a = [1, 2]\na[len(a) / 2]", "//"), ("n = int('3 4')", "split()"), ("d = {}\nd[[1]] = 2", "tupla"), ("a, b = 1, 2, 3", "más de 2 valores"), ("print('a' + 1)", "str(…)"),
+                             ("def f(a, b):\n    pass\nf(1)", "le falta «b»"), ("x = 0\ndef f():\n    x += 1\nf()", "global x"), ("input()", "se ha acabado la entrada"), ("1 / 0", "división entre cero")):
+            with self.subTest(codigo):
+                e = trazar("python", codigo + "\n")["error"]
+                self.assertIn(dice, e["mensaje"])
+                self.assertRegex(e["original"], r"^\w+Error: ")
+        for codigo, dice in (("for i in range(3)\n    pass", "«:»"), ("if x = 3:\n    pass", "=="), ("print(1", "«(»"), ("def f():\npass", "sangría"), ("print 'hola'", "print(…)"), ("s = 'hola", "comillas"), ("return 1", "función")):
+            with self.subTest(codigo):
+                with self.assertRaises(NoCompila) as e:
+                    trazar("python", codigo + "\n")
+                if sys.version_info >= (3, 10):              # las de antes solo dicen «invalid syntax»
+                    self.assertIn(dice, e.exception.mensaje)
 
     def test_sandbox(self):
         for malo in ("import os", "open('x')", "import subprocess", "eval('1')"):
