@@ -307,8 +307,9 @@ function enEstaLlamada(n, inf, p) {
   }
   for (const c of ['recorre', 'pares', 'accesos', 'vueltas', 'llaman', 'trozos']) if (!inf[c]) delete junta[c];
   const apunta = (d, q) => {                  // en qué lista se ha apuntado por dónde se ha pasado, como se llama en la traza
-    if (d.visto) junta.visto = {...d.visto, lista: enTraza(q, d.visto.lista)};
-    if (d.vistos) junta.vistos = d.vistos.map(x => ({...x, lista: enTraza(q, x.lista)}));
+    const suya = x => ({...x, lista: enTraza(q, x.lista), ...x.tambien && {tambien: x.tambien.map(l => enTraza(q, l))}});
+    if (d.visto) junta.visto = suya(d.visto);
+    if (d.vistos) junta.vistos = d.vistos.map(suya);
     if (d.grupo) junta.grupo = enTraza(q, d.grupo);
   };
   if (suyo) apunta(suyo, p);

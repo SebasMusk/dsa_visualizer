@@ -150,6 +150,23 @@ class Casillas(unittest.TestCase):
                 r = dibuja({"t": trazar(lenguaje, codigo)})["t"]
                 self.assertEqual([x for x in r["llamadas"] if "→" in x], ["d[1].busca(x=2) → 0", "d[0].busca(x=1) → 0"])
 
+    def test_un_iterador_dentro_de_la_pila(self):
+        """pila.append((w, iter(g[w]))): del iterador se dice qué viene ahora, y en el grafo se ve quién espera y quién ha acabado."""
+        python = "g = [[], [2, 3], [1, 3], [1, 2]]\nmarca = [False] * 4\nmarca[1] = True\npila = [(1, iter(g[1]))]\nwhile pila:\n    u, it = pila[-1]\n    for w in it:\n        if not marca[w]:\n            marca[w] = True\n            pila.append((w, iter(g[w])))\n            break\n    else:\n        pila.pop()\n"
+        cpp = H + "int main() {\nvector<vector<int>> g{{}, {2, 3}, {1, 3}, {1, 2}};\nvector<bool> marca(4);\nmarca[1] = true;\nstack<pair<int, vector<int>::iterator>> pila;\npila.push({1, g[1].begin()});\nwhile (!pila.empty()) {\nauto& [u, it] = pila.top();\nif (it == g[u].end()) {\npila.pop();\ncontinue;\n}\nint w = *it++;\nif (!marca[w]) {\nmarca[w] = true;\npila.push({w, g[w].begin()});\n}\n}\n}"
+        for lenguaje, codigo, acaba in (("python", python, "→ fin"), ("cpp", cpp, "→ end()")):
+            if lenguaje == "cpp" and falta():
+                continue
+            with self.subTest(lenguaje):
+                t = trazar(lenguaje, codigo)
+                hay = [p["cambia"]["pila"] for p in t["pasos"] if p.get("cambia", {}).get("pila")]
+                self.assertEqual([hay[0], hay[1], hay[2], hay[-1]], [[[1, "→ 2"]], [[1, "→ 3"]], [[1, "→ 3"], [2, "→ 1"]], [[1, acaba]]])
+                r = dibuja({"t": {**t, "marcas": True}})["t"]
+                self.assertEqual((r["mal"], r["vistas"]["pila"], r["vistas"]["g"]), ([], "pila", "grafo"))
+                hl = [m["g"] for m in r["marcas"] if "g" in m]
+                self.assertIn(["1", "2", "3"], [sorted(map(str, m.get("frontier", []))) for m in hl], "los tres en la pila")
+                self.assertEqual((hl[-1].get("frontier"), sorted(map(str, hl[-1]["visited"]))), (None, ["1", "2", "3"]))
+
     def test_otro_nombre_para_lo_mismo(self):
         """auto& f = x > 0 ? suben : bajan;  y en Python  f = suben if x > 0 else bajan: la f no es otra lista. Con «antes = ahora», y luego una nueva, sí."""
         python = "suben, bajan = [1, 1], [1, 1]\nfor x in 1, -1, 1:\n    f = suben if x > 0 else bajan\n    f[1] += x\n"
@@ -341,6 +358,18 @@ class Casillas(unittest.TestCase):
         hay = [(a, sorted(b)) for a, b in self.recorre("python", orden, "g")]
         self.assertIn((["2", "3"], ["1"]), hay)
         self.assertEqual(hay[-1], ([], ["1", "2", "3", "4"]))
+
+    def test_dos_busquedas_sobre_el_mismo_grafo(self):
+        """La segunda empieza sin nada visitado, esté seguida en main o en una función que recibe la lista. Y si va una desde cada lado, se ve lo de las dos."""
+        bfs = "d[s] = 0\nq = [s]\nwhile q:\n    u = q.pop(0)\n    for v in g[u]:\n        if d[v] < 0:\n            d[v] = d[u] + 1\n            q.append(v)\n"
+        seguidas = self.LEE + "a, b = [-1] * 5, [-1] * 5\n" + bfs.replace("d[", "a[").replace("s", "1") + bfs.replace("d[", "b[").replace("s", "4") + "x = 1\n"
+        funcion = self.LEE + "def bfs(s, d):\n" + "".join("    " + x + "\n" for x in bfs.splitlines()) + "a, b = [-1] * 5, [-1] * 5\nbfs(1, a)\nbfs(4, b)\nx = 1\n"
+        for codigo in (seguidas, funcion):
+            hay = [(a, sorted(b)) for a, b in self.recorre("python", codigo, "g")]
+            self.assertEqual([sorted(set(b) - set(a)) for a, b in hay if len(set(a) | set(b)) > 3][-1], ["1", "2", "3", "4"])
+            self.assertIn((["4"], ["4"]), hay, "la segunda empieza de cero")
+        lados = self.LEE + "ida, vuelta = {2: 0}, {4: 0}\ndef avanza(q, suyo, otro):\n    u = q.pop(0)\n    for v in g[u]:\n        if v in otro:\n            return True\n        if v not in suyo:\n            suyo[v] = suyo[u] + 1\n            q.append(v)\n    return False\nq1, q2 = [2], [4]\nwhile not avanza(q1, ida, vuelta) and not avanza(q2, vuelta, ida):\n    pass\n"
+        self.assertEqual(sorted(self.recorre("python", lados, "g")[-1][1]), ["1", "2", "3", "4"])
 
     def test_el_que_vuelve_a_entrar_espera_otra_vez(self):
         """La pila de ida y vuelta: a cada uno se le vuelve a meter para cuando acaben sus hijos, y hasta entonces está a medias."""

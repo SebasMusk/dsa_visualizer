@@ -247,15 +247,24 @@ def _llamadas_donde_se_ven(variables: Dict[str, Dict[str, Any]]) -> None:
 def _como_se_ve(datos: Dict[str, Any], cerca: str, variables: Dict[str, Any]) -> Dict[str, Any]:
     """Los nombres de otras estructuras, como están en la traza: en el código de una clase la lista es Dinic.level, y lo que se ve es d.level, el de este d."""
     ve = lambda q: visible(q, cerca, variables) or q      # noqa: E731
+    de_fuera = lambda q: [] if visible(q, cerca, variables) else [n for n, d in variables.items() if q in d.get("alias", ())]      # noqa: E731
+
+    def apunta(x: Dict[str, Any]) -> Dict[str, Any]:
+        """La d de bfs(s, d) es dist, si siempre es ella. Y en avanza(q, suyo, otro), suyo y otro son las dos, cada vez una: lo visitado es lo de las dos."""
+        son, quiza = de_fuera(x["lista"]), x.get("quiza", ())
+        dos = len(son) > 1 and any(set(son) & set(de_fuera(q)) for q in quiza)
+        tambien = son[1:] if dos else [ve(q) for q in x.get("tambien", ())]
+        return {**{k: v for k, v in x.items() if k not in ("quiza", "tambien")}, "lista": son[0] if dos or len(son) == 1 else ve(x["lista"]), **({"tambien": tambien} if tambien else {})}
+
     res = {k: ve(v) if k in ("grupo", "aristas_en", "pareja") else v for k, v in datos.items()}
     if "visto" in res:
-        res["visto"] = {**res["visto"], "lista": ve(res["visto"]["lista"])}
+        res["visto"] = apunta(res["visto"])
     if "vistos" in res:
-        res["vistos"] = [{**x, "lista": ve(x["lista"])} for x in res["vistos"]]
+        res["vistos"] = [apunta(x) for x in res["vistos"]]
     if "llaman" in res:
         res["llaman"] = [{**x, "fuera": {**x["fuera"], "lista": ve(x["fuera"]["lista"])}} if "fuera" in x else x for x in res["llaman"]]
     if "esperan" in res:
-        res["esperan"] = {ve(q): v for q, v in res["esperan"].items()}
+        res["esperan"] = {n: v for q, v in res["esperan"].items() for n in de_fuera(q) or [ve(q)]}
     return res
 
 

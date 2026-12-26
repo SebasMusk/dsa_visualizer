@@ -168,7 +168,7 @@ function enRejilla(hl, v, nombre, inf, p, cambio, pasos, infoDe) {
     if (!visto) guarda('visited', van.salidos, donde);
   }
   if (visto) {
-    const x = Cuentas.busca(vars, visto.lista), nada = vacia(visto, pasos);
+    const lista = enTraza(visto.lista, p, pasos), x = Cuentas.busca(vars, lista), nada = vacia({...visto, lista}, pasos);
     if (visto.donde) guarda('visited', x, visto.donde);
     else if (Array.isArray(x)) x.forEach((fila, f) => { if (Array.isArray(fila)) fila.forEach((y, c) => { if (!nada(y) && dentro(f, c)) pon(hl, 'visited', [f, c]); }); });
   }
@@ -203,12 +203,14 @@ function vivos(x, inf, p, pasos) {
 }
 /** Quién espera en la cola `q` y quién ha salido ya de ella, desde que empezó a llenarse. Si alguno ha entrado varias veces, cuenta lo último que hizo:
  * a un Dijkstra le quedan repetidos de los que ya ha sacado, y esos no esperan; pero al que se vuelve a meter después de sacarlo le toca otra vez.
- * Que se quede vacía un momento, al sacar el único que había, no es empezar: lo es si lo siguiente entra en una línea de más arriba. */
-function cola(q, donde, p, pasos, infoDe) {
+ * Que se quede vacía un momento, al sacar el único que había, no es empezar: lo es si lo siguiente entra en una línea de más arriba, o si antes se estaba en `otroBucle`. */
+function cola(q, donde, p, pasos, infoDe, otroBucle = () => false) {
+  q = enTraza(q, p, pasos);
   const inf = infoDe(q), hay = r => { const x = Cuentas.busca(r.vars, q); return Array.isArray(x) ? vivos(x, inf, r, pasos) : null; }, clave = y => JSON.stringify(donde.map(c => baja(y, c)));
   const ahora = hay(p) || [], salio = new Map();                             // de cada uno: el que ha salido, o null si lo último ha sido entrar
   for (let i = p.i - 1, luego = ahora, entra = 0; i >= 0; i--) {             // `entra`: en qué línea entró el primero, después de quedarse vacía
     const x = hay(pasos[i]);
+    if (otroBucle(pasos[i].aqui)) break;
     if (x === luego || x && !x.length && !luego.length) continue;
     if (!x) { if (salio.size || luego.length) break; continue; }
     if (!x.length) entra = pasos[i + 1].aqui;
@@ -233,8 +235,17 @@ function primerValor(n, pasos) {
 const esInfinito = y => typeof y === 'number' && Math.abs(y) >= 1e9;
 /** ¿Vale eso lo que vale donde aún no se ha llegado? */
 const vacia = ({lista, vacio}, pasos) => y => vacio === 0 ? !y || y === '¿?' : vacio === -1 ? y === -1 : igual(y, primerValor(lista, pasos)) || esInfinito(y);
-/** Los vértices a los que ya ha llegado el programa, según la lista en la que lo apunta: {lista, vacio}. */
-function vistos({lista, vacio}, p, claves, pasos, infoDe) {
+/** Cómo se llama en la traza lo que el código llama `l`: la d de bfs(s, d) es unas veces una lista y otras otra. Vale lo de esta llamada o, si ya ha vuelto, lo de la última. */
+function enTraza(l, p, pasos) {
+  const aqui = Cuentas.enLlamada(p.son, l);
+  if (aqui !== undefined || Cuentas.busca(p.vars, l) !== undefined) return aqui || l;
+  for (let i = p.i - 1; i >= 0; i--) { const x = Cuentas.enLlamada(pasos[i].son, l); if (x !== undefined) return x; }
+  return l;
+}
+/** Los vértices a los que ya ha llegado el programa, según la lista en la que lo apunta, {lista, vacio}. Si va desde los dos lados, según las dos: {lista, vacio, tambien: [la otra]}. */
+function vistos({lista, vacio, tambien = []}, p, claves, pasos, infoDe) {
+  if (tambien.length) return [...new Set([lista, ...tambien].flatMap(l => vistos({lista: l, vacio}, p, claves, pasos, infoDe)))];
+  lista = enTraza(lista, p, pasos);
   const x = Cuentas.busca(p.vars, lista);
   if (x === undefined) return [];
   if (vacio === 'fuera') return (Array.isArray(x) ? nodosEn(x, infoDe(lista).tipo || 'set', Infinity, claves) : Object.keys(x || {})).filter(k => claves.has(k));
@@ -279,10 +290,11 @@ function enGrafo(hl, claves, panel, p, pasos, infoDe) {
     if (sola && rec.f.fuera) for (const id of vistos(rec.f.fuera, p, claves, pasos, infoDe)) pon(hl, 'fuera', id);      // el centroide que ya se ha quitado
   }
   const quita = suyas.some(n => (infoDe(n).llaman || []).some(f => f.fuera && inf.visto && f.fuera.lista === inf.visto.lista));
-  if (inf.visto && !sola) for (const id of vistos(dondeLoVisto(inf, p, pasos), p, claves, pasos, infoDe)) pon(hl, quita ? 'fuera' : 'visited', id);
+  const apunta = dondeLoVisto(inf, p, pasos), otroBucle = inf.vistos ? l => inf.vistos.some(x => x.lista !== apunta.lista && !(apunta.tambien || []).includes(x.lista) && l >= x.lineas[0] && l <= x.lineas[1]) : undefined;
+  if (inf.visto && !sola) for (const id of vistos(apunta, p, claves, pasos, infoDe)) pon(hl, quita ? 'fuera' : 'visited', id);
   if (inf.grupo) hl.grupo = grupos(inf.grupo, p, pasos);
   for (const [q, donde] of Object.entries(inf.esperan || {})) {
-    const {esperan, salidos} = cola(q, donde, p, pasos, infoDe), marca = (rol, ys) => { for (const y of ys) { const id = es(donde.length > 1 ? donde.map(c => baja(y, c)) : baja(y, donde[0])); if (id !== undefined) pon(hl, rol, id); } };
+    const {esperan, salidos} = cola(q, donde, p, pasos, infoDe, otroBucle), marca = (rol, ys) => { for (const y of ys) { const id = es(donde.length > 1 ? donde.map(c => baja(y, c)) : baja(y, donde[0])); if (id !== undefined) pon(hl, rol, id); } };
     marca('frontier', esperan);
     if (!sola && !quita && (esperan.length || !inf.visto)) marca('visited', salidos);      // el que ya ha salido de la cola está visto, aunque nadie lo apunte
     if (!inf.visto && salidos.length) visitado = true;
