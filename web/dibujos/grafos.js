@@ -24,7 +24,11 @@ function casillaVecina(x, inf, n, clase) {
 /** Lo que hay en una fila de la lista de adyacencia: a quién lleva, con qué peso, si por ahí ya no se puede pasar y, en un flujo, el coste. */
 function vecino(x, inf, origen) {
   if (esSimple(x)) return [x, ''];
-  if (Array.isArray(x)) { const k = esEntero(inf.campo) ? inf.campo : 0; return [x[k], x.filter((_, i) => i !== k && String(i) !== origen).map(texto).join(',')]; }
+  if (Array.isArray(x)) {
+    const k = esEntero(inf.campo) ? inf.campo : 0, c = esEntero(inf.capacidad) && x.length > inf.capacidad ? inf.capacidad : -1;      // [v, queda, vuelta]
+    const otros = x.filter((_, i) => i !== k && i !== c && String(i) !== origen && (c < 0 || i !== inf.vuelta)).map(texto).join(',');
+    return c < 0 ? [x[k], otros] : [x[k], texto(x[c]), !x[c], otros];
+  }
   const k = campoDe(x, inf), otros = Object.keys(x).filter(q => q !== k && q !== origen && q !== inf.vuelta && !APARTE.test(q)), c = buscaCampo(otros, inf.capacidad, CAPACIDAD), f = buscaCampo(otros, inf.flujo, FLUJO);
   return c ? [x[k], f ? texto(x[f]) + '/' + texto(x[c]) : texto(x[c]), !x[c], otros.filter(q => q !== c && q !== f).map(q => texto(x[q])).join(',')] : [x[k], otros.map(q => texto(x[q])).join(',')];
 }

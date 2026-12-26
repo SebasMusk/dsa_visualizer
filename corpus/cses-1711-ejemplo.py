@@ -7,7 +7,7 @@ nivel: 3
 autor: ejemplo
 vistas:
   ady: grafo  # 2d_desigual fila_crece list no_nodos recorre_fila vecinos
-  aristas: rejilla  # 2d crece cuenta dos_indices list parejas
+  aristas: lista  # 2d crece cuenta de_un_grafo dos_indices list parejas
   visto: lista  # 1d list no_enteros
   camino: lista  # 1d crece list
 entrada: |

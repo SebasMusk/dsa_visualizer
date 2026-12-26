@@ -9,7 +9,7 @@ vistas:
   g: grafo  # 2d_desigual fila_crece list no_nodos recorre_fila vecinos
   filas: lista  # 1d fija list
   columnas: lista  # 1d fija list
-  aristas: rejilla  # 2d crece cuenta dos_indices list
+  aristas: lista  # 2d crece cuenta de_un_grafo dos_indices list
   dist: lista  # 1d list no_enteros
   por: lista  # 1d list
   dentro: lista  # 1d list no_enteros

@@ -4,9 +4,6 @@ tema: estructuras
 nivel: 2
 autor: ejemplo
 vistas:
-  valor: lista  # 1d crece list
-  antes: lista  # 1d al_padre crece list
-  despues: funcional  # 1d al_padre crece list salta todos_saltan
   x[]: lista  # 1d list no_enteros
 entrada: |
   7

@@ -6,8 +6,8 @@ tema: dp
 nivel: 3
 autor: ejemplo
 vistas:
-  n: texto  # str texto
   memo: mapa  # map mapa
+  n: texto  # str texto
 entrada: |
   1 23
 salida: |

@@ -4,8 +4,6 @@ tema: arboles
 nivel: 1
 autor: ejemplo
 vistas:
-  izq: lista  # 1d list salta
-  der: lista  # 1d list salta
   orden: lista  # 1d crece list
 entrada: |
   7

@@ -36,7 +36,7 @@ aquí se miran esos sucesos y se apuntan hechos de cada estructura, da igual có
     solo_el_final   X solo se toca por el final: append, pop() y X[-1]
     sale_por_delante  se mete por detrás y se saca con pop(0)
     por_filas       for fila in X: … fila[j]    filas_enteras  for fila in X: for y in fila
-    en_orden        insort(X, v)
+    en_orden        insort(X, v)                de_un_grafo    X[i], con i en g[u]: las aristas, que ya se ven en el grafo
 
 Las reglas se afinaron leyendo unos 2000 programas de gente distinta: casi todo lo que parece
 una rareza de este archivo viene de un caso real.
@@ -888,6 +888,7 @@ def _grafos(p: _Programa) -> None:
                         u.recorre.setdefault(t, set()).update(u.recorre[e])
                 if campo is not None:
                     p.apunta(clave, "vecinos", f"{lista}[{e}].{campo}")
+                    p.apunta(lista, "de_un_grafo", f"[{e}], con {e} en {clave}")
                     u.recorre.pop(e, None)                                # la arista no es un vértice
                     u.datos.update(aristas_en=lista, campo={"first": 0, "second": 1}.get(campo, campo))
         if "aristas_en" not in u.datos and u.hechos.keys() & {"recorre_fila", "fila_crece"}:
@@ -1059,25 +1060,42 @@ def _aristas(p: _Programa) -> None:
 
 
 def _flujos(p: _Programa) -> None:
-    """Una red de flujo: qué campo de la arista dice cuánto cabe aún. e[i].queda -= x y e[i^1].queda += x, g[e.to][e.rev].cap += x o e.rev.cap += x."""
+    """Una red de flujo: qué campo de la arista dice cuánto cabe aún. e[i].queda -= x y e[i^1].queda += x, g[e.to][e.rev].cap += x o e.rev.cap += x.
+    En Python la arista puede ser una lista, [v, queda, vuelta], y entonces es un número: e[i][1] -= x y e[i^1][1] += x, o g[v][vuelta][1] += x."""
     todo = "\n".join(p.lineas)
     otra = {"+": "-", "-": "+"}
     con_puntero = next((m for m in re.finditer(r"(?<![\w.])(\w+)\.(\w+)\.(\w+) ?(\+=|-=|\+\+|--)", todo) if re.search(rf"(?<![\w.]){m.group(1)}\.{m.group(3)} ?\{otra[m.group(4)[0]]}[+=-]", todo)), None)
     for clave, u in p.usos.items():
         corto = re.escape(clave.split(".")[-1])
-        m = con_puntero if con_puntero and "vecinos" in u.hechos and any(re.search(rf"(?<![\w.]){re.escape(x)}\.{con_puntero.group(3)}(?!\w)", todo) for x in u.recorre) else re.search(rf"(?<!\w){corto}\[\(?[\w.\[\]]+\)?\^1\]\.(\w+)(\+=|-=|\+\+|--)|(?<!\w){corto}\[(\w+)\.\w+\]\[\3\.\w+\]\.(\w+)(\+=|-=|\+\+|--)", todo)
-        if not m:
+        campo, sube, vuelta = "", False, ""
+        if con_puntero and "vecinos" in u.hechos and any(re.search(rf"(?<![\w.]){re.escape(x)}\.{con_puntero.group(3)}(?!\w)", todo) for x in u.recorre):
+            campo, sube = con_puntero.group(3), con_puntero.group(4)[0] == "+"
+        else:
+            cual = r"(?:\.(?P<c>\w+)|\[(?P<n>\d)\])(?P<op>\+=|-=|\+\+|--)"
+            m = re.search(rf"(?<!\w){corto}\[\(?[\w.\[\]]+\)?\^1\]{cual}", todo) or \
+                re.search(rf"(?<!\w){corto}\[(?P<e>\w+)(?:\.\w+|\[\d\])\]\[(?P=e)(?:\.(?P<r>\w+)|\[(?P<k>\d)\])\]{cual}", todo)
+            if m:
+                g = m.groupdict()
+                campo, vuelta, sube = g["c"] or g["n"], g.get("r") or g.get("k") or "", g["op"][0] == "+"
+            else:                                                          # v, cap, vuelta = g[u][i]; … g[u][i][1] -= x; g[v][vuelta][1] += x
+                van = re.findall(rf"(?<!\w){corto}\[[^\[\]]+\]\[([^\[\]]+)\]\[(\d)\](\+=|-=)", todo)
+                m = next(((i, k) for i, k, op in van if op == "+=" and any(k == q and o == "-=" for _, q, o in van)), None)
+                if m:
+                    campo, sube = m[1], True
+                    vuelta = next((str(s.nombres.index(m[0])) for s in p.asigna.get(m[0], []) if m[0] in s.nombres and s.que == "asigna"), "") or \
+                        next((str(s.nombres.index(m[0])) for s in p.sobre[clave] if s.que == "recorre" and m[0] in s.nombres), "")
+        if not campo:
             continue
-        campo, sube = (m.group(3), m.group(4)[0] == "+") if m is con_puntero else (m.group(1) or m.group(4), (m.group(2) or m.group(5))[0] == "+")
-        datos = {"capacidad": campo}
+        numero = lambda x: int(x) if x.isdigit() else x                    # noqa: E731
+        datos: Dict[str, Any] = {"capacidad": numero(campo)}
         if not sube:                                                       # la vuelta baja: lo que se guarda es el flujo que pasa, y lo que cabe es otro campo
             otro = re.search(rf"\.(\w+)(?:-|>=?|==|!=)[\w.\[\]]*\.{campo}(?!\w)|\.{campo}(?:<=?|==|!=)[\w.\[\]]*\.(\w+)", todo)
-            if not otro:
+            if not otro or campo.isdigit():
                 continue
             datos = {"capacidad": otro.group(1) or otro.group(2), "flujo": campo}
-        vuelta = re.search(rf"(?<!\w){corto}\[(\w+)\.\w+\]\[\1\.(\w+)\]\.{campo}(?!\w)", todo)
-        if vuelta:                                                         # g[e.to][e.inversa]: dónde está la otra, que no es ni un peso ni un coste
-            datos["vuelta"] = vuelta.group(2)
+        suya = re.search(rf"(?<!\w){corto}\[(\w+)\.\w+\]\[\1\.(\w+)\]\.{campo}(?!\w)", todo)
+        if suya or vuelta:                                                 # g[e.to][e.inversa]: dónde está la otra, que no es ni un peso ni un coste
+            datos["vuelta"] = suya.group(2) if suya else numero(vuelta)
         for w in p.usos.values():
             if w is u or w.datos.get("aristas_en") == clave:
                 w.datos.update(datos)
@@ -1359,9 +1377,14 @@ def _lo_que_menos_dice(p: _Programa, q: Pieza) -> Tuple[bool, bool, bool]:
 
 
 def _guardado(p: _Programa, q: Pieza) -> Set[Tuple[str, str]]:
-    """Lo que se escribe en esa pieza: izq[p] = u → ('p', 'u')"""
-    return {(s.acceso.indices[0], s.texto) for s in p.sobre[q[0]] if s.op == "=" and s.acceso.indices and (
+    """Lo que se escribe en esa pieza: izq[p] = u → ('p', 'u'). Y si las listas crecen, con i = len(valor), sig.append(u) → ('i', 'u')."""
+    res = {(s.acceso.indices[0], s.texto) for s in p.sobre[q[0]] if s.op == "=" and s.acceso.indices and (
         s.que == "asigna" and "".join(f"[{i}]" for i in s.acceso.indices[1:]) == q[1] or s.que == "campo" and s.destino.endswith("]" + q[1]))}
+    for s in p.sobre[q[0]] if not q[1] else ():
+        if s.que == "metodo" and s.nombre in ("append", "push_back") and not s.acceso.indices:
+            f = s.acceso.funcion
+            res |= {(n, s.texto) for n, xs in p.asigna.items() for x in xs if x.que == "asigna" and x.op == "=" and f[0] <= x.linea <= f[1] and re.fullmatch(r"len\([\w.]+\)|[\w.]+\.size\(\)", x.texto)}
+    return res
 
 
 def _son_dos_lados(p: _Programa, ss: List[Tuple[str, Pieza, str, Acceso]], una: Pieza, otra: Pieza) -> bool:

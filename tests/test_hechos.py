@@ -319,6 +319,17 @@ python("una lista en orden, con insort", "from bisect import insort\nv = []\nfor
 python("distancias con cuadrados", "p = [(1, 2), (3, 4)]\nm = 99\nfor x, y in p:\n    for a, b in p:\n        m = min(m, (x - a) ** 2 + (y - b) ** 2)\n", p=["geometria"])
 python("distancias de Manhattan", "p = [(1, 2), (3, 4)]\nprint(abs(p[0][0] - p[1][0]) + abs(p[0][1] - p[1][1]))\n", p=["geometria"])
 
+# Una red de flujo con las aristas en listas: cuánto cabe es un número de campo
+FLUJO = "aristas = []\ng = [[] for _ in range(9)]\nd = [-1] * 9\ndef une(a, b, c):\n    g[a].append(len(aristas))\n    aristas.append([b, c])\n    g[b].append(len(aristas))\n    aristas.append([a, 0])\n" \
+        "def dfs(u):\n    d[u] = 1\n    for i in g[u]:\n        v, cabe = aristas[i]\n        if cabe > 0 and d[v] == -1 and dfs(v):\n            aristas[i][1] -= 1\n            aristas[i ^ 1][1] += 1\n            return True\n    return u == 8\nune(1, 2, 3)\ndfs(1)\n"
+python("un flujo con números de arista", FLUJO, g=["vecinos", {"aristas_en": "aristas", "campo": 0, "capacidad": 1}], aristas=["de_un_grafo", {"capacidad": 1}])
+DINIC = "g = [[] for _ in range(9)]\nd = [0] * 9\ndef une(a, b, c):\n    g[a].append([b, c, len(g[b])])\n    g[b].append([a, 0, len(g[a]) - 1])\ndef dfs(u, f):\n    for i in range(len(g[u])):\n        v, cabe, vuelta = g[u][i]\n" \
+        "        if cabe > 0 and d[v] == d[u] + 1:\n            x = dfs(v, min(f, cabe))\n            if x:\n                g[u][i][1] -= x\n                g[v][vuelta][1] += x\n                return x\n    return 0\nune(1, 2, 3)\ndfs(1, 9)\n"
+python("un flujo en el que cada arista sabe dónde está su vuelta", DINIC, g=["vecinos", {"capacidad": 1, "vuelta": 2}])
+python("un grafo cualquiera no es un flujo", "g = [[] for _ in range(9)]\ng[1].append([2, 5])\ndef dfs(u):\n    for v, w in g[u]:\n        dfs(v)\ndfs(1)\n", g=["vecinos", {"capacidad": None}])
+ENLAZADA = "valor, antes, sig = [0], [0], [0]\ndef pon(k, x):\n    i = len(valor)\n    valor.append(x)\n    antes.append(k)\n    sig.append(sig[k])\n    antes[sig[k]] = i\n    sig[k] = i\ndef quita(k):\n    sig[antes[k]] = sig[k]\n    antes[sig[k]] = antes[k]\npon(0, 5)\npon(1, 7)\ni = sig[0]\nwhile i:\n    print(valor[i])\n    i = sig[i]\n"
+python("una lista enlazada en listas que crecen", ENLAZADA, sig=[{"junta": {"que": "lista", "primero": 0, "sigue": ["sig", []], "vuelve": [["antes", []]], "valores": [["valor", []]]}}])
+
 
 class Hechos(unittest.TestCase):
     def mira(self, usos, espera):

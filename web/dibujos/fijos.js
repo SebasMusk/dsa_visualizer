@@ -60,7 +60,7 @@ Visor.dibujo({id: 'recursion', nombre: 'Árbol de llamadas', interno: true, ente
     const letras = Math.max(0, ...nodos.map(n => (n.rama || '').length)), ya = nodos.filter(n => n.entra <= cur), abiertas = ya.filter(n => n.sale > cur), tope = abiertas[abiertas.length - 1];
     L.red(ya.map(n => {
       const abierta = n.sale > cur, t = corta(n.texto, 12), v = !abierta && n.valor !== null ? '→ ' + corta(valor(n), 9) : null;
-      return {id: n.id, ...pos.get(n.id), w: Math.min(P.w, dx - 5), h: HN - 4, lineas: v ? [t, v] : [t], relleno: n === tope ? RC.current : abierta ? '#5a3300' : v === '→ true' ? '#1f6f5c' : BASE, borde: abierta ? RC.frontier : undefined};
+      return {id: n.id, ...pos.get(n.id), w: Math.min(P.w, dx - 5), h: HN - 4, lineas: v ? [t, v] : [t], relleno: n === tope ? RC.current : abierta ? '#5a3300' : /^→ [Tt]rue$/.test(v) ? '#1f6f5c' : BASE, borde: abierta ? RC.frontier : undefined};
     }), ya.filter(n => n.padre !== null).map(n => ({id: n.id, a: n.padre, b: n.id, texto: n.rama !== undefined && dx > 8 + 7.4 * letras ? n.rama : '', color: n.sale > cur ? RC.frontier : ARISTA, grosor: n.sale > cur ? 2.4 : 1.4})));
   }});
 

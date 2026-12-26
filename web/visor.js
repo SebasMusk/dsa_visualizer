@@ -968,7 +968,9 @@ function pista() {
 }
 /** Los paneles de un paso: los de las variables y, delante, los que no salen de ninguna. */
 function todos(i, W) {
-  const lista = paneles(PASOS[i]), r = estadoRango(i), propio = {fijo: true, interno: true};
+  let lista = paneles(PASOS[i]);
+  const aparte = new Set(lista.map(q => info(q.nombre).aristas_en)), r = estadoRango(i), propio = {fijo: true, interno: true};
+  lista = [...lista.filter(q => !aparte.has(q.nombre)), ...lista.filter(q => aparte.has(q.nombre))];      // las aristas de un grafo, detrás: ya se ven en él
   if (TABLA && (!lista.length || HAY_PANELES)) lista.push({nombre: '__vueltas', titulo: 'Vuelta a vuelta', tipo: 'vueltas', valor: {...TABLA, cur: i, ahora: vueltaEnCurso(i)}, ancho: TABLA.nombres.length > 4, ...propio});
   if (HAY_LLAMADAS) {
     const tipo = ARBOL && ELEGIDAS.__llamadas !== 'llamadas' && DIBUJOS.get('recursion').cabe(ARBOL, W) ? 'recursion' : 'llamadas';

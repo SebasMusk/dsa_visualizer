@@ -6,7 +6,7 @@ tema: flujos
 nivel: 3
 autor: ejemplo
 vistas:
-  aristas: tabla  # crece structs
+  aristas: tabla  # crece de_un_grafo structs
   ady: grafo  # 2d_desigual cubetas fila_crece list no_nodos recorre_fila vecinos
   dist: lista  # 1d list
   por: lista  # 1d list raiz_negativa

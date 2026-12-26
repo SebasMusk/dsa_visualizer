@@ -170,6 +170,8 @@ def regla(nombre: str, senal: Set[str]) -> Tuple[Optional[str], str]:
                 return dibujo, h
     if lista and "ordena_a_mano" in s and "no_enteros" not in s:
         return "barras", "ordena_a_mano"
+    if "de_un_grafo" in s and "2d" in s:                  # [v, cabe]: de cada arista, sus datos en una casilla. Por filas ocuparía más que el grafo
+        return "lista", "de_un_grafo"
     if s & {"2d", "2d_desigual"}:
         if {"salta2", "crea_nodo"} <= s and "2d_desigual" not in s:
             return "trie", "crea_nodo"
