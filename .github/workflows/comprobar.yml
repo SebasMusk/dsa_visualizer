@@ -38,6 +38,12 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - run: python3 diagnostico.py
+      - name: Con el Python que trae macOS, que es el 3.9
+        if: runner.os == 'macOS'
+        run: |
+          /usr/bin/python3 -m venv .venv
+          .venv/bin/python -m pip install --quiet -r requirements.txt
+          .venv/bin/python diagnostico.py
 
   pruebas:
     needs: diagnostico
