@@ -12,7 +12,7 @@
  * Sale de lo que la traza sabe de cada variable: `indices`, `pares`, `accesos`, `vueltas` y `recorre`
  * (docs/formato_traza.md). Los nombres de abajo solo cuentan donde el código no puede decirlo.
  *
- * El resultado es {papel: [claves], casilla: [[fila, columna]], labels: {clave: rótulo}, padre, grupo: {vértice: número}}.
+ * El resultado es {papel: [claves], casilla: [[fila, columna]], labels: {clave: rótulo}, padre, grupo: {vértice: número}, fuera: [vértices que ya no cuentan]}.
  */
 const Marcas = (() => {
 'use strict';
@@ -160,7 +160,11 @@ function enRejilla(hl, v, nombre, inf, p, cambio, pasos, infoDe) {
   // Lo visitado y la frontera también se ven en el mapa: qué lista lo sabe lo dice el código y, si no, su nombre.
   const dentro = (f, c) => esEntero(f) && esEntero(c) && f >= 0 && f < v.length && c >= 0 && c < v[f].length, {visto, esperan} = inf;
   const guarda = (rol, x, [a, b]) => { for (const y of Array.isArray(x) ? x : []) { const f = baja(y, a), c = baja(y, b); if (dentro(f, c)) pon(hl, rol, [f, c]); } };
-  for (const [q, donde] of Object.entries(esperan || {})) if (donde.length === 2) guarda('frontier', esperando(q, donde, p, pasos, infoDe), donde);
+  for (const [q, donde] of Object.entries(esperan || {})) if (donde.length === 2) {
+    const van = cola(q, donde, p, pasos, infoDe);
+    guarda('frontier', van.esperan, donde);
+    if (!visto) guarda('visited', van.salidos, donde);
+  }
   if (visto) {
     const x = Cuentas.busca(vars, visto.lista), nada = vacia(visto, pasos);
     if (visto.donde) guarda('visited', x, visto.donde);
@@ -188,25 +192,31 @@ function nodosEn(v, tipo, cuantos) {          // nodos que nombra un «visited»
 }
 /** El trozo de `x` al que lleva ese camino: con [1, 0], x[1][0]. En un struct se cuentan los campos. */
 const baja = (x, camino) => camino.reduce((y, k) => y === null || typeof y !== 'object' ? undefined : (Array.isArray(y) ? y : Object.values(y))[k], x);
-/** De una cola hecha a mano en un array, los que quedan en ella. */
+/** De una cola hecha a mano en un array, los que quedan en ella. null si aún no se sabe. */
 function vivos(x, inf, p, pasos) {
-  const dentro = inf.vivo && Array.isArray(x) && Visor.util.tramoVivo(x, inf, p, pasos, true);
-  return dentro ? x.filter((_, i) => dentro(i)) : x;
+  if (!inf.vivo || !Array.isArray(x)) return x;
+  const dentro = Visor.util.tramoVivo(x, inf, p, pasos, true);
+  return dentro ? x.filter((_, i) => dentro(i)) : null;
 }
-/** Los que esperan en la cola `q`. El que ya ha salido y sigue ahí (a un Dijkstra le quedan repetidos) no espera: ya le ha tocado. */
-function esperando(q, donde, p, pasos, infoDe) {
-  const hay = Cuentas.busca(p.vars, q), clave = y => JSON.stringify(donde.map(c => baja(y, c))), fuera = new Set();
-  if (!Array.isArray(hay) || !hay.length) return [];
-  if (infoDe(q).vivo) return vivos(hay, infoDe(q), p, pasos);
-  for (let i = p.i - 1, luego = hay; i >= 0; i--) {
-    const x = Cuentas.busca(pasos[i].vars, q);
-    if (x === luego) continue;
-    if (!Array.isArray(x) || !x.length) break;                 // aquí empezó a llenarse
-    for (const k of nuevos(x, luego)) fuera.add(clave(x[k]));
+/** Quién espera en la cola `q` y quién ha salido ya de ella, desde que empezó a llenarse. Si alguno ha entrado varias veces, cuenta lo último que hizo:
+ * a un Dijkstra le quedan repetidos de los que ya ha sacado, y esos no esperan; pero al que se vuelve a meter después de sacarlo le toca otra vez.
+ * Que se quede vacía un momento, al sacar el único que había, no es empezar: lo es si lo siguiente entra en una línea de más arriba. */
+function cola(q, donde, p, pasos, infoDe) {
+  const inf = infoDe(q), hay = r => { const x = Cuentas.busca(r.vars, q); return Array.isArray(x) ? vivos(x, inf, r, pasos) : null; }, clave = y => JSON.stringify(donde.map(c => baja(y, c)));
+  const ahora = hay(p) || [], salio = new Map();                             // de cada uno: el que ha salido, o null si lo último ha sido entrar
+  for (let i = p.i - 1, luego = ahora, entra = 0; i >= 0; i--) {             // `entra`: en qué línea entró el primero, después de quedarse vacía
+    const x = hay(pasos[i]);
+    if (x === luego || x && !x.length && !luego.length) continue;
+    if (!x) { if (salio.size || luego.length) break; continue; }
+    if (!x.length) entra = pasos[i + 1].aqui;
+    else if (!luego.length && entra && entra < pasos[i + 1].aqui) break;
+    for (const k of nuevos(luego, x)) if (!salio.has(clave(luego[k]))) salio.set(clave(luego[k]), null);
+    for (const k of nuevos(x, luego)) if (!salio.has(clave(x[k]))) salio.set(clave(x[k]), x[k]);
     luego = x;
   }
-  return hay.filter(y => !fuera.has(clave(y)));
+  return {esperan: ahora.filter(y => !salio.get(clave(y))), salidos: [...salio.values()].filter(y => y !== null)};
 }
+const esperando = (...a) => cola(...a).esperan;
 let PRIMEROS = new Map(), GRUPOS = new Map();
 /** Con qué nace una lista: el «infinito» de dist, por ejemplo. */
 function primerValor(n, pasos) {
@@ -261,10 +271,17 @@ function enGrafo(hl, claves, panel, p, pasos, infoDe) {
   if (rec) {
     for (const j of rec.abiertas) if (claves.has(sitio(j))) pon(hl, 'frontier', sitio(j));
     if (sola) for (const j of rec.hechas) if (claves.has(sitio(j))) pon(hl, 'visited', sitio(j));
+    if (sola && rec.f.fuera) for (const id of vistos(rec.f.fuera, p, claves, pasos, infoDe)) pon(hl, 'fuera', id);      // el centroide que ya se ha quitado
   }
-  if (inf.visto && !sola) for (const id of vistos(dondeLoVisto(inf, p, pasos), p, claves, pasos, infoDe)) pon(hl, 'visited', id);
+  const quita = llaman.some(f => f.fuera && inf.visto && f.fuera.lista === inf.visto.lista);
+  if (inf.visto && !sola) for (const id of vistos(dondeLoVisto(inf, p, pasos), p, claves, pasos, infoDe)) pon(hl, quita ? 'fuera' : 'visited', id);
   if (inf.grupo) hl.grupo = grupos(inf.grupo, p, pasos);
-  for (const [q, donde] of Object.entries(inf.esperan || {})) for (const y of esperando(q, donde, p, pasos, infoDe)) { const id = String(baja(y, donde[0])); if (claves.has(id)) pon(hl, 'frontier', id); }
+  for (const [q, donde] of Object.entries(inf.esperan || {})) {
+    const {esperan, salidos} = cola(q, donde, p, pasos, infoDe), marca = (rol, ys) => { for (const y of ys) { const id = String(baja(y, donde[0])); if (claves.has(id)) pon(hl, rol, id); } };
+    marca('frontier', esperan);
+    if (!sola && !quita && (esperan.length || !inf.visto)) marca('visited', salidos);      // el que ya ha salido de la cola está visto, aunque nadie lo apunte
+    if (!inf.visto && salidos.length) visitado = true;
+  }
   for (const [n, x] of Object.entries(vars)) {
     const c = ultimo(n), marca = (rol, t) => { for (const id of nodosEn(vivos(x, infoDe(n), p, pasos), t, claves.size)) if (claves.has(id)) pon(hl, rol, id); };
     if (!inf.visto && !sola && NOM_VISITADO.includes(c)) { visitado = true; marca('visited', infoDe(n).tipo); }
@@ -278,7 +295,7 @@ function enGrafo(hl, claves, panel, p, pasos, infoDe) {
     }
     if (Array.isArray(vars.path) && vars.path.length > 1) for (const x of vars.path) pon(hl, 'path', String(x));
     for (const [n, x] of listas) if (NOM_PADRE.includes(ultimo(n)) && infoDe(n).vista !== 'bosque' && x.length >= claves.size && x.every(y => y === null || esEntero(y))) hl.padre = x;
-    if (rec && !hl.padre) {                   // por qué arista se llegó a cada uno: la de la primera llamada
+    if (rec && !hl.padre && (sola || !rec.f.sola)) {                   // por qué arista se llegó a cada uno: la de la primera llamada
       hl.padre = {};
       for (const j of rec.entran(sola ? undefined : 0)) { const k = rec.madre(j), a = sitio(j); if (!(a in hl.padre)) hl.padre[a] = k === undefined ? null : sitio(k); }
     }

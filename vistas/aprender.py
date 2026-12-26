@@ -234,7 +234,8 @@ def _llamadas_donde_se_ven(variables: Dict[str, Dict[str, Any]]) -> None:
     con = [d for d in variables.values() if "llaman" in d]
     ya = {tuple(x["lineas"]) for d in con for x in bien(d)}
     for d in con:
-        suyas = bien(d) or [x for x in d["llaman"] if len(x["en"]) < 2 and tuple(x["lineas"]) not in ya and "trozos" not in d and d.get("vista") != "oculta"]
+        lista = d.get("vista", "lista") in ("lista", "barras", "texto", "mapa") and "trozos" not in d and not {"2d", "2d_desigual"} & set(d.get("senales", ()))
+        suyas = bien(d) or [x for x in d["llaman"] if lista and len(x["en"]) < 2 and tuple(x["lineas"]) not in ya]
         d.pop("llaman")
         if suyas:
             d["llaman"] = suyas
@@ -248,6 +249,8 @@ def _como_se_ve(datos: Dict[str, Any], cerca: str, variables: Dict[str, Any]) ->
         res["visto"] = {**res["visto"], "lista": ve(res["visto"]["lista"])}
     if "vistos" in res:
         res["vistos"] = [{**x, "lista": ve(x["lista"])} for x in res["vistos"]]
+    if "llaman" in res:
+        res["llaman"] = [{**x, "fuera": {**x["fuera"], "lista": ve(x["fuera"]["lista"])}} if "fuera" in x else x for x in res["llaman"]]
     if "esperan" in res:
         res["esperan"] = {ve(q): v for q, v in res["esperan"].items()}
     return res

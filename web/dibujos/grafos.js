@@ -4,7 +4,8 @@ const {RC, BASE, ARISTA, igual, esEntero, esSimple, esPonderada, papel, etiqueta
 const TOPE = 60;
 // Un color por grupo: componentes, los dos lados de un grafo bipartito… Se repiten si hay más de ocho.
 const GRUPO = ['#4a86d8', '#8a63d2', '#a8703a', '#b25c86', '#1f9e9e', '#c0a040', '#6c7a89', '#5f8f3e'];
-const relleno = (hl, id) => { const r = papel(hl, id), g = hl.grupo && hl.grupo[id]; return g && (!r || r === 'visited') ? GRUPO[(g - 1) % GRUPO.length] : r ? RC[r] : BASE; };
+const quitado = (hl, id) => !!hl.fuera && hl.fuera.includes(String(id));      // un vértice que ya no cuenta: el centroide que se ha quitado
+const relleno = (hl, id) => { const r = papel(hl, id), g = hl.grupo && hl.grupo[id]; return !r && quitado(hl, id) ? '#1d1d24' : g && (!r || r === 'visited') ? GRUPO[(g - 1) % GRUPO.length] : r ? RC[r] : BASE; };
 
 // ── Cada forma de guardarlo → [[u, v, rótulo, ¿tenue?, más rótulo], …] ────────
 const DESTINO = ['to', 'v', 'dest', 'destino', 'hasta', 'hacia', 'node', 'nodo', 'b', 'y', 'j'], APARTE = /^(rev|inv|id|idx|i|from|u|desde|origen|a)$/i;
@@ -62,17 +63,26 @@ let cache = new Map();
 function plano(ctx, forma) {
   const n = ctx.nombre + ':' + forma;
   if (cache.has(n)) return cache.get(n);
-  const claves = new Set(), pares = new Map(), residuo = new Set(), inicial = new Map(), inf = ctx.info;
-  let ultimo = null, lista = true, largo = 0;          // `largo`: letras del rótulo más largo de una arista
+  const claves = new Set(), pares = new Map(), residuo = new Set(), inicial = new Map(), inf = ctx.info, gastan = (inf.senales || []).some(s => s === 'fila_mengua' || s === 'fila_borra');
+  const idas = [];                                     // si se van quitando aristas, como en un circuito de Euler: cuáles faltan, y entre qué pasos
+  let ultimo = null, lista = true, largo = 0, habia = new Set();          // `largo`: letras del rótulo más largo de una arista
   for (const p of ctx.pasos) {
     if (!p.vars[ctx.nombre] || !inf.aristas_en && p.vars[ctx.nombre] === ultimo || typeof p.vars[ctx.nombre] !== 'object' || !DIBUJO[forma].vale(p.vars[ctx.nombre], inf)) continue;
     const g = resuelve(p.vars[ctx.nombre], inf, p.vars);
     ultimo = inf.aristas_en ? g : p.vars[ctx.nombre]; lista = Array.isArray(g);
     for (const k of nodosDe[forma](g, inf)) claves.add(k);
+    const ahora = new Set();
     for (const [a, b, t, tenue, mas] of FORMAS[forma](g, inf)) if (forma !== 'grafo' || !lista || +b >= 0 && +b < cuantos(g, inf)) {
       const k = a + '>' + b;
+      ahora.add(k);
       claves.add(a); claves.add(b); largo = Math.max(largo, String(t).length + (mas ? 3 + mas.length : 0));
       if (!pares.has(k)) { pares.set(k, [a, b]); inicial.set(k, t); if (tenue) residuo.add(k); }        // nace vacía: es la vuelta de una arista de flujo
+    }
+    if (gastan) {
+      const faltan = [...habia].filter(k => !ahora.has(k)), otro = faltan.length > 2;      // de golpe, muchas: se ha vaciado para otro caso
+      for (const x of idas) if (x.hasta === Infinity && (otro || ahora.has(x.k))) x.hasta = p.i;
+      if (!otro) for (const k of faltan) idas.push({k, desde: p.i, hasta: Infinity});
+      habia = ahora;
     }
   }
   const usados = new Set([...pares.values()].flat()), desde0 = usados.has('0');
@@ -83,7 +93,7 @@ function plano(ctx, forma) {
   const simetrica = v => v.every((f, i) => f.every((x, j) => i === j || !v[j] || hayArista(x) === hayArista(v[j][i])));
   const dirigido = forma === 'funcional' || (forma === 'aristas' ? !!(inf.aristas && inf.aristas.dirigida) : forma === 'matriz' ? !inf.simetrica && !!ultimo && !simetrica(ultimo)
     : forma !== 'bipartito' && [...pares].some(([k, [a, b]]) => !residuo.has(k) && (!pares.has(b + '>' + a) || residuo.has(b + '>' + a))));
-  const r = {ids, dirigido, residuo, inicial, largo: residuo.size ? 2 * largo : largo, bloques: ids.length > TOPE ? null : forma === 'bipartito' ? [lados(ids)] : Colocar.grafo(ids, [...pares.values()], dirigido)};
+  const r = {ids, dirigido, residuo, inicial, idas, largo: residuo.size ? 2 * largo : largo, bloques: ids.length > TOPE ? null : forma === 'bipartito' ? [lados(ids)] : Colocar.grafo(ids, [...pares.values()], dirigido)};
   cache.set(n, r);
   return r;
 }
@@ -131,12 +141,18 @@ function pinta(L, v, ctx, forma, H, elegidas = new Set()) {
     const enCamino = camino.has(k) || camino.has(vuelta), padre = hl.padre && (String(hl.padre[b]) === a || !P.dirigido && String(hl.padre[a]) === b);
     const viva = a !== b && actual.has(a) && actual.has(b), casada = pareja && pareja[+b.slice(1)] === +a.slice(1);
     const doble = a !== b && ida && !P.residuo.has(vuelta) && (P.dirigido || !igual(hay.get(vuelta), w)), puesta = casada || elegidas.has(k) || elegidas.has(vuelta);
-    aristas.push({id: k, a, b, texto: w, flecha: P.dirigido, curva: a !== b && forma !== 'bipartito' && esquiva(a, b) || (doble ? 18 : 0), tenue: tenues.has(k),
+    aristas.push({id: k, a, b, texto: w, flecha: P.dirigido, curva: a !== b && forma !== 'bipartito' && esquiva(a, b) || (doble ? 18 : 0), tenue: tenues.has(k) || !viva && (quitado(hl, a) || quitado(hl, b)),
       color: viva ? RC.frontier : puesta ? RC.visited : enCamino ? RC.path : padre ? RC.visited : ARISTA, grosor: viva || enCamino || puesta ? 3.4 : padre ? 2.8 : 1.6});
+  }
+  for (const {k, desde, hasta} of P.idas) {          // por las que ya se ha pasado y se han quitado
+    const [a, b] = k.split('>');
+    if (ctx.paso.i < desde || ctx.paso.i >= hasta || hay.has(k) || !pos.has(a) || !pos.has(b) || !P.dirigido && (hay.has(b + '>' + a) || +b < +a)) continue;
+    const viva = a !== b && actual.has(a) && actual.has(b);
+    aristas.push({id: k, a, b, texto: '', flecha: P.dirigido, tenue: !viva, curva: a !== b && esquiva(a, b) || (P.dirigido && (hay.has(b + '>' + a) || P.idas.some(x => x.k === b + '>' + a)) ? 18 : 0), color: viva ? RC.frontier : '#2f8f63', grosor: viva ? 3.4 : 2});
   }
   const llama = rotulador(inf, null, 0, forma === 'funcional' ? 1 : 0), nombre = id => isNaN(id) ? id : llama(id);      // si cada vértice es una letra, se ve la letra
   L.red(P.ids.map(id => ({id, ...pos.get(id), y: pos.get(id).y + dy, r, sitio: forma === 'bipartito' ? id[0] : '', texto: forma === 'bipartito' ? id.slice(1) : nombre(id), relleno: relleno(hl, id),
-    borde: tienePapel(hl, id, 'current') ? '#fff' : undefined, etiqueta: etiqueta(hl, id)})), aristas);
+    borde: tienePapel(hl, id, 'current') ? '#fff' : quitado(hl, id) ? '#4a4a56' : undefined, etiqueta: etiqueta(hl, id)})), aristas);
 }
 
 // ── Los dibujos ───────────────────────────────────────────────────────────────

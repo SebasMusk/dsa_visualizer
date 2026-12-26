@@ -4,7 +4,7 @@ tema: conexion
 nivel: 1
 autor: ejemplo
 vistas:
-  padre: bosque  # 1d busca_raiz comprime identidad list raiz_igual salta todos_saltan
+  padre: bosque  # 1d al_padre busca_raiz comprime identidad list raiz_igual salta todos_saltan
 entrada: |
   6 7
   1 1 2

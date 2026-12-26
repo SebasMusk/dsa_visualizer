@@ -36,6 +36,9 @@ python("DFS que solo apunta el orden", "g = [[1, 2], [], []]\nres = []\ndef dfs(
        g=[{"visto": None, "llaman": [{"lineas": [3, 7], "en": ["u"], "sola": True}]}], res=[{"llaman": None}])
 # De qué sitio es cada llamada de una función que se llama a sí misma
 cpp("DFS con lista de vistos", "vector<int> g[9]; bool vis[9]; void dfs(int u){ vis[u]=true; for(int v:g[u]) if(!vis[v]) dfs(v); } int main(){ dfs(1); }", g=[{"en": [["u"]], "sola": False}], vis=[{"en": [["u"]]}])
+cpp("mirar no es apuntar", "vector<int> g[9]; bool fuera[9]; int t[9]; int mide(int u,int p){ t[u]=1; for(int v:g[u]) if(v!=p&&!fuera[v]) t[u]+=mide(v,u); return t[u]; } int main(){ mide(1,0); fuera[1]=true; }", g=[{"en": [["u"]], "sola": True, "fuera": ["fuera"]}])
+for marca in ("vis.set(u);", "vis[u]=vis[u]|1;", "marca(u);"):
+    cpp("apuntarlo con " + marca, "vector<int> g[9]; bitset<9> vis; void marca(int x){ vis[x]=1; } void dfs(int u,int p){ " + marca + " for(int v:g[u]) if(v!=p&&!vis[v]) dfs(v,u); } int main(){ dfs(1,0); }", g=[{"en": [["u"]], "sola": False, "fuera": [None]}])
 cpp("dos DFS en un árbol", "vector<int> g[9]; int t[9]; void baja(int u,int p){ t[u]=1; for(int v:g[u]) if(v!=p){ baja(v,u); t[u]+=t[v]; } } void mueve(int x,int p){ for(int v:g[x]) if(v!=p) mueve(v,x); } int main(){ baja(1,0); mueve(1,0); }", g=[{"en": [["u"], ["x"]], "sola": True}])
 cpp("DFS con una lambda", "int main(){ vector<vector<int>> g(9); auto dfs=[&](auto&& yo,int u,int p)->void{ for(int v:g[u]) if(v!=p) yo(yo,v,u); }; dfs(dfs,1,0); }", g=[{"en": [["u"]], "sola": True}])
 cpp("mochila de arriba abajo", "int h[9],dp[9][9]; int f(int i,int w){ if(i==9) return 0; int&r=dp[i][w]; if(r!=-1) return r; r=f(i+1,w); if(h[i]<=w) r=max(r,f(i+1,w-h[i])); return r; } int main(){ f(0,8); }", dp=[{"en": [["i", "w"]]}])
@@ -43,6 +46,8 @@ cpp("inundar mirando a dónde se va", "char g[9][9]; int dx[]={0,1},dy[]={1,0}; 
 cpp("árbol de segmentos", "int a[9],t[36]; void haz(int v,int l,int r){ if(l==r){ t[v]=a[l]; return; } int m=(l+r)/2; haz(2*v,l,m); haz(2*v+1,m+1,r); t[v]=t[2*v]+t[2*v+1]; } int main(){ haz(1,0,8); }", t=[{"en": [["v"]]}])
 python("sudoku, casilla a casilla", "def pon(k):\n    if k == 81:\n        return True\n    if t[k // 9][k % 9]:\n        return pon(k + 1)\n    for x in range(1, 10):\n        t[k // 9][k % 9] = x\n        if pon(k + 1):\n            return True\n    t[k // 9][k % 9] = 0\n    return False\n",
        t=[{"en": [["k//9", "k%9"]]}])
+cpp("sudoku, con la fila y la columna aparte", "int t[9][9]; bool pon(int k){ if(k==81) return true; int f=k/9, c=k%9; if(t[f][c]) return pon(k+1); for(int x=1;x<10;x++){ t[f][c]=x; if(pon(k+1)) return true; } t[f][c]=0; return false; } int main(){ pon(0); }",
+    t=[{"en": [["k/9", "k%9"]]}])
 python("si se mira dentro, el sitio es a dónde se va", "def va(f, c):\n    for a, b in ((f + 1, c), (f, c + 1)):\n        if g[a][b] == '.':\n            g[a][b] = '#'\n            va(a, b)\n", g=[{"en": [["f", "c"]]}])
 # Qué distingue a unas llamadas de otras: por dónde va el bucle que las hace
 cpp("permutaciones", "int n; bool u[9]; void f(){\nfor(int i=0;i<n;i++) if(!u[i]){\nu[i]=true;\nf();\nu[i]=false;\n}\n} int main(){ f(); }", **{"": [{"ramas": [["i"]]}]})
@@ -65,6 +70,8 @@ python("aristas, y no movimientos", "ar = [(0, 1), (1, 2)]\ng = [[] for _ in ran
 cpp('laaksonen', 'int link[9],size_[9]; int find(int x){ while(x!=link[x]) x=link[x]; return x; } void unite(int a,int b){ a=find(a); b=find(b); if(size_[a]<size_[b]) swap(a,b); size_[a]+=size_[b]; link[b]=a; } int main(){ unite(1,2); }', link=['busca_raiz'])
 cpp('kuhn', 'vector<int> g[9]; int mt[9]; bool vis[9]; bool dfs(int u){ for(int v:g[u]){ if(vis[v]) continue; vis[v]=true; if(!mt[v]||dfs(mt[v])){ mt[v]=u; return true; } } return false; } int main(){ g[1].push_back(2); dfs(1); }', g=['bipartito','-vecinos','-filas_ajenas'])
 cpp('euler', 'vector<int> g[9]; vector<int> r; void dfs(int u){ while(!g[u].empty()){ int v=g[u].back(); g[u].pop_back(); dfs(v);} r.push_back(u);} int main(){ g[1].push_back(2); dfs(1); }', g=['vecinos'])
+cpp('euler con una pila, sin guardar el vecino', 'vector<int> g[9]; int main(){ g[1].push_back(2); vector<int> s{1}, r; while(!s.empty()){ int u=s.back(); if(g[u].empty()){ r.push_back(u); s.pop_back(); } else { s.push_back(g[u].back()); g[u].pop_back(); } } }', g=['vecinos', {"recorre": ["u"]}])
+python('euler con una pila', 'g = [[] for _ in range(9)]\ng[1].append(2)\ns, r = [1], []\nwhile s:\n    while g[s[-1]]:\n        s.append(g[s[-1]].pop())\n    r.append(s.pop())\n', g=['vecinos'])
 cpp('dijkstra', 'int main(){ vector<vector<pair<int,int>>> g(9); g[1].push_back({2,3}); vector<int> d(9,99); priority_queue<pair<int,int>> pq; pq.push({0,1}); while(!pq.empty()){ auto [w,u]=pq.top(); pq.pop(); for(auto [v,c]:g[u]) if(d[u]+c<d[v]){ d[v]=d[u]+c; pq.push({-d[v],v}); } } }', g=['vecinos'])
 cpp('dirigido solo vis', 'int main(){ vector<int> g[9]; g[1].push_back(2); bool vis[9]={}; queue<int> q; q.push(1); while(q.size()){ int u=q.front(); q.pop(); for(int v:g[u]) if(!vis[v]){ vis[v]=1; q.push(v);} } }', g=['vecinos','-filas_ajenas'])
 cpp('bellman', 'int main(){ vector<tuple<int,int,int>> e; e.push_back({1,2,3}); vector<int> d(9,99); for(int i=0;i<3;i++) for(auto [a,b,w]:e) d[b]=min(d[b],d[a]+w); }', e=['aristas'])
@@ -259,6 +266,8 @@ class Hechos(unittest.TestCase):
                     if "en" in h:                                           # de qué sitio es cada llamada, y si solo ellas dicen a dónde se ha llegado
                         van = usos[clave].datos["llaman"]
                         sabe["en"] = [x["en"] for x in van]
+                        if "fuera" in h:                                    # la lista que miran sin apuntar nada: con quién ya no se cuenta
+                            sabe["fuera"] = [(x.get("fuera") or {}).get("lista") for x in van]
                         if "sola" in h:
                             sabe["sola"] = any(x.get("sola") for x in van)
                     if sabe.get("ramas"):

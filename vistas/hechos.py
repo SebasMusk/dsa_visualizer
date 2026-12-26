@@ -11,6 +11,7 @@ aquí se miran esos sucesos y se apuntan hechos de cada estructura, da igual có
     dos_indices     X[i][j]                     salto_binario  X[v][k] = X[X[v][k-1]][k-1]
     crea_nodo       X[u][c] = ++n;  u = X[u][c]
     fila_crece      X[a].push_back(b)           recorre_fila   for v in X[u]
+    fila_mengua     X[u].pop_back()             fila_borra     X[u].erase(v)
     vecinos         lo que hay en X[u] son vértices, como u
     filas_ajenas    lo que hay en X[u] son otra cosa: consultas, posiciones…
     bipartito       lo de X[u] se empareja con u: Y[v] = u
@@ -22,6 +23,7 @@ aquí se miran esos sucesos y se apuntan hechos de cada estructura, da igual có
     geometria       el programa multiplica diferencias de coordenadas
     heapq           heappush(X, …)              crece / mengua push_back / pop_back
     salta           x = X[x]                    comprime       X[x] = busca(X[x])
+    al_padre        t[X[i]] += t[i]: cada uno le pasa lo suyo al que tiene encima
     leida           además, X viene de la entrada y el programa no tiene grafos: X es el árbol
     pila_a_mano     X[n++] = x  y  X[--n]       cola_a_mano    X[fin++] = x  y  X[ini++], con ini < fin
     identidad       X[i] = i                    cuenta         X[i] += …
@@ -309,7 +311,8 @@ class _Programa:
     def __init__(self, sucesos: List[Suceso], codigo: str) -> None:
         self.sucesos, self.lineas = sucesos, re.sub(r"\bself\.(?=\w)", "", _junto(codigo).replace("this->", "").replace("->", ".")).split("\n")
         self.usos: Dict[str, Uso] = {}
-        self.apuntan: Dict[str, Set[Rango]] = {}                          # de cada grafo, qué funciones apuntan en una lista a dónde han llegado
+        # De cada grafo, qué funciones apuntan en una lista a dónde han llegado (None), y cuáles solo miran en ella con qué vértices ya no se cuenta
+        self.miran: Dict[str, Dict[Rango, Optional[Dict[str, Any]]]] = {}
         self.asigna: Dict[str, List[Suceso]] = defaultdict(list)          # por la variable que recibe el valor
         self.accesos: Dict[str, List[Acceso]] = defaultdict(list)
         self.sobre: Dict[str, List[Suceso]] = defaultdict(list)           # lo que se le hace a cada estructura
@@ -587,6 +590,8 @@ def _otros(p: _Programa) -> None:
                     p.apunta(clave, "fila_crece" if a.indices else "crece", m)
                 elif m in ("pop_back", "pop", "popleft", "pop_front"):
                     p.apunta(clave, "fila_mengua" if a.indices else "mengua", m)
+                elif m in ("erase", "remove", "discard") and a.indices and s.texto:
+                    p.apunta(clave, "fila_borra", f"[{a.indices[0]}].{m}({s.texto})")
                 elif m == "swap":
                     p.apunta(clave, "intercambia", f"swap([{a.indices[0]}])")
                 elif m == "iota":
@@ -720,7 +725,7 @@ def _grafos(p: _Programa) -> None:
         # El vecino puede llegar en dos pasos: e = X[u][i] o for e in X[u], y luego v = e.first.
         for v, ss in p.asigna.items():
             for s in ss:
-                if s.op == "=" and "fila_crece" in u.hechos and re.fullmatch(rf"\(?[\w.>\-]*\[[^\[\]]*\](\[[^\[\]]*\]|\.(back|front|top|pop)\(\)){_PRIMERO}\)?", s.texto):
+                if s.op == "=" and "fila_crece" in u.hechos and re.fullmatch(rf"\(?[\w.>\-]*\[[^\[\]]*\](\[[^\[\]]*\]|\.(back|front|top|pop)\(\)){_PRIMERO}\)?|\*[\w.]*\[[^\[\]]*\]\.c?r?begin\(\)|next\(iter\([\w.]*\[[^\[\]]*\]\)\)", s.texto):
                     for a in s.dentro:
                         if a.clave == clave and len(a.indices) == (2 if s.texto.count("[") > 1 else 1):
                             p.apunta(clave, "recorre_fila", f"{v} = {s.texto}")
@@ -767,6 +772,17 @@ def _grafos(p: _Programa) -> None:
             for j, t in filas:
                 if i != j and re.match(rf"[{{(]*{re.escape(j)}(\b|$)", s.texto) and re.match(rf"[{{(]*{re.escape(i)}(\b|$)", t.texto):
                     p.apunta(clave, "vecinos", f"[{i}].{s.nombre}({s.texto})")
+        fila = re.compile(rf"\(?{re.escape(clave.split('.')[-1])}\[((?:[^\[\]]|\[[^\[\]]*\])*)\](?:\[[^\[\]]*\]|\.(?:back|front|top|pop|popleft)\(\)){_PRIMERO}\)?")
+        for cont, sobre in p.sobre.items():                               # u = pila.back(); … pila.push_back(X[u].back()): lo de X[u] acaba siendo u
+            for s in sobre if cont != clave and u.hechos.keys() & {"fila_crece", "fila_mengua"} else ():
+                m = fila.fullmatch(s.texto) if s.que == "metodo" and s.nombre in _METE else None
+                suyos = nombres(m.group(1)) & _salen(p, cont) if m else set()
+                if m and re.search(rf"(?<![\w.]){re.escape(cont.split('.')[-1])}(?!\w)", m.group(1)):      # o X[pila[-1]], sin más
+                    suyos = {m.group(1)}
+                if suyos:
+                    p.apunta(clave, "vecinos", f"{cont.split('.')[-1]}.{s.nombre}({s.texto})")
+                    for n in suyos:
+                        u.recorre.setdefault(n, set()).add(s.acceso.bucle)
         if "recorre_fila" not in u.hechos:
             continue
         idx = {n for a in p.accesos[clave] if a.indices for n in nombres(_sin_condicion(a.indices[0]))}
@@ -1389,6 +1405,14 @@ def _pregunta_si_visto(lineas: List[str], corto: str, x: str, v: str) -> Optiona
     return None
 
 
+def _apunta_en(p: _Programa, f: Rango, lista: str) -> bool:
+    """¿Escribe esa función algo en la lista? vis[u] = true, vis.set(u)… o marca(u), si es la otra la que lo hace."""
+    x = rf"(?<![\w.]){re.escape(lista.split('.')[-1])}"
+    escribe = re.compile(rf"{x}(?:\[[^\]]*\])+(?:=(?!=)|[-+|^&*]=|\+\+|--)|(?:\+\+|--){x}\[|{x}\.(?:set|flip|insert|emplace|add|append|push\w*)\(|{x}\|=")
+    tramos = [f] + [g for g in {a.funcion for a in p.accesos[lista]} if any(s.que == "llama" and s.funcion == f and s.linea == g[0] for s in p.sucesos)]
+    return any(escribe.search(li) for a, b in tramos for li in p.lineas[max(0, a - 1):b])
+
+
 def _vistos(p: _Programa) -> None:
     """En qué lista apunta el programa a qué vértices ha llegado (vis[v], dist[v] == -1, v in vistos) y, si la hay, de qué
     grupo es cada uno (comp[u] = k, color[v] = 3 - color[u]). Se llamen como se llamen."""
@@ -1422,7 +1446,7 @@ def _vistos(p: _Programa) -> None:
                 reloj = p.es_contador(k) and any(z.que == "asigna" and z.acceso and (k in (z.texto.strip("+"),) and (z.texto != k or z.acceso.clave != otra)) for z in p.sucesos)
                 if otro_color or NOMBRE.fullmatch(k) and k not in verts and (sigue or p.es_contador(k) and not llega and not reloj):
                     u.datos.setdefault("grupo", otra)
-        p.apuntan[clave] = set(mejor)
+        p.miran[clave] = {f: None if _apunta_en(p, f, x["lista"]) else x for f, (_, x) in mejor.items()}
         if mejor:
             u.datos["visto"] = max(mejor.values(), key=lambda x: x[0])[1]
             if len({x["lista"] for _, x in mejor.values()}) > 1:          # un DFS que mira vis[v] y un BFS que mira dist[v]: cada uno, lo suyo
@@ -1444,23 +1468,33 @@ def _llaman(p: _Programa) -> None:
     for s in p.sucesos:
         if s.que == "llama" and s.linea == s.funcion[0]:
             params[s.funcion][s.nombre].add(s.texto)
+
+    def con_params(e: str, f: Rango) -> Optional[str]:
+        """La misma cuenta, si solo depende de los parámetros: u, k/9, o la f de int f = k / 9."""
+        if NOMBRE.fullmatch(e) and e not in params[f]:
+            ss = [s for s in p.cambios(e, f) if s.que == "asigna"]
+            e = ss[0].texto if len(ss) == 1 and ss[0].op == "=" else ""
+        return e if nombres(e) and nombres(e) <= params[f].keys() else None
+
     for clave, u in p.usos.items():
         res = []
         for f, suyos in sorted(params.items()):
             votos: Dict[Tuple[str, ...], int] = defaultdict(int)
             for a in p.accesos[clave]:
                 es = tuple(a.indices[:2])
-                if a.funcion != f or not es:
+                if a.funcion != f or not es or len(set(es)) < len(es):
                     continue
-                if all(nombres(e) and nombres(e) <= suyos.keys() for e in es):      # g[u], dp[i][w], t[k/9][k%9]
-                    votos[es] += 2
+                de = tuple(con_params(e, f) for e in es)
+                if all(de):                                                # g[u], dp[i][w], t[k/9][k%9]
+                    votos[de] += 2
                 else:                                                      # solo mira g[nf][nc], y luego llama a dfs(nf, nc)
                     suyo = [next((q for q, ts in suyos.items() if e in ts and nombres(e)), None) for e in es]
                     if all(suyo) and len(set(suyo)) == len(suyo):
                         votos[tuple(suyo)] += 1
             if votos:
                 es = max(votos, key=lambda e: (len(e), votos[e], -sum(map(len, e))))
-                res.append({"lineas": list(f), "en": list(es), **({"sola": True} if f not in p.apuntan.get(clave, {f}) else {})})
+                fuera = p.miran.get(clave, {f: None}).get(f, {})
+                res.append({"lineas": list(f), "en": list(es), **({"sola": True} if fuera is not None else {}), **({"fuera": fuera} if fuera else {})})
         if res:
             u.datos["llaman"] = res
 
@@ -1561,8 +1595,15 @@ def _esperan(p: _Programa) -> None:
 
 
 def _padres(p: _Programa) -> None:
-    """u = X[u], con X leída de la entrada y sin ningún grafo en el programa: X es el propio árbol, como una lista de jefes."""
-    saltan = [k for k, u in p.usos.items() if "salta" in u.hechos]
+    """u = X[u], con X leída de la entrada y sin ningún grafo en el programa: X es el propio árbol, como una lista de jefes.
+    También si lo de cada uno se le pasa al de arriba, tam[X[i]] += tam[i], o se saca de él, hondo[i] = hondo[X[i]] + 1."""
+    todo = "\n".join(p.lineas)
+    for k in p.usos:
+        x = rf"(?<![\w.]){re.escape(k.split('.')[-1])}"
+        m = re.search(rf"(?<![\w.])(\w+)\[{x}\[(\w+)\]\](?:[-+|^&*]|<<)?=(?!=)[^;\n]*(?<![\w.])\1\[\2\]", todo) or re.search(rf"(?<![\w.])(\w+)\[(\w+)\]=(?!=)[^;\n]*(?<![\w.])\1\[{x}\[\2\]\]", todo)
+        if m:
+            p.apunta(k, "al_padre", m.group()[:40])
+    saltan = [k for k, u in p.usos.items() if u.hechos.keys() & {"salta", "al_padre"}]
     if len(saltan) != 1 or any(u.hechos.keys() & {"vecinos", "matriz", "bipartito", "aristas"} for u in p.usos.values()):
         return
     def leido(t: str) -> bool:
@@ -1571,7 +1612,7 @@ def _padres(p: _Programa) -> None:
                     not any(re.search(rf"\bfor [^:;]*\b{t}\b[^:;]* in ", li) and not re.search(de_entrada, li) for li in p.lineas))
 
     if all(leido(s.texto) for s in p.sobre[saltan[0]] if s.que == "asigna" and s.op == "="):
-        p.apunta(saltan[0], "leida", p.usos[saltan[0]].hechos["salta"])
+        p.apunta(saltan[0], "leida", p.usos[saltan[0]].hechos.get("salta") or p.usos[saltan[0]].hechos["al_padre"])
 
 
 def _avanza(linea: str, n: str) -> Optional[Tuple[int, bool, int]]:

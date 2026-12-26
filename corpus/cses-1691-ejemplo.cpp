@@ -6,7 +6,7 @@ tema: flujos
 nivel: 2
 autor: ejemplo
 vistas:
-  adj: grafo  # 2d fila_crece list vecinos
+  adj: grafo  # 2d fila_borra fila_crece list recorre_fila vecinos
   pila: pila  # 1d crece list mengua
   circuito: lista  # 1d crece list
 entrada: |

@@ -7,7 +7,7 @@ nivel: 2
 autor: ejemplo
 vistas:
   aristas: rejilla  # 2d aristas dos_indices list ordena
-  padre: bosque  # 1d busca_raiz comprime identidad list raiz_igual
+  padre: bosque  # 1d al_padre busca_raiz comprime identidad list raiz_igual
   puede: lista  # 1d list no_enteros
 entrada: |
   4 5

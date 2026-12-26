@@ -17,6 +17,8 @@ PYTHON = [
     (None, "parent", "parent = [0, 5, 2, 7]\nfor i in range(4):\n    parent[i] += 1\n"),                      # se llama parent, pero no lo es
     (None, "cnt", "cnt = [0] * 10\nn = 90210\nwhile n:\n    cnt[n % 10] += 1\n    n //= 10\n"),         # n //= 10 no recorre cnt
     ("oculta", "dx", "dx = [1, -1, 0, 0]\nx = 5\nfor i in range(4):\n    x += dx[i]\n"),
+    ("bosque", "q", "q = [0, 0] + list(map(int, '1 1 3 3 5'.split()))\nw = [1] * 7\nfor i in range(6, 1, -1):\n    w[q[i]] += w[i]\n"),          # cada uno, lo suyo al de arriba
+    (None, "a", "a = [0, 0] + list(map(int, '1 1 3 3 5'.split()))\nw = [1] * 7\nc = [0] * 7\nfor i in range(1, 7):\n    c[a[i]] += w[i]\n"),     # contar cuántos hay de cada uno
 ]
 CPP = [
     ("bosque", "q.a", H + "struct Q{ vector<int> a; Q(int n):a(n,-1){} int f(int x){ return a[x]<0?x:a[x]=f(a[x]); } }; int main(){ Q q(5); q.a[1]=0; q.f(1); }"),

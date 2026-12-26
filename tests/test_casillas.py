@@ -263,6 +263,35 @@ class Casillas(unittest.TestCase):
         self.assertIn((["1", "0"], ["0", "1"]), hay)
         self.assertEqual(hay[-3:], [(["2"], ["0", "1"]), (["2"], ["0", "1", "2"]), ([], ["0", "1", "2"])])
 
+    LEE = "g = [[], [2, 3], [1], [1, 4], [3]]\n"
+
+    def test_lo_que_ha_salido_de_la_cola_esta_visto(self):
+        """Recorrer un árbol sin recursión y sin lista de vistos. Aunque la cola se quede vacía un momento, al sacar el único que había, no se olvida lo anterior."""
+        cola = self.LEE + "q = [(1, 0)]\nwhile q:\n    u, p = q.pop()\n    for v in g[u]:\n        if v != p:\n            q.append((v, u))\n"
+        orden = self.LEE + "padre = [0] * 5\norden = [1]\nfor u in orden:\n    for v in g[u]:\n        if v != padre[u]:\n            padre[v] = u\n            orden.append(v)\nx = 1\n"
+        self.assertEqual(self.recorre("python", cola, "g"), [([], []), (["1"], []), ([], ["1"]), (["2"], ["1"]), (["2", "3"], ["1"]), (["2"], ["3", "1"]), (["2", "4"], ["3", "1"]), (["2"], ["4", "3", "1"]), ([], ["2", "4", "3", "1"])])
+        hay = [(a, sorted(b)) for a, b in self.recorre("python", orden, "g")]
+        self.assertIn((["2", "3"], ["1"]), hay)
+        self.assertEqual(hay[-1], ([], ["1", "2", "3", "4"]))
+
+    def test_el_que_vuelve_a_entrar_espera_otra_vez(self):
+        """La pila de ida y vuelta: a cada uno se le vuelve a meter para cuando acaben sus hijos, y hasta entonces está a medias."""
+        c = self.LEE + "t = [1] * 5\npila = [(1, 0, 0)]\nwhile pila:\n    u, p, ya = pila.pop()\n    if ya:\n        t[p] += t[u]\n        continue\n    pila.append((u, p, 1))\n    for v in g[u]:\n        if v != p:\n            pila.append((v, u, 0))\n"
+        hay = [(sorted(a), sorted(b)) for a, b in self.recorre("python", c, "g")]
+        self.assertIn((["1", "2", "3", "4"], []), hay)
+        self.assertIn((["1", "2", "3"], ["4"]), hay)
+        self.assertIn((["1", "2"], ["3", "4"]), hay)
+
+    def test_vertices_y_aristas_que_se_quitan(self):
+        """El centroide que ya se ha quitado no está visitado: no cuenta. Y en un circuito de Euler se sigue viendo por dónde se ha pasado."""
+        c = "g = [[1], [0, 2], [1]]\nfuera = [False] * 3\ndef mide(u, p):\n    t = 1\n    for v in g[u]:\n        if v != p and not fuera[v]:\n            t += mide(v, u)\n    return t\na = mide(0, -1)\nfuera[1] = True\nb = mide(2, -1)\n"
+        r = dibuja({"t": {**trazar("python", c), "marcas": True}})["t"]
+        hl = [m["g"] for m in r["marcas"] if m["aqui"] == 5][-1]
+        self.assertEqual((r["mal"], hl["fuera"], hl["frontier"], hl.get("visited", [])), ([], ["1"], ["2"], []))
+        c = "g = [[1], [2], [0]]\npila, camino = [0], []\nwhile pila:\n    u = pila[-1]\n    if g[u]:\n        pila.append(g[u].pop())\n    else:\n        camino.append(pila.pop())\n"
+        r = dibuja({"t": trazar("python", c)})["t"]
+        self.assertEqual((r["mal"], sorted(r["redes"]["g"])), ([], ["0>1 …", "1>2 …", "2>0 …"]))
+
     def test_a_medias_en_una_tabla(self):
         """La mochila de arriba abajo: de qué casillas se está esperando el resultado."""
         c = "h = [2, 3]\ndp = [[-1] * 4 for _ in range(2)]\ndef f(i, w):\n    if i == 2:\n        return 0\n    if dp[i][w] < 0:\n        dp[i][w] = max(f(i + 1, w), f(i + 1, w - h[i]) + 1 if w >= h[i] else 0)\n    return dp[i][w]\nf(0, 3)\n"

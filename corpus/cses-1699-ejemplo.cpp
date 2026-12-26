@@ -7,7 +7,7 @@ nivel: 3
 autor: ejemplo
 vistas:
   ady: grafo  # 2d_desigual fila_crece list recorre_fila vecinos
-  padre: bosque  # 1d busca_raiz comprime identidad list raiz_igual
+  padre: bosque  # 1d al_padre busca_raiz comprime identidad list raiz_igual
   llegan: lista  # 1d cuenta list
   q: cola  # 1d deque mengua
   puesta: lista  # 1d list no_enteros

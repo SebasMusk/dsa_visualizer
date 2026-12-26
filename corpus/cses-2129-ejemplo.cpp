@@ -11,7 +11,7 @@ vistas:
   col: lista  # 1d list
   de: lista  # 1d list
   falta: lista  # 1d list
-  antes: lista  # 1d list salta
+  antes: lista  # 1d al_padre list salta
   hecha: lista  # 1d list no_enteros
 entrada: |
   3

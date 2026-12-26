@@ -58,7 +58,7 @@ function modo(ctx) {                          // se decide una vez, mirando la t
     if (ctx.info.letra && sueltas) v.forEach((x, i) => { if (x !== i && x >= 0 && x < v.length) juntas.add(i).add(x); });
     for (const [k, x] of Object.entries(p.vars)) if (/(^|\.)(n|N|V|nodos)$/.test(k) && x === v.length - 1) uno = true;
   }
-  const nadie0 = !!primero && primero.length > 1 && primero.every(x => x === 0);   // padre 0 = "no tiene"
+  const nadie0 = !!primero && primero.length > 1 && (primero.every(x => x === 0) || (ctx.info.senales || []).includes('padres') && primero[0] === 0 && primero[1] === 0);   // padre 0 = "no tiene"
   const m = {nadie0, oculta0: !ctx.info.letra && (nadie0 || uno && sueltoEl0), juntas: ctx.info.letra && juntas.size ? juntas : null};
   modos.set(n, m);
   return m;

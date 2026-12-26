@@ -6,7 +6,7 @@ tema: conexion
 nivel: 3
 autor: ejemplo
 vistas:
-  padre: bosque  # 1d busca_raiz identidad list raiz_igual salta
+  padre: bosque  # 1d al_padre busca_raiz identidad list raiz_igual salta
   tam: lista  # 1d cuenta list
   t: segmentos  # 2d_desigual fila_crece filas_ajenas hijos1 por_niveles recorre_fila weighted_adj
   res: lista  # 1d list

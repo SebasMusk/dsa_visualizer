@@ -55,6 +55,12 @@ def _acaban(v: List[int]) -> bool:
     return True
 
 
+def _desde_uno(v: List[int]) -> bool:
+    """Lo mismo con los vértices de 1 a n: el 1 no tiene a nadie encima, y ahí hay un 0. Detrás puede sobrar sitio, lleno de ceros."""
+    n = max((i for i, x in enumerate(v) if x), default=0) + 1
+    return n > 3 and v[0] == v[1] == 0 and all(0 < x < n for x in v[2:n]) and _acaban(v[:n])
+
+
 def muestras(pasos: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
     """Por variable: la forma de su valor más lleno, cuántas veces cambia y cuánto llega a medir."""
     res: Dict[str, Dict[str, Any]] = {}
@@ -75,7 +81,7 @@ def muestras(pasos: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
                 m["claves"] = all(str(y).lower() in v or str(y) in v for fila in v.values() for x in fila if x is not None for y in [x[0] if isinstance(x, list) and x else x])
             if f == "1d" and t > 2 and m["enteros"] and "¿?" not in v:             # ¿lleva cada posición a otra? (de 1 a n, o de 0 a n-1)
                 m["todos"] = all(1 <= x < t for x in v[1:]) and v[1:] != list(range(1, t)) or v[0] > 0 and all(0 <= x < t for x in v)
-                m["padres"] = -1 in v and all(-1 <= x < t for x in v) and sum(x >= 0 for x in v) > 1 and _acaban(v)
+                m["padres"] = -1 in v and all(-1 <= x < t for x in v) and sum(x >= 0 for x in v) > 1 and _acaban(v) or _desde_uno(v)
             if f in ("1d", "2d", "structs") and 1 < t < 10:       # los movimientos de una ficha: 0, 1, -1, 2…
                 m["pasitos"] = all(isinstance(y, int) and abs(y) < 3 for x in v for y in (x if isinstance(x, list) else x.values() if isinstance(x, dict) else [x]))
             if not m["campos"] and isinstance(v, list) and v and all(isinstance(x, dict) and "@" not in x for x in v):
@@ -103,7 +109,7 @@ def senales(info: Dict[str, Any], uso: Optional[Uso], muestra: Dict[str, Any]) -
         s.add("todos_saltan")                             # cada posición lleva a otra: un grafo funcional o una permutación
     if muestra["cambios"] > 1 or not (muestra["pasitos"] or muestra["forma"] == "texto" and muestra["largo"] < 10):
         s.discard("desplaza")                             # se suma a algo, pero no son las direcciones
-    if muestra["padres"] and {"salta", "leida"} <= s:
+    if muestra["padres"] and "leida" in s and s & {"salta", "al_padre"}:
         s.add("padres")                                   # cada posición dice quién tiene encima, y -1 si nadie
     return sorted(s)
 
