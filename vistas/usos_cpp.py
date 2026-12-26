@@ -149,7 +149,7 @@ class _Lector:
 
     def compara(self, izq, op: str, der) -> None:
         for x, y in ((izq, der), (der, izq)):
-            a = self.acceso(x)
+            a = self.acceso(self.a_quien(x) or x)
             if a:
                 self.sucesos.append(Suceso("compara", acceso=a, op=op, texto=self.texto(y)))
 
@@ -263,6 +263,7 @@ class _Lector:
             if nombre.startswith("operator") and len(args) > len(params):      # en g(x, y), el primero es la propia g; y en a + b, a
                 args = args[1:]
             for p, v in zip(params, args):
+                v = self.a_quien(v) or v
                 if p:
                     self.sucesos.append(Suceso("llama", nombre=p, op="=", texto=self.texto(v), dentro=self.dentro(v), linea=d.extent.start.line, desde=c.extent.start.line, funcion=self.funcion))
 
