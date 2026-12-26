@@ -1,5 +1,5 @@
 """---
-titulo: Árbol de búsqueda en Python
+titulo: Buscar en un árbol de búsqueda
 tema: arboles
 nivel: 1
 autor: ejemplo
