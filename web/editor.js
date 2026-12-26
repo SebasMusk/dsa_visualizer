@@ -272,9 +272,20 @@ $('e-prueba').onclick = async () => {
 const conLoAbierto = {
   pide,
   actual() {
-    const e = doc.ejercicio, f = e && en(ficha(e));
-    return {lenguaje, codigo: cm.getValue(), entrada: Casos.entrada(), ejercicio: e && {titulo: e.titulo, problema: e.problema}, conSolucion: f && f.autor === 'ejemplo' ? f.archivo : null, busca: doc.busca, juez: doc.juez, mal: Casos.falla()};
+    const e = doc.ejercicio, f = e && en(ficha(e)), modelo = f && !f.juez ? f.entrada : Casos.todos().map(c => c.entrada).reduce((a, b) => b.length > a.length ? b : a, '');      // cómo es una entrada se ve en el ejemplo, o en la más larga: la que falla suele ser muy pequeña
+    return {lenguaje, codigo: cm.getValue(), entrada: modelo, ejercicio: e && {titulo: e.titulo, problema: e.problema}, conSolucion: f && f.autor === 'ejemplo' ? f.archivo : null, puesto: !!(e && e.puesto), busca: doc.busca, juez: doc.juez, mal: Casos.falla()};
   },
+  /** Qué ejercicios podrían ser lo que hay escrito. `soloNombres`: los que hay para elegir, sin preguntar nada. */
+  async parece(soloNombres) {
+    if (!fichas.length) await traeFichas();
+    const nombre = f => f.titulo + '. ' + [f.original, (/^https:\/\/cses\.fi\/problemset\/task\/(\d+)/.exec(f.problema) || [])[1]].filter(Boolean).join(', ');
+    const todas = ejercicios().filter(f => f.autor === 'ejemplo' && !f.juez).map(f => [nombre(f), f]);
+    if (soloNombres) return {todas};
+    const r = await pide('/api/cual', {codigo: cm.getValue(), casos: Casos.todos().map(c => [c.entrada, c.esperada])});
+    return {fichas: (r.fichas || []).map(a => en(ficha({archivo: a}))).filter(Boolean), por: r.por, todas};
+  },
+  /** Ya se sabe qué ejercicio es el programa suelto que hay abierto. Con null, no era ese. */
+  es(f) { doc.ejercicio = f ? {...deFicha(f), vistas: {}, intento: true, puesto: true} : null; pintaEjercicio(); apunta(); },
   guarda(busca) { doc.busca = busca; apunta(); },
   falla(r) {
     if (!r.falla) return recibe(r, false, lineas());

@@ -26,13 +26,16 @@ de Sevilla (CAUS).
 - **Los errores, explicados.** «v[i+1]: i+1 vale 5, y v tiene 5». Índices, desbordamientos,
   punteros nulos o variables sin inicializar, en su línea y en castellano.
 - **Encuentra con qué falla.** «Buscar un fallo» prueba tu programa con mil entradas pequeñas al azar y
-  se queda con la más corta que salga mal. Sabe cómo son por tu ejemplo.
+  se queda con la más corta que salga mal. Sabe cómo son por tu ejemplo y, si es uno de los ejercicios de aquí,
+  también cuál es: compara con su solución.
+- **Te dice si ha leído bien.** «Leída entera», «sobra desde la línea 3», «le falta un número en la línea 7»: muchas veces
+  el fallo está ahí.
 - **Dice si entra en tiempo.** «¿Cuánto tarda?» lo mide con entradas cada vez más grandes: «Al doblar n,
   tarda 4 veces más: crece como n². En un segundo da tiempo hasta n = 70 000». Y con las que ponen los
   jueces para pillarte: los datos ya ordenados, todos iguales, un árbol en fila.
 - **También los interactivos.** Si tu programa pregunta y un juez le contesta, aquí también: se ve la
   conversación entera, y si te falta vaciar la salida, te lo dice.
-- **Para aprender.** Más de 540 ejercicios resueltos: todos los de
+- **Para aprender.** Más de 530 ejercicios resueltos, cada uno en C++ y en Python: todos los de
   [CSES](https://cses.fi/problemset/), tema a tema, más algunos de Codeforces y los de siempre. Cada tema empieza por lo que hay que saber y unos pocos ejercicios en
   orden ([la ruta](docs/ruta.md)). Cada uno se puede intentar sin mirar, con una pista. **Comprobar**
   prueba la tuya con decenas de casos y, si falla con alguno, te lo enseña dibujado.
@@ -79,8 +82,9 @@ próxima vez se acordará. El botón **?** explica los colores.
 Si el juez dice que está mal y no con qué, **Buscar un fallo**. De tu ejemplo saca un programita de
 Python que hace entradas parecidas (`n` y `m`, y luego `m` aristas; una permutación; un laberinto…):
 si no son como las del problema, lo cambias ahí mismo. Para saber qué tendría que salir compara con
-la solución del ejercicio o con otro programa tuyo, lento pero seguro. La entrada que falla se queda
-como un caso más, y se ve paso a paso.
+la solución del ejercicio o con otro programa tuyo, lento pero seguro. Si has pegado un programa suelto, mira si
+tus casos son los de alguno de los ejercicios («Por tus casos, parece *Contar habitaciones*») o se lo dices tú.
+La entrada que falla se queda como un caso más, y se ve paso a paso.
 
 Y si dice que tarda demasiado, **¿Cuánto tarda?**. Hace las entradas igual, pero grandes, y ejecuta tu
 programa sin dibujar nada, como en un juez. Si con alguna se rompe (un array de 1000 y una `n` de
@@ -100,7 +104,8 @@ entrada como sale en el enunciado, `nums = [2,7,11,15], target = 9`.
 
 En **Ejercicios** están las soluciones del club, por temas; se buscan también por el nombre que
 tienen en su página («Counting Rooms»). Ábrelas para ver cómo funcionan, o pulsa
-**Resolverlo yo** y escribe la tuya; **Siguiente** lleva al que toca después. Lo que escribes se
+**Resolverlo yo** y escribe la tuya; **Siguiente** lleva al que toca después. Están todos en C++ y en Python: el botón del
+lenguaje, arriba, cambia de uno a otro sin salir del ejercicio y con los mismos casos. Lo que escribes se
 guarda solo, en *Mis programas*.
 
 Con la extensión [Competitive Companion](https://github.com/jmerle/competitive-companion) para
@@ -153,7 +158,7 @@ otras personas, y te lo recuerda al abrirlas.
 | `web/` | el editor, el visor y los dibujos, sin dependencias ni compilación |
 | `corpus/` | las soluciones, una por archivo |
 | `casos/`, `jueces.py` | con qué se prueba cada ejercicio, y quién decide cuando valen varias respuestas |
-| `generador.py` | saca del ejemplo el programa que hace entradas al azar, para buscar un fallo |
+| `generador.py`, `reconoce.py` | para buscar un fallo: saca del ejemplo el programa que hace entradas al azar, y mira de qué ejercicio son los casos |
 | `docs/ruta.md` | por qué ejercicios empezar en cada tema |
 | `galeria.py` | la web con todas las soluciones dibujadas |
 
@@ -162,8 +167,8 @@ otro lenguaje o hacer otro visor.
 
 ```
 source .venv/bin/activate  # una vez en cada terminal
-python3 -m unittest        # las pruebas (unos diez minutos)
-python3 contribuir.py      # comprueba todas las soluciones del corpus
+python3 -m unittest        # las pruebas (un cuarto de hora)
+python3 contribuir.py      # comprueba todas las soluciones del corpus (otros diez minutos)
 python3 galeria.py         # crea la galería en _sitio/
 ```
 

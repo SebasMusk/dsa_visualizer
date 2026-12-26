@@ -30,7 +30,10 @@ python3 contribuir.py --arregla corpus/cf-1167c-tu-usuario.cpp
 - Aceptas que se comparta con la [licencia MIT](LICENSE).
 
 ¿No sabes por dónde empezar? En *Ejercicios* se ve cuántos hay de cada tema: los que menos tienen son
-los que más falta hacen. Dos soluciones distintas al mismo problema son bienvenidas. También corregir una que ya está: edita
+los que más falta hacen. Dos soluciones distintas al mismo problema son bienvenidas.
+
+Cada ejercicio está en C++ y en Python: son dos archivos con el **mismo título**, la misma entrada y la misma idea, y la aplicación
+los junta en uno. Si la tuya está solo en un lenguaje, también vale; si le añades la otra, pon ese mismo título. También corregir una que ya está: edita
 su archivo en GitHub y cambia el dibujo en `vistas`.
 
 ## Añadir casos

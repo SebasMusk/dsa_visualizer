@@ -15,6 +15,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -26,6 +27,7 @@ import recibidor
 from generador import FORMAS, NO_SE, agranda, con_forma, deduce
 from js_renderer import WEB, archivos_js, html_de_traza
 from jueces import pega
+from reconoce import por_enlace
 from traza import LENGUAJES
 from vistas.aprender import con_reglas
 from vistas.hechos import sin_fallar
@@ -68,12 +70,15 @@ class Obrero:
         return json.loads(linea) if linea.endswith("\n") else {}
 
     def para(self) -> None:
-        if self.p is not None:
-            self.p.kill()
-            self.p.wait()
-            self.p.stdin.close()
-            self.p.stdout.close()
-            self.p = None
+        p, self.p = self.p, None                                 # al cerrar el visualizador puede haber otro hilo haciendo lo mismo
+        if p is not None:
+            p.kill()
+            p.wait()
+            for tubo in (p.stdin, p.stdout):
+                try:
+                    tubo.close()
+                except (OSError, ValueError):                    # quedaba algo por mandarle
+                    pass
 
     def traza(self, codigo: str, entrada: str, vivo: bool, casos: Sequence[str] = (), juez: str = "") -> Dict[str, Any]:
         """La traza con `entrada` y, si hay más casos, lo que escribe el programa con cada uno."""
@@ -91,7 +96,7 @@ class Obrero:
                 self.p.stdin.write(json.dumps(trabajo) + "\n")
                 self.p.stdin.flush()
                 r = self.lee(segundos + MARGEN[self.lenguaje])
-            except OSError:
+            except (OSError, ValueError, AttributeError):        # ya no está, o lo han cerrado mientras tanto
                 r = {}
             if not r:
                 self.para()
@@ -169,6 +174,15 @@ def _solucion(archivo: str) -> Optional[Dict[str, Any]]:
     """La de un ejercicio. La de otra persona no se ejecuta sola."""
     f = next((f for f in contribuir.todas() if f.archivo == archivo and f.autor == "ejemplo"), None)
     return {"lenguaje": f.lenguaje, "codigo": f.codigo} if f else None
+
+
+def cual(d: Dict[str, Any]) -> Dict[str, Any]:
+    """De qué ejercicio son un programa y sus casos, los más probables delante: {"fichas": [archivo, …], "por": "enlace", "salida" o "entrada"}."""
+    fs, casos = por_enlace(str(d.get("codigo", "")), contribuir.todas()), d.get("casos")
+    if fs:
+        return {"fichas": [f.archivo for f in fs], "por": "enlace"}
+    casos = [[str(e), str(s)] for e, s in casos[:MAX_CASOS]] if isinstance(casos, list) and all(isinstance(c, list) and len(c) == 2 for c in casos) else []
+    return OBREROS["python"].pide({"reconoce": casos}, 9.0)
 
 
 def buscar(d: Dict[str, Any]) -> Dict[str, Any]:
@@ -306,7 +320,7 @@ def _pagina(llave: str) -> str:
     return s
 
 
-POST = {"/api/trazar": trazar, "/api/probar": probar, "/api/deducir": deducir, "/api/generar": generar, "/api/buscar": buscar, "/api/medir": medir, "/api/pagina": pagina,
+POST = {"/api/trazar": trazar, "/api/probar": probar, "/api/deducir": deducir, "/api/generar": generar, "/api/cual": cual, "/api/buscar": buscar, "/api/medir": medir, "/api/pagina": pagina,
         "/api/ficha": ficha, "/api/guardar": guardar}
 
 
@@ -374,14 +388,25 @@ class Manejador(BaseHTTPRequestHandler):
                 raise ValueError
         except ValueError:
             return self.json({"fallo": "Petición mal hecha."}, 400)
-        self.json(accion(d))
+        try:
+            r = accion(d)
+        except Exception as e:                                   # un fallo nuestro: que se diga, y no que la página se quede esperando
+            traceback.print_exc()
+            r = {"fallo": f"Algo ha fallado dentro del visualizador, no en tu programa: {type(e).__name__}. En la terminal está el detalle; si lo abres como «issue» en GitHub, se arregla."}
+        self.json(r)
+
+
+class Servidor(ThreadingHTTPServer):
+    def handle_error(self, request: Any, client_address: Any) -> None:
+        if not isinstance(sys.exc_info()[1], ConnectionError):  # el navegador ha cortado: se ha cerrado la página, y ya está
+            super().handle_error(request, client_address)
 
 
 def servidor(puerto: int) -> ThreadingHTTPServer:
     """En el puerto pedido o, si está ocupado, en uno de los siguientes."""
     for p in range(puerto, puerto + 20):
         try:
-            return ThreadingHTTPServer(("127.0.0.1", p), Manejador)
+            return Servidor(("127.0.0.1", p), Manejador)
         except OSError:
             continue
     raise SystemExit(f"No hay ningún puerto libre entre {puerto} y {puerto + 19}.")

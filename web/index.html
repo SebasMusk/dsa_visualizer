@@ -112,11 +112,13 @@
   <h3>Pregúntame</h3>
   <p>La animación se para antes de las líneas que importan y dices tú qué va a pasar: cuánto va a valer <code>dp[i][j]</code>, si se cumple un <code>if</code>, qué sale de la cola. Deja de preguntar por una línea cuando la aciertas dos veces seguidas. Vale con cualquier programa, también con los tuyos. Un sí o un no se contesta también con las teclas <kbd>S</kbd> y <kbd>N</kbd>.</p>
   <h3>Buscar un fallo</h3>
-  <p>Cuando un juez dice que está mal y no dice con qué: prueba el programa con mil entradas pequeñas al azar y se queda con la más corta que falle. Para saber qué tendría que salir, se compara con la solución del ejercicio o con otro programa tuyo, más lento pero más sencillo.</p>
+  <p>Cuando un juez dice que está mal y no dice con qué: prueba el programa con mil entradas pequeñas al azar y se queda con la más corta que falle. Para saber qué tendría que salir, se compara con la solución del ejercicio o con otro programa tuyo, más lento pero más sencillo. Si es un programa suelto, mira si tus casos son los de alguno de los ejercicios, y también se lo puedes decir tú.</p>
   <h3>¿Cuánto tarda?</h3>
   <p>Cuando se pasa de tiempo, o para saberlo antes de enviarlo: lo mide con entradas cada vez más grandes, sin dibujar nada, y de cuánto tarda más al doblar <code>n</code> saca cómo crece y hasta qué <code>n</code> da tiempo en un segundo. Al final prueba con los datos que suelen dar problemas: ya ordenados, todos iguales, un árbol en fila…</p>
   <h3>Problemas interactivos</h3>
   <p>En algunos problemas tu programa pregunta y un juez le va contestando. Pulsa <b>¿Es interactivo?</b> y escribe ese juez, que son unas líneas de Python: con <code>input()</code> lee lo que escribe tu programa, con <code>print()</code> le contesta y con <code>assert</code> dice qué está mal. En <code>entrada</code> tiene lo que solo sabe él. La conversación se ve en <b>Salida</b>.</p>
+  <h3>C++ y Python</h3>
+  <p>Todos los ejercicios están en los dos. Con uno abierto, el botón del lenguaje enseña ese mismo en el otro, con los casos que tengas; si lo estás resolviendo, cada lenguaje guarda lo suyo.</p>
   <h3>Con el teclado</h3>
   <dl class="leyenda">
     <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Un paso atrás o adelante, si no estás escribiendo.</dd>
@@ -138,10 +140,14 @@
   <div class="mitades"><div id="b-genera"></div><div><pre id="b-muestra" aria-label="Una de las entradas que salen"></pre><button type="button" class="b" id="b-otra">Otra</button></div></div>
   <p class="nota" id="b-trozos">Para cambiarlo, trozos hechos:</p>
   <h3>Con qué se compara</h3>
-  <p class="nota" id="b-solucion">Con lo que escribe la solución de este ejercicio.</p>
+  <p class="nota"><span id="b-solucion">Con lo que escribe la solución de este ejercicio.</span> <button type="button" class="enlace" id="b-noes" hidden>No es ese</button></p>
+  <div id="b-cual">
+    <p id="b-parece" role="status" hidden></p>
+    <label for="b-es">¿Es uno de los ejercicios que hay aquí?</label> <input id="b-es" list="b-nombres" placeholder="Counting Rooms, 1192…" autocomplete="off" spellcheck="false"><datalist id="b-nombres"></datalist>
+  </div>
   <div id="b-otro">
     <div class="seg" role="group" aria-label="Lenguaje del otro programa"><button type="button" id="b-cpp" aria-pressed="true">C++</button><button type="button" id="b-python" aria-pressed="false">Python</button></div>
-    <p class="nota">Con otro programa que lo resuelva, aunque sea lento: el que prueba todas las posibilidades, por ejemplo. Si no pones ninguno, solo se mira que el tuyo no se rompa.</p>
+    <p class="nota">Si no, con otro programa que lo resuelva, aunque sea lento: el que prueba todas las posibilidades, por ejemplo. Si no pones ninguno, solo se mira que el tuyo no se rompa.</p>
     <div id="b-codigo"></div>
   </div>
   <div class="fila"><button type="button" class="b fuerte" id="b-busca">Buscar</button><p id="b-estado" role="status"></p></div>

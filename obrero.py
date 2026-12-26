@@ -13,6 +13,7 @@ Con "salidas": ["entrada", …], tampoco: {"salidas": [{"salida": …, "error": 
 es la de los números al azar: con la misma salen los mismos.
 Con "juez": "código", el programa es interactivo y ese le contesta (ver charla.py). Si no se puede ejecutar: {"juez_mal": "…"}.
 Con "corre": "entrada", lo que escribe un programa de Python sin mirar lo que hace, que es mucho más rápido. Y con "mide": "entrada", solo cuánto tarda.
+Con "reconoce": [["entrada", "salida que se espera"], …] no hay programa: dice a qué ejercicios les van bien esos casos (ver reconoce.py).
 """
 from __future__ import annotations
 
@@ -34,6 +35,7 @@ def main(lenguaje: str) -> None:
     from charla import JuezMal
     from contribuir import CORPUS, consejero
     from leetcode import FaltaEntrada
+    from reconoce import por_casos
     from traza import NoCompila, corre, mide, primer_fallo, prueba, salidas, trazar
 
     def version() -> float:
@@ -65,6 +67,9 @@ def main(lenguaje: str) -> None:
                 continue
             if "mide" in t:
                 di({"mide": mide(lenguaje, t["codigo"], t["mide"], limite)})
+                continue
+            if "reconoce" in t:
+                di(por_casos(t["reconoce"]))
                 continue
             if "corre" in t:
                 random.seed(t.get("semilla", 0))

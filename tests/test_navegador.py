@@ -192,6 +192,7 @@ class Navegador(unittest.TestCase):
         """Los de LeetCode empiezan con la clase y su método por hacer, en el sitio de escribir. Y al buscar, el que se llama justo así sale el primero."""
         self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])
         p = self.pagina(self.sirve(app.servidor(18880)))
+        p.click("#l-python")
         p.click("#b-ejemplos")
         p.fill("#busca", "invert binary tree")
         p.click("#lista [data-a]")
@@ -418,6 +419,83 @@ class Navegador(unittest.TestCase):
         p.set_viewport_size({"width": 390, "height": 800})
         p.click("#caso-busca")
         self.cabe(p)
+        self.assertEqual(self.errores, [])
+
+    def test_de_que_ejercicio_es(self):
+        """Un programa suelto con el ejemplo del enunciado: se reconoce el ejercicio, se compara con su solución y sale la entrada más pequeña que falla."""
+        self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])
+        p = self.pagina(self.sirve(app.servidor(18970)))
+        p.click("#l-python")
+        # Cuenta también los huecos entre las paredes: le falta mirar si la casilla es suelo
+        suyo = "n, m = map(int, input().split())\ng = [input() for _ in range(n)]\nvisto = [[False] * m for _ in range(n)]\nsalas = 0\nfor i in range(n):\n    for j in range(m):\n        if visto[i][j]:\n            continue\n" \
+               "        salas += 1\n        pila = [(i, j)]\n        while pila:\n            f, c = pila.pop()\n            if not (0 <= f < n and 0 <= c < m) or visto[f][c] or g[f][c] != '.':\n                continue\n            visto[f][c] = True\n" \
+               "            pila += [(f + 1, c), (f - 1, c), (f, c + 1), (f, c - 1)]\nprint(salas)\n"
+        self.escribe(p, suyo)
+        p.fill("#entrada", "3 5\n#####\n#.#.#\n#####\n")
+        p.fill("#esperada", "2\n")
+        self.espera(p, "#veredicto", "y se espera «2»")
+        p.click("#caso-busca")
+        self.espera(p, "#b-parece", "Contar habitaciones")
+        self.assertTrue(p.is_hidden("#b-noes"))
+        p.click("#b-parece >> text=Contar habitaciones")
+        self.espera(p, "#estado", "Con esta entrada falla")
+        self.assertEqual((p.input_value("#entrada"), p.input_value("#esperada")), ("1 1\n#\n", "0\n"))
+        self.codigo(p, suyo)                                 # su programa, tal cual; y ya se sabe qué está resolviendo
+        self.assertEqual(p.text_content("#e-titulo"), "Contar habitaciones")
+        p.click("#caso-busca")
+        self.espera(p, "#b-solucion", "la solución de «Contar habitaciones»")
+        self.espera(p, "#b-muestra", "\n")
+        self.assertIn("choice(", p.evaluate("document.querySelector('#b-genera .CodeMirror').CodeMirror.getValue()"))
+        p.click("#b-noes")                                   # si no era ese, se dice cuál es, escribiendo
+        self.assertTrue(p.is_visible("#b-cual"))
+        self.assertTrue(p.is_hidden("#ejercicio"))
+        self.espera(p, "#b-parece", "Contar habitaciones")
+        opciones = p.locator("#b-nombres option").evaluate_all("os => os.map(o => o.value)")
+        cual = next(o for o in opciones if "Counting Rooms, 1192" in o)
+        self.assertGreater(len(opciones), 500)
+        p.fill("#b-es", cual)
+        self.espera(p, "#e-titulo", "Contar habitaciones")
+        self.assertEqual(self.errores, [])
+
+    def test_los_dos_lenguajes(self):
+        """El botón del lenguaje no saca a nadie de su ejercicio: enseña la otra solución, o deja escribir la suya, con los mismos casos."""
+        self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])
+        p = self.pagina(self.sirve(app.servidor(18975)))
+        codigo = lambda: p.evaluate("document.querySelector('.CodeMirror').CodeMirror.getValue()")      # noqa: E731
+        p.click("#l-python")
+        p.click("#b-ejemplos")
+        p.fill("#busca", "missing number")
+        p.wait_for_selector("#lista [data-a]")
+        self.assertEqual(p.locator("#lista [data-a]").count(), 1)                          # uno, no uno por lenguaje
+        self.assertEqual(p.text_content("#lista .len"), "C++, Python")
+        p.click("#lista [data-a]")
+        self.espera(p, "#estado", "La salida coincide")
+        self.assertNotIn("#include", codigo())
+        p.click("#caso-mas")
+        p.fill("#entrada", "3\n3 1\n")
+        if not falta():
+            p.click("#l-cpp")
+            p.wait_for_function("document.querySelector('.CodeMirror').CodeMirror.getValue().includes('#include')")
+            self.assertEqual(p.text_content("#e-titulo"), "El número que falta")
+            self.assertEqual(p.locator("#pestanas button").count(), 2)                       # con los casos que tenía
+            p.click("#l-python")
+            self.espera(p, "#estado", "")
+        self.assertNotIn("#include", codigo())
+        p.click("#e-cambia")                                 # resolviéndolo: en blanco en los dos, y cada uno guarda lo suyo
+        self.codigo(p, "")
+        mio = "n = int(input())\nprint(0)\n"
+        self.escribe(p, mio)
+        self.espera(p, "#veredicto", "Sale «0»")
+        if not falta():
+            p.click("#l-cpp")
+            p.wait_for_function("document.querySelector('.CodeMirror').CodeMirror.getValue().includes('int main()')")
+            self.assertEqual((p.text_content("#e-titulo"), p.text_content("#e-cambia")), ("El número que falta", "Solución"))
+            self.escribe(p, "#include <iostream>\nint main() { std::cout << 7; }\n")
+            self.espera(p, "#veredicto", "Sale «7»")
+            p.click("#l-python")
+            self.codigo(p, mio)
+            p.click("#l-cpp")
+            p.wait_for_function("document.querySelector('.CodeMirror').CodeMirror.getValue().includes('std::cout << 7')")
         self.assertEqual(self.errores, [])
 
     def test_interactivo(self):
@@ -671,6 +749,12 @@ class Navegador(unittest.TestCase):
                     p.press("body", "ArrowRight")
                     self.assertTrue(p.text_content("#counter").startswith("2 /"))
                     self.cabe(p)
+                    lee = lambda: p.text_content("#left")      # noqa: B023,E731
+                    antes, suyo = lee(), p.locator("#d-lenguajes [aria-current]").text_content()      # y la otra solución, a un botón
+                    p.click("#d-lenguajes a:not([aria-current])")
+                    p.wait_for_function("s => document.querySelector('#d-lenguajes [aria-current]').textContent !== s", arg=suyo)
+                    p.wait_for_selector("#right .vwrap, #right .nodata")
+                    self.assertNotEqual(lee(), antes)
                     p.click(".dbar a")
                     p.wait_for_selector("#indice:not([hidden])")
                     self.assertEqual(self.errores, [])

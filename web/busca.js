@@ -18,7 +18,7 @@ const IMPORTA = 'from random import *\n\n', TROZOS = {
   'varios casos': 't = randint(1, 3)\nprint(t)\nfor _ in range(t):\n    n = randint(1, 8)\n    print(n)\n    print(*[randint(1, 10) for _ in range(n)])\n',
 };
 const MUDO = {fallo: 'El visualizador no responde. ¿Sigue abierto en la terminal?'};
-let de, genera, otro, lenguaje = 'cpp', sacado = '', muestras = [], vez = 0, reloj = 0, turno = 0, buscando = false, poniendo = false;
+let de, genera, otro, lenguaje = 'cpp', sacado = '', muestras = [], vez = 0, reloj = 0, turno = 0, mirada = 0, buscando = false, poniendo = false, parecen = [];
 
 function di(texto, clase) { $('b-estado').textContent = texto; $('b-estado').className = clase || ''; }
 function pon(cm, texto) { poniendo = true; cm.setValue(texto); poniendo = false; }
@@ -49,10 +49,33 @@ async function muestra() {
 }
 function ensena() { $('b-muestra').className = ''; $('b-muestra').textContent = muestras.shift(); }
 
+/** Con qué se compara: con la solución del ejercicio, si se sabe cuál es; si no, con el programa que ponga él. */
+function pintaCon(d) {
+  $('b-otro').hidden = $('b-cual').hidden = !!(d.juez || d.conSolucion); $('b-solucion').hidden = !$('b-otro').hidden; $('b-noes').hidden = !d.puesto || !d.conSolucion;
+  $('b-solucion').textContent = d.juez ? 'Con nada: es el juez quien dice si está bien.' : d.puesto ? 'Con lo que escribe la solución de «' + d.ejercicio.titulo + '».' : 'Con lo que escribe la solución de este ejercicio.';
+}
+/** Un programa suelto no dice qué resuelve. Se mira si sus casos son los de algún ejercicio; si no, que lo diga él. */
+async function quienEs(d) {
+  const mio = ++mirada;
+  parecen = []; $('b-parece').hidden = true; $('b-es').value = '';
+  if (d.juez || d.conSolucion) return;
+  const {fichas = [], por, todas = []} = await de.parece().catch(() => ({}));
+  if (mio !== mirada) return;
+  $('b-nombres').replaceChildren(...todas.map(([nombre]) => Object.assign(document.createElement('option'), {value: nombre})));
+  parecen = fichas;
+  if (!fichas.length) return;
+  $('b-parece').replaceChildren(por === 'enlace' ? 'Por el enlace que hay en el código, es ' : (por === 'salida' ? 'Por tus casos, parece ' : 'Por tu entrada, podría ser '), ...fichas.flatMap((f, i) => {
+    const b = Object.assign(document.createElement('button'), {type: 'button', className: 'b', textContent: f.titulo, title: f.original || ''});
+    b.onclick = () => es(f);
+    return i ? [' ', b] : [b];
+  }), ' Púlsalo para comparar con su solución.');
+  $('b-parece').hidden = false;
+}
+function es(f) { mirada++; de.es(f); pintaCon(de.actual()); busca(); }
+
 async function abre() {
   const d = de.actual();
-  $('b-otro').hidden = !!(d.juez || d.conSolucion); $('b-solucion').hidden = $('b-otro').hidden === false;
-  $('b-solucion').textContent = d.juez ? 'Con nada: es el juez quien dice si está bien.' : 'Con lo que escribe la solución de este ejercicio.';
+  pintaCon(d); quienEs(d);
   $('d-busca').showModal();
   if (!genera) {
     const como = {tabSize: 4, indentUnit: 4, matchBrackets: true, autoCloseBrackets: true, theme: 'caus', extraKeys: {'Ctrl-Enter': busca, 'Cmd-Enter': busca, Tab: c => c.somethingSelected() ? c.execCommand('indentMore') : c.replaceSelection('    ')}};
@@ -85,11 +108,12 @@ async function busca() {
   }
   if (!probadas) return acaba('');
   if (con || d.juez) return acaba(probadas + ' entradas, y no ha fallado con ninguna', 'bien');
-  acaba(probadas + ' entradas, y no se rompe con ninguna. Si lo que escribe está bien, no lo sé: no hay con qué compararlo.' + (d.mal ? ' Con tu caso ya sale mal: ' + d.mal[0].toLowerCase() + d.mal.slice(1) + '.' : ''), 'ojo');
+  acaba(probadas + ' entradas, y no se rompe con ninguna. Si lo que escribe está bien, no lo sé: no hay con qué compararlo.' + (parecen.length ? ' ¿Es «' + parecen[0].titulo + '»? Púlsalo ahí arriba.' : '') + (d.mal ? ' Con tu caso ya sale mal: ' + d.mal[0].toLowerCase() + d.mal.slice(1) + '.' : ''), 'ojo');
 }
 function acaba(texto, clase) { buscando = false; $('b-busca').textContent = 'Buscar'; di(texto, clase); }
 
-/** `con`: {pide(ruta, datos), actual() → {lenguaje, codigo, entrada, ejercicio, conSolucion: archivo o nada, busca, juez}, guarda(busca), falla(respuesta)} */
+/** `con`: {pide(ruta, datos), actual() → {lenguaje, codigo, entrada, ejercicio, conSolucion: archivo o nada, puesto: ¿ha dicho aquí cuál es?, busca, juez}, guarda(busca),
+ * falla(respuesta), parece() → {fichas: las que podrían ser, por, todas: [[nombre, ficha], …]}, es(ficha o null)} */
 function montar(con) {
   de = con;
   $('caso-busca').onclick = abre; $('b-busca').onclick = busca;
@@ -101,6 +125,11 @@ function montar(con) {
     b.onclick = () => { coloca(codigo); genera.focus(); };
   }
   for (const l of ['cpp', 'python']) $('b-' + l).onclick = () => { elige(l); apunta(); otro.focus(); };
+  $('b-es').oninput = async () => {
+    const dice = $('b-es').value, {todas = []} = dice.length > 5 ? await de.parece(true) : {}, suya = todas.find(([nombre]) => nombre === dice);
+    if (suya) es(suya[1]);
+  };
+  $('b-noes').onclick = () => { de.es(null); const d = de.actual(); pintaCon(d); quienEs(d); di(''); };
   $('d-busca').onclose = () => { buscando = false; turno++; $('b-busca').textContent = 'Buscar'; };
 }
 return {montar};

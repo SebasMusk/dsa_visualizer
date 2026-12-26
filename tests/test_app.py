@@ -1,8 +1,11 @@
 """El servidor local: que funcione, y que solo lo pueda usar su propia página."""
+import contextlib
 import http.client
+import io
 import json
 import threading
 import unittest
+from unittest import mock
 
 import app
 import recibidor
@@ -118,6 +121,32 @@ class Servidor(unittest.TestCase):
         if not falta():
             c = "#include <bits/stdc++.h>\nusing namespace std;\nint main() { int n, m = %s; cin >> n; for (int x; n--;) cin >> x, m = max(m, x); cout << m; }\n"
             self.assertEqual(busca(c % "0", {"lenguaje": "cpp", "codigo": c % "-99"}, lenguaje="cpp")["falla"]["entrada"].split()[0], "1")
+
+    def test_cual(self):
+        """De qué ejercicio es un programa suelto: por el enlace o por sus casos."""
+        cual = lambda **d: json.loads(self.pide("POST", "/api/cual", d)[1])      # noqa: E731
+        r = cual(codigo="int main() {}", casos=[["5\n2 3 1 5\n", "4\n"]])
+        self.assertEqual((r["fichas"][0], r["por"]), ("cses-1083-ejemplo.py", "salida"))
+        r = cual(codigo="// https://cses.fi/problemset/task/1192\n", casos=[["5\n2 3 1 5\n", "4\n"]])
+        self.assertEqual((sorted(r["fichas"]), r["por"]), (["cses-1192-ejemplo.cpp", "cses-1192-ejemplo.py"], "enlace"))
+        for casos in ([], None, "x", [["1"]], [["", ""]]):
+            self.assertEqual(cual(codigo="", casos=casos)["fichas"], [])
+
+    def test_un_fallo_de_aqui(self):
+        """Si se rompe algo del visualizador, se dice: la página no se queda esperando. Y si el navegador corta, la terminal no se llena de avisos."""
+        def rota(_):
+            raise RuntimeError("¡ay!")
+        with mock.patch.dict(app.POST, {"/api/ficha": rota}), contextlib.redirect_stderr(io.StringIO()) as sale:
+            r = json.loads(self.pide("POST", "/api/ficha", {})[1])
+        self.assertIn("RuntimeError", r["fallo"])
+        self.assertIn("¡ay!", sale.getvalue())
+        with contextlib.redirect_stderr(io.StringIO()) as sale:
+            for error in (ConnectionResetError, BrokenPipeError):
+                try:
+                    raise error
+                except error:
+                    self.s.handle_error(None, ("127.0.0.1", 1))
+        self.assertEqual(sale.getvalue(), "")
 
     def test_medir(self):
         """«¿Cuánto tarda?»: el programa con una entrada de tamaño n, hecha como la del ejemplo."""
