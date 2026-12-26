@@ -32,4 +32,5 @@ body:
     id: sistema
     attributes:
       label: Ordenador
+      description: Si va lento o C++ no funciona, pega arriba lo que escribe «python3 diagnostico.py».
       placeholder: Mac con M2, Ubuntu 24.04, Windows con WSL…

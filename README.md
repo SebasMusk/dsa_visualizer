@@ -58,6 +58,9 @@ compilado. Se le puede decir que confíe en lo que lanza tu terminal: Ajustes, P
 seguridad, Herramientas para desarrolladores
 ([los pasos](https://nexte.st/docs/installation/macos/)).
 
+Si algo va lento o C++ no funciona, `python3 diagnostico.py` dice qué hay en tu ordenador y cuánto tarda
+cada pieza.
+
 ## Usar
 
 Escribe el código, pega la entrada del ejemplo y mira. Si pones también la salida que se espera,
@@ -132,6 +135,7 @@ otras personas, y te lo recuerda al abrirlas.
 | | |
 |---|---|
 | `app.py`, `obrero.py` | el servidor local, y el proceso aparte que ejecuta los programas. `arranque.py` instala lo que falta la primera vez |
+| `diagnostico.py` | qué hay en este ordenador y cuánto tarda cada pieza |
 | `recibidor.py` | recibe los problemas de Competitive Companion |
 | `traza.py` | ejecuta un programa y devuelve su traza |
 | `cpp/` | el trazador de C++: mete sondas en el código con libclang y lo compila |
