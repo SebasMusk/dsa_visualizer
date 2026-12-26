@@ -117,6 +117,9 @@ def mira() -> None:
         mide("Compilar un programa vacío", lambda: subprocess.run([cxx, *extra, str(src), "-o", str(exe)], capture_output=True, text=True), lambda r: r.stderr.strip()[:300])
         for vez in ("primera", "segunda"):                # en un Mac, la primera vez el sistema lo examina
             mide(f"  ejecutarlo por {vez} vez", lambda: subprocess.run([str(exe)]), lambda r: "" if r.returncode == 0 else f"sale con {r.returncode}")
+        mide("  solo compilarlo", lambda: subprocess.run([cxx, *extra, "-c", str(src), "-o", f"{exe}.o"], capture_output=True, text=True), lambda r: r.stderr.strip()[:300])
+        mide("  solo enlazarlo", lambda: subprocess.run([cxx, *extra, f"{exe}.o", "-o", str(exe)], capture_output=True, text=True), lambda r: r.stderr.strip()[:300])
+        mide("  el compilador, sin hacer nada", lambda: subprocess.run([cxx, "--version"], capture_output=True))
     m = mide("Preparar C++ (solo la primera vez es largo)", lambda: __import__("cpp.motor", fromlist=["x"]).motor())
     if m is None:
         return

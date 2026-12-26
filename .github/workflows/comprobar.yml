@@ -46,7 +46,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 45      # los Mac de GitHub van despacio
     steps:
       - uses: actions/checkout@v7
         with:

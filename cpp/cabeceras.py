@@ -142,27 +142,40 @@ class Compilador:
 
 
 # ── Para analizar ─────────────────────────────────────────────────────────────
-def base_de_libclang(index: ci.Index, args: Sequence[str]) -> List[str]:
-    """Opciones para que libclang lea la librería ya digerida. Lista vacía si esta versión no sabe guardarla."""
+def base_de_libclang(index: ci.Index, args: Sequence[str], cxx: str = "") -> List[str]:
+    """Opciones para que libclang lea la librería ya digerida. Lista vacía si no hay manera, y entonces la lee entera con cada programa.
+
+    La guarda libclang mismo. Pero el de los Xcode de 2026 no quiere usar lo que él guarda («compilation involves pch was disabled in
+    precompiled file»), y entonces la hace `cxx`, si es un clang de esa misma versión."""
     def opciones(d: Path) -> List[str]:
-        return ["-include-pch", str(d / "base.pch")]
+        return ["-include-pch", str(d / "base.pch"), *(d / "opciones").read_text().split()]
 
-    def hace(d: Path) -> None:
-        (d / "base.hpp").write_text('#include "viejo.hpp"\n')
-        # 0x40: sin mirar los cuerpos de las funciones, que aquí no hacen falta
-        tu = index.parse(str(d / "base.hpp"), ["-x", "c++-header", *args], options=0x40)
-        tu.save(str(d / "base.pch"))
-
-    def vale(d: Path) -> bool:
+    def sirve(d: Path) -> bool:
         try:
             tu = index.parse("prueba.cpp", ["-x", "c++", *opciones(d), *args], unsaved_files=[("prueba.cpp", "std::vector<int> v;\nint main() {}\n")])
         except ci.TranslationUnitLoadError:
             return False
         return not any(x.severity >= ci.Diagnostic.Error for x in tu.diagnostics)
 
+    def con_libclang(d: Path) -> None:
+        # 0x40: sin mirar los cuerpos de las funciones, que aquí no hacen falta
+        index.parse(str(d / "base.hpp"), ["-x", "c++-header", *args], options=0x40).save(str(d / "base.pch"))
+
+    def con_clang(d: Path) -> None:
+        # Con las plantillas ya resueltas; si no, libclang las resuelve otra vez en cada programa: 300 ms
+        subprocess.run([cxx, "-x", "c++-header", "-w", *args, "-fpch-instantiate-templates", str(d / "base.hpp"), "-o", str(d / "base.pch")], capture_output=True, check=True)
+
+    def hace(d: Path) -> None:
+        (d / "base.hpp").write_text('#include "viejo.hpp"\n')
+        for como, mas in ((con_libclang, ""), (con_clang, ""), (con_libclang, "-Xclang -fno-validate-pch")):
+            (d / "opciones").write_text(mas)
+            try:
+                como(d)
+                if sirve(d):
+                    return
+            except (ci.TranslationUnitSaveError, ci.TranslationUnitLoadError, subprocess.CalledProcessError, OSError):
+                pass
+
     libreria = Path(ci.conf.get_filename())
-    try:
-        d = guardado(["libclang", str(libreria), libreria.stat().st_mtime if libreria.exists() else 0, list(args), Path(__file__).read_bytes(), (AQUI / "viejo.hpp").read_bytes()], hace, vale)
-        return opciones(d) if vale(d) else []
-    except (ci.TranslationUnitSaveError, ci.TranslationUnitLoadError):
-        return []
+    d = guardado(["libclang", str(libreria), libreria.stat().st_mtime if libreria.exists() else 0, cxx, list(args), Path(__file__).read_bytes(), (AQUI / "viejo.hpp").read_bytes()], hace, sirve)
+    return opciones(d) if sirve(d) else []

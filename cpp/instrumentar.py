@@ -65,10 +65,12 @@ class ErrorDeCompilacion(Exception):
         self.linea, self.mensaje, self.columna, self.libreria = linea, mensaje, columna, libreria
 
 
+CLANG = "/usr/bin/clang" if sys.platform == "darwin" else "clang"
+
+
 def cabeceras_propias() -> List[str]:
     """Dónde están stddef.h y compañía: las trae el compilador, no el paquete libclang."""
-    clang = "/usr/bin/clang" if sys.platform == "darwin" else "clang"
-    for orden, opcion in (([clang, "-print-resource-dir"], "-resource-dir"), (["g++", "-print-file-name=include"], "-isystem")):
+    for orden, opcion in (([CLANG, "-print-resource-dir"], "-resource-dir"), (["g++", "-print-file-name=include"], "-isystem")):
         if shutil.which(orden[0]):
             ruta = subprocess.run(orden, capture_output=True, text=True).stdout.strip()
             if ruta:
@@ -108,7 +110,7 @@ class Instrumentador:
         self.mios: Optional[List[Any]] = None            # ver propios
         self.a_fondo: List[str] = []                     # las líneas de lo que se calcula al compilar, si es mucho (ver POCAS_CUENTAS)
         self.ruta = str((donde or taller()) / "main.cpp")
-        base = base_de_libclang(self.index, args)
+        base = base_de_libclang(self.index, args, CLANG + "++")
         self.args = ["-x", "c++", *(base or ["-include", "viejo.hpp"]), *args, *previo]
         # Sin eso, se le pide que guarde el preámbulo: más lento, y solo le sirve mientras no cambien las primeras líneas.
         self.opciones = 0 if base else 0x04 | 0x100 | 0x40 | 0x800
