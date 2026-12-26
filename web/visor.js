@@ -232,7 +232,7 @@ const DIBUJOS = new Map();
 const dibujo = d => { DIBUJOS.set(d.id, d); };
 
 // ── Estado ────────────────────────────────────────────────────────────────────
-let T = null, PASOS = [], cur = 0, INFO = {}, ELEGIDAS = {}, RANGO = [], HAY_LLAMADAS = false, HAY_PANELES = false;
+let T = null, PASOS = [], cur = 0, INFO = {}, CON_CODIGO = false, ELEGIDAS = {}, RANGO = [], HAY_LLAMADAS = false, HAY_PANELES = false;
 let N = 0, FILAS_LLAMADAS = 0, AVISOS = {}, tocando = false, reloj = null, velocidad = 1, SEGUIA = false, LEIDO = 0;
 
 /** «por(a, b)» → «por(a=r, b=base)», si es lo que se le ha dado. También en lugar de «a=list[2]», «a=Mat» o «a={2,…}», que dicen menos. */
@@ -372,7 +372,7 @@ function porForma(nombre, v, inf) {
   if (Array.isArray(v)) {
     if (v.some(esRef) && v.every(x => x === null || esRef(x)) || !v.length && inf.deNodos) return null;      // punteros: sus nombres van en el panel de nodos
     if (inf.tipo === 'structs') return soloPunteros(v) ? null : 'tabla';
-    const mengua = !inf.indices || (inf.senales || []).includes('mengua');       // si se ha leído el código, llamarse «st» no basta
+    const mengua = !CON_CODIGO || (inf.senales || []).includes('mengua');       // si se ha leído el código, llamarse «st» no basta
     if (inf.tipo === 'heap') return 'prioridad';
     if (inf.tipo === 'set') return 'lista';
     if (inf.tipo === 'stack' || PILAS.has(n) && mengua) return 'pila';
@@ -1083,7 +1083,7 @@ function montar(avisos) {
   addEventListener('resize', () => { clearTimeout(espera); espera = setTimeout(() => { LETRA = 0; ir(cur); }, 120); });
 }
 function prepara(traza, elegidas) {
-  T = traza; INFO = traza.variables || {}; ELEGIDAS = elegidas || {}; PASOS = expandir(traza); listasDeNodos(traza);
+  T = traza; INFO = traza.variables || {}; CON_CODIGO = Object.values(INFO).some(d => d.indices); ELEGIDAS = elegidas || {}; PASOS = expandir(traza); listasDeNodos(traza);
   Cuentas.conFijas(traza.constantes); MONTADAS = new Map();
   Marcas.alCargar(); claveAnterior = null; LINEAS = null;
   N = Math.max(0, ...PASOS.flatMap(p => [p.vars.n, p.vars.N]).filter(esEntero));      // int g[100]: cuánto se usa de verdad

@@ -518,6 +518,11 @@ int main() {
 
     AMIGOS = "0 1, 1 2, 2 3, 0 3, 3 4".split(", ")
 
+    def test_llamarse_q_no_basta(self):
+        """Una lista que se llama q y de la que no se saca nada no es una cola, aunque el código no mire ninguna de sus casillas."""
+        r = dibuja({"t": trazar("python", "q = list(map(abs, [3, -1, 2]))\npila = sorted(q)\nst = [1]\nwhile st:\n    x = st.pop()\n    if x < 4:\n        st += [x + 1, x + 2]\n")})["t"]
+        self.assertEqual((r["mal"], r["vistas"]), ([], {"q": "lista", "pila": "lista", "st": "pila"}))
+
     def test_objetos_que_guardan_a_sus_vecinos(self):
         """self.vecinos.append(otro): lo que forman es un grafo, y no un árbol ni una lista de structs. Con pesos, en parejas, como claves de un diccionario o en
         objetos de otra clase, Arista(destino, peso), aunque cada una sepa sus dos extremos."""
