@@ -27,6 +27,7 @@ from generador import FORMAS, NO_SE, agranda, con_forma, deduce
 from js_renderer import WEB, archivos_js, html_de_traza
 from jueces import pega
 from traza import LENGUAJES
+from vistas.aprender import con_reglas
 from vistas.hechos import sin_fallar
 
 AQUI = Path(__file__).resolve().parent
@@ -290,7 +291,8 @@ def corpus() -> Dict[str, Any]:
     casos = contribuir.casos(fichas)
     return {"temas": list(contribuir.TEMAS.items()), "ruta": contribuir.ruta(),
             "fichas": [{"archivo": f.archivo, "titulo": f.titulo, "original": f.original, "autor": f.autor, "problema": f.problema, "tema": f.tema, "nivel": f.nivel, "lenguaje": f.lenguaje,
-                        "codigo": f.codigo, "idea": f.idea, "juez": f.juez, "entrada": f.entrada, "salida": f.salida, "casos": len(casos.get(f.archivo, ())), "vistas": {n: v.dibujo for n, v in f.vistas.items()}} for f in sorted(fichas, key=lambda f: f.orden)]}
+                        "codigo": f.codigo, "idea": f.idea, "juez": f.juez, "entrada": f.entrada, "salida": f.salida, "casos": len(casos.get(f.archivo, ())), "vistas": {n: v.dibujo for n, v in f.vistas.items()},
+                        "elegidas": {n: v.dibujo for n, v in f.vistas.items() if v.senales and con_reglas(n, v.senales) != v.dibujo}} for f in sorted(fichas, key=lambda f: f.orden)]}
 
 
 def _pagina(llave: str) -> str:

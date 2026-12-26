@@ -152,7 +152,7 @@ function empieza() { if ($('vivo').checked) lanza(true); else di('Pulsa Ejecutar
 /** Abre un programa en el editor: {lenguaje, codigo, casos, ejercicio, id si es uno de los guardados, base: cómo venía, busca: lo que ha escrito
  * para buscar un fallo (ver busca.js), juez: el que le contesta, si es interactivo}. */
 function abre(d) {
-  lenguaje = d.lenguaje === 'python' ? 'python' : 'cpp'; guarda('lenguaje', lenguaje); elegidas = {}; ajeno = null;
+  lenguaje = d.lenguaje === 'python' ? 'python' : 'cpp'; guarda('lenguaje', lenguaje); elegidas = d.ejercicio && !d.ejercicio.intento ? {...d.ejercicio.vistas} : {}; ajeno = null;
   const codigo = String(d.codigo);
   doc = {id: d.id || null, base: typeof d.base === 'string' ? d.base : codigo, ejercicio: d.ejercicio || null, busca: d.busca || null, juez: typeof d.juez === 'string' ? d.juez : ''};
   for (const l of ['cpp', 'python']) $('l-' + l).setAttribute('aria-pressed', l === lenguaje);
@@ -188,7 +188,7 @@ for (const l of ['cpp', 'python']) $('l-' + l).onclick = () => {
 // ── El ejercicio que se tiene abierto ─────────────────────────────────────────
 // {archivo del corpus, titulo, problema: su enlace, idea: lo que explica el principio de la solución, intento: ¿lo está resolviendo él?}
 const deEjemplo = f => [{entrada: f.entrada, esperada: f.juez ? '' : f.salida}];      // si es interactivo no se espera una salida: vale cualquier conversación que le guste al juez
-const deFicha = f => ({archivo: f.archivo, titulo: f.titulo, problema: f.problema, original: f.original, tema: f.tema, nivel: f.nivel, idea: f.idea});
+const deFicha = f => ({archivo: f.archivo, titulo: f.titulo, problema: f.problema, original: f.original, tema: f.tema, nivel: f.nivel, idea: f.idea, vistas: f.elegidas});      // vistas: las que se eligieron a mano al escribirlo
 const intentado = e => Mios.todos().find(m => m.ejercicio && m.ejercicio.intento && m.ejercicio.archivo && m.ejercicio.archivo === e.archivo && m.id !== doc.id);
 function pintaEjercicio() {
   const e = doc.ejercicio;
