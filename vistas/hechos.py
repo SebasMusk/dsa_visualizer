@@ -873,11 +873,17 @@ def _aristas(p: _Programa) -> None:
         return any({x, y} <= {n for a in w if a.indices and dentro((a.linea, a.linea)) for n in nombres(a.indices[0])} for w in p.accesos.values()) or \
             any({x, y} <= {t for t, r in ts if dentro(r)} for ts in llamadas.values()) or \
             any(s.que == "metodo" and s.acceso.indices and dentro((s.linea or s.acceso.linea,) * 2) and {x, y} <= nombres(s.acceso.indices[0]) | nombres(s.texto) for s in p.sucesos)
+
+    def senala(f: int, x: str, ya: Tuple[Tuple[int, str], ...] = ()) -> bool:
+        """En la función que empieza en f, ¿se usa x para señalar una casilla de algo? raiz(x) mira padre[x]; numero(y) solo cuenta cuántas no pasan de y."""
+        dentro = lambda r: _pisan([r], [(f, hasta.get(f, f))])      # noqa: E731
+        return any(x in nombres(i) for w in p.accesos.values() for a in w if dentro((a.linea or a.funcion[0],) * 2) for i in a.indices) or \
+            any((g, y) not in ya and any(x in nombres(t) and dentro(r) for t, r in ts) and senala(g, y, (*ya, (f, x))) for (g, y), ts in llamadas.items())
     bajan = {q[0] for ss in _saltos(p).values() for _, q, que, _ in ss if que == "llama"}      # recorre(t[u].izq), recorre(t[u].der): es un árbol
     for clave in [k for k in p.sobre if k not in bajan]:
         for bucle, camino in _elementos(p, clave):
             papeles = [[a.indices[0] for a in w if a.indices and _pisan([a.bucle], [bucle])] for k, w in p.accesos.items() if k != clave] + \
-                [[t for t, r in ts if _pisan([r], [bucle])] for ts in llamadas.values()]
+                [[t for t, r in ts if _pisan([r], [bucle])] for (f, x), ts in llamadas.items() if senala(f, x)]
             juntos = defaultdict(list)                                    # une(a, b): dos vértices en una misma llamada
             for (f, x), ts in llamadas.items():
                 for t, r in ts:
@@ -1330,6 +1336,14 @@ def _vistos(p: _Programa) -> None:
             u.datos["visto"] = max(mejor.values(), key=lambda x: x[0])[1]
             if len({x["lista"] for _, x in mejor.values()}) > 1:          # un DFS que mira vis[v] y un BFS que mira dist[v]: cada uno, lo suyo
                 u.datos["vistos"] = [{**x, "lineas": list(f)} for f, (_, x) in mejor.items()]
+        else:                                                             # no lo apunta en ninguna, pero los va dejando en orden: orden.push_back(u), al sacar la u de la cola
+            filas = {n for a in p.accesos[clave] if a.indices and any(f[0] <= a.funcion[0] <= f[1] for f in dentro) for n in nombres(a.indices[0])}
+            for otra, w in p.usos.items():
+                mete = [s for s in p.sobre[otra] if s.que == "metodo" and s.nombre in ("push_back", "emplace_back", "append") and not s.acceso.indices]
+                de_ahi = rf"(?<![\w.]){re.escape(otra.split('.')[-1])}\b"
+                if otra != clave and mete and all(s.texto in filas for s in mete) and not any(re.search(de_ahi, s.texto) for x in {s.texto for s in mete} for s in p.asigna.get(x, [])):
+                    u.datos["visto"] = {"lista": otra, "vacio": "fuera"}
+                    break
 
 
 _METE = {"append", "appendleft", "push", "push_back", "push_front", "emplace", "emplace_back", "emplace_front", "add", "insert", "put"}
@@ -1600,8 +1614,9 @@ def _trozos(p: _Programa) -> None:
     for clave, accesos in p.accesos.items() if tramos else ():
         for a in accesos:
             t = tramos.get(a.funcion[0])
-            i = a.indices[0] if len(a.indices) == 1 else ""
-            if t and i and (nombres(i) & {t[0], t[1]} or any(nombres(c.texto) & {t[0], t[1]} for n in nombres(i) for c in p.cambios(n, a.funcion) if c.que == "asigna")):
+            i = _SUBE.sub("", a.indices[0]) if len(a.indices) == 1 else ""
+            sale = lambda x: bool(nombres(x) & {t[0], t[1]}) and not re.search(rf"-(?:{t[0]}|{t[1]})(?!\w)", x)      # noqa: E731 — de la l a la r. aux[i-l] va desde 0
+            if t and i and (sale(i) or NOMBRE.fullmatch(i) and any(sale(c.texto) for c in p.cambios(i, a.funcion) if c.que == "asigna")):
                 apunta(clave, t[0], t[1] if t[2] else f"{t[1]}-1", t[:2], a.funcion)
                 de = viene.get(a.funcion[0])
                 if de:
