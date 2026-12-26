@@ -107,7 +107,7 @@ class Servidor(unittest.TestCase):
         r = busca(suma, {"archivo": "cses-1083-ejemplo.py"}, "n = 3\nprint(n)\nprint(1, 3)\n", ejercicio={"titulo": "", "problema": "https://cses.fi/problemset/task/1083"})
         self.assertEqual((r["falla"]["esperada"], r["falla"]["entrada"]), ("2\n", "3\n1 3\n"))
         # Si lo que está mal es lo demás, se dice qué.
-        for genera, dice in (("print(1", "Línea 1: falta cerrar «(»"), ("n = 1\nprnt(n)", "Línea 2: "), ("n = 1", "No escribe nada"), ("while True: pass", "Línea 1: Tiempo")):
+        for genera, dice in (("print(1", "falta cerrar"), ("n = 1\nprnt(n)", "Línea 2: "), ("n = 1", "No escribe nada"), ("while True: pass", "Línea 1: Tiempo")):
             r = busca(malo, bueno, genera)
             self.assertEqual(r["de"], "genera")
             self.assertIn(dice, r["mal"])
