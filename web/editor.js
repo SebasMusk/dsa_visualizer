@@ -79,6 +79,7 @@ function ejecuta() { ajeno = null; lanza(false); }
 
 // Una petición cada vez: si se escribe mientras se calcula, al acabar se lanza la última versión.
 async function lanza(vivo) {
+  clearTimeout(reloj);                         // si había otra esperando a que se dejase de escribir, ya está en esta
   if (enVuelo) { pendiente = vivo; return; }
   enVuelo = true;
   const tarda = setTimeout(() => di('Calculando…'), 700), codigo = cm.getValue(), suyas = lineas(), e = doc.ejercicio;
