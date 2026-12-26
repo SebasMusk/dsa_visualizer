@@ -145,12 +145,15 @@ class Cpp(unittest.TestCase):
                 self.assertIn(dice, e.exception.mensaje)
 
     def test_a_medias(self):
-        """En vivo se perdona el ; de detrás de un struct y un bucle aún sin cuerpo; al pulsar Ejecutar, no."""
+        """En vivo se perdona el ; de detrás de un struct o de una lambda y un bucle aún sin cuerpo; al pulsar Ejecutar, no. El de «int x = 5», nunca."""
         codigo = H + "struct Ñu { vector<int> p;\n struct B { int x; }\n}\nint main(){ Ñu n; n.p={3,1}; n.p[0]=2;\n for (int i = 0; i < 2; i++)\n}"
         with self.assertRaises(NoCompila) as c:
             trazar("cpp", codigo)
         self.assertIn(";", c.exception.mensaje)
         self.assertIn("n.p", trazar("cpp", codigo, a_medias=True)["variables"])
+        self.assertEqual(trazar("cpp", H + "int main() {\nint n = 3;\nauto f = [&](int x) {\nreturn x + n;\n}\ncout << f(2);\n}", a_medias=True)["salida"], "5")
+        with self.assertRaises(NoCompila):
+            trazar("cpp", H + "int main() {\nint x = 5\ncout << x;\n}", a_medias=True)
 
     def test_sin_main(self):
         """Mientras se escribe la clase, aún no hay main: no hay nada que dibujar, pero no es un error."""

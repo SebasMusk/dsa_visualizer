@@ -56,11 +56,14 @@ def _main_sin_tipo(codigo: str, e) -> Optional[str]:
 
 
 def _a_medias(codigo: str, e) -> Optional[str]:
-    """Aún se está escribiendo: el ; que va detrás de un struct (el editor cierra la llave solo) y un for o un if sin cuerpo."""
-    if not re.match(r"expected (';' after (struct|class|enum|union)|statement$)", e.mensaje):
-        return None
+    """Aún se está escribiendo: el ; que va detrás de un struct o de una lambda (el editor cierra la llave solo) y un for o un if sin cuerpo."""
     b = codigo.encode()
     i = _posicion(b, e.linea, e.columna)
+    if re.match(r"expected ';' at end of declaration", e.mensaje):          # auto f = [&](int x) { … }
+        if not b[:i].rstrip().endswith(b"}"):
+            return None
+    elif not re.match(r"expected (';' after (struct|class|enum|union)|statement$)", e.mensaje):
+        return None
     return (b[:i] + b";" + b[i:]).decode()
 
 
