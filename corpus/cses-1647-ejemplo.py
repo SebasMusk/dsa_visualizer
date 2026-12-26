@@ -1,5 +1,5 @@
 """---
-titulo: Árbol de segmentos en Python
+titulo: Mínimo de un tramo con un árbol de segmentos
 problema: https://cses.fi/problemset/task/1647
 original: Static Range Minimum Queries
 tema: rangos

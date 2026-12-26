@@ -1,5 +1,5 @@
 """---
-titulo: Fenwick en Python
+titulo: Sumas de tramos con un Fenwick
 problema: https://cses.fi/problemset/task/1646
 original: Static Range Sum Queries
 tema: rangos
