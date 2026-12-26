@@ -30,7 +30,7 @@ class Cabeceras(unittest.TestCase):
         """Pasa con el de los Xcode de 2026. La hace entonces clang++, si es de la misma versión; y si no, se lee entera cada vez."""
         def estropea(tu, archivo):
             with open(archivo, "wb") as f:
-                f.write(b"esto no es una librería")
+                f.write(b"nada que se pueda leer")
         como, programa = self.prepara(estropea)
         self.assertIn(como[0], ("-include-pch", "-include"))
         self.assertTrue(re.search(r'vz_var \w+\("v",v\)', programa), programa)
