@@ -47,8 +47,6 @@ jobs:
 
   # Todas las soluciones, con sus casos: son más de mil. Los dos lenguajes, a la vez.
   corpus:
-    needs: diagnostico
-    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
@@ -84,8 +82,6 @@ jobs:
       - run: python3 contribuir.py corpus/*.cpp
 
   pruebas:
-    needs: diagnostico
-    if: ${{ !cancelled() }}      # aunque el diagnóstico de uno no salga (a veces no hay un Mac libre), el otro se prueba
     strategy:
       fail-fast: false
       matrix:

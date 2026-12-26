@@ -234,5 +234,20 @@ class Python(unittest.TestCase):
         self.assertEqual([p["orden"] for p in t["pasos"] if "orden" in p][-1], {"c.d": ["2", "7"]})
 
 
+    def test_una_clase_con_sus_listas_no_es_un_nodo(self):
+        """Un campo que se llama padre, hijos o sig no hace de su clase un nodo si es una lista de posiciones: lo que se dibuja son esas listas."""
+        for campo, vale in (("padre, tam", "list(range(4)), [1] * 4"), ("hijos", "[[] for _ in range(4)]"), ("sig", "[{}]"), ("izq, der", "[10 ** 9] * 4, [INF] * 4"), ("padre", "[-1] * 4"), ("ch", "[[0] * 26]")):
+            with self.subTest(campo):
+                nombres = [x.strip() for x in campo.split(",")]
+                codigo = "INF = 99\nclass Problema:\n    def corre(self):\n        " + ", ".join("self." + x for x in nombres) + f" = {vale}\n        return 1\np = Problema()\np.corre()\n"
+                t = trazar("python", codigo)
+                self.assertFalse(any(p.get("nodos") for p in t["pasos"]))
+                self.assertTrue({f"p.{x}" for x in nombres} <= set(t["variables"]), t["variables"])
+        t = trazar("python", "class Nodo:\n    def __init__(self, v):\n        self.v, self.sig = v, None\na = Nodo(1)\na.sig = Nodo(2)\n")
+        self.assertTrue(any(p.get("nodos") for p in t["pasos"]))
+        t = trazar("python", "class Trie:\n    def __init__(self):\n        self.hijos = [None] * 26\n        self.fin = False\nr = Trie()\nr.hijos[2] = Trie()\n")
+        self.assertTrue(any(p.get("nodos") for p in t["pasos"]))
+
+
 if __name__ == "__main__":
     unittest.main()

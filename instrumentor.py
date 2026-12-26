@@ -405,14 +405,24 @@ def _is_call(frame) -> bool:
 
 
 def _only_numbers(v: Optional[ast.AST]) -> bool:
-    """[0], [-1] * n, [0 for _ in range(n)], list(range(n)): positions, not other objects."""
-    if isinstance(v, ast.BinOp):
-        return _only_numbers(v.left) or _only_numbers(v.right)
+    """[0], [-1] * n, [0 for _ in range(n)], list(range(n)): positions, not other objects. Nor are the rows of [[] for _ in range(n)]."""
+    if isinstance(v, ast.BinOp):                # [INF] * n: the same thing n times is not n objects; [None] * 26, room for them
+        times = isinstance(v.op, ast.Mult) and any(isinstance(x, ast.List) and x.elts and not any(isinstance(y, ast.Constant) and y.value is None for y in x.elts) for x in (v.left, v.right))
+        return times or _only_numbers(v.left) or _only_numbers(v.right)
     if isinstance(v, ast.Call):
         return ast.unparse(v).startswith(('list(range(', 'array('))
     items = v.elts if isinstance(v, ast.List) else [v.elt] if isinstance(v, ast.ListComp) else []
     number = lambda x: isinstance(x, ast.Constant) and x.value is not None or isinstance(x, ast.UnaryOp) and number(x.operand)      # noqa: E731
-    return bool(items) and all(map(number, items))
+    rows = lambda x: isinstance(x, (ast.List, ast.ListComp, ast.Dict, ast.DictComp)) or isinstance(x, ast.BinOp) and (rows(x.left) or rows(x.right))      # noqa: E731
+    return bool(items) and (all(map(number, items)) or all(map(rows, items)))
+
+
+def _one_by_one(target: ast.AST, value: Optional[ast.AST]) -> List[Tuple[ast.AST, Optional[ast.AST]]]:
+    """self.a, b = x, y → (self.a, x), (b, y)"""
+    if not isinstance(target, ast.Tuple):
+        return [(target, value)]
+    pairs = isinstance(value, ast.Tuple) and len(value.elts) == len(target.elts)
+    return list(zip(target.elts, value.elts if pairs else [value] * len(target.elts)))
 
 
 def _node_classes(tree: Optional[ast.AST]) -> Set[str]:
@@ -424,10 +434,9 @@ def _node_classes(tree: Optional[ast.AST]) -> Set[str]:
             continue
         for n in ast.walk(c):
             targets = n.targets if isinstance(n, ast.Assign) else [n.target] if isinstance(n, ast.AnnAssign) else []
-            for t in [x for g in targets for x in (g.elts if isinstance(g, ast.Tuple) else [g])]:
+            for t, v in [q for g in targets for q in _one_by_one(g, n.value)]:
                 own = isinstance(t, ast.Attribute) and isinstance(t.value, ast.Name) and t.value.id == 'self'
                 name = t.attr if own else t.id if isinstance(t, ast.Name) and n in c.body else ''
-                v = n.value
                 empty = v is None or isinstance(v, ast.Constant) and v.value is None or isinstance(v, (ast.Dict, ast.List, ast.ListComp, ast.Name, ast.Tuple, ast.Call, ast.BinOp))
                 if name.lower() in _LINK_NAMES and empty and not _only_numbers(v) and not (name.lower() in ('parent', 'padre') and isinstance(v, (ast.ListComp, ast.List, ast.Call, ast.BinOp))):
                     res.add(c.name)
