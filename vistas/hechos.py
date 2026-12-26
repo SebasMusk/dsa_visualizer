@@ -1820,7 +1820,7 @@ def _trozos(p: _Programa) -> None:
             p.usos[clave].datos["trozos"] = qs
 
 
-_DOS = r"(?://?2(?:\.0*)?|>>1|\*0?\.5)"
+_CON_DECIMALES = ((re.compile(r"(?://?2(?:\.0*)?|\*0?\.50*)[lLfF]?(?=\)*$)"), "/2"), (re.compile(r"(?<![\w.)\]])0?\.50*[lLfF]?\*(\([^()]*\))"), r"\1/2"))      # (lo+hi)*0.5, 0.5*(lo+hi)
 _TERCIO = re.compile(rf"\(*{_N}\+\(*{_N}-\1\)*//?3(?:\.0*)?\)*")
 
 
@@ -1832,10 +1832,17 @@ def _busquedas(p: _Programa) -> List[Dict[str, Any]]:
     def da(n: str, F: Rango) -> List[Suceso]:             # lo que recibe n en esa función, o al llamarse ella a sí misma
         return [s for s in p.asigna.get(n, []) if s.que == "asigna" and s.funcion == F or s.que == "llama" and s.linea == F[0] == s.funcion[0]]
 
+    def sin_llamadas(i: str) -> str:                      # X[sube(v, m)] no es mirar en la lista en m
+        otro = re.sub(r"[\w.]+\([^()]*\)", "0", i)
+        return i if otro == i else sin_llamadas(otro)
+
+    def apunta(x: Acceso) -> bool:                        # mejor[i+m] = max(mejor[i+m], 2*m+1): guarda lo que encuentra
+        return bool(re.search(re.escape("".join(f"[{i}]" for i in x.indices)) + r"[-+|^&*/]?=(?!=)", re.sub(r"\s", "", p.lineas[x.linea - 1])))
+
     def busca(lo: str, hi: str, mid: List[str], F: Rango, hacen: List[Suceso], sueltos: Set[str], salto: str = "") -> None:
         a, b = min(s.desde or s.linea for s in hacen), max(s.desde or s.linea for s in hacen)
         fin = min(len(p.lineas), F[1])
-        if any(a.linea and a0 <= a.linea <= b and sueltos & {n for i in a.indices for n in nombres(i)} for a0 in [a] for w in p.accesos.values() for a in w):
+        if any(x.linea and a <= x.linea <= b and not apunta(x) and any(sueltos & nombres(sin_llamadas(i)) for i in x.indices) for w in p.accesos.values() for x in w):
             return                                        # se busca en una lista: ya se ve en ella
         if any(x.que == "asigna" and x.op == "=" and x.funcion == F and a <= x.linea <= b and ((_doble(x.texto) or ("",))[0] == n or re.match(rf"{n}\.\w|\w+\[{n}\]\S", x.texto)) for n, xs in p.asigna.items() for x in xs):
             return                                        # p = 2 * p, o t = t->izq: se baja por un árbol, y se ve en él
@@ -1850,7 +1857,9 @@ def _busquedas(p: _Programa) -> List[Dict[str, Any]]:
         for s in ss:
             if s.que != "asigna":
                 continue
-            F, t = s.funcion, re.sub(rf"{_DOS}(?=\)*$)", "/2", s.texto)
+            F, t = s.funcion, s.texto
+            for patron, cambio in _CON_DECIMALES:
+                t = patron.sub(cambio, t)
             q = _medio(t) if s.op == "=" else None
             tercio = _TERCIO.fullmatch(s.texto) if s.op == "=" else None
             if q:

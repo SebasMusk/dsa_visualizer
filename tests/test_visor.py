@@ -102,6 +102,12 @@ class Rango(unittest.TestCase):
             "la segunda vez": ("python", "def raiz(n):\n" + "".join("    " + li + "\n" for li in (mitad % ("a, b = 0, 51", "b - a > 1", "a + b", "a = m", "b = m", "a")).replace("print(a)", "return a").split("\n")[1:-1]) + "raiz(9)\nraiz(50)\n", filas, [7, 8]),
             "ternaria": ("python", "def f(x): return (x - 7) ** 2\na, b = 0, 18\nwhile b - a > 2:\n    p = a + (b - a) // 3\n    q = b - (b - a) // 3\n    if f(p) < f(q):\n        b = q\n    else:\n        a = p\n", [[0, 18, 6, 12, "b=q"], [0, 12, 4, 8, "a=p"], [4, 12, 6, 10, "b=q"], [4, 10, 6, 8, "a=p"], [6, 10, 7, 9, "b=q"], [6, 9, 7, 8, "b=q"]], [6, 8]),
         }
+        decimales = "a, b = 0.0, 16.0\nwhile b - a > 1:\n    m = %s\n    if m * m <= 50:\n        a = m\n    else:\n        b = m\n"
+        de_cuatro = [[0, 16, 8, "b=m"], [0, 8, 4, "a=m"], [4, 8, 6, "a=m"], [6, 8, 7, "a=m"]]
+        for m in ("(a + b) * 0.5", "a + (b - a) / 2.0", "0.5 * (a + b)"):
+            casos[m] = ("python", decimales % m, de_cuatro, [7, 8])
+        casos["guardando la mejor en una lista"] = ("python", (mitad % ("mejor = [0] * 4\na, b = 0, n + 1", "b - a > 1", "a + b", "a = m", "b = m", "a")).replace("a = m\n", "mejor[m - m + 1] = max(mejor[m - m + 1], m)\n        a = m\n"), filas, [7, 8])
+        casos["con la mitad dentro de una llamada"] = ("python", "cuadra = [i <= 7 for i in range(60)]\ndef sube(v, k):\n    for _ in range(k):\n        v += 1\n    return v\n" + (mitad % ("a, b = 0, n + 1", "b - a > 1", "a + b", "a = m", "b = m", "a")).replace("m * m <= n", "cuadra[sube(0, m)]"), filas, [7, 8])
         no = {
             "en una lista": ("python", "v = [1, 3, 5, 7]\nlo, hi = 0, 4\nwhile lo < hi:\n    m = (lo + hi) // 2\n    if v[m] < 5:\n        lo = m + 1\n    else:\n        hi = m\n"),
             "por un árbol": ("python", "t = [0] * 16\np, l, r = 1, 0, 7\nwhile l < r:\n    m = (l + r) // 2\n    if 5 <= m:\n        p, r = 2 * p, m\n    else:\n        p, l = 2 * p + 1, m + 1\nt[p] = 1\n"),
