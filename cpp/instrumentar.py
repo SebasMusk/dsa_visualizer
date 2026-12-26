@@ -20,6 +20,8 @@ import clang.cindex as ci
 from clang.cindex import CursorKind as K
 from clang.cindex import TypeKind as TK
 
+from avisos.cpp import OPCIONES
+
 from .arreglos import _TEXTO
 from .cabeceras import AQUI, POCAS_CUENTAS, SE_RINDE, base_de_libclang, taller
 
@@ -152,7 +154,7 @@ class Instrumentador:
 
     def __init__(self, std: str = "c++20", extra: Sequence[str] = (), donde: Optional[Path] = None, previo: Sequence[str] = ()):
         # Se incluye siempre la librería entera: muchos jueces perdonan que falte un #include, y viz.hpp también la trae.
-        args = [f"-std={std}", "-DONLINE_JUDGE", "-I", str(AQUI), *cabeceras_propias(), *extra, "-Wno-narrowing", "-ferror-limit=0"]
+        args = [f"-std={std}", "-DONLINE_JUDGE", "-I", str(AQUI), *cabeceras_propias(), *extra, "-Wno-narrowing", "-ferror-limit=0", *OPCIONES]
         self.index = ci.Index.create()
         self.tu = None
         self.mios: Optional[List[Any]] = None            # ver propios

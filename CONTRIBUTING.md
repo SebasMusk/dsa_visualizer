@@ -81,6 +81,23 @@ los que cambian de sitio; `web/dibujos/grafos.js` es un buen ejemplo. Añade el 
 Para que se elija solo, añade una regla en `vistas/reglas.py`. Si el código hace algo que todavía no
 se detecta, el sitio es `vistas/hechos.py`, y sirve a la vez para C++ y Python.
 
+## Añadir un aviso
+
+¿Has perdido una tarde por un despiste que ni daba error ni se veía? Seguramente le pase a alguien más. Los avisos están en
+`avisos/`: `cpp.py` y `python.py`. Una regla son unas pocas líneas que miran el código y dicen
+en qué línea está y qué pasa:
+
+```python
+def _varios(p):
+    for m in re.finditer(r"[\w\])]\s*=\+\s*[\w(]", p.limpio):           # x =+ 1
+        yield p.linea(m.start()), "=+ no suma, solo guarda: ¿era +=?", None
+```
+
+`p.limpio` es el programa sin comentarios ni textos, y `p.en(i)`, lo que hay en la letra `i` según el analizador, con su tipo. Lo
+tercero, si hace falta, es una función que mira en la traza si de verdad ha pasado. Un aviso de más molesta más de lo que ayuda uno de menos,
+así que cada regla lleva en `tests/test_avisos.py` un caso en el que avisa y otro parecido, pero correcto, en el que no. Y
+`python3 contribuir.py` comprueba que no salta en ninguna de las soluciones que ya hay.
+
 ## Arreglar algo
 
 `python3 -m unittest` pasa todas las pruebas en unos diez minutos, y `python3 -m unittest tests.test_cpp`,

@@ -77,6 +77,17 @@ function marca(l, clase, antes) {
   return cm.addLineClass(l - 1, 'wrap', clase);
 }
 function ejecuta() { ajeno = null; lanza(false); }
+// Los despistes que no dan error (ver avisos/): se marcan sus líneas y se dice el primero. El de la línea que aún se está escribiendo se calla.
+let ojo = [];                                // [{linea, mensaje, asa}]
+function marcaOjo(avisos, vivo) {
+  for (const a of ojo) cm.removeLineClass(a.asa, 'wrap', 'linea-ojo');
+  const escribe = vivo && cm.hasFocus() ? cm.getCursor().line + 1 : 0;
+  ojo = avisos.map(a => ({linea: ahora(a.linea), mensaje: a.mensaje})).filter(a => a.linea && a.linea !== escribe).map(a => ({...a, asa: cm.addLineClass(a.linea - 1, 'wrap', 'linea-ojo')}));
+}
+function conOjo(dicho, menos = 0) {          // `menos`: la línea del error, que ya se cuenta
+  const [a, ...otros] = ojo.filter(x => x.linea !== menos);
+  return !a ? dicho : punto(dicho, 'Ojo, línea ' + a.linea + ': ' + a.mensaje, otros.length && 'Mira también la ' + otros.map(x => x.linea).join(' y la '));
+}
 
 // Una petición cada vez: si se escribe mientras se calcula, al acabar se lanza la última versión.
 async function lanza(vivo) {
@@ -93,7 +104,7 @@ async function lanza(vivo) {
   recibe(r, vivo, suyas);
 }
 function recibe(r, vivo, suyas) {            // `suyas`: las líneas del programa que se mandó
-  lineaMal = marca(0, 'linea-mal', lineaMal); $('entrada').classList.remove('pide');
+  lineaMal = marca(0, 'linea-mal', lineaMal); $('entrada').classList.remove('pide'); marcaOjo([]);
   const viejo = si => $('app').classList.toggle('viejo', si);                  // lo que se ve es de la última versión que corrió
   if (r.fallo) { viejo(true); return di(r.fallo, 'mal'); }
   if (r.falta) { viejo(true); $('entrada').classList.add('pide'); return di(r.falta, 'ojo'); }      // una clase de LeetCode sin nada que darle
@@ -114,7 +125,7 @@ function recibe(r, vivo, suyas) {            // `suyas`: las líneas del program
   cargando = true;
   Visor.cargar(t, vivo ? 'final' : 'inicio', elegidas);
   cargando = false;
-  ultima = t;
+  ultima = t; marcaOjo(t.avisos || [], vivo);
   dictamina(Casos.recibe({salida: t.salida, error: t.error, juez: t.juez, lectura: t.lectura}, r.casos, r.pegas), dice, true);
 }
 let ultima = null;                           // la última traza que ha llegado del programa abierto
@@ -124,19 +135,19 @@ function dictamina(cuenta, dice, recien) {
   if (t.error) {
     lineaMal = marca(ahora(t.error.linea), 'linea-mal', lineaMal);
     const yaLoDice = t.error.linea === entrada.falta && !entrada.pone && !entrada.grande;
-    di((t.error.linea ? 'Línea ' + t.error.linea + ': ' : '') + punto(t.error.mensaje, noLee && !yaLoDice ? frase(noLee) : Visor.pista()), ['timeout', 'TimeoutError', 'entrada'].includes(t.error.tipo) ? 'ojo' : 'mal');
+    di(conOjo((t.error.linea ? 'Línea ' + t.error.linea + ': ' : '') + punto(t.error.mensaje, noLee && !yaLoDice ? frase(noLee) : Visor.pista()), ahora(t.error.linea)), ['timeout', 'TimeoutError', 'entrada'].includes(t.error.tipo) ? 'ojo' : 'mal');
     if (t.error.original) $('estado').title += '\n' + t.error.original;
-  } else if (t.truncada) di(punto(noLee && frase(noLee), 'Se ven los ' + t.pasos.length + ' primeros pasos: prueba con una entrada más pequeña'), 'ojo');
+  } else if (t.truncada) di(conOjo(punto(noLee && frase(noLee), 'Se ven los ' + t.pasos.length + ' primeros pasos: prueba con una entrada más pequeña')), 'ojo');
   else if (cuenta.mal) {
     const porque = !Casos.falla() ? '' : noLee ? ': ' + noLee : entrada.sobra ? ', y queda entrada sin leer' : '';      // si es el caso que se ve
-    di((dice || (van === 1 ? (t.juez ? 'Al juez no le vale: ' + t.juez.mal : 'La salida no es la esperada') : cuenta.bien + ' de ' + van + ' casos bien')) + porque, 'mal');
+    di(conOjo((dice || (van === 1 ? (t.juez ? 'Al juez no le vale: ' + t.juez.mal : 'La salida no es la esperada') : cuenta.bien + ' de ' + van + ' casos bien')) + porque), 'mal');
   } else if (recien && doc.ejercicio && doc.ejercicio.intento && doc.ejercicio.archivo && van) {
     if (!$('e-prueba').hidden) return di((van > 1 ? 'Los ' + van + ' casos, bien' : t.juez ? 'El juez lo da por bueno' : 'La salida coincide') + '. Pulsa «Comprobar» para probarla con más', 'bien');
     haSalido(doc.ejercicio); di(van > 1 ? 'Resuelto: los ' + van + ' casos, bien' : t.juez ? 'Resuelto: el juez lo da por bueno' : 'Resuelto: la salida coincide', 'bien');
   }
-  else if (noLee && !van) di(frase(noLee), 'ojo');
+  else if (noLee && !van) di(conOjo(frase(noLee)), 'ojo');
   else if (t.a_ciegas) di('Listo, pero sin los pasos de ' + t.a_ciegas.map(f => f + '()').join(', ') + ': no los puedo seguir', 'ojo');
-  else di('Listo en ' + t.ms + ' ms' + (van > 1 ? '. Los ' + van + ' casos, bien' : !van ? '' : t.juez ? '. El juez lo da por bueno' : '. La salida coincide'));
+  else di(conOjo('Listo en ' + t.ms + ' ms' + (van > 1 ? '. Los ' + van + ' casos, bien' : !van ? '' : t.juez ? '. El juez lo da por bueno' : '. La salida coincide')), ojo.length ? 'ojo' : '');
 }
 // Un dibujo cambiado a mano se recuerda para la próxima vez que una variable se llame igual y se use de la misma manera.
 let huellas = {};
@@ -543,6 +554,10 @@ Casos.montar(ejecutar => {
 });
 $('caja-entrada').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ejecuta(); } };
 cm.on('change', cambia);
+cm.getWrapperElement().addEventListener('mouseover', e => {      // al pasar por una de esas líneas, por qué está marcada
+  const l = e.target.closest('.linea-ojo'), a = l && ojo.find(x => cm.getLineNumber(x.asa) === cm.lineAtHeight(e.clientY, 'client'));
+  if (l) l.title = a ? a.mensaje[0].toUpperCase() + a.mensaje.slice(1) : '';
+});
 cm.on('cursorActivity', () => { lineaCursor = marca(cm.getCursor().line + 1, 'linea-cursor', lineaCursor); });
 cm.on('gutterClick', (c, l) => {             // pulsar un número de línea lleva a la siguiente vez que corre
   if (!Visor.pasos().length) return;

@@ -16,6 +16,8 @@ from collections import deque
 from typing import Any, Dict, List, Optional, Sequence, Set
 
 import lectura
+from avisos import elige
+from avisos.python import de_python as mira_despistes
 from charla import Charla
 from errores_python import explica
 from instrumentor import CodeInstrumentor, InOrder, big_int, is_big, tipo_de
@@ -355,6 +357,7 @@ def trazar_cpp(codigo: str, entrada: str = "", max_pasos: int = 1500, limite: fl
         raise NoCompila(n, en_castellano(e.mensaje, e.libreria, codigo.split("\n")[n - 1] if n else ""), e.mensaje) from None
     if motor().a_ciegas:
         t["a_ciegas"] = motor().a_ciegas
+    t["avisos"] = motor().avisos
     t["codigo"] = lineas(t["codigo"])
     nombra(t)
     sin_fallar(espera_a_la_libreria, t)
@@ -394,6 +397,10 @@ def trazar(lenguaje: str, codigo: str, entrada: str = "", a_medias: bool = False
         d.pop("cola", None)
     if charla:
         charla.apunta(t, lenguaje)
+    despistes = t.pop("avisos") if lenguaje == "cpp" else sin_fallar(mira_despistes, codigo, t, a_medias, sin_fallar, si_falla=[])
+    despistes = sin_fallar(elige, despistes, t, si_falla=[])
+    if despistes:
+        t["avisos"] = despistes
     for p in t["pasos"]:                                      # al final, cuando cada una tiene ya el nombre con el que se ve
         en_orden = {n: list(v) for n, v in p.get("cambia", {}).items() if isinstance(v, InOrder)}
         if en_orden:

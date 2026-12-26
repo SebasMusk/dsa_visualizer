@@ -25,6 +25,9 @@ de Sevilla (CAUS).
   los que pasas.
 - **Los errores, explicados.** «v[i+1]: i+1 vale 5, y v tiene 5». Índices, desbordamientos,
   punteros nulos o variables sin inicializar, en su línea y en castellano.
+- **Los despistes, también.** Lo que compila y no falla, pero no hace lo que parece: `if (x = 5)`, el `;` detrás del `for`,
+  un `scanf("%d")` para un `long long`, `getline` justo después de `cin >>`, `1/2 * b * h`, `[[0] * m] * n` o un `n = input()` sin
+  `int`. Marca la línea y dice qué pasa.
 - **Encuentra con qué falla.** «Buscar un fallo» prueba tu programa con mil entradas pequeñas al azar y
   se queda con la más corta que salga mal. Sabe cómo son por tu ejemplo y, si es uno de los ejercicios de aquí,
   también cuál es: compara con su solución.

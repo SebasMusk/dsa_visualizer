@@ -127,6 +127,31 @@ class Navegador(unittest.TestCase):
             p.evaluate(marcada, i)
         self.assertEqual(self.errores, [])
 
+    def test_un_despiste(self):
+        """Lo que no da error pero no hace lo que parece: se dice arriba, se marca su línea y, si es la que aún se está escribiendo, se calla."""
+        self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])
+        p = self.pagina(self.sirve(app.servidor(18815)))
+        p.click("#l-python")
+        p.fill("#entrada", "7")
+        marcadas = "[...document.querySelectorAll('.linea-ojo .CodeMirror-linenumber')].map(x => x.textContent)"
+        self.escribe(p, "n = input()\nprint(n * 2)\nm = 3\n")
+        self.espera(p, "#estado", "Ojo, línea 2: n es un texto")
+        self.assertEqual(p.evaluate(marcadas), ["2"])
+        p.hover(".linea-ojo pre.CodeMirror-line")
+        self.assertIn("N es un texto", p.get_attribute(".linea-ojo", "title"))
+        p.evaluate("(cm => { cm.focus(); cm.replaceRange('k = 1\\n', {line: 0, ch: 0}); cm.setCursor(2, 5); cm.replaceRange(' ', {line: 2, ch: 12}); })(document.querySelector('.CodeMirror').CodeMirror)")
+        self.espera(p, "#outtext", "77")
+        for _ in range(100):
+            if "Ojo" not in p.text_content("#estado"):
+                break
+            p.wait_for_timeout(50)
+        self.assertEqual((p.evaluate(marcadas), "Ojo" in p.text_content("#estado")), ([], False))
+        p.click("#b-ejecuta")                                # y al pedir que se ejecute, sí
+        self.espera(p, "#estado", "Ojo, línea 3")
+        self.escribe(p, "n = int(input())\nprint(n * 2)\n")
+        self.espera(p, "#outtext", "14")
+        self.assertEqual((p.evaluate(marcadas), self.errores), ([], []))
+
     def test_casos(self):
         """Varios casos con su salida esperada, un problema que llega de la extensión y volver a lo de antes."""
         self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])

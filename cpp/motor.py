@@ -19,6 +19,8 @@ from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 import clang.cindex as ci
 
 import leetcode
+from avisos import Aviso
+from avisos.cpp import de_cpp as mira_despistes
 from charla import Charla
 from instrumentor import turns_for
 from traza import se_llama
@@ -239,6 +241,7 @@ class Motor:
         self.usos: Dict[str, Uso] = {}
         self.corta: Dict[str, str] = {}                  # qué vueltas de qué bucles no se han enseñado
         self.a_ciegas: List[str] = []                    # en qué funciones no se han podido poner sondas
+        self.avisos: List[Aviso] = []                    # los despistes que se le han visto (ver avisos/)
         self.fijas: Dict[str, Any] = {}                  # cuánto vale cada constante
         self.rapido = ""                                 # el último compilado sin sondas, para ver cuánto tarda
         # En Linux, lld enlaza en la mitad de tiempo; si no está, se usa el enlazador normal.
@@ -333,6 +336,7 @@ class Motor:
                 codigo_c = codigo
             self.suya = bool(re.search(r"\brdbuf\s*\(\s*\w", codigo))
             codigo_c, instrumentado = self._analiza(codigo_c, a_medias, inst, previo)
+            self.avisos = sin_fallar(mira_despistes, inst.tu, inst.ruta, codigo_c, a_medias, sin_fallar, si_falla=[])
             if clase:
                 juez, self.falta = leetcode.juez_cpp(codigo, clase, inst.firmas(clase), entrada)
             usos = {k.replace(SUFIJO, ""): u.sin(SUFIJO) for k, u in sin_fallar(usos_cpp.usos, inst, si_falla={}).items()}

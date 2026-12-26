@@ -220,6 +220,9 @@ Las listas de las que salen quedan con la vista `oculta`: en el visor se pueden 
 paso enseña cómo estaba todo al fallar, con las variables de la función que ha fallado. `truncada` es `true` si el programa dio más
 pasos de los que caben (1500): el resto se ejecuta, pero no se dibuja.
 
+`avisos`, si está, son despistes que no dan error pero suelen ser un fallo, como `if (x = 5)`: `[{"linea": 5, "mensaje": "en este if, un solo =
+guarda en lugar de comparar: ¿era ==?"}]`. Van por líneas, uno en cada una y cinco como mucho. Los pone `avisos/`.
+
 `a_ciegas`, si está, es la lista de funciones de C++ que se ejecutan sin poder seguirlas, porque sus llaves salen de una
 macro o porque con las sondas dejaban de compilar. Se ve lo que hacen, pero no sus pasos.
 

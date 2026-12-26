@@ -339,6 +339,7 @@ def main(args: List[str]) -> int:
                 rellena(f, t)
                 p.write_text(escribe(f), encoding="utf-8")
             mal = comprueba(f, t, banco.get(p.name) or banco.get(f.problema or "-", ()))
+            mal += [f"línea {a['linea']}: {a['mensaje']} Si no es un despiste, es que avisos/ avisa de más" for a in (t or {}).get("avisos", [])]
         except FichaMal as e:
             mal = [str(e)]
         except NoCompila as e:

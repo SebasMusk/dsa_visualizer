@@ -27,6 +27,9 @@ python3 -m vistas.aprender                   # cuánto aciertan las reglas y el 
 - **Una estructura hecha con varias listas** (`head`/`nxt`/`to`, `izq`/`der`) se reconoce en
   `hechos._repartidas` y se monta en `vistas/juntas.py`: el visor no sabe que no eran punteros. Y al
   revés: un puntero a algo que no es un nodo, como `Edge*`, se cambia por lo que lleva dentro en `vistas/plegar.py`.
+- **Un aviso de más es peor que uno de menos.** Los despistes que no dan error (`avisos/`) no pueden salir en un
+  programa que está bien: en el corpus no hay ninguno, y `contribuir.py` lo comprueba. Cada regla nueva, con un
+  caso en el que avisa y otro parecido en el que no, en `tests/test_avisos.py`.
 - **El visor solo conoce la traza.** Nada de Python ni de C++ en `web/`. Lo que falte se añade al
   formato y se documenta.
 - **Un dibujo, un registro** en `web/dibujos/` con `Visor.dibujo({...})`. La geometría va en
