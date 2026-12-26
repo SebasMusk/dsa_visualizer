@@ -135,10 +135,57 @@ class _CappedStringIO(io.StringIO):
 
 class _FakeStdin(io.StringIO):
     """stdin backed by the test input; .buffer gives the same data as bytes."""
+    short = 0
 
     def __init__(self, text: str) -> None:
         super().__init__(text)
         self.buffer = io.BytesIO(text.encode())
+
+    def unread(self) -> str:
+        """What the program has left there. Some read from one and some from the other: whatever got further."""
+        try:
+            a, b = self.read(), self.buffer.read().decode(errors='replace')
+        except ValueError:                      # closed by the program
+            return ''
+        return a if len(a) < len(b) else b
+
+
+class _WatchedStdin(_FakeStdin):
+    """The same for the traced run, and `short` is the first line of the program in which readline() had nothing left to give."""
+
+    def __init__(self, text: str) -> None:
+        super().__init__(text)
+        self.buffer = _WatchedBytes(text.encode())
+        self.buffer.owner = self
+
+    def readline(self, *a: Any) -> str:
+        return super().readline(*a) or _nothing_left(self, '')
+
+    def __next__(self) -> str:                  # for line in sys.stdin: the end is the end
+        line = super().readline()
+        if not line:
+            raise StopIteration
+        return line
+
+
+class _WatchedBytes(io.BytesIO):
+    owner: Any = None
+
+    def readline(self, *a: Any) -> bytes:
+        return super().readline(*a) or _nothing_left(self.owner, b'')
+
+    def __next__(self) -> bytes:
+        line = super().readline()
+        if not line:
+            raise StopIteration
+        return line
+
+
+def _nothing_left(stdin: _WatchedStdin, empty: Any) -> Any:
+    caller = sys._getframe(2)                   # input() is ours, and there it already is an EOFError
+    if not stdin.short and caller.f_code.co_filename == CodeInstrumentor._FILENAME:
+        stdin.short = caller.f_lineno
+    return empty
 
 
 class FakeSys:
@@ -1652,6 +1699,8 @@ class CodeInstrumentor:
         fake_sys = FakeSys(stdin_text, cap)
         if streams:
             fake_sys.stdin, fake_sys.stdout = streams
+        elif traced:
+            fake_sys.stdin = _WatchedStdin(stdin_text)
         result: Dict[str, Any] = {'error': None, 'elapsed': None, 'done': False}
 
         sandbox_globals = {**_make_safe_globals(fake_sys), **(names or {})}
@@ -1721,6 +1770,8 @@ class CodeInstrumentor:
             }
             result['elapsed'] = None
         result['stdout'], result['overflowed'] = fake_sys.stdout.getvalue(), fake_sys.stdout.overflowed
+        if isinstance(fake_sys.stdin, _FakeStdin):
+            result['unread'], result['short'] = fake_sys.stdin.unread(), fake_sys.stdin.short
         result['stderr'] = fake_sys.stderr.getvalue()
         return result
 
@@ -1813,6 +1864,7 @@ class CodeInstrumentor:
         # 1) Traced run → snapshots + program output (consistent with the trace).
         traced = self._exec_once(compiled, stdin_text, traced=True, streams=streams)
         self.output = traced['stdout']
+        self.unread, self.short = traced.get('unread', ''), traced.get('short', 0)      # what it has not read, and the line where there was nothing left
         self.stderr_output = traced['stderr']
         self._final_snapshot(self.output, traced['error'])
         self._globals = None

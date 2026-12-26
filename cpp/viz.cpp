@@ -285,6 +285,8 @@ static long nada = 0;
 long* aqui = &nada;
 static int hondo = 0;                    // cuántas funciones hay abiertas, también las que han empezado cuando nadie mira y no están en marcos()
 constexpr int BUCLES = 512, VUELTAS = 4096;
+struct Traza;
+static void lo_que_sobra(Traza& t);
 struct Traza {
   int fd = -1, pasos = 0, max = 1500;
   // Bucles largos (ver empieza): de cuáles se saltan vueltas y cuántas se enseñan; en cuáles, contando las de todos los bucles, se vuelve a
@@ -321,10 +323,11 @@ struct Traza {
     di_largos();
     char b[128]; int k = snprintf(b, sizeof b, "{\"error\":\"%s\",\"linea\":%d", que, va);
     if (salta) k += snprintf(b + k, sizeof b - k, ",\"salto\":%ld", vuelta_que_salta());
+    if (feof(stdin)) k += snprintf(b + k, sizeof b - k, ",\"eof\":true");
     b[k++] = '}'; b[k++] = '\n';
     vuelca(); a_disco(b, k);
-    static bool ya = false;              // la salida que el programa tenía pendiente, si se deja
-    if (!ya) { ya = true; alarma(150); std::cout.flush(); fflush(stdout); }
+    static bool ya = false;              // la salida que el programa tenía pendiente, si se deja, y lo que quedaba por leer
+    if (!ya) { ya = true; alarma(150); std::cout.flush(); fflush(stdout); lo_que_sobra(*this); }
     _exit(100);
   }
 };
@@ -338,7 +341,7 @@ static const char* motivo(const void* pc) {
   if (pc && legible(pc, 5)) {
     const unsigned char* i = (const unsigned char*)pc; (void)i;
 #if defined(__x86_64__)
-    if (i[0] == 0x67 && i[1] == 0x0f && i[2] == 0xb9) k = i[4];
+    if (i[0] == 0x67 && i[1] == 0x0f && i[2] == 0xb9) k = i[3] == 0x40 ? i[4] : 0;      // el 0, una suma que desborda, no se escribe
 #elif defined(__aarch64__)
     uint32_t w; memcpy(&w, i, 4);
     if ((w & 0xFFE0001F) == 0xD4200000 && (w >> 13 & 0xFF) == 0x55) k = w >> 5 & 0xFF;
@@ -578,8 +581,31 @@ void Traza::di_largos() {
   char c[96]; const int m = snprintf(c, sizeof c, "{\"vueltas\":%ld,\"hondura\":%d,\"largos\":[", v, h);
   vuelca(); a_disco(c, m); a_disco(b, k); a_disco("]}\n", 3);
 }
+// ── La entrada ────────────────────────────────────────────────────────────────
+// Si cin o scanf se quedan sin nada que leer, o hay una letra donde esperaban un número, el programa sigue como si nada, con un 0 o un texto
+// vacío, y lo que sale mal es otra cosa. Se apunta en qué línea ha pasado la primera vez y, al acabar, cuántos bytes han quedado sin leer.
+// Lo demás se piensa en lectura.py.
+static bool ya_fallo = false;
+static void no_ha_leido(int linea, bool fin) {
+  Traza& t = traza();
+  if (ya_fallo || t.charla) return;
+  ya_fallo = true;
+  char b[80]; t.vuelca(); t.a_disco(b, snprintf(b, sizeof b, "{\"lee\":{\"falta\":%d,\"fin\":%s}}\n", linea, fin ? "true" : "false"));
+}
+int vz_lee(int linea, int pide, int da) { if (da < pide) no_ha_leido(linea, da < 0 || feof(stdin)); return da; }      // scanf: cuántos datos pide y cuántos ha leído
+void vz_no_lee(int linea, const std::istream& f) { if (f.rdbuf() == std::cin.rdbuf() || dynamic_cast<const std::__viz_tubo*>(f.rdbuf())) no_ha_leido(linea, f.eof()); }
+static void lo_que_sobra(Traza& t) {
+  if (t.charla || getenv("VIZ_SIN_RESTO")) return;
+  Interno i;
+  if (!ya_fallo && std::cin.fail()) no_ha_leido(0, std::cin.eof());      // ya no se enseñaban los pasos: no se sabe en qué línea
+  long quedan = 0;
+  if (auto* b = std::cin.rdbuf()) while (b->sbumpc() != std::char_traits<char>::eof()) ++quedan;
+  while (getc(stdin) != EOF) ++quedan;
+  char b[48]; t.vuelca(); t.a_disco(b, snprintf(b, sizeof b, "{\"lee\":{\"quedan\":%ld}}\n", quedan));
+}
 static void al_acabar() {
   Traza& t = traza();
+  lo_que_sobra(t);
   if (!dentro) cierra(0, true);
   if (!t.salidas.empty()) {
     char b[1200]; int k = snprintf(b, sizeof b, "{\"salidas\":[");
@@ -610,6 +636,7 @@ void paso(int linea, const char* llamada, bool detras) {
     Marco& m = marcos().back();
     decide(m, false); tras = m.linea ? m.linea : k > 1 ? marcos()[k - 2].linea : 0; m.linea = linea; m.roto = false;      // al entrar en una función, la que la llama
   }
+  if (!ya_fallo && std::cin.fail()) no_ha_leido(tras, std::cin.eof());
   if (t.cortar && !t.saltado.first) t.muere(sin_tiempo());      // lo que ha pasado en las vueltas que no se enseñan, sí se cuenta
   ++t.cuenta[bucles().empty() ? 1 : std::min<long>(bucles().back().mayor, VUELTAS)];
   if (t.pasos >= t.max || t.total > (32u << 20)) { t.acabada = true; t.escribe("{\"truncada\":true}\n"); t.vuelca(); ajusta(); return; }

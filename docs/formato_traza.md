@@ -222,6 +222,18 @@ pasos de los que caben (1500): el resto se ejecuta, pero no se dibuja.
 `a_ciegas`, si está, es la lista de funciones de C++ que se ejecutan sin poder seguirlas, porque sus llaves salen de una
 macro o porque con las sondas dejaban de compilar. Se ve lo que hacen, pero no sus pasos.
 
+`lectura` dice qué ha pasado con la entrada, si se sabe (en una clase de LeetCode o en un problema interactivo no se mira):
+
+| | |
+|---|---|
+| `{}` | la ha leído entera |
+| `{"sobra": "4 5\n6", "lineas": 2}` | ha quedado eso sin leer: el principio, y cuántas líneas |
+| `{"falta": 16}` | en la línea 16 quería leer más y ya no quedaba nada. 0 si no se sabe en cuál |
+| `{"falta": 5, "pone": "x"}` | esperaba un número y pone eso; de ahí en adelante no lee nada |
+| `{"falta": 5, "grande": "99999999999"}` | ese número no cabe en la variable; de ahí en adelante no lee nada |
+
+Leer hasta que no quede nada, como en `while (cin >> x)`, no es que falte: ver `lectura.py`.
+
 Un programa que no compila no tiene traza: `trazar` lanza `NoCompila`, con `linea`, `mensaje` y el
 mensaje `original` del compilador. Y si es una clase de LeetCode y en la entrada no está lo que recibe
 su método, `FaltaEntrada`, con lo que hay que escribir.

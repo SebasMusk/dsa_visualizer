@@ -145,6 +145,7 @@ otras personas, y te lo recuerda al abrirlas.
 | `diagnostico.py` | qué hay en este ordenador y cuánto tarda cada pieza |
 | `recibidor.py` | recibe los problemas de Competitive Companion |
 | `traza.py` | ejecuta un programa y devuelve su traza |
+| `lectura.py` | si el programa ha leído la entrada entera y, si no, en qué línea se ha quedado |
 | `cpp/` | el trazador de C++: mete sondas en el código con libclang y lo compila |
 | `instrumentor.py`, `tracker.py`, `errores_python.py` | el trazador de Python |
 | `leetcode.py` | el juez de una clase `Solution` sin `main`; la parte de C++, en `cpp/leetcode.hpp` |

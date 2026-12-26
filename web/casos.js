@@ -27,8 +27,22 @@ function veredicto(i) {
   const d = compara(r.salida, c.esperada), dato = x => '«' + corta(x, 24) + '»';
   return !d ? {bien: true, texto: 'Coincide'} : {bien: false, texto: d.da === undefined ? 'Falta ' + dato(d.espera) : d.espera === undefined ? 'Sobra ' + dato(d.da) : 'Sale ' + dato(d.da) + ' y se espera ' + dato(d.espera)};
 }
+/** Si el programa no ha podido leer algo, dónde: una frase para seguir a otra, en minúscula. '' si ha podido con todo. (Ver lectura.py.) */
+function noLee(l) {
+  if (!l || !('falta' in l)) return '';
+  const quien = l.falta ? 'la línea ' + l.falta : 'el programa', dato = '«' + corta(l.pone || l.grande || '', 24) + '»';
+  if (l.pone) return quien + ' espera un número y en la entrada pone ' + dato;
+  if (l.grande) return quien + ' lee ' + dato + ', que no cabe en esa variable' + (/^[-+]?\d{10,18}$/.test(l.grande) ? ': ¿long long?' : '');
+  return quien + ' quiere leer más y ya no queda nada en la entrada';
+}
+function leida(l) {
+  if (!l) return ['', ''];
+  if ('falta' in l) return [l.pone || l.grande ? 'Se para en «' + corta(l.pone || l.grande, 16) + '»' : l.falta ? 'Falta para la línea ' + l.falta : 'Falta algo', 'ojo'];
+  return l.sobra ? ['Sin leer: «' + corta(l.sobra.split('\n')[0], 16) + '»' + (l.lineas > 1 ? ' y más' : ''), 'ojo'] : ['Leída entera', ''];
+}
 function pinta() {
-  const vs = lista.map((_, i) => veredicto(i)), v = vs[cual];
+  const vs = lista.map((_, i) => veredicto(i)), v = vs[cual], [lee, como] = leida(dio[cual] && dio[cual].lectura);
+  $('leida').textContent = lee; $('leida').className = v.bien ? '' : como; $('leida').title = noLee(dio[cual] && dio[cual].lectura);
   $('pestanas').innerHTML = lista.map((_, i) => {
     const b = vs[i].bien, dice = b === null ? '' : b ? ': bien' : ': ' + vs[i].texto;
     return '<button type="button" role="tab" data-i="' + i + '" aria-selected="' + (i === cual) + '" class="' + (b === null ? '' : b ? 'bien' : 'falla') + '" title="' + esc('Caso ' + (i + 1) + dice) + '">' + (i + 1) + (b === null ? '' : b ? ' ✓' : ' ✗') + '</button>';
@@ -64,9 +78,9 @@ function recibe(suya, otras, pegas) {
   let k = 0;
   const con = (r, i) => r && pegas && typeof pegas[i] === 'string' ? {...r, pega: pegas[i]} : r || null;
   dio = lista.map((_, i) => i === cual ? con(suya, 0) : con((otras || [])[k++], k));
-  const vs = pinta();
-  return {bien: vs.filter(v => v.bien === true).length, mal: vs.filter(v => v.bien === false).length};
+  return cuenta();
 }
+function cuenta() { const vs = pinta(); return {bien: vs.filter(v => v.bien === true).length, mal: vs.filter(v => v.bien === false).length}; }
 /** Pone un caso más y se queda en él. Si ya estaba, va a ese; si no cabe, en lugar del último. */
 function mete(c) {
   let i = lista.findIndex(x => x.entrada.trim() === c.entrada.trim());
@@ -75,6 +89,8 @@ function mete(c) {
 }
 /** Rellena la salida que se espera en el caso que se ve. */
 function espera(texto) { $('esperada').value = texto; $('esperada').oninput(); }
-return {montar, pon, recibe, compara, espera, mete, actual: () => lista[cual], todos: () => lista, entrada: () => lista[cual].entrada, otras: () => lista.filter((_, i) => i !== cual).map(c => c.entrada),
+/** Qué tiene de malo lo que sale con el caso que se ve, o '' si está bien o no se sabe. */
+const falla = () => { const v = veredicto(cual); return v.bien === false ? v.texto : ''; };
+return {montar, pon, recibe, cuenta, compara, espera, mete, falla, noLee, actual: () => lista[cual], todos: () => lista, entrada: () => lista[cual].entrada, otras: () => lista.filter((_, i) => i !== cual).map(c => c.entrada),
         esperadas: () => [lista[cual], ...lista.filter((_, i) => i !== cual)].map(c => c.esperada)};
 })();

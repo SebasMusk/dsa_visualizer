@@ -89,6 +89,7 @@ _ERRORES: List[Tuple[str, str]] = [
     (r"negative shift count", "no se puede desplazar un número negativo de bits"),
     (r"sequence item (\d+): expected str instance, (\w+) found", "join() solo une textos, y el elemento {0} es {t1}: ¿map(str, …)?"),
     (r"generator already executing", "el generador se llama a sí mismo"),
+    (r"generator raised StopIteration", "next() ya no tiene nada más que dar"),
 ]
 _SINTAXIS: List[Tuple[str, str]] = [
     (r"expected ':'", "falta un «:»"),
@@ -150,9 +151,13 @@ def explica(tipo: str, mensaje: str, nombres: Iterable[str] = ()) -> str:
         m = re.match(r"name '(\w+)' is not defined", mensaje)
         if m:
             n = m.group(1)
+            if n == "open":
+                return "aquí no hay archivos: lee con input() o con sys.stdin"
             return f"no se ha definido «{n}»" + (f": falta «{IMPORTA[n]}»" if n in IMPORTA else f": ¿querías decir «{OTRO_NOMBRE[n]}»?" if n in OTRO_NOMBRE else _parecido(n, {*nombres, *FUNCIONES}))
     if tipo == "KeyError":
         return f"no está la clave {mensaje}"
+    if tipo == "StopIteration":
+        return "next() ya no tiene nada más que dar"
     if tipo == "MemoryError":
         return "pide más memoria de la que hay"
     if tipo == "AssertionError":

@@ -30,6 +30,7 @@ async function pide(ruta, datos) {
   const r = await fetch(ruta, {method: datos ? 'POST' : 'GET', headers: {'X-Llave': LLAVE, ...(datos ? {'Content-Type': 'application/json'} : {})}, body: datos && JSON.stringify(datos)});
   return r.json();
 }
+const punto = (...frases) => frases.filter(Boolean).map((f, i, v) => i + 1 < v.length && !/[?!.]$/.test(f) ? f + '.' : f).join(' ');      // una detrás de otra
 function di(texto, clase) { const e = $('estado'); e.textContent = texto; e.className = clase || ''; e.title = texto; }
 
 // ── Las líneas del programa que se ve ─────────────────────────────────────────
@@ -113,17 +114,27 @@ function recibe(r, vivo, suyas) {            // `suyas`: las líneas del program
   cargando = true;
   Visor.cargar(t, vivo ? 'final' : 'inicio', elegidas);
   cargando = false;
-  const cuenta = Casos.recibe({salida: t.salida, error: t.error, juez: t.juez}, r.casos, r.pegas), van = cuenta.bien + cuenta.mal;
+  ultima = t;
+  dictamina(Casos.recibe({salida: t.salida, error: t.error, juez: t.juez, lectura: t.lectura}, r.casos, r.pegas), dice, true);
+}
+let ultima = null;                           // la última traza que ha llegado del programa abierto
+/** Cómo ha ido, en una línea. `cuenta`: cuántos casos salen bien y cuántos mal. `dice`: lo que hay que decir si va mal. `recien`: se acaba de ejecutar. */
+function dictamina(cuenta, dice, recien) {
+  const t = ultima, van = cuenta.bien + cuenta.mal, entrada = t.lectura || {}, noLee = Casos.noLee(t.lectura), frase = s => s[0].toUpperCase() + s.slice(1);
   if (t.error) {
     lineaMal = marca(ahora(t.error.linea), 'linea-mal', lineaMal);
-    di((t.error.linea ? 'Línea ' + t.error.linea + ': ' : '') + t.error.mensaje + (Visor.pista() ? '. ' + Visor.pista() : ''), ['timeout', 'TimeoutError', 'entrada'].includes(t.error.tipo) ? 'ojo' : 'mal');
+    const yaLoDice = t.error.linea === entrada.falta && !entrada.pone && !entrada.grande;
+    di((t.error.linea ? 'Línea ' + t.error.linea + ': ' : '') + punto(t.error.mensaje, noLee && !yaLoDice ? frase(noLee) : Visor.pista()), ['timeout', 'TimeoutError', 'entrada'].includes(t.error.tipo) ? 'ojo' : 'mal');
     if (t.error.original) $('estado').title += '\n' + t.error.original;
-  } else if (t.truncada) di('Se ven los ' + t.pasos.length + ' primeros pasos: prueba con una entrada más pequeña', 'ojo');
-  else if (cuenta.mal) di(dice || (van === 1 ? (t.juez ? 'Al juez no le vale: ' + t.juez.mal : 'La salida no es la esperada') : cuenta.bien + ' de ' + van + ' casos bien'), 'mal');
-  else if (doc.ejercicio && doc.ejercicio.intento && doc.ejercicio.archivo && van) {
+  } else if (t.truncada) di(punto(noLee && frase(noLee), 'Se ven los ' + t.pasos.length + ' primeros pasos: prueba con una entrada más pequeña'), 'ojo');
+  else if (cuenta.mal) {
+    const porque = !Casos.falla() ? '' : noLee ? ': ' + noLee : entrada.sobra ? ', y queda entrada sin leer' : '';      // si es el caso que se ve
+    di((dice || (van === 1 ? (t.juez ? 'Al juez no le vale: ' + t.juez.mal : 'La salida no es la esperada') : cuenta.bien + ' de ' + van + ' casos bien')) + porque, 'mal');
+  } else if (recien && doc.ejercicio && doc.ejercicio.intento && doc.ejercicio.archivo && van) {
     if (!$('e-prueba').hidden) return di((van > 1 ? 'Los ' + van + ' casos, bien' : t.juez ? 'El juez lo da por bueno' : 'La salida coincide') + '. Pulsa «Comprobar» para probarla con más', 'bien');
     haSalido(doc.ejercicio); di(van > 1 ? 'Resuelto: los ' + van + ' casos, bien' : t.juez ? 'Resuelto: el juez lo da por bueno' : 'Resuelto: la salida coincide', 'bien');
   }
+  else if (noLee && !van) di(frase(noLee), 'ojo');
   else if (t.a_ciegas) di('Listo, pero sin los pasos de ' + t.a_ciegas.map(f => f + '()').join(', ') + ': no los puedo seguir', 'ojo');
   else di('Listo en ' + t.ms + ' ms' + (van > 1 ? '. Los ' + van + ' casos, bien' : !van ? '' : t.juez ? '. El juez lo da por bueno' : '. La salida coincide'));
 }
@@ -155,6 +166,7 @@ function empieza() { if ($('vivo').checked) lanza(true); else di('Pulsa Ejecutar
 function abre(d) {
   lenguaje = d.lenguaje === 'python' ? 'python' : 'cpp'; guarda('lenguaje', lenguaje); elegidas = d.ejercicio && !d.ejercicio.intento ? {...d.ejercicio.vistas} : {}; ajeno = null;
   const codigo = String(d.codigo);
+  ultima = null;
   doc = {id: d.id || null, base: typeof d.base === 'string' ? d.base : codigo, ejercicio: d.ejercicio || null, busca: d.busca || null, juez: typeof d.juez === 'string' ? d.juez : ''};
   for (const l of ['cpp', 'python']) $('l-' + l).setAttribute('aria-pressed', l === lenguaje);
   cm.setOption('mode', lenguaje === 'cpp' ? 'text/x-c++src' : 'python');
@@ -245,7 +257,7 @@ const conLoAbierto = {
   pide,
   actual() {
     const e = doc.ejercicio, f = e && e.archivo && fichas.find(x => x.archivo === e.archivo);
-    return {lenguaje, codigo: cm.getValue(), entrada: Casos.entrada(), ejercicio: e && {titulo: e.titulo, problema: e.problema}, conSolucion: f && f.autor === 'ejemplo' ? f.archivo : null, busca: doc.busca, juez: doc.juez};
+    return {lenguaje, codigo: cm.getValue(), entrada: Casos.entrada(), ejercicio: e && {titulo: e.titulo, problema: e.problema}, conSolucion: f && f.autor === 'ejemplo' ? f.archivo : null, busca: doc.busca, juez: doc.juez, mal: Casos.falla()};
   },
   guarda(busca) { doc.busca = busca; apunta(); },
   falla(r) {
@@ -485,7 +497,11 @@ Visor.montar({
 $('vivo').checked = recuerda('vivo', 'si') === 'si';
 $('vivo').onchange = () => { guarda('vivo', $('vivo').checked ? 'si' : 'no'); cambia(); };
 $('b-ejecuta').onclick = ejecuta;
-Casos.montar(ejecutar => { if (ejecutar) cambia(); else { apunta(); pintaCalcula(); } });
+Casos.montar(ejecutar => {
+  if (ejecutar) return cambia();
+  apunta(); pintaCalcula();
+  if (ultima && !enVuelo && !$('app').classList.contains('viejo')) dictamina(Casos.cuenta());      // solo ha cambiado lo que se espera
+});
 $('caja-entrada').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ejecuta(); } };
 cm.on('change', cambia);
 cm.on('cursorActivity', () => { lineaCursor = marca(cm.getCursor().line + 1, 'linea-cursor', lineaCursor); });

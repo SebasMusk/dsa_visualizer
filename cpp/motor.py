@@ -233,6 +233,7 @@ class Motor:
         self.inst = Instrumentador(self.std, self.extra, self.dir)
         self.inst_leetcode: Optional[Instrumentador] = None
         self.falta = ""
+        self.suya = False                                # le cambia a cin de dónde lee: lo que haya ahí al acabar ya no es la entrada
         self.ultimo: Optional[Path] = None               # el último programa compilado, y su código si no hubo que arreglarle nada (ver arreglos.py)
         self.de = ""
         self.usos: Dict[str, Uso] = {}
@@ -271,7 +272,7 @@ class Motor:
         traza.write_bytes(b"")
         env = {"PATH": os.environ.get("PATH", ""), "VIZ_OUT": str(traza), "VIZ_MAX": str(max_pasos), "VIZ_TIMEOUT_MS": str(int(limite * 1000)),
                "MALLOC_PERTURB_": "85", "MallocPreScribble": "1", "MallocScribble": "1",      # memoria nueva con 0xAA, liberada con 0x55
-               **({"VIZ_CHARLA": "1"} if charla else {}), **(corta or {})}
+               **({"VIZ_CHARLA": "1"} if charla else {}), **({"VIZ_SIN_RESTO": "1"} if self.suya else {}), **(corta or {})}
         with open(sale, "wb") as fo, tempfile.TemporaryFile() as fe:
             p = subprocess.Popen([str(exe)], stdin=subprocess.PIPE, stdout=fo, stderr=fe, env=env, cwd=self.dir)
             try:
@@ -295,6 +296,8 @@ class Motor:
                     pasos.append(json.loads(linea.replace(SUFIJO, "")))
                 except ValueError:
                     pass                                   # la última línea puede quedar a medias
+        lee = {k: v for p in pasos if "lee" in p for k, v in p["lee"].items()}      # lo que ha pasado con la entrada (ver lectura.py), delante
+        pasos = [{"lee": lee}] * bool(lee) + [p for p in pasos if "lee" not in p]
         with open(sale, "rb") as f:
             salida = f.read(MAX_SALIDA + 1)
         return pasos, salida[:MAX_SALIDA].decode(errors="ignore"), stderr, rc
@@ -328,6 +331,7 @@ class Motor:
                 codigo_c = codigo + "\nint main() {}\n"
             else:
                 codigo_c = codigo
+            self.suya = bool(re.search(r"\brdbuf\s*\(\s*\w", codigo))
             codigo_c, instrumentado = self._analiza(codigo_c, a_medias, inst, previo)
             if clase:
                 juez, self.falta = leetcode.juez_cpp(codigo, clase, inst.firmas(clase), entrada)
@@ -452,9 +456,15 @@ def a_traza(codigo: str, entrada: str, crudos: List[Dict[str, Any]], salida: str
     lineas, bruto, info, pasos, error, truncada, alias = codigo.split("\n"), salida.encode(), {}, [], None, False, []
     salta = None
     van, antes = [], 0                                    # dónde ha ido a parar cada paso, y cuánto se había escrito en el último
+    lee: Dict[str, Any] = {}
     for p in crudos:
+        if "lee" in p:
+            lee = p["lee"]
+            continue
         if "error" in p:
             que = p["error"]
+            if p.pop("eof", None):
+                lee["fin_en"] = p["linea"]
             texto = "".join(lineas[p["linea"] - 1:p["linea"]]) if p["linea"] else ""
             error = {"tipo": que, "mensaje": _al_ejecutar("largo" if truncada and que == "timeout" else que, stderr, texto), "linea": p["linea"]}
             break
@@ -518,7 +528,7 @@ def a_traza(codigo: str, entrada: str, crudos: List[Dict[str, Any]], salida: str
     _rellena_colas(pasos, info)
     _char_de_numeros(pasos, info)
     return {"formato": 1, "lenguaje": "cpp", "codigo": lineas, "entrada": entrada, "salida": salida, "variables": info,
-            "pasos": pasos, "error": error, "truncada": truncada, "ms": round(ms), "alias": alias, **({"constantes": fijas} if fijas else {})}
+            "pasos": pasos, "error": error, "truncada": truncada, "ms": round(ms), "alias": alias, **({"constantes": fijas} if fijas else {}), **({"lee": lee} if lee else {})}
 
 
 def _char_de_numeros(pasos: List[Dict[str, Any]], info: Dict[str, Dict[str, Any]]) -> None:

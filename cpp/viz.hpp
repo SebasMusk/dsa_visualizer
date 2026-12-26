@@ -40,12 +40,14 @@ using __viz_ifstream = __viz_archivo<istream, 1>;
 using __viz_ofstream = __viz_archivo<ostream, 0>;
 inline FILE* __viz_freopen(const char*, const char*, FILE* f) { return f; }
 inline FILE* __viz_fopen(const char*, const char* modo) { return *modo == 'r' ? stdin : stdout; }
+inline int __viz_fclose(FILE* f) { return f == stdin ? 0 : fflush(f); }
 }  // namespace std
-using std::__viz_freopen, std::__viz_fopen;
+using std::__viz_freopen, std::__viz_fopen, std::__viz_fclose;
 #define ifstream __viz_ifstream
 #define ofstream __viz_ofstream
 #define freopen __viz_freopen
 #define fopen __viz_fopen
+#define fclose __viz_fclose
 
 // ── Memoria a la manera de C ──────────────────────────────────────────────────
 // Un puntero no sabe a cuántos apunta: se apunta aquí, al pedirla. (new T[n] lo cuenta el operator new[] que pone instrumentar.py.)
@@ -461,6 +463,12 @@ VZ_YA void vz_si() { if (!deprisa) entra(); }           // y si no se llama, es 
 VZ_YA void vz_sigue(int linea, int b, int i, int f) { if (!deprisa) sigue(linea); empieza(linea, b, i, f); }       // la condición de un while se cumple: empieza otra vuelta
 inline void vz_deja(int linea, int b) { deja(linea); termina(b); }         // y ya no, salvo que se haya salido con un break
 inline void vz_break(int linea) { paso(linea); rompe(); }
+// scanf(…); y cin >> x; a secas, sin mirar si se ha podido leer
+int vz_lee(int linea, int pide, int da);
+void vz_no_lee(int linea, const std::istream& f);
+inline void vz_leido(int linea, const std::istream& f) { if (__builtin_expect(f.fail(), 0)) vz_no_lee(linea, f); }
+inline void vz_leido(int linea, const std::__viz_ifstream& f) { if (__builtin_expect(f.fail(), 0)) vz_no_lee(linea, f); }
+template <class T> void vz_leido(int, const T&) {}      // un stringstream, o x >> 1
 inline void vz_vuelve(int linea) { sale_del_salto(); paso(linea); }        // un return
 
 template <class T> std::string corto(const T& x) {      // "3", "'a'", "[5]"…: nunca una estructura entera

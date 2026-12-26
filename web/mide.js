@@ -64,13 +64,13 @@ function pinta(p, titulo, porque) {
 const razon = e => e.linea ? 'Línea ' + e.linea + ': ' + e.mensaje.charAt(0).toLowerCase() + e.mensaje.slice(1) : e.mensaje.charAt(0).toUpperCase() + e.mensaje.slice(1);
 const medida = (n, r) => ({n, ms: r.ms, letras: r.letras, ...(r.error ? {por: razon(r.error), roto: !/^time/i.test(r.error.tipo)} : {})});
 async function abre() {
-  const d = de.actual(), mio = ++turno, p = [], enOrden = () => p.slice().sort((a, b) => a.n - b.n);
+  const d = de.actual(), mio = ++turno, cerrado = () => mio !== turno || !$('d-mide').open, p = [], enOrden = () => p.slice().sort((a, b) => a.n - b.n);
   const con = (n, mas) => de.pide('/api/medir', {lenguaje: d.lenguaje, codigo: d.codigo, entrada: d.entrada, genera: (d.busca || {}).genera, n, ...mas}).catch(() => ({fallo: FALLO}));
   $('m-otra').textContent = $('m-peor').textContent = $('m-formas').innerHTML = ''; $('m-tabla2').hidden = true; pinta(p);
   $('d-mide').showModal();
   for (let n = siguiente(p); n; n = siguiente(p)) {
     const r = await con(n);
-    if (mio !== turno) return;                                                // se ha cerrado
+    if (cerrado()) return;                                                    // el aviso de que se ha cerrado puede tardar: se mira
     if (r.no_compila || r.fallo || r.falta) { $('d-mide').close(); return de.falla(r); }
     if (r.fija) return pinta(p, 'Con la entrada que hay ' + (r.error ? 'no acaba bien' : 'tarda ' + tiempo(r.ms)), r.error ? razon(r.error) : 'No sé hacer otras más grandes. Se puede escribir cómo son, y medir otra vez.');
     if (r.mal) { if (p.length > 1) break; return pinta(p, 'No se puede hacer una entrada con n = ' + n, r.mal); }
@@ -81,7 +81,7 @@ async function abre() {
   const bien = enOrden().filter(x => x.ms !== null), u = bien[bien.length - 1], v = bien.filter(x => x.ms < SEGUNDO / 3).pop(), formas = [];
   for (const forma of v ? Object.keys(FORMAS) : []) {
     const r = await con(v.n, {forma});
-    if (mio !== turno) return;
+    if (cerrado()) return;
     if (r.ms === undefined) continue;                                         // no tiene nada que se pueda poner así
     formas.push({forma, ...medida(v.n, r)});
     $('m-cuantos').textContent = 'Con n = ' + numero(v.n) + ', y los datos…'; $('m-tabla2').hidden = false;
@@ -91,7 +91,7 @@ async function abre() {
   pinta(enOrden(), ...dice(enOrden(), $('m-peor').textContent));
   if (!d.conSolucion || !u) return;
   const {ms} = await con(u.n, {solucion: d.conSolucion});                       // para saber si se puede hacer mejor, sin contar cómo
-  if (mio === turno && ms) $('m-otra').textContent = 'La solución del ejercicio, con n = ' + numero(u.n) + ', tarda ' + tiempo(ms) + '. La tuya, ' + tiempo(u.ms) + '.';
+  if (!cerrado() && ms) $('m-otra').textContent = 'La solución del ejercicio, con n = ' + numero(u.n) + ', tarda ' + tiempo(ms) + '. La tuya, ' + tiempo(u.ms) + '.';
 }
 /** `con`: lo mismo que Busca.montar. */
 function montar(con) {

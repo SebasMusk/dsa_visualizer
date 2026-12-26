@@ -160,6 +160,34 @@ class Navegador(unittest.TestCase):
             p.wait_for_timeout(50)
         self.assertEqual(c, espera)
 
+    def test_que_ha_pasado_con_la_entrada(self):
+        """Junto a la entrada pone si se ha leído entera. Si no, dónde se ha quedado, y si la salida sale mal puede ser por eso."""
+        self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])
+        p = self.pagina(self.sirve(app.servidor(18975)))
+        p.click("#l-cpp")
+        self.escribe(p, "#include <bits/stdc++.h>\nusing namespace std;\nint main() {\n    int n, s = 0;\n    cin >> n;\n    while (n--) {\n        int x;\n        cin >> x;\n        s += x;\n    }\n    cout << s;\n}\n")
+        p.fill("#entrada", "3\n1 2 3")
+        self.espera(p, "#outtext", "6")
+        self.espera(p, "#leida", "Leída entera")
+        p.fill("#entrada", "3\n1 2 3\n4 5\n6")
+        self.espera(p, "#leida", "Sin leer: «4 5» y más")
+        p.fill("#esperada", "21")
+        self.espera(p, "#estado", "La salida no es la esperada, y queda entrada sin leer")
+        p.fill("#entrada", "3\n1 dos 3")
+        self.espera(p, "#leida", "Se para en «dos»")
+        self.espera(p, "#estado", "La salida no es la esperada: la línea 8 espera un número y en la entrada pone «dos»")
+        p.fill("#esperada", "")
+        p.fill("#entrada", "3\n1 99999999999")
+        self.espera(p, "#estado", "La línea 8 lee «99999999999», que no cabe en esa variable: ¿long long?")
+        p.fill("#entrada", "3\n1 2")
+        self.espera(p, "#leida", "Falta para la línea 8")
+        self.espera(p, "#estado", "La línea 8 quiere leer más y ya no queda nada en la entrada")
+        p.click("#l-python")
+        self.escribe(p, "n = int(input())\na = list(map(int, input().split()))\nprint(sum(a))\n")
+        p.fill("#entrada", "3\n1\u00a02 3\n4")
+        self.espera(p, "#outtext", "6")
+        self.espera(p, "#leida", "Sin leer: «4»")
+
     def test_resolver_una_clase(self):
         """Los de LeetCode empiezan con la clase y su método por hacer, en el sitio de escribir. Y al buscar, el que se llama justo así sale el primero."""
         self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])
@@ -334,7 +362,9 @@ class Navegador(unittest.TestCase):
         p.click("#b-otra")
         self.assertNotEqual(p.text_content("#b-muestra"), antes)
         p.click("#b-busca")                                  # sin nada con qué comparar
-        self.espera(p, "#b-estado", "no se ha roto con ninguna")
+        self.espera(p, "#b-estado", "no se rompe con ninguna")
+        self.assertIn("no hay con qué compararlo", p.text_content("#b-estado"))       # que no se rompa no es que esté bien
+        self.assertEqual(p.get_attribute("#b-estado", "class"), "ojo")
         en("#b-genera", "print(1")
         self.espera(p, "#b-muestra", "falta cerrar")
         self.assertEqual(p.text_content("#b-estado"), "")

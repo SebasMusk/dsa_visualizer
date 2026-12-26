@@ -570,6 +570,8 @@ class Instrumentador:
             self.declaracion(st, hijos, solo_pasos)
         elif k == K.RETURN_STMT:
             self.retorno(st, hijos)
+        elif k.is_expression() and not self.en_macro(st):
+            self.lee(st)
         elif k in BUCLES and hijos:
             self.bucle(st, hijos)
         elif k == K.IF_STMT:
@@ -592,6 +594,17 @@ class Instrumentador:
                     for b in h.get_children():
                         if b.kind == K.COMPOUND_STMT:
                             self.bloque(b)
+
+    def lee(self, st) -> None:
+        """scanf("%d", &n);  cin >> n;  getline(cin, s);  Si ahí ya no se puede leer, que se sepa: ver lectura.py."""
+        t, linea = self.texto(st), st.extent.start.line
+        if st.spelling in ("scanf", "fscanf") and "%n" not in t:
+            self.pon(st.extent.start.offset, f"__viz::vz_lee({linea},{len(list(st.get_arguments())) - (1 if st.spelling == 'scanf' else 2)},")
+            self.pon(st.extent.end.offset, ")")
+        else:
+            de = re.match(r"((?:std\s*::\s*)?\w+)\s*>>|(?:std\s*::\s*)?getline\s*\(\s*((?:std\s*::\s*)?\w+)\s*,", t)
+            if de:
+                self.pon(self.fin(st), f"__viz::vz_leido({linea},{de[1] or de[2]});")
 
     def sin_valor(self, d) -> bool:
         """int n;  No hace nada que se pueda ver: no es un paso."""

@@ -83,7 +83,9 @@ async function busca() {
     probadas += r.probadas;
     di(probadas + ' entradas, bien…');
   }
-  acaba(probadas ? probadas + ' entradas, y ' + (con || d.juez ? 'no ha fallado con ninguna' : 'no se ha roto con ninguna') : '', probadas ? 'bien' : '');
+  if (!probadas) return acaba('');
+  if (con || d.juez) return acaba(probadas + ' entradas, y no ha fallado con ninguna', 'bien');
+  acaba(probadas + ' entradas, y no se rompe con ninguna. Si lo que escribe está bien, no lo sé: no hay con qué compararlo.' + (d.mal ? ' Con tu caso ya sale mal: ' + d.mal[0].toLowerCase() + d.mal.slice(1) + '.' : ''), 'ojo');
 }
 function acaba(texto, clase) { buscando = false; $('b-busca').textContent = 'Buscar'; di(texto, clase); }
 

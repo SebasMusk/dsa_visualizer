@@ -15,6 +15,7 @@ import time
 from collections import deque
 from typing import Any, Dict, List, Optional, Sequence, Set
 
+import lectura
 from charla import Charla
 from errores_python import explica
 from instrumentor import CodeInstrumentor, big_int, is_big, tipo_de
@@ -324,8 +325,11 @@ def trazar_python(codigo: str, entrada: str = "", max_pasos: int = 1500, limite:
     if e and e["type"] == "SyntaxError":
         raise NoCompila(e["line"] or 0, explica("SyntaxError", e["msg"]), e["msg"])
     t = desde_snapshots(tracker.snapshots, codigo.split("\n"), ins.output, entrada, sorted(ins.alias), consejero, ins.renames, ins._far)
+    lee = None if charla or juez else sin_fallar(lectura.de_python, codigo, ins.short, e, ins.unread)
     if e:
         dice = explica(e["type"], e["msg"], _nombres(codigo))
+        if lee and lee.get("falta") == e["line"] and e["type"] != "EOFError" and not (e["type"] == "StopIteration" and "stdin" not in codigo):
+            dice = explica("EOFError", "EOF when reading a line")
         t["error"] = {"tipo": "entrada", "mensaje": dice, "linea": 0} if e["type"] == "FaltaEntrada" else {"tipo": e["type"], "mensaje": dice, "linea": e["line"] or 0, **({"original": f"{e['type']}: {e['msg']}"} if dice != e["msg"] else {})}
         t["pasos"][-1]["error"] = dice
     t.update(truncada=ins.truncated,
@@ -334,6 +338,8 @@ def trazar_python(codigo: str, entrada: str = "", max_pasos: int = 1500, limite:
         t["ms_programa"] = round(ins.exec_time_ms, 3)
     if juez:
         sin_clase(t)
+    if lee is not None:
+        t["lectura"] = lee
     return t
 
 
@@ -352,8 +358,13 @@ def trazar_cpp(codigo: str, entrada: str = "", max_pasos: int = 1500, limite: fl
     nombra(t)
     sin_fallar(espera_a_la_libreria, t)
     completa(t, usos, consejero)
+    lee = t.pop("lee", None)
     if de_cpp(codigo, entrada):
         sin_clase(t)
+    elif lee and not charla:
+        lee = sin_fallar(lectura.de_cpp, lee, codigo, entrada, bool(t["error"]))
+        if lee is not None:
+            t["lectura"] = lee
     return t
 
 
@@ -362,7 +373,7 @@ def trazar(lenguaje: str, codigo: str, entrada: str = "", a_medias: bool = False
     charla.py); entonces la `entrada` es suya, y el programa no la ve."""
     if lenguaje not in LENGUAJES:
         raise ValueError(f"No sé trazar «{lenguaje}»: solo {', '.join(LENGUAJES)}")
-    codigo, entrada = codigo.replace("\r\n", "\n"), entrada.replace("\r\n", "\n")
+    codigo, entrada = codigo.replace("\r\n", "\n"), lectura.limpia(entrada)
     charla = Charla(juez, entrada, k.get("limite", 3.0)) if juez.strip() else None
     t = trazar_cpp(codigo, entrada, a_medias=a_medias, charla=charla, **k) if lenguaje == "cpp" else trazar_python(codigo, entrada, charla=charla, **k)
     tocan = sin_fallar(recorte.tocadas, t, si_falla={})      # de las listas enormes, solo las casillas por las que se pasa
@@ -391,11 +402,11 @@ def prueba(lenguaje: str, codigo: str, entradas: Sequence[str], limite: float = 
     """Lo que escribe el programa con otras entradas, sin dibujarlo: [{"salida", "error"}, …]. Se pide después de trazar(). Con un `juez`, también
     qué le parece: "juez"."""
     codigo, res = codigo.replace("\r\n", "\n"), []
-    for e in entradas:
-        charla = Charla(juez, e.replace("\r\n", "\n"), limite) if juez.strip() else None
+    for e in map(lectura.limpia, entradas):
+        charla = Charla(juez, e, limite) if juez.strip() else None
         if lenguaje == "cpp":
             from cpp import motor
-            t = motor().repite(codigo, e.replace("\r\n", "\n"), limite, charla)
+            t = motor().repite(codigo, e, limite, charla)
             res.append({"salida": t["salida"], "error": t["error"]})
         else:
             ins = CodeInstrumentor(StateTracker(), max_snapshots=2, timeout_seconds=limite)
@@ -454,6 +465,7 @@ def corre(codigo: str, entrada: str = "", limite: float = 2.0) -> Dict[str, Any]
 
 def mide(lenguaje: str, codigo: str, entrada: str, limite: float = 2.0) -> Dict[str, Any]:
     """Cuánto tarda con esa entrada, sin dibujar nada; en C++, compilado como en un juez: {"ms", "error"}."""
+    entrada = lectura.limpia(entrada)
     if lenguaje == "python":
         r = corre(codigo, entrada, limite)
         if r["error"] and r["error"]["tipo"] == "TimeoutError":
