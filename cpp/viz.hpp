@@ -97,6 +97,7 @@ struct Puntero {                         // lo que hay que saber de un puntero p
   const char* tipo;                      // el que tiene la lista, si es el principio de una
   const void* (*lee)(const void*);
   void (*campos)(const std::string&, const void*);      // Grafo* g = new Grafo(5): se enseñan los de *g, como si fuera g. Los de una lista o un árbol se dibujan como nodos
+  bool nodo;                             // y entonces Nodo* raiz = reserva es el primero de los nodos, y no otro nombre para la lista de todos
 };
 void registra(const std::string& nombre, const void* p, Escribe fn, const char* tipo, const char* clase, Donde donde, const Puntero* punt = nullptr);
 size_t cuantas();
@@ -399,7 +400,8 @@ template <class D> const void* al_otro_lado(const void* p) {
   const D& x = *static_cast<const D*>(p);
   if constexpr (std::is_pointer_v<D>) return x; else return x.get();
 }
-template <class D, class P> inline constexpr Puntero un_puntero{sizeof(P), !std::is_trivially_destructible_v<P>, es_casilla<P>, tipo_de<Tira<P>>(), al_otro_lado<D>, campos_si<P>()};
+template <class P> constexpr bool es_nodo() { if constexpr (es_struct<P>::value) return P::__viz_nodo(); else return false; }
+template <class D, class P> inline constexpr Puntero un_puntero{sizeof(P), !std::is_trivially_destructible_v<P>, es_casilla<P>, tipo_de<Tira<P>>(), al_otro_lado<D>, campos_si<P>(), es_nodo<P>()};
 template <class D> constexpr const Puntero* puntero_de() {
   if constexpr (std::is_pointer_v<D> || listo<D>::value) {
     using P = std::remove_cv_t<typename std::pointer_traits<D>::element_type>;

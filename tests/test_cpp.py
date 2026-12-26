@@ -214,6 +214,15 @@ cout << resta({5, 1}, {2, 3}).y << k({{1, 2}, 4}, 1) << mide(crea(3)) << suma({1
         t = trazar("cpp", H + 'int main(){\nlist<pair<int,string>> l;\nmap<int,list<pair<int,string>>::iterator> d;\nl.push_front({7,"b"});\nd[1]=l.begin();\nd[2]=l.end();\n}')
         self.assertEqual([p["cambia"]["d"] for p in t["pasos"] if "d" in p.get("cambia", {})][-1], {"1": '→ 7,"b"', "2": "→ end()"})
 
+    def test_la_raiz_es_el_primero_de_la_reserva(self):
+        """N reserva[9], *raiz = reserva: raiz es el primero de los nodos, y no otro nombre para la lista de todos. Con int* p = v, sí."""
+        t = trazar("cpp", H + "struct N { int x; N* sig; } reserva[9], *raiz = reserva;\nint usados = 1;\nvoid mete(N* u, int x) {\nwhile (u->sig) u = u->sig;\nu->sig = &reserva[usados++];\nu->sig->x = x;\n}\nint main() {\nmete(raiz, 5);\nmete(raiz, 6);\n}")
+        v, nodos = self.ultimos(t), {}
+        for p in t["pasos"]:
+            nodos.update(p.get("nodos", {}))
+        primero = nodos[str(v["raiz"]["@"])]["c"]
+        self.assertEqual((t["error"], primero["x"], nodos[str(primero["sig"]["@"])]["c"]["x"]), (None, 0, 5))
+
     def test_lo_que_se_hereda_de_la_libreria(self):
         """struct Rectas : multiset<Recta>: es un multiset con más cosas, y se ve lo que hay dentro. Lo que no es una estructura, como runtime_error, no estorba."""
         t = trazar("cpp", H + "struct Recta { long long k, m; bool operator<(const Recta& o) const { return k < o.k; } };\nstruct Rectas : multiset<Recta> {\nint veces = 0;\nvoid mete(long long k, long long m) { insert({k, m}); veces++; }\n};\n"

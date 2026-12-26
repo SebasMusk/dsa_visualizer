@@ -659,7 +659,7 @@ void paso(int linea, const char* llamada, bool detras) {
       for (size_t j = 0; j < V.size() && !tapada && !strcmp(e.tipo, "iter"); ++j)
         tapada = !V[j].suelta && V[j].nombre == e.nombre;                    // void f(int* a), con un array a: es el mismo, y ya se ve
       if (tapada) { if (ptr) { val.clear(); quedan = CELDAS; e.fn(val, e.p); } continue; }      // no se enseña, pero sus nodos sí
-      if (e.punt && (e.de == PARAMETRO || !e.punt->casilla)) {      // ordena(int* a, int n), y se la llama con ordena(v, n): a es v
+      if (e.punt && !e.punt->nodo && (e.de == PARAMETRO || !e.punt->casilla)) {      // ordena(int* a, int n), y se la llama con ordena(v, n): a es v
         if (auto it = vistas.find(e.punt->lee(e.p)); it != vistas.end()) { otro_nombre(it->second, e); continue; }
         if (e.punt->casilla) { val.clear(); quedan = CELDAS; if (e.fn(val, e.p) && principio) { otro_nombre(principio->nombre, e); continue; } }
       }
