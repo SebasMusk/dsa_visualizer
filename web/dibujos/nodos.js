@@ -105,7 +105,31 @@ function colocados(cuantos, nodos, vars, W, letras) {
   return {ids, C, ref, cajas, w, h, E, enlazada, binario: binario.size > 0, bloqueDe};
 }
 
-Visor.dibujo({id: 'nodos', nombre: 'Nodos', entero: true, interno: true, vale: () => false,
+/** Una función que se llama a sí misma con un hijo del nodo que tiene, recorre(t->izq): en qué nodos están las llamadas que siguen a medias y en cuáles las que ya
+ * han acabado, desde que se la llamó desde fuera. */
+let BAJAN = new Map();                        // de cada función, el parámetro con el que baja, o null
+function medias(p, pasos) {
+  const entra = q => !!q.llamada && q.llamada.tipo === 'entra', quien = q => q.llamada.texto.slice(0, q.llamada.texto.indexOf('(')), nodo = (q, n) => esRef(q.vars[n]) ? String(q.vars[n]['@']) : null;
+  const conBajada = q => {                     // lo dice la traza entera: ¿alguna vez la llamada de dentro ha recibido un hijo del nodo que tenía la de fuera?
+    const f = quien(q);
+    if (!BAJAN.has(f)) BAJAN.set(f, pasos.filter(h => entra(h) && quien(h) === f && h.fuera >= 0 && quien(pasos[h.fuera]) === f).flatMap(h => [...h.llamada.args || [], 'self', 'this'].filter(a => {
+      const de = nodo(pasos[h.fuera], a), x = nodo(h, a);
+      return x && de && x !== de && h.nodos[de] && campos(h.nodos[de]).hijos.some(q => q[1] === x);
+    }))[0] ?? null);
+    return BAJAN.get(f);
+  };
+  const seguidas = j => {                      // la que entró en el paso j y las que la han ido llamando, mientras sean de la misma función
+    const res = [];
+    for (let f = null; j >= 0; j = pasos[j].fuera) { const q = pasos[j]; if (!conBajada(q)) continue; if (f !== null && quien(q) !== f) break; f = quien(q); res.push(j); }
+    return res;
+  };
+  let abiertas = seguidas(p.abre), raiz = abiertas.length ? abiertas[abiertas.length - 1] : -1;
+  if (raiz < 0 && p.llamada && conBajada(p)) for (raiz = p.i - 1; raiz >= 0 && !(entra(pasos[raiz]) && pasos[raiz].nivel === p.nivel); raiz--);      // acaba de terminar la primera
+  const en = j => nodo(pasos[j], conBajada(pasos[j])), f = raiz < 0 ? null : quien(pasos[raiz]), van = f === null ? [] : pasos.slice(raiz, p.i + 1).filter(q => entra(q) && quien(q) === f).map(q => q.i);
+  const abiertos = new Set(abiertas.map(en));
+  return {abiertos, hechos: new Set(van.map(en).filter(x => !abiertos.has(x)))};
+}
+Visor.dibujo({id: 'nodos', nombre: 'Nodos', entero: true, interno: true, vale: () => false, alCargar() { BAJAN = new Map(); },
   alto(v, W, inf, ctx) { return Object.keys(v).length > 90 ? 90 : Math.max(96, disposicion(v, apuntan(ctx, v), W, ctx.letras).E.alto); },
   pinta(L, v, ctx) {
     const {prev, paso, infoDe} = ctx, vars = apuntan(ctx, v);
@@ -123,9 +147,10 @@ Visor.dibujo({id: 'nodos', nombre: 'Nodos', entero: true, interno: true, vale: (
     }
     for (const i of ids) for (const [k, x, campo] of C[i].hijos) if (x !== null && v[x]) { ida.add(x + '>' + i); aristas.push({id: i + k + x, a: i, b: x, flecha: true, texto: campo && (enlazada || binario) ? '' : k, tenue: binario && bloqueDe[i] !== bloqueDe[x]}); }      // en un árbol persistente, lo que se comparte con otra versión
     for (const i of ids) for (const [k, x] of C[i].vuelta) if (v[x] && !ida.has(i + '>' + x)) aristas.push({id: i + k + x, a: i, b: x, flecha: true, tenue: true, curva: 26});
+    const {abiertos, hechos} = medias(paso, ctx.pasos);
     L.red(celdas.concat(ids.map(i => {
       const a = prev && prev.nodos[i], cambia = prev && (!a || a !== v[i] && !igual(a, v[i]));
-      return {id: i, ...E.pos.get(i), w, h, lineas: cajas[i], relleno: cambia ? RC.updated : v[i].fuera ? '#24242e' : BASE, borde: ref[i] ? RC.frontier : undefined, etiqueta: (ref[i] || []).join(', '), lado: true};
+      return {id: i, ...E.pos.get(i), w, h, lineas: cajas[i], relleno: cambia ? RC.updated : abiertos.has(i) ? '#7a4400' : hechos.has(i) ? '#1f6f5c' : v[i].fuera ? '#24242e' : BASE, borde: ref[i] ? RC.frontier : undefined, etiqueta: (ref[i] || []).join(', '), lado: true};
     })), aristas);
   }});
 
@@ -212,7 +237,7 @@ const encajaTrie = (t, W) => {
   if (t.automata) return Colocar.encajar([t.bloque], W, {dx: 78, dy: 70, r: 14, arriba: 46, abajo: 38});
   for (const dx of [76, 58, 44]) { const E = Colocar.encajar(t.bloques, W, {dx, dy: 56, r: 14}); if (E.f === 1 || dx === 44) return E; }      // si hay sitio, separados: así caben los nombres
 };
-Visor.dibujo({id: 'trie', nombre: 'Trie', entero: true, indices: true,
+Visor.dibujo({id: 'trie', nombre: 'Trie', entero: true, indices: true, arbol: true,
   alCargar() { familias = new Map(); automatas = new Map(); },
   vale: v => Array.isArray(v) && v.length > 0 && (v.every(f => Array.isArray(f) && f.length === v[0].length && f.length >= 2 && f.every(Number.isInteger)) ||
     v.every(f => f && typeof f === 'object' && !Array.isArray(f) && !('@' in f)) && v.some(f => listaDe(f) || Object.values(f).some(Number.isInteger) || !Object.keys(f).length || Object.values(mapaDe(f)).some(Number.isInteger))),

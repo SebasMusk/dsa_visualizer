@@ -70,7 +70,8 @@ class Acceso:
 
 @dataclass
 class Suceso:
-    """Algo que hace el código. `que` es uno de: accede, asigna, campo (X[i].sig = …), compara, recorre, metodo, llama."""
+    """Algo que hace el código. `que` es uno de: accede, asigna, campo (X[i].sig = …), compara, recorre, metodo, llama, rama (una función que se
+    llama a sí misma dentro de un «for»: en `nombres`, por dónde va)."""
     que: str
     acceso: Optional[Acceso] = None              # sobre qué estructura
     nombre: str = ""                             # variable que recibe el valor, o método
@@ -102,10 +103,11 @@ class Uso:
                    {(tuple(map(q, n)), r, tuple(map(q, e)), o) for n, r, e, o in self.vueltas}, {tuple(map(q, e)): r for e, r in self.casillas.items()}, self.datos)
 
     def une(self, otro: "Uso") -> None:
-        trozos = [t for u in (self, otro) for t in u.datos.get("trozos", [])]      # cada función, con los nombres que ella le da
+        listas = {k: [x for u in (self, otro) for x in u.datos.get(k, [])] for k in ("trozos", "llaman")}      # cada función, con los nombres que ella le da
         self.hechos, self.datos, self.vueltas = {**otro.hechos, **self.hechos}, {**otro.datos, **self.datos}, self.vueltas | otro.vueltas
-        if trozos:
-            self.datos["trozos"] = [t for k, t in enumerate(trozos) if t not in trozos[:k]]
+        for k, xs in listas.items():
+            if xs:
+                self.datos[k] = [x for i, x in enumerate(xs) if x not in xs[:i]]
         for mio, suyo in ((self.indices, otro.indices), (self.recorre, otro.recorre), (self.casillas, otro.casillas)):
             for k, r in suyo.items():
                 mio.setdefault(k, set()).update(r)
@@ -307,6 +309,7 @@ class _Programa:
     def __init__(self, sucesos: List[Suceso], codigo: str) -> None:
         self.sucesos, self.lineas = sucesos, re.sub(r"\bself\.(?=\w)", "", _junto(codigo).replace("this->", "").replace("->", ".")).split("\n")
         self.usos: Dict[str, Uso] = {}
+        self.apuntan: Dict[str, Set[Rango]] = {}                          # de cada grafo, qué funciones apuntan en una lista a dónde han llegado
         self.asigna: Dict[str, List[Suceso]] = defaultdict(list)          # por la variable que recibe el valor
         self.accesos: Dict[str, List[Acceso]] = defaultdict(list)
         self.sobre: Dict[str, List[Suceso]] = defaultdict(list)           # lo que se le hace a cada estructura
@@ -1000,6 +1003,92 @@ def _rectas(p: _Programa) -> None:
             p.usos[clave].datos.setdefault("rectas", {"campos": campos, "x": donde})
 
 
+# ── Geometría: hacia qué lado se gira ─────────────────────────────────────────
+_PUNTO = r"[A-Za-z_]\w*(?:\[(?:[^\[\]]|\[[^\[\]]*\])*\]|\.(?!(?:x|y|X|Y|first|second|real|imag)\b)[A-Za-z_]\w*(?:\(\))?)*?"       # a, p[i], h.back(), p[(i+1)%n]
+_EJE = r"(?:\.(?:x|y|X|Y|first|second)\b|\[[01]\]|\.(?:real|imag)\(\)|\.(?:real|imag)\b)"
+_RESTA = rf"\(({_PUNTO})({_EJE})-({_PUNTO})({_EJE})\)"
+_YA = r"(?:\([\w ]+\)|1(?:LL|ll|\.0?)\*)?"                               # (long long), 1LL *
+_SIGNO = r"\)?(?:-|[<>]=?|[!=]=)\(?"                                    # a * b - c * d, o a * b < c * d
+_CRUZ = re.compile(rf"{_YA}{_RESTA}\*{_YA}{_RESTA}{_SIGNO}{_YA}{_RESTA}\*{_YA}{_RESTA}")
+_CRUZ_SUELTA = re.compile(rf"{_YA}\((\w+)-(\w+)\)\*{_YA}\((\w+)-(\w+)\){_SIGNO}{_YA}\((\w+)-(\w+)\)\*{_YA}\((\w+)-(\w+)\)")
+_CRUZ_DOS = re.compile(rf"(?<![\w.])(\w+)({_EJE})\*(\w+)({_EJE})-(\w+)({_EJE})\*(\w+)({_EJE})|(?<![\w.])()([xyXY])\*(\w+)({_EJE})-()([xyXY])\*(\w+)({_EJE})|conj\((\w+)\)\*(\w+)\)(?:\.imag\(\))?")
+_VECTOR = rf"\(?({_PUNTO})-({_PUNTO})\)?"
+
+
+def _es_y(eje: str) -> bool:
+    return eje.lstrip(".").lower().startswith(("y", "second", "imag", "[1"))
+
+
+Vectores = List[List[str]]         # de dónde a dónde va cada uno de los dos: [["a", "b"], ["a", "c"]]
+
+
+def _de_la_base(u: List[str], v: List[str], orden: Callable[[str], Any]) -> Vectores:
+    """Primero, el que hace de recta: el de a a b si el otro sale de b; y si los dos salen de a, el que va al que se nombra antes."""
+    return [v, u] if v[1] == u[0] or u[0] == v[0] and orden(v[1]) < orden(u[1]) else [u, v]
+
+
+def _cabeza(lineas: List[str], n: int, nombre: str) -> Optional["re.Match[str]"]:
+    """La función en la que está esa línea, si `nombre` es uno de sus parámetros y empieza ahí mismo o poco antes: su nombre y sus parámetros."""
+    for q in range(n, max(-1, n - 4), -1):
+        m = re.search(r"(\w+|operator[*^%/])\(((?:[^()]|\(\))*)\)(?:const)?(?:\{|:|$|->)", lineas[q])
+        if m and m.group(1) not in ("if", "while", "for", "return") and re.search(rf"(?<!\w){re.escape(nombre)}(?!\w)", m.group(2)):
+            return m
+    return None
+
+
+def giros(codigo: str) -> Dict[str, List[Vectores]]:
+    """El producto vectorial de b - a y c - a dice a qué lado de la recta de a a b queda c. En qué líneas se hace, y con qué puntos:
+    {"12": [[["a", "b"], ["a", "c"]]]}. Con x1, y1, x2… sueltas, cada punto es "(x1,y1)"."""
+    lineas = re.sub(r"\bself\.(?=\w)", "", _junto(codigo).replace("this->", "").replace("->", ".")).split("\n")
+    res: Dict[str, List[Vectores]] = defaultdict(list)
+    for n, li in enumerate(lineas):
+        if li[-1:] in tuple("-+*<>=(,") and n + 1 < len(lineas):            # sigue en la línea de abajo
+            li += lineas[n + 1]
+        for m in _CRUZ.finditer(li):                                       # (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+            g = m.groups()
+            f = [(g[i], g[i + 2], _es_y(g[i + 1])) for i in range(0, 16, 4) if _es_y(g[i + 1]) == _es_y(g[i + 3])]
+            if len(f) == 4 and f[0][2] != f[1][2] and f[2][2] != f[3][2] and f[0][:2] != f[1][:2] and {f[0][:2], f[1][:2]} == {f[2][:2], f[3][:2]}:
+                de = _cabeza(lineas, n, f[0][0])
+                res[str(n + 1)].append(_de_la_base([f[0][1], f[0][0]], [f[1][1], f[1][0]], lambda t: de.group(2).find(t) if de else 0))
+        for m in _CRUZ_SUELTA.finditer(li):                                # (x2 - x1) * (y3 - y1) - (y2 - y1) * (x3 - x1)
+            g = m.groups()
+            otra = lambda t: re.sub(r"[xyXY]", lambda q: {"x": "y", "y": "x", "X": "Y", "Y": "X"}[q.group()], t, count=1)      # noqa: E731
+            pares = [(g[i], g[i + 1]) for i in range(0, 8, 2)]
+            if all(re.search("[xyXY]", t) for t in g) and tuple(map(otra, pares[0])) in pares[2:] and tuple(map(otra, pares[1])) in pares[2:] and pares[0] != tuple(map(otra, pares[1])):
+                junta = lambda t: f"({t},{otra(t)})" if re.search("[xyXY]", t).group() in "xX" else f"({otra(t)},{t})"      # noqa: E731
+                res[str(n + 1)].append(_de_la_base(*([junta(a), junta(b)] for b, a in pares[:2]), str))
+    # Y los que lo hacen con vectores: cruz(b - a, c - a), (b - a).cruz(c - a), a.cruz(b, c) o (b - a) ^ (c - a)
+    for n, li in enumerate(lineas):
+        m = _CRUZ_DOS.search(li)
+        if not m:
+            continue
+        g = [x for x in m.groups() if x is not None]
+        if len(g) == 8 and not (g[0] == g[4] and g[2] == g[6] and _es_y(g[1]) != _es_y(g[3]) and _es_y(g[5]) != _es_y(g[7]) and _es_y(g[1]) != _es_y(g[5])
+                                or g[0] == g[6] and g[2] == g[4] and _es_y(g[1]) == _es_y(g[5]) != _es_y(g[7])):
+            continue
+        a, b = (g[0], g[2]) if len(g) == 8 else g
+        cabeza = _cabeza(lineas, n, b)
+        if not cabeza:
+            continue
+        f, suelta = cabeza.group(1), a and re.search(rf"(?<!\w){a}(?!\w)", cabeza.group(2))
+        corto = re.escape(f[8:] if f.startswith("operator") else f)
+        if f.startswith("operator"):
+            patrones = [(rf"\(({_PUNTO})-({_PUNTO})\){corto}\(({_PUNTO})-({_PUNTO})\)", (1, 0, 3, 2))]
+        elif suelta:
+            patrones = [(rf"(?<![\w.]){corto}\({_VECTOR},{_VECTOR}\)", (1, 0, 3, 2))]
+        else:
+            patrones = [(rf"\(({_PUNTO})-({_PUNTO})\)\.{corto}\({_VECTOR}\)", (1, 0, 3, 2)), (rf"(?<![\w.)])({_PUNTO})\.{corto}\(({_PUNTO}),({_PUNTO})\)", (0, 1, 0, 2))]
+        for k, otra_linea in enumerate(lineas, 1):
+            for patron, orden in patrones:
+                for q in re.finditer(patron, otra_linea):
+                    v = [q.groups()[i] for i in orden]
+                    if "*" not in q.group() or f.startswith("operator"):
+                        v = _de_la_base(v[:2], v[2:], lambda t: 0)
+                        if v not in res[str(k)]:
+                            res[str(k)].append(v)
+    return {k: v for k, v in res.items() if v}
+
+
 def _matrices(p: _Programa) -> None:
     """X[u][v] es una matriz de adyacencia si v acaba haciendo de u: dfs(v), q.push(v), t = v…; o si se rellena con X[a][b] y X[b][a]."""
     empuja: Dict[str, Set[str]] = defaultdict(set)
@@ -1304,6 +1393,7 @@ def _vistos(p: _Programa) -> None:
     """En qué lista apunta el programa a qué vértices ha llegado (vis[v], dist[v] == -1, v in vistos) y, si la hay, de qué
     grupo es cada uno (comp[u] = k, color[v] = 3 - color[u]). Se llamen como se llamen."""
     grafos = {"vecinos", "matriz", "aristas", "estrella"}
+    recursivas = {s.funcion for s in p.sucesos if s.que == "llama" and s.linea == s.funcion[0]}
     for clave, u in p.usos.items():
         verts = set(u.recorre) | {n for par in u.pares for n in par if "matriz" in u.hechos}
         if not verts or not u.hechos.keys() & grafos:
@@ -1332,11 +1422,12 @@ def _vistos(p: _Programa) -> None:
                 reloj = p.es_contador(k) and any(z.que == "asigna" and z.acceso and (k in (z.texto.strip("+"),) and (z.texto != k or z.acceso.clave != otra)) for z in p.sucesos)
                 if otro_color or NOMBRE.fullmatch(k) and k not in verts and (sigue or p.es_contador(k) and not llega and not reloj):
                     u.datos.setdefault("grupo", otra)
+        p.apuntan[clave] = set(mejor)
         if mejor:
             u.datos["visto"] = max(mejor.values(), key=lambda x: x[0])[1]
             if len({x["lista"] for _, x in mejor.values()}) > 1:          # un DFS que mira vis[v] y un BFS que mira dist[v]: cada uno, lo suyo
                 u.datos["vistos"] = [{**x, "lineas": list(f)} for f, (_, x) in mejor.items()]
-        else:                                                             # no lo apunta en ninguna, pero los va dejando en orden: orden.push_back(u), al sacar la u de la cola
+        elif not recursivas & set(dentro):                                # no lo apunta en ninguna, pero los va dejando en orden: orden.push_back(u), al sacar la u de la cola
             filas = {n for a in p.accesos[clave] if a.indices and any(f[0] <= a.funcion[0] <= f[1] for f in dentro) for n in nombres(a.indices[0])}
             for otra, w in p.usos.items():
                 mete = [s for s in p.sobre[otra] if s.que == "metodo" and s.nombre in ("push_back", "emplace_back", "append") and not s.acceso.indices]
@@ -1344,6 +1435,34 @@ def _vistos(p: _Programa) -> None:
                 if otra != clave and mete and all(s.texto in filas for s in mete) and not any(re.search(de_ahi, s.texto) for x in {s.texto for s in mete} for s in p.asigna.get(x, [])):
                     u.datos["visto"] = {"lista": otra, "vacio": "fuera"}
                     break
+
+
+def _llaman(p: _Programa) -> None:
+    """dfs(u) mira g[u] y llama a dfs(v): cada llamada es de un sitio de g. Con eso se ve en el propio dibujo cuáles están a medias y cuáles han
+    acabado. El sitio se apunta con los parámetros de la función: ["u"]; en una tabla, ["f", "c"]; en un sudoku, ["k/9", "k%9"]."""
+    params: Dict[Rango, Dict[str, Set[str]]] = defaultdict(lambda: defaultdict(set))      # de cada función que se llama a sí misma, con qué se llama
+    for s in p.sucesos:
+        if s.que == "llama" and s.linea == s.funcion[0]:
+            params[s.funcion][s.nombre].add(s.texto)
+    for clave, u in p.usos.items():
+        res = []
+        for f, suyos in sorted(params.items()):
+            votos: Dict[Tuple[str, ...], int] = defaultdict(int)
+            for a in p.accesos[clave]:
+                es = tuple(a.indices[:2])
+                if a.funcion != f or not es:
+                    continue
+                if all(nombres(e) and nombres(e) <= suyos.keys() for e in es):      # g[u], dp[i][w], t[k/9][k%9]
+                    votos[es] += 2
+                else:                                                      # solo mira g[nf][nc], y luego llama a dfs(nf, nc)
+                    suyo = [next((q for q, ts in suyos.items() if e in ts and nombres(e)), None) for e in es]
+                    if all(suyo) and len(set(suyo)) == len(suyo):
+                        votos[tuple(suyo)] += 1
+            if votos:
+                es = max(votos, key=lambda e: (len(e), votos[e], -sum(map(len, e))))
+                res.append({"lineas": list(f), "en": list(es), **({"sola": True} if f not in p.apuntan.get(clave, {f}) else {})})
+        if res:
+            u.datos["llaman"] = res
 
 
 _METE = {"append", "appendleft", "push", "push_back", "push_front", "emplace", "emplace_back", "emplace_front", "add", "insert", "put"}
@@ -1720,9 +1839,13 @@ def reunir(sucesos: List[Suceso], codigo: str = "") -> Dict[str, Uso]:
     """Sucesos (y el código, por si hay algo que solo se ve leyéndolo entero) → qué se sabe de cada estructura."""
     sin_fallar(_desenvuelve, sucesos, codigo)
     p = _Programa(sucesos, codigo)
-    for detector in (_indices, _seguidos, _letras, _dsu, _arbol_en_lista, _dos_dimensiones, _trie_de_structs, _otros, _ordena_a_mano, _grafos, _aristas, _flujos, _intervalos, _rectas, _matrices, _de_principio_a_fin, _cubetas, _mallas, _desplazan, _repartidas, _a_mano, _vistos, _esperan, _padres, _ventanas, _trozos):
+    for detector in (_indices, _seguidos, _letras, _dsu, _arbol_en_lista, _dos_dimensiones, _trie_de_structs, _otros, _ordena_a_mano, _grafos, _aristas, _flujos, _intervalos, _rectas, _matrices, _de_principio_a_fin, _cubetas, _mallas, _desplazan, _repartidas, _a_mano, _vistos, _llaman, _esperan, _padres, _ventanas, _trozos):
         sin_fallar(detector, p)
     m = _COORDENADAS.search(_junto(codigo))
     for u in p.usos.values() if m else ():
         u.hechos.setdefault("geometria", m.group()[:40])
+    # Lo que no es de ninguna estructura, sino del programa
+    datos = {"ramas": {str(s.desde): s.nombres for s in sucesos if s.que == "rama"}, "giros": sin_fallar(giros, codigo, si_falla={})}
+    if any(datos.values()):
+        p.usos[""] = Uso(datos={k: v for k, v in datos.items() if v})
     return p.usos

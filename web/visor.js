@@ -234,6 +234,7 @@ function expandir(t) {
   const orden = new Map();
   let vars = {}, nodos = {};
   const py = t.lenguaje !== 'cpp', previos = [], sones = [];             // el último paso de cada llamada abierta, y qué es en cada una lo que recibe
+  const entradas = [], entro = k => { while (k >= 0 && entradas[k] === undefined) k--; return k < 0 ? -1 : entradas[k]; };      // el paso en el que entró cada una
   const conMapas = Object.entries(t.variables || {}).filter(([, d]) => d.mapas).map(([n]) => n);      // en map<int, int> g[N], g[a][b] es lo que hay en la clave b
   const enormes = Object.entries(t.variables || {}).filter(([, d]) => d.n);      // de las que solo ha viajado una parte: cuánto miden y, si no son las primeras, qué casillas son
   return t.pasos.map((p, i) => {
@@ -252,10 +253,14 @@ function expandir(t) {
     const nivel = p.nivel || 0, linea = p.linea || 0, previo = p.llamada && p.llamada.tipo === 'entra' ? -1 : previos[nivel] ?? -1;
     const llama = p.llamada && p.llamada.tipo === 'entra' && previos[nivel - 1] === i - 1 ? i - 1 : -1;
     previos.length = nivel; previos[nivel] = i;
+    const fuera = p.llamada ? entro(nivel - 1) : -1;
+    entradas.length = Math.min(entradas.length, p.llamada ? nivel : nivel + 1);
+    if (p.llamada && p.llamada.tipo === 'entra') entradas[nivel] = i;
     const son = sones[i] = p.son || (previo < 0 ? null : sones[previo]);
     // `aqui`: la línea de la que habla el paso, que es la que acaba de correr. `linea`: la siguiente. `previo`: el paso anterior de esta misma llamada.
-    // `llama`: si acaba de entrar en una función, el último de la que la llama.
-    return {i, linea, aqui: p.llamada ? linea : p.tras || (p.salta || [linea])[0], previo, llama, py, nivel, son, salida: p.salida || 0, vars, nodos, vueltas: p.vueltas || [], tipoDe: n => info(n).tipo,
+    // `llama`: si acaba de entrar en una función, el último de la que la llama. `abre`: en qué paso entró la llamada que está sin acabar más adentro, o -1.
+    // `fuera`: al entrar en una o salir de ella, lo mismo de la que la llama. Así se va de una a otra hasta main.
+    return {i, linea, aqui: p.llamada ? linea : p.tras || (p.salta || [linea])[0], previo, llama, abre: p.llamada && p.llamada.tipo === 'sale' ? fuera : entro(nivel), fuera, py, nivel, son, salida: p.salida || 0, vars, nodos, vueltas: p.vueltas || [], tipoDe: n => info(n).tipo,
             llamada: p.llamada ? {...p.llamada, texto: conNombres(legible(p.llamada.texto), son), ...typeof p.llamada.valor === 'string' ? {valor: legible(p.llamada.valor)} : {}} : null, resalta: p.resalta || {}, extra: p.extra || null, tras: p.tras || 0, salta: p.salta ? p.salta[1] : 0,      // cuántas vueltas del bucle han pasado de golpe
             sinCambio: new Set([...p.vuelven || [], ...p.llamada && p.llamada.args || []]),      // se vuelven a ver, o acaban de nacer
             fin: !!p.fin, error: p.error || null};
@@ -413,6 +418,8 @@ function paneles(p) {
     res.push({nombre, titulo: info(nombre).recuerda ? 'Lo que recuerda ' + info(nombre).recuerda : nombre, tam: n && n > visto && CELDAS.has(tipo) ? info(nombre).casillas ? visto + ' de sus ' + n + ' casillas' : 'los ' + visto + ' primeros de ' + n : '', tipo, valor: loQuePinta(tipo, nombre, v, p) || v, crudo: v, ancho: !!info(nombre).recuerda});
   }
   if (Object.keys(p.nodos).length) res.push({nombre: '__nodos', titulo: tituloNodos(p.nodos), tipo: 'nodos', valor: p.nodos, fijo: true});
+  const plano = T.giros && !Object.values(INFO).some(d => d.vista === 'puntos') && DIBUJOS.get('puntos').sueltos(p, PASOS, T.giros);
+  if (plano) res.push({nombre: '__plano', titulo: 'En el plano', tipo: 'puntos', valor: plano, fijo: true});
   return res;
 }
 /** El valor de «e.u», «aristas[i][0]» o «i - peso» en un paso. */
@@ -620,13 +627,17 @@ function nombraNodos() {
 /** El árbol de llamadas de todo el programa, o null si no hay recursión o no cabe. Solo se enseña lo que ya ha pasado. */
 let ARBOL = null;
 function arbolDeLlamadas() {
-  const nodos = [], abiertas = [], recursivas = new Set(), nombreDe = t => t.slice(0, t.indexOf('('));
+  const nodos = [], abiertas = [], recursivas = new Set(), nombreDe = t => t.slice(0, t.indexOf('(')), ultimo = [], ramas = T.ramas || {};
+  const sinDecir = v => v !== undefined && /^\w+\[\d+\]$/.test(v);          // «dict[2]»: un diccionario con dos cosas no dice cuál es
   PASOS.forEach((p, i) => {
     const c = p.llamada;
+    ultimo.length = Math.min(ultimo.length, p.nivel + 1); ultimo[p.nivel] = p;
     if (!c) return;
     while (abiertas.length && abiertas[abiertas.length - 1].nivel >= p.nivel + (c.tipo === 'sale')) abiertas.pop();
     if (c.tipo === 'entra') {
       const n = {id: nodos.length, f: nombreDe(c.texto), args: argumentos(c.texto).map(([n, v]) => [n.replace(/→.*/, ''), n.includes('→') ? n.slice(n.indexOf('→') + 1) : v]), nivel: p.nivel, padre: abiertas.length ? abiertas[abiertas.length - 1].id : null, entra: i, sale: Infinity, valor: null};
+      const de = ultimo[p.nivel - 1], por = de && ramas[de.linea] || [];      // por dónde va el «for» que la llama
+      if (por.length && n.padre !== null && nodos[n.padre].f === n.f && por.every(x => x in de.vars && esSimple(de.vars[x]))) Object.assign(n, {por, rama: por.map(x => texto(de.vars[x])).join(',')});
       if (abiertas.some(a => a.f === n.f)) recursivas.add(n.f);
       nodos.push(n); abiertas.push(n);
     } else if (abiertas.length && abiertas[abiertas.length - 1].nivel === p.nivel) { const n = abiertas.pop(); n.sale = i; n.valor = c.valor === undefined ? null : c.valor; }
@@ -635,7 +646,16 @@ function arbolDeLlamadas() {
   // De los argumentos, solo los que cambian de una llamada a otra: el vector y la n se dan por sabidos.
   for (const f of new Set(nodos.map(n => n.f))) {
     const suyos = nodos.filter(n => n.f === f), cambian = suyos[0].args.map((_, k) => new Set(suyos.map(n => (n.args[k] || [])[1])).size > 1);
-    for (const n of suyos) n.texto = (recursivas.size === 1 && recursivas.has(f) ? '' : f.split('.').pop() + ' ') + n.args.filter((a, k) => cambian[k] && a[1] !== undefined).map(a => a[1]).join(',') || f;
+    const dice = n => n.args.filter((a, k) => cambian[k] && a[1] !== undefined && !(sinDecir(a[1]) && n.rama !== undefined)).map(a => a[1]).join(','), van = new Map();
+    for (const n of suyos) if (n.rama !== undefined) van.set(n.padre, [...van.get(n.padre) || [], dice(n)]);
+    // Si con lo que reciben no se distinguen unas de otras, sigue() y sigue(), se distinguen por lo que elige cada una: la x de «for x in …».
+    const iguales = [...van.values()].some(v => new Set(v).size < v.length), solas = suyos.every(n => n.rama === undefined || !dice(n));
+    if (van.size && (solas || iguales)) nodos.dice = (solas ? 'cada una, con su ' : 'en cada flecha, su ') + suyos.find(n => n.rama !== undefined).por.join(',');
+    for (const n of suyos) {
+      const pone = recursivas.size === 1 && recursivas.has(f) ? '' : f.split('.').pop() + ' ';
+      n.texto = pone + (solas && n.rama !== undefined ? n.rama : dice(n)) || f;
+      if (solas || !iguales) delete n.rama;
+    }
   }
   return nodos;
 }
@@ -724,7 +744,7 @@ function elige(nombre, id) {
 function contexto(p, q, W) {
   const prev = p.i ? PASOS[p.i - 1] : null, {nombre} = q, seVeia = !q.interno && prev && nombre in prev.vars && !p.sinCambio.has(nombre) && vistaDe(nombre, prev.vars[nombre], prev) === q.tipo;
   const antes = seVeia ? loQuePinta(q.tipo, nombre, prev.vars[nombre], prev) || prev.vars[nombre] : undefined, hl = q.interno ? {} : Marcas.de(q, p, antes, DIBUJOS.get(q.tipo), PASOS, n => infoEn(n, p));
-  return {W, hl, antes, info: info(q.nombre), nombre: q.nombre, vars: p.vars, nodos: p.nodos, prev, paso: p, pasos: PASOS, N, infoDe: info, letras: T.letras};
+  return {W, hl, antes, info: info(q.nombre), nombre: q.nombre, vars: p.vars, nodos: p.nodos, prev, paso: p, pasos: PASOS, N, infoDe: info, letras: T.letras, giros: T.giros};
 }
 /** Que un fallo al pintar una parte no deje sin ver las demás. Se queja en la consola, y ahí lo ven las pruebas. */
 function intenta(f, siFalla) { try { return f(); } catch (e) { console.error(e); return siFalla && siFalla(); } }
@@ -884,7 +904,7 @@ function todos(i, W) {
   if (HAY_LLAMADAS) {
     const tipo = ARBOL && ELEGIDAS.__llamadas !== 'llamadas' && DIBUJOS.get('recursion').cabe(ARBOL, W) ? 'recursion' : 'llamadas';
     const tras = lista.findIndex(q => DIBUJOS.get(q.tipo).entero || q.tipo === 'vueltas' || info(q.nombre).recuerda) + 1;            // detrás del grafo, el árbol o el tablero que recorren
-    lista.splice(tras, 0, {nombre: '__llamadas', titulo: 'Llamadas', tipo, valor: tipo === 'recursion' ? {nodos: ARBOL, cur: i} : estadoLlamadas(i), opciones: ARBOL ? [['llamadas', 'Lista'], ['recursion', 'Árbol']] : null, ...propio});
+    lista.splice(tras, 0, {nombre: '__llamadas', titulo: 'Llamadas', tam: tipo === 'recursion' ? ARBOL.dice : '', tipo, valor: tipo === 'recursion' ? {nodos: ARBOL, cur: i} : estadoLlamadas(i), opciones: ARBOL ? [['llamadas', 'Lista'], ['recursion', 'Árbol']] : null, ...propio});
   }
   if (r) lista.unshift({nombre: '__rango', titulo: 'Rango de búsqueda: ' + [r.cfg.lo, r.cfg.hi, r.cfg.mid].filter(Boolean).join(', '), tipo: 'rango', valor: r, ...propio});
   return lista;

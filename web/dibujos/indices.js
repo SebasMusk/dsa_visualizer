@@ -70,7 +70,7 @@ function reparto(ctx, base) {
   return r;
 }
 const enNodo = x => !Array.isArray(x) ? texto(x) : x.length && x.every(Array.isArray) ? x.map(y => y.map(texto).join('-')).join(' ') : x.map(texto).join(' ');      // si en cada nodo hay una lista
-Visor.dibujo({id: 'segmentos', nombre: 'Árbol de segmentos', entero: true, indices: true,
+Visor.dibujo({id: 'segmentos', nombre: 'Árbol de segmentos', entero: true, indices: true, arbol: true,
   alCargar() { tocadas = new Map(); repartos = new Map(); },
   vale: v => Array.isArray(v) && v.length > 2 && v.every(x => esSimple(x) || Array.isArray(x) || !('@' in x)),
   medida(v, ctx) { const base = ctx.info.base === 0 ? 0 : 1, tope = Math.min(255, v.length - 1, Math.max(uso(ctx).tope, Math.min(v.length - 1, 3))); return {base, tope, niv: Math.floor(Math.log2(tope + 1 - base)) + 1}; },
@@ -102,7 +102,7 @@ Visor.dibujo({id: 'segmentos', nombre: 'Árbol de segmentos', entero: true, indi
   }});
 
 // ── Un montículo, o un árbol binario escrito por niveles: el mismo truco, dibujado como árbol ──
-Visor.dibujo({id: 'monticulo', nombre: 'Montículo, por niveles', entero: true, indices: true,
+Visor.dibujo({id: 'monticulo', nombre: 'Montículo, por niveles', entero: true, indices: true, arbol: true,
   vale: v => Array.isArray(v) && v.length <= 63 && v.every(x => esSimple(x) || Array.isArray(x) && x.every(esSimple)),
   // La raíz está en 0 (heapq, 2i + 1 y 2i + 2) o en 1 (2i y 2i + 1, con la casilla 0 sin usar).
   base: inf => (inf.senales || []).includes('hijos1') ? 1 : 0,

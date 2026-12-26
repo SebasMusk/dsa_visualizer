@@ -21,6 +21,7 @@ class _Lector:
         self.inst, self.raw = inst, inst.raw
         self.sucesos: List[Suceso] = []
         self.bucle = None
+        self.por: List[str] = []                                           # las variables de los «for» en los que se está, de fuera adentro
         self.funcion = (0, 10**9)
         self.lambdas: Dict[Tuple[int, int], Any] = {}                      # dónde se declara el nombre con el que se la llama → la lambda
 
@@ -121,13 +122,16 @@ class _Lector:
 
     def mira(self, c) -> None:
         k, linea = c.kind, c.extent.start.line
-        antes = self.funcion, self.bucle
+        antes = self.funcion, self.bucle, self.por
         if k == K.LAMBDA_EXPR:                                             # [&](auto&& self, int x) {… self(self, x - 1) …}
             self.lambdas.update({(p.location.line, p.location.column): c for p in c.get_children() if p.kind == K.PARM_DECL and self.texto(p).startswith("auto")})
         if k in FUNCIONES or k == K.LAMBDA_EXPR:
-            self.funcion, self.bucle = (linea, c.extent.end.line), None
+            self.funcion, self.bucle, self.por = (linea, c.extent.end.line), None, []
         elif k in BUCLES and self.bucle is None:
             self.bucle = (linea, c.extent.end.line)
+        if k in (K.FOR_STMT, K.CXX_FOR_RANGE_STMT):
+            m = re.match(r"for\s*\((?:[^;:=(){}]|::)*?(?:\[([^\]]*)\]|\b(\w+))\s*(?:=|:(?!:)|\{|;)", self.raw[c.extent.start.offset:c.extent.end.offset].decode(errors="replace"))
+            self.por = [*self.por, *re.findall(r"\w+", (m.group(1) or m.group(2)) if m else "")]
         if k in (K.BINARY_OPERATOR, K.COMPOUND_ASSIGNMENT_OPERATOR):
             h = list(c.get_children())
             if len(h) == 2:
@@ -180,7 +184,7 @@ class _Lector:
                 self.sucesos.append(Suceso("accede", acceso=a))
         for h in c.get_children():
             self.mira(h)
-        self.funcion, self.bucle = antes
+        self.funcion, self.bucle, self.por = antes
 
     def llamada(self, c) -> None:
         nombre = c.spelling
@@ -210,6 +214,8 @@ class _Lector:
         quien = self.pela(args[0] if nombre == "operator()" else h[0]).referenced if args and h else None
         d = self.lambdas.get((quien.location.line, quien.location.column), d) if quien is not None and quien.kind in (K.VAR_DECL, K.PARM_DECL) else d
         if d is not None and d.location.file and d.location.file.name == self.inst.ruta:
+            if self.por and d.extent.start.line == self.funcion[0]:
+                self.sucesos.append(Suceso("rama", nombres=list(self.por), linea=d.extent.start.line, desde=c.extent.start.line, funcion=self.funcion))
             params = [p.spelling for p in d.get_children() if p.kind == K.PARM_DECL]
             if nombre.startswith("operator") and len(args) > len(params):      # en g(x, y), el primero es la propia g; y en a + b, a
                 args = args[1:]

@@ -40,6 +40,7 @@ class _Lector(ast.NodeVisitor):
         self.params: Dict[str, Tuple[List[str], int]] = {}
         self.recuerdan: Set[str] = set()                                   # las funciones con @cache o @lru_cache(…)
         self.bucle: Optional[Tuple[int, int]] = None
+        self.por: List[str] = []                                           # las variables de los «for» en los que se está, de fuera adentro
         self.funcion = (0, 10**9)
 
     def clave(self, n: ast.AST) -> Optional[str]:
@@ -162,11 +163,12 @@ class _Lector(ast.NodeVisitor):
             self.anota("recorre", acceso=a, nombre=nombres[0] if nombres else "", nombres=nombres, linea=getattr(destino, "lineno", 0), hasta=hasta if orden else 0, orden=orden or ("0", 1))
 
     def _bucle(self, n: ast.AST) -> None:
-        antes, self.bucle = self.bucle, self.bucle or (n.lineno, n.end_lineno)
+        antes, self.bucle = (self.bucle, self.por), self.bucle or (n.lineno, n.end_lineno)
         if isinstance(n, ast.For):
             self._recorre(n.target, n.iter, n.end_lineno)
+            self.por = [*self.por, *(x.id for x in ast.walk(n.target) if isinstance(x, ast.Name))]
         self.generic_visit(n)
-        self.bucle = antes
+        self.bucle, self.por = antes
 
     visit_For = visit_While = _bucle
 
@@ -186,11 +188,11 @@ class _Lector(ast.NodeVisitor):
         self.generic_visit(n)
 
     def visit_FunctionDef(self, n: ast.FunctionDef) -> None:
-        antes, self.funcion, self.bucle = (self.funcion, self.bucle), (n.lineno, n.end_lineno), None
+        antes, self.funcion, self.bucle, self.por = (self.funcion, self.bucle, self.por), (n.lineno, n.end_lineno), None, []
         if n.name in self.recuerdan:              # lo que recuerda es una tabla más, f(), y se está rellenando la casilla de sus parámetros
             self._recuerda(n.name, [a.arg for a in n.args.args if a.arg != "self"], 0)
         self.generic_visit(n)
-        self.funcion, self.bucle = antes
+        self.funcion, self.bucle, self.por = antes
 
     def visit_Call(self, n: ast.Call) -> None:
         f = n.func
@@ -210,6 +212,8 @@ class _Lector(ast.NodeVisitor):
         if nom in self.recuerdan and not n.keywords and not any(isinstance(a, ast.Starred) for a in n.args):
             self._recuerda(nom, [texto(a) for a in n.args], n.lineno)
         params, linea = self.params.get(nom, ([], 0))
+        if self.por and linea and linea == self.funcion[0]:
+            self.anota("rama", nombres=list(self.por), linea=linea, desde=n.lineno, funcion=self.funcion)
         for p, v in zip(params, n.args):
             self.anota("llama", nombre=p, op="=", texto=texto(v), dentro=self.dentro(v), linea=linea, desde=n.lineno, funcion=self.funcion)
         self.generic_visit(n)

@@ -223,6 +223,23 @@ def _aparta_lo_que_sobra(traza: Dict[str, Any], ms: Dict[str, Dict[str, Any]]) -
         traza["variables"][n].update(vista="oculta", por="sin usar")
 
 
+_CON_NODOS = {"grafo", "matriz", "bipartito", "funcional", "aristas", "bosque", "arbol", "segmentos", "monticulo", "trie"}
+
+
+def _llamadas_donde_se_ven(variables: Dict[str, Dict[str, Any]]) -> None:
+    """Qué llamadas están a medias se ve en el grafo, el árbol o la tabla que recorre la función. Si además se viera en cada lista que mira, estorbaría."""
+    def bien(d: Dict[str, Any]) -> List[Dict[str, Any]]:
+        return [x for x in d["llaman"] if (d.get("vista") in _CON_NODOS if len(x["en"]) < 2 else d.get("vista", "rejilla") == "rejilla" or "malla" in d)]      # sin vista, la da la forma
+
+    con = [d for d in variables.values() if "llaman" in d]
+    ya = {tuple(x["lineas"]) for d in con for x in bien(d)}
+    for d in con:
+        suyas = bien(d) or [x for x in d["llaman"] if len(x["en"]) < 2 and tuple(x["lineas"]) not in ya and "trozos" not in d and d.get("vista") != "oculta"]
+        d.pop("llaman")
+        if suyas:
+            d["llaman"] = suyas
+
+
 def _como_se_ve(datos: Dict[str, Any], cerca: str, variables: Dict[str, Any]) -> Dict[str, Any]:
     """Los nombres de otras estructuras, como están en la traza: en el código de una clase la lista es Dinic.level, y lo que se ve es d.level, el de este d."""
     ve = lambda q: visible(q, cerca, variables) or q      # noqa: E731
@@ -298,6 +315,8 @@ def completa(traza: Dict[str, Any], usos: Dict[str, Uso], consejero: Optional[Co
     ms = muestras(traza["pasos"])
     for n in ms:
         variables.setdefault(n, {})
+    if "" in usos:
+        traza.update(usos[""].datos)
     letras = {k.split(".")[-1]: u.datos["letra"] for k, u in usos.items() if "." in k and "letra" in u.datos}
     if letras:                                            # u->hijo[c - 'a']: en ese campo de un nodo, la posición k es una letra
         traza["letras"] = letras
@@ -351,6 +370,7 @@ def completa(traza: Dict[str, Any], usos: Dict[str, Uso], consejero: Optional[Co
     for n in list(variables):
         if "junta" in variables[n]:
             sin_fallar(junta, traza, n, variables[n].pop("junta"))
+    sin_fallar(_llamadas_donde_se_ven, variables)
     for d in [d for d in variables.values() if d.get("vista") == "grafo" and "recorre" in d]:
         sin_fallar(_otros_vertices, d, variables)
 

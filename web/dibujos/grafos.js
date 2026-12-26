@@ -128,7 +128,7 @@ function pinta(L, v, ctx, forma, H, elegidas = new Set()) {
     if (!pos.has(a) || !pos.has(b) || P.residuo.has(k)) continue;                         // la vuelta de una arista de flujo: ya lo dice la ida, con su 2/3
     if (ida && igual(hay.get(vuelta), w) && !P.dirigido && +b < +a) continue;             // no dirigida: se pinta una vez
     if (ida && !P.dirigido && igual(hay.get(vuelta), w) && isNaN(a) && b < a) continue;
-    const enCamino = camino.has(k) || camino.has(vuelta), padre = hl.padre && (hl.padre[b] === +a || !P.dirigido && hl.padre[a] === +b);
+    const enCamino = camino.has(k) || camino.has(vuelta), padre = hl.padre && (String(hl.padre[b]) === a || !P.dirigido && String(hl.padre[a]) === b);
     const viva = a !== b && actual.has(a) && actual.has(b), casada = pareja && pareja[+b.slice(1)] === +a.slice(1);
     const doble = a !== b && ida && !P.residuo.has(vuelta) && (P.dirigido || !igual(hay.get(vuelta), w)), puesta = casada || elegidas.has(k) || elegidas.has(vuelta);
     aristas.push({id: k, a, b, texto: w, flecha: P.dirigido, curva: a !== b && forma !== 'bipartito' && esquiva(a, b) || (doble ? 18 : 0), tenue: tenues.has(k),

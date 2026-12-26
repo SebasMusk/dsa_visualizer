@@ -41,6 +41,7 @@ Visor.dibujo({id: 'llamadas', nombre: 'Llamadas', interno: true, html: true, val
 // Recursión: cada llamada cuelga de la que la hizo. El sitio de cada una se sabe desde el principio, para que nada se mueva.
 const HN = 34, caja = n => Math.max(26, 12 + 7.4 * Math.max(corta(n.texto, 12).length, n.valor === null ? 0 : 2 + corta(valor(n), 9).length));
 const valor = n => typeof n.valor === 'string' ? n.valor : 'nodo';
+const entre = nodos => nodos.some(n => n.rama !== undefined) ? 34 : 18;       // si en las aristas pone lo que elige cada llamada, más sitio
 function plano(nodos, W) {
   const hijos = nodos.map(() => []), w = Math.max(...nodos.map(caja));
   for (const n of nodos) if (n.padre !== null) hijos[n.padre].push(n.id);
@@ -49,16 +50,16 @@ function plano(nodos, W) {
 }
 Visor.dibujo({id: 'recursion', nombre: 'Árbol de llamadas', interno: true, entero: true, vale: () => false,
   cabe: (nodos, W) => { const P = plano(nodos, W); return P.ancho <= Math.max(W, 320) * 1.15 && P.hondo <= 9; },
-  alto(v, W) { return 26 + (plano(v.nodos, W).hondo + 1) * (HN + 18); },
+  alto(v, W) { return 26 + (plano(v.nodos, W).hondo + 1) * (HN + entre(v.nodos)); },
   pinta(L, {nodos, cur}, {W}) {
-    const P = plano(nodos, W), dx = Math.min(P.w + 14, (W - 16) / (P.bloques.reduce((s, b) => s + b.w + 1.1, 0))), pos = new Map(), total = P.bloques.reduce((s, b) => s + (b.w + 1.1) * dx, 0);
+    const P = plano(nodos, W), DY = HN + entre(nodos), dx = Math.min(P.w + 14, (W - 16) / (P.bloques.reduce((s, b) => s + b.w + 1.1, 0))), pos = new Map(), total = P.bloques.reduce((s, b) => s + (b.w + 1.1) * dx, 0);
     let x = (W - total) / 2 + dx / 2;
-    for (const b of P.bloques) { for (const [id, p] of b.pos) pos.set(id, {x: x + p.x * dx, y: 24 + p.y * (HN + 18)}); x += (b.w + 1.1) * dx; }
-    const ya = nodos.filter(n => n.entra <= cur), abiertas = ya.filter(n => n.sale > cur), tope = abiertas[abiertas.length - 1];
+    for (const b of P.bloques) { for (const [id, p] of b.pos) pos.set(id, {x: x + p.x * dx, y: 24 + p.y * DY}); x += (b.w + 1.1) * dx; }
+    const letras = Math.max(0, ...nodos.map(n => (n.rama || '').length)), ya = nodos.filter(n => n.entra <= cur), abiertas = ya.filter(n => n.sale > cur), tope = abiertas[abiertas.length - 1];
     L.red(ya.map(n => {
       const abierta = n.sale > cur, t = corta(n.texto, 12), v = !abierta && n.valor !== null ? '→ ' + corta(valor(n), 9) : null;
       return {id: n.id, ...pos.get(n.id), w: Math.min(P.w, dx - 5), h: HN - 4, lineas: v ? [t, v] : [t], relleno: n === tope ? RC.current : abierta ? '#5a3300' : v === '→ true' ? '#1f6f5c' : BASE, borde: abierta ? RC.frontier : undefined};
-    }), ya.filter(n => n.padre !== null).map(n => ({id: n.id, a: n.padre, b: n.id, color: n.sale > cur ? RC.frontier : ARISTA, grosor: n.sale > cur ? 2.4 : 1.4})));
+    }), ya.filter(n => n.padre !== null).map(n => ({id: n.id, a: n.padre, b: n.id, texto: n.rama !== undefined && dx > 8 + 7.4 * letras ? n.rama : '', color: n.sale > cur ? RC.frontier : ARISTA, grosor: n.sale > cur ? 2.4 : 1.4})));
   }});
 
 Visor.dibujo({id: 'vueltas', nombre: 'Vuelta a vuelta', interno: true, html: true, vale: () => false,

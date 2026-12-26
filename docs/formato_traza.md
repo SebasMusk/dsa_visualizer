@@ -78,6 +78,12 @@ dos se quedan esperando a que hable el otro, hay un `error` con `"tipo": "espera
 `enum`. No son variables ni se dibujan, pero hacen falta para saber qué casilla es `t[i + N]`. Un `const int m = (a + b) / 2`, que cada
 vez vale una cosa, es una variable como las demás.
 
+`ramas` dice, de cada línea en la que una función se llama a sí misma dentro de un `for`, por dónde va ese `for`: `{"12": ["x"]}` en
+`for x in …: …; sigue()`. En el árbol de llamadas es lo que ha elegido cada una.
+
+`giros` dice en qué líneas se hace un producto vectorial y con qué puntos: `{"7": [[["a", "b"], ["a", "c"]]]}` si se mira a qué lado de la
+recta que va de `a` a `b` queda `c`. En una línea puede haber varios. Si las coordenadas van sueltas, cada punto es `"(x1,y1)"`.
+
 La traza lleva además `letras` si en algún campo de los nodos cada posición es una letra: con `u->hijo[c - 'a']`,
 `{"hijo": "a"}`.
 
@@ -167,6 +173,7 @@ las vueltas por nodos que no se dibujan van en un solo paso.
 | `simetrica` | `true` si una matriz de adyacencia se rellena en los dos sentidos |
 | `visto` | en un grafo o en una rejilla, dónde apunta el programa a qué vértices o casillas ha llegado, y qué vale donde aún no: `{"lista": "dist", "vacio": -1}`. `"fuera"` si basta con estar (un `set`), y `null` si es el valor con el que nace. En una rejilla, si es un `set`, `"donde": [[0], [1]]` dice en qué parte de cada elemento están la fila y la columna |
 | `vistos` | si varias funciones recorren el mismo grafo y cada una apunta a dónde ha llegado en una lista distinta: `[{"lista": "vis", "vacio": 0, "lineas": [7, 10]}, …]` |
+| `llaman` | qué funciones se llaman a sí mismas con un sitio de esta estructura, y con qué cuentas se sabe cuál es: `[{"lineas": [3, 9], "en": ["u"]}]` en `void dfs(int u)`; `["f", "c"]` en una tabla y `["k/9", "k%9"]` en un sudoku. Así se ve en el propio dibujo qué llamadas siguen a medias y cuáles han acabado. Con `"sola": true`, ninguna lista apunta a qué vértices se ha llegado: lo dicen las llamadas |
 | `esperan` | en un grafo o en una rejilla, en qué colas o pilas esperan los que faltan por visitar, y en qué parte de cada elemento está el vértice, o la fila y la columna: `{"pq": [[1]]}`, `{"cola": [[0], [1]]}`. `[]` es el elemento entero, y `[1, 0]`, el primero de su segunda parte |
 | `grupo` | en un grafo, la lista que dice de qué grupo es cada vértice: su componente, su color… |
 | `vivo` | en una pila, una cola o un montículo hechos a mano dentro de un array, entre qué índices está lo que hay: `{"desde": "ini", "hasta": "fin", "incluido": false}`. Con `"lineas": [3, 16]`, si esos nombres solo valen ahí (la `n` de una función); fuera, vale lo último que se supo. Con `"vuelta": true`, la cola es circular: del final del array se pasa al principio, y `cuantos` es la variable que lleva la cuenta, si la hay. `desde` puede ser una cuenta (`"i+1"`, si la `i` ya ha salido). Con `"hasta": null`, llega hasta el final de la lista: es una cola que solo crece. Con `"bucle": 7`, y nada más, es una lista que se recorre mientras crece, y ya han salido tantos como vueltas lleva el bucle de la línea 7 |
