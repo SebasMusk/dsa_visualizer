@@ -24,9 +24,15 @@ const num = v => typeof v === 'number' ? v : typeof v === 'boolean' ? +v : typeo
 const esObjeto = v => v !== null && typeof v === 'object';
 
 let FIJAS = new Map();                                     // las constantes del programa: no van en los pasos, porque siempre valen lo mismo
-/** `n` puede ser el campo de un objeto que solo se ve por fuera: dentro del método se llama `n`, y en la traza `arbol.n`. */
-function busca(vars, n) {
+/** Cómo se llama en la traza lo que una llamada conoce como `n`, con lo que `son` dice de ella: si this es bit, this.t es bit.t. undefined si no lo dice. */
+function enLlamada(son, n) {
+  if (!son || n in son) return son ? son[n] : undefined;
+  for (let i = n.lastIndexOf('.'); i > 0; i = n.lastIndexOf('.', i - 1)) if (n.slice(0, i) in son) return son[n.slice(0, i)] + n.slice(i);
+}
+/** `n` puede ser el campo de un objeto que solo se ve por fuera: dentro del método se llama `n`, y en la traza `arbol.n`. Si hay varios objetos con ese campo, `son` dice de cuál es. */
+function busca(vars, n, son) {
   if (n in vars) return vars[n];
+  for (const x of son ? [n, 'this.' + n, 'self.' + n] : []) { const suyo = enLlamada(son, x); if (suyo in vars) return vars[suyo]; }
   const k = Object.keys(vars).filter(x => x.endsWith('.' + n));
   return k.length === 1 ? vars[k[0]] : FIJAS.get(n);
 }
@@ -93,7 +99,7 @@ function lee(texto) {
         return f(...q.id === 'len' ? v : v.map(num));
       };
     }
-    return sigue(p => busca(p.vars, q.id), q.id);
+    return sigue(p => busca(p.vars, q.id, p.son), q.id);
   }
   function junto(cierra, partes) {           // (i, j) o {i, j}: una clave de dos cosas
     while (hay(',')) { i++; partes.push(cuenta(1)); }
@@ -125,7 +131,7 @@ function lee(texto) {
           f = (p, py) => { const v = g(p, py); return v ? m(v, p.tipoDe && quien ? p.tipoDe(quien) : '') : undefined; };
         } else {
           const larga = ruta && ruta + '.' + c.id;
-          f = (p, py) => larga && larga in p.vars ? p.vars[larga] : campo(g(p, py), c.id, p);
+          f = (p, py) => { const n = !larga || larga in p.vars ? larga : enLlamada(p.son, larga); return n && n in p.vars ? p.vars[n] : campo(g(p, py), c.id, p); };
           ruta = larga;
           continue;
         }
@@ -160,5 +166,5 @@ function valor(texto, p, py) {
   const f = LEIDAS.get(texto), v = f ? f(p, py) : undefined;
   return typeof v === 'number' && isNaN(v) ? undefined : v;
 }
-return {valor, busca, esIterador, apuntado, sitio, clave, escribeClave, conFijas: x => { FIJAS = new Map(Object.entries(x || {})); }, esFija: n => FIJAS.has(n)};
+return {valor, busca, enLlamada, esIterador, apuntado, sitio, clave, escribeClave, conFijas: x => { FIJAS = new Map(Object.entries(x || {})); }, esFija: n => FIJAS.has(n)};
 })();

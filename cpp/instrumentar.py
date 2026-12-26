@@ -395,6 +395,10 @@ class Instrumentador:
                     bases.append(k.type.spelling)
             elif k.kind in FUNCIONES:
                 self.funcion(k)
+            elif k.kind == K.FRIEND_DECL:                 # friend M operator*(const M& a, const M& b) {…}
+                for h in k.get_children():
+                    if h.kind in FUNCIONES:
+                        self.funcion(h)
             elif k.kind in STRUCTS and k.is_definition():
                 self.struct(k)
             elif k.kind == K.ENUM_DECL:
@@ -443,7 +447,7 @@ class Instrumentador:
         nombre = lambda_ or c.spelling.split("<")[0]
         if nombre.startswith(("operator new", "operator delete")):
             self.nuevo_propio = True
-        if cuerpo is None or nombre.startswith("operator") or c.kind == K.DESTRUCTOR:
+        if cuerpo is None or c.kind == K.DESTRUCTOR or nombre.startswith("operator") and not self.es_algoritmo(nombre, cuerpo):
             return
         if not self.es_llave(cuerpo) or self.ha_fallado(c):
             self.a_ciegas.append(nombre)
@@ -466,6 +470,11 @@ class Instrumentador:
         self.bloque(cuerpo, cab, sale=f"{marco}.vz_sale();")
         self.ret, self.hay_this = antes
         self.marco = fuera
+
+    @staticmethod
+    def es_algoritmo(nombre: str, cuerpo) -> bool:
+        """El * de dos matrices se quiere ver por dentro. El de dos puntos no, ni el < con el que se ordena, ni el >> con el que se lee una lista."""
+        return re.fullmatch(r"operator[-+*/%^&|]=?", nombre) is not None and any(x.kind in BUCLES for x in cuerpo.walk_preorder())
 
     def con_this(self, c, cuerpo, lambda_: str) -> bool:
         """¿Se puede decir `this` ahí dentro?"""

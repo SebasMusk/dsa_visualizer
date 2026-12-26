@@ -90,8 +90,8 @@ def se_llama(pasos: List[Dict[str, Any]], ahora: Dict[str, Any], info: Dict[str,
             for c in ("quita", "vuelven"):
                 if c in p and (i or c == "vuelven"):
                     p[c] = [b if k == a else k for k in p[c]]
-            if a in p.get("son", {}).values():
-                p["son"] = {k: b if v == a else v for k, v in p["son"].items()}
+            if "son" in p:
+                p["son"] = {k: b if v == a else b[:len(v) - len(a)] if a.startswith(v + ".") and b.endswith(a[len(v):]) else v for k, v in p["son"].items()}      # this.t era de this: ahora es de bit
             if "cambia" in p:
                 p["cambia"] = {b if k == a else k: v for k, v in p["cambia"].items()}
                 for v in p["cambia"].values():

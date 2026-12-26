@@ -68,6 +68,7 @@ class Acceso:
     bucle: Rango = (0, 10**9)
     funcion: Rango = (0, 10**9)
     linea: int = 0
+    de: str = ""                                 # si X es el campo de un objeto, de cuál: this.t, otro.t. «?» si no se sabe
 
 
 @dataclass
@@ -97,12 +98,15 @@ class Uso:
     vueltas: Set[Tuple[Tuple[str, ...], Rango, Tuple[str, ...], Tuple[str, int]]] = field(default_factory=set)  # «for x in X[i]»: (x,), sus líneas, (i,) y el orden
     casillas: Dict[Tuple[str, ...], Set[Tuple[int, Rango]]] = field(default_factory=dict)      # ("i-1", "j") de X[i-1][j] → línea y bucle
     datos: Dict[str, Any] = field(default_factory=dict)    # lo que el dibujo necesita saber: qué campo es el vértice…
+    por: Dict[str, "Uso"] = field(default_factory=dict)    # del campo de una clase, qué se hace con el de cada objeto: {"this.t": …, "otro.t": …}
+    donde: Set[Rango] = field(default_factory=set)         # y en cada uno de esos, en qué funciones se usa
 
     def sin(self, sufijo: str) -> "Uso":
         """Lo mismo, con los nombres sin ese final (ver cpp/arreglos.py)."""
         q = lambda n: n.replace(sufijo, "")      # noqa: E731
         return Uso({h: q(p) for h, p in self.hechos.items()}, {q(n): r for n, r in self.indices.items()}, {q(n): r for n, r in self.recorre.items()},
-                   {(tuple(map(q, n)), r, tuple(map(q, e)), o) for n, r, e, o in self.vueltas}, {tuple(map(q, e)): r for e, r in self.casillas.items()}, self.datos)
+                   {(tuple(map(q, n)), r, tuple(map(q, e)), o) for n, r, e, o in self.vueltas}, {tuple(map(q, e)): r for e, r in self.casillas.items()}, self.datos,
+                   {k: u.sin(sufijo) for k, u in self.por.items()}, self.donde)
 
     def une(self, otro: "Uso") -> None:
         listas = {k: [x for u in (self, otro) for x in u.datos.get(k, [])] for k in ("trozos", "llaman")}      # cada función, con los nombres que ella le da
@@ -113,6 +117,9 @@ class Uso:
         for mio, suyo in ((self.indices, otro.indices), (self.recorre, otro.recorre), (self.casillas, otro.casillas)):
             for k, r in suyo.items():
                 mio.setdefault(k, set()).update(r)
+        for k, u in otro.por.items():
+            self.por.setdefault(k, Uso()).une(u)
+        self.donde |= otro.donde
 
     @property
     def pares(self) -> Dict[Tuple[str, str], Set[Rango]]:
@@ -189,14 +196,13 @@ def _doble(texto: str) -> Optional[Tuple[str, int]]:
 
 
 def _lowbit(v: str, op: str, texto: str) -> Optional[str]:
-    """¿Se mueve `v` como en un Fenwick?"""
+    """¿Se mueve `v` como en un Fenwick? «lowbit1», si empieza en 1; «lowbit0», si en 0; «lowbit», si eso solo no lo dice: i &= i - 1 se hace en los dos."""
     n = re.escape(v)
     if re.search(rf"{_NO}{n}&\(?-{n}\b|{_NO}\(?-{n}\)?&\(?{n}\b|{_NO}{n}&\(?~{n}\+1|{_NO}{n}&\(?{n}\^\(?{n}-1", texto) or op in ("+=", "-=") and re.fullmatch(rf"\w+\({n}\)", texto):      # i += lowbit(i)
         return "lowbit1"
-    if op == "|=" and texto == f"{v}+1" or op == "&=" and texto in (f"{v}-1", f"{v}+1") or \
-            re.search(rf"{_NO}{n}\|\(?{n}\+1|{_NO}{n}&\(?{n}[+-]1", texto):
+    if op in ("|=", "&=") and texto == f"{v}+1" or re.search(rf"{_NO}{n}[|&]\(?{n}\+1", texto):
         return "lowbit0"
-    return None
+    return "lowbit" if op == "&=" and texto == f"{v}-1" or re.search(rf"{_NO}{n}&\(?{n}-1", texto) else None
 
 
 def _mitad(v: str, op: str, texto: str) -> bool:
@@ -338,17 +344,22 @@ class _Programa:
 
 # ── Un detector por familia ───────────────────────────────────────────────────
 def _indices(p: _Programa) -> None:
+    def usos(a: Acceso) -> List[Uso]:                    # el de la estructura y, si es el campo de un objeto, además el de ese objeto
+        u = p.usos[a.clave]
+        return [u, u.por.setdefault(a.de, Uso())] if a.de else [u]
     for s in p.sucesos:
         if s.que == "recorre" and s.hasta and s.nombres:
-            p.usos[s.acceso.clave].vueltas.add((tuple(s.nombres), (s.linea, s.hasta), tuple(s.acceso.indices), s.orden))
+            for u in usos(s.acceso):
+                u.vueltas.add((tuple(s.nombres), (s.linea, s.hasta), tuple(s.acceso.indices), s.orden))
     for clave, accesos in p.accesos.items():
-        u = p.usos[clave]
         for a in accesos:
-            for i in a.indices:
-                for n in nombres(i):
-                    u.indices.setdefault(n, set()).add(a.bucle)
-            if a.indices:
-                u.casillas.setdefault(tuple(a.indices), set()).add((a.linea, a.bucle))
+            for u in usos(a):
+                u.donde.add(a.funcion)
+                for i in a.indices:
+                    for n in nombres(i):
+                        u.indices.setdefault(n, set()).add(a.bucle)
+                if a.indices:
+                    u.casillas.setdefault(tuple(a.indices), set()).add((a.linea, a.bucle))
             if len(a.indices) >= 2:
                 p.apunta(clave, "dos_indices", f"[{a.indices[0]}][{a.indices[1]}]")
 
@@ -468,11 +479,14 @@ def _arbol_en_lista(p: _Programa) -> None:
             if d and ((d[0], a.bucle) in sueltos or any(s.que == "llama" and s.linea == a.funcion[0] for s in p.cambios(d[0], a.funcion))):
                 dobles[d[0]][d[1]] = f"[{i}]"                             # X[2*v], y también X[v] ahí mismo, o v es el nodo que se le pasa
                 hijos[d[0]].add(i)
+        duda = ""
         for v, sitios in por_v.items():                                   # la `i` de otro bucle no cuenta, aunque se llame igual
             cambios = [s for s in p.asigna.get(v, []) if any(f[0] == s.linea if s.que == "llama" else b[0] <= s.linea <= b[1] for b, f in sitios)]
             for s in cambios:
                 h = _lowbit(v, s.op, s.texto)
-                if h:
+                if h == "lowbit":
+                    duda = f"{v} {s.op} {s.texto}"
+                elif h:
                     p.apunta(clave, h, f"{v} {s.op} {s.texto}")
                 d = _doble(s.texto) if s.op == "=" else None
                 if d and d[0] in por_v and not (s.que == "asigna" and v != d[0] and any(q.op == "+=" and q.texto == d[0] for q in p.asigna[v])):       # j = 2*i; j += i es una criba
@@ -488,6 +502,8 @@ def _arbol_en_lista(p: _Programa) -> None:
                     par = any(q.op == "+=" and re.fullmatch(r"[A-Za-z_]\w*(\.size\(\))?|len\(\w+\)", q.texto) for _, f in sitios for q in p.cambios(v, f)) or next((a.indices[0] for a in accesos if a.indices and re.fullmatch(rf"\(?{re.escape(v)}\^1\)?|\(?1\^{re.escape(v)}\)?|\(?2\*{re.escape(v)}(\+1)?\)?|\(?{re.escape(v)}<<1(\|1)?\)?", a.indices[0])), None)
                     if par:
                         p.apunta(clave, "hijos1", f"{v} {s.op} {s.texto}")
+        if duda and "lowbit1" not in p.usos[clave].hechos:
+            p.apunta(clave, "lowbit0", duda)
         for w, hs in dobles.items():
             if 1 in hs and (0 in hs or 2 in hs):
                 p.apunta(clave, "hijos0" if 2 in hs and 0 not in hs else "hijos1", hs[1])
@@ -1683,15 +1699,15 @@ def _a_mano(p: _Programa) -> None:
                 vivo.update(vuelta=True, **({"cuantos": cuenta} if cuenta else {}))
             p.usos[clave].datos.setdefault("vivo", vivo)
         # Una lista que crece mientras se recorre: también es una cola. for u in X: … X.append(v)
-        crece = [s.linea for s in sobre if s.que == "metodo" and not s.acceso.indices and s.nombre in ("push_back", "emplace_back", "append") and s.linea]
+        crece = [(s.acceso.de, s.linea) for s in sobre if s.que == "metodo" and not s.acceso.indices and s.nombre in ("push_back", "emplace_back", "append") and s.linea]
         for s in sobre if crece and "vivo" not in p.usos[clave].datos else ():
-            if s.que == "recorre" and not s.acceso.indices and s.hasta and s.orden == ("0", 1) and any(s.linea < k <= s.hasta for k in crece):
+            if s.que == "recorre" and not s.acceso.indices and s.hasta and s.orden == ("0", 1) and any(de == s.acceso.de and s.linea < k <= s.hasta for de, k in crece):
                 p.apunta(clave, "cola_a_mano", f"for {s.nombre} : {corto}")
                 p.usos[clave].datos["vivo"] = {"bucle": s.linea}
                 break
         for a in p.accesos[clave] if crece and "vivo" not in p.usos[clave].datos else ():      # while i < len(X): u = X[i]; i += 1; … X.append(v)
             m = re.fullmatch(r"([A-Za-z_]\w*)(\+\+)?", a.indices[0]) if len(a.indices) == 1 else None
-            if not m or not any(a.bucle[0] <= k <= a.bucle[1] for k in crece) or a.bucle == a.funcion:
+            if not m or not any(de == a.de and a.bucle[0] <= k <= a.bucle[1] for de, k in crece) or a.bucle == a.funcion:      # con a.d[i] y r.d.push_back(x), son dos
                 continue
             i, dentro, x = re.escape(m.group(1)), lineas[a.bucle[0] - 1:a.bucle[1]], re.escape(corto)
             if any(re.search(rf"(?<![\w.]){i}(?:<|!=)(?:\(int\)|int\()?(?:(?:len|sz|size)\({x}\)|{x}\.size\(\))", li) for li in dentro) and (m.group(2) or mueve(m.group(1), a.bucle, 1)):

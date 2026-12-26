@@ -57,11 +57,19 @@ class _Lector(ast.NodeVisitor):
         while isinstance(n, ast.Subscript):
             idx.insert(0, texto(n.slice))
             n = n.value
-        k = self.clave(n)
-        return self.en(k, idx, linea) if k and idx else None
+        return self.en(n, idx, linea) if idx else None
 
-    def en(self, clave: str, idx: List[str], linea: int = 0) -> Acceso:
-        return Acceso(clave, idx, self.bucle or self.funcion, self.funcion, linea)
+    def en(self, n: ast.AST, idx: List[str], linea: int = 0) -> Optional[Acceso]:
+        """El acceso a la estructura que nombra `n`, o None si no es un nombre."""
+        k = self.clave(n)
+        return Acceso(k, idx, self.bucle or self.funcion, self.funcion, linea, self.de_quien(n)) if k else None
+
+    def de_quien(self, n: ast.AST) -> str:
+        """El campo de un objeto, con el objeto: self.t, otro.t, self.bit.t… «?» si no es uno con nombre, v[i].t. De una variable, nada."""
+        if not isinstance(n, ast.Attribute):
+            return ""
+        pref = n.value.id if isinstance(n.value, ast.Name) else self.de_quien(n.value)
+        return f"{pref}.{n.attr}" if pref and pref != "?" else "?"
 
     def dentro(self, n: Optional[ast.AST]) -> List[Acceso]:
         res = []
@@ -111,7 +119,7 @@ class _Lector(ast.NodeVisitor):
             k = self.clave(d)
             v = texto(n.value)
             if k and v.startswith(("list(range(", "[*range(")) or k and v.startswith("[") and v.split("for")[0].strip("[") == (v.split("for")[1].split("in")[0] if "for" in v else "?"):
-                self.anota("metodo", acceso=self.en(k, []), nombre="iota")
+                self.anota("metodo", acceso=self.en(d, []), nombre="iota")
         self.generic_visit(n)
 
     def visit_AugAssign(self, n: ast.AugAssign) -> None:
@@ -158,7 +166,7 @@ class _Lector(ast.NodeVisitor):
         if numerado and isinstance(destino, ast.Tuple) and len(destino.elts) == 2:
             destino = destino.elts[1]
         nombres = [x.id for x in ast.walk(destino) if isinstance(x, ast.Name)]                 # for v, w in adj[u]: el nodo es v
-        a = self.acceso(donde) or (self.en(self.clave(donde), []) if self.clave(donde) else None)
+        a = self.acceso(donde) or self.en(donde, [])
         if a:
             self.anota("recorre", acceso=a, nombre=nombres[0] if nombres else "", nombres=nombres, linea=getattr(destino, "lineno", 0), hasta=hasta if orden else 0, orden=orden or ("0", 1))
 
@@ -179,7 +187,7 @@ class _Lector(ast.NodeVisitor):
     def _recuerda(self, nombre: str, args: List[str], linea: int) -> None:
         """f(i - 1, j), con un @cache, mira lo que recuerda en esa casilla."""
         if args:
-            self.anota("accede", acceso=self.en(f"{nombre}()", [args[0] if len(args) == 1 else f"({','.join(args)})"], linea))
+            self.anota("accede", acceso=Acceso(f"{nombre}()", [args[0] if len(args) == 1 else f"({','.join(args)})"], self.bucle or self.funcion, self.funcion, linea))
 
     def visit_Subscript(self, n: ast.Subscript) -> None:
         a = self.acceso(n)
@@ -203,9 +211,9 @@ class _Lector(ast.NodeVisitor):
         else:
             nombre = ""
         if nombre and n.args and self.clave(n.args[0]):
-            self.anota("metodo", acceso=self.en(self.clave(n.args[0]), []), nombre="heapq", texto=",".join([nombre, *map(texto, n.args[1:])]), linea=n.lineno)
+            self.anota("metodo", acceso=self.en(n.args[0], []), nombre="heapq", texto=",".join([nombre, *map(texto, n.args[1:])]), linea=n.lineno)
         elif isinstance(f, ast.Attribute):
-            a = self.acceso(f.value) or (self.en(self.clave(f.value), []) if self.clave(f.value) else None)
+            a = self.acceso(f.value) or self.en(f.value, [])
             if a:
                 self.anota("metodo", acceso=a, nombre=f.attr, texto=",".join(map(texto, n.args)), linea=n.lineno)
         nom = f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else ""

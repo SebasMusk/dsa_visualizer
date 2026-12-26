@@ -76,7 +76,7 @@ for (const [nombre, traza] of process.argv[2] === '--dibujos' ? [] : Object.entr
   }))}));
   const vv = Visor.examina(pasos.length - 1, 760).find(q => q.tipo === 'vueltas');      // la tabla de un bucle, cuando solo hay números
   if (vv) r.tabla = [vv.valor.nombres, ...vv.valor.filas.map(p => vv.valor.nombres.map(n => p.vars[n]))];
-  r.llamadas = pasos.filter(p => p.llamada).map(p => p.llamada.texto);
+  r.llamadas = pasos.filter(p => p.llamada).map(p => Visor.util.seLee(p.llamada));
   r.vistas = Visor.vistas();
   r.pista = Visor.pista();
   r.valores = Visor.valores(pasos.length - 1, 200);

@@ -70,12 +70,12 @@ function vueltas(inf, p, pasos) {
 const casillaDe = (w, largo) => { const k = w.k < 0 ? w.k + largo : w.k; return k >= 0 && k < largo ? k : -1; };
 
 // ── La recursión, sobre el propio dibujo ──────────────────────────────────────
-/** `llaman`: las funciones que se llaman a sí mismas con un sitio de X, y con qué cuentas se sabe cuál es: {lineas, en: ['u'], sola}. De la que está
+/** Las funciones que se llaman a sí mismas con un sitio de alguna de estas estructuras, y con qué cuentas se sabe cuál es: {lineas, en: ['u'], sola}. De la que está
  * corriendo o, si no hay ninguna, de la última que corrió: los pasos en los que entraron las llamadas que siguen a medias, de dentro afuera,
  * y los de las que ya han acabado desde que se la llamó desde fuera. */
-function recursion(llaman, p, pasos) {
+function recursion(nombres, infoDe, p, pasos) {
   const entra = q => q.llamada && q.llamada.tipo === 'entra', cabe = (f, q) => q.linea >= f.lineas[0] && q.linea <= f.lineas[1], largo = f => f.lineas[1] - f.lineas[0];
-  const de = j => entra(pasos[j]) ? llaman.filter(f => cabe(f, pasos[j])).sort((a, b) => largo(a) - largo(b))[0] : undefined;
+  const de = j => entra(pasos[j]) ? nombres.flatMap(n => infoDe(n, pasos[j]).llaman || []).filter(f => cabe(f, pasos[j])).sort((a, b) => largo(a) - largo(b))[0] : undefined;      // las que reciben otra no cuentan
   const seguidas = j => {                     // la que entró en el paso j y, detrás, las que la han ido llamando, mientras sean de la misma función
     const res = [];
     for (let f; j >= 0; j = pasos[j].fuera) { const g = de(j); if (g && f && g !== f) break; if (g) { f = g; res.push(j); } }
@@ -267,8 +267,8 @@ function dondeLoVisto(inf, p, pasos) {
 }
 function enGrafo(hl, claves, panel, p, pasos, infoDe) {
   const {nombre, tipo} = panel, {vars} = p, inf = infoDe(nombre), listas = Object.entries(vars).filter(([, x]) => Array.isArray(x));
-  const llaman = (panel.de || [nombre]).flatMap(n => infoDe(n).llaman || []), sitio = j => String(rec.sitio(j)[0]);
-  let rec = llaman.length ? recursion(llaman, p, pasos) : null;
+  const suyas = panel.de || [nombre], sitio = j => String(rec.sitio(j)[0]);
+  let rec = recursion(suyas, infoDe, p, pasos);
   if (rec && !rec.abiertas.length && pasos[rec.fin()].vars[nombre] !== vars[nombre]) rec = null;      // ya es otro grafo: el del caso siguiente
   const sola = rec && (rec.f.sola || tipo === 'arbol') && (rec.abiertas.length > 0 || !inf.visto);      // nadie apunta a dónde ha llegado: lo dicen las llamadas
   let visitado = !!inf.visto || !!sola;
@@ -277,7 +277,7 @@ function enGrafo(hl, claves, panel, p, pasos, infoDe) {
     if (sola) for (const j of rec.hechas) if (claves.has(sitio(j))) pon(hl, 'visited', sitio(j));
     if (sola && rec.f.fuera) for (const id of vistos(rec.f.fuera, p, claves, pasos, infoDe)) pon(hl, 'fuera', id);      // el centroide que ya se ha quitado
   }
-  const quita = llaman.some(f => f.fuera && inf.visto && f.fuera.lista === inf.visto.lista);
+  const quita = suyas.some(n => (infoDe(n).llaman || []).some(f => f.fuera && inf.visto && f.fuera.lista === inf.visto.lista));
   if (inf.visto && !sola) for (const id of vistos(dondeLoVisto(inf, p, pasos), p, claves, pasos, infoDe)) pon(hl, quita ? 'fuera' : 'visited', id);
   if (inf.grupo) hl.grupo = grupos(inf.grupo, p, pasos);
   for (const [q, donde] of Object.entries(inf.esperan || {})) {
@@ -286,13 +286,15 @@ function enGrafo(hl, claves, panel, p, pasos, infoDe) {
     if (!sola && !quita && (esperan.length || !inf.visto)) marca('visited', salidos);      // el que ya ha salido de la cola está visto, aunque nadie lo apunte
     if (!inf.visto && salidos.length) visitado = true;
   }
-  for (const [n, x] of Object.entries(vars)) {
+  const otras = Object.keys(vars).filter(n => !suyas.includes(n)).map(n => infoDe(n)).filter(o => o.vista === inf.vista), deOtra = n => otras.some(o => o.visto && o.visto.lista === n || n in (o.esperan || {}));
+  for (const [n, x] of inf.ajena ? [] : Object.entries(vars)) {                     // por el nombre, si el código no lo dice: ni con otro grafo, ni con lo que es de otro
+    if (deOtra(n)) continue;
     const c = ultimo(n), marca = (rol, t) => { for (const id of nodosEn(vivos(x, infoDe(n), p, pasos), t, claves.size)) if (claves.has(id)) pon(hl, rol, id); };
     if (!inf.visto && !sola && NOM_VISITADO.includes(c)) { visitado = true; marca('visited', infoDe(n).tipo); }
     if (!inf.esperan && NOM_FRONTERA.includes(c) && Array.isArray(x) && !x.some(y => typeof y === 'boolean') && !(inf.visto && inf.visto.lista === n)) marca('frontier', infoDe(n).tipo || 'deque');
   }
-  if (tipo !== 'arbol') {
-    const dist = !visitado && listas.find(([n, x]) => NOM_DIST.includes(ultimo(n)) && x.length >= claves.size);      // sin «visited»: un nodo con distancia ya está alcanzado
+  if (tipo !== 'arbol' && !inf.ajena) {
+    const dist = !visitado && listas.find(([n, x]) => !deOtra(n) && NOM_DIST.includes(ultimo(n)) && x.length >= claves.size);      // sin «visited»: un nodo con distancia ya está alcanzado
     if (dist) {
       const vacio = dist[1].includes(-1) ? -1 : primerValor(dist[0], pasos);             // memset(d, -1, …) en una global que nace a 0
       dist[1].forEach((y, i) => { if (!igual(y, vacio) && !(typeof y === 'number' && y >= 1e9) && claves.has(String(i))) pon(hl, 'visited', String(i)); });
@@ -305,15 +307,15 @@ function enGrafo(hl, claves, panel, p, pasos, infoDe) {
     }
   }
   const porIndices = ['arbol', 'matriz', 'funcional'].includes(tipo), tablas = (panel.de || [nombre]).map(x => infoDe(x).recorre || porIndices && infoDe(x).indices).filter(Boolean);
-  const nombres = tablas.length ? new Set(tablas.flatMap(t => activos(t, p))) : [...NOM_NODO, 'x', ...(tipo === 'arbol' ? ['i', 'idx'] : [])];
+  const nombres = tablas.length ? new Set(tablas.flatMap(t => activos(t, p))) : inf.ajena ? [] : [...NOM_NODO, 'x', ...(tipo === 'arbol' ? ['i', 'idx'] : [])].filter(n => !otras.some(o => n in (o.recorre || {})));
   for (const n of tipo === 'aristas' && inf.aristas ? inf.aristas.nombres.filter(n => [...nombres].includes(n)) : nombres) {
     const x = evalua(n, p);
     if (x !== null && x !== undefined && esSimple(x) && typeof x !== 'boolean' && claves.has(String(x))) { pon(hl, 'current', String(x)); rotula(hl, x, /\W(\d|first|second)\]?$|^(std::)?get</.test(n) ? '·' : /\]$/.test(n) ? n : n.replace(/^.*\W(?=\w)/, '')); }
   }
 }
 /** En un emparejamiento cada nombre está en su lado: el que indexa, a la izquierda, y el vecino, a la derecha. */
-function enParejas(hl, claves, inf, p, pasos) {
-  const rec = inf.llaman ? recursion(inf.llaman, p, pasos) : null;
+function enParejas(hl, claves, nombre, inf, p, pasos, infoDe) {
+  const rec = recursion([nombre], infoDe, p, pasos);
   for (const j of rec ? rec.abiertas : []) if (claves.has('i' + rec.sitio(j)[0])) pon(hl, 'frontier', 'i' + rec.sitio(j)[0]);
   for (const n of activos(inf.recorre, p)) {
     const x = p.vars[n], k = (n in (inf.indices || {}) ? 'i' : 'd') + x;
@@ -322,8 +324,8 @@ function enParejas(hl, claves, inf, p, pasos) {
 }
 
 /** En una tabla o en una lista, los sitios de las llamadas a medias. Si es un árbol guardado en una lista, también los de las que han acabado, hasta que termine la primera. */
-function enCasillas(hl, v, inf, p, pasos, arbol) {
-  const rec = recursion(inf.llaman, p, pasos);
+function enCasillas(hl, v, nombre, p, pasos, infoDe, arbol) {
+  const rec = recursion([nombre], infoDe, p, pasos);
   if (!rec || !rec.viva) return;
   const donde = j => {
     const x = rec.sitio(j);
@@ -357,10 +359,10 @@ function cambios(hl, panel, v, antes, inf, dibujo) {
 
 /** Los resaltados de un panel. `antes`: su valor en el paso anterior, si se veía igual. `infoEn(n, p)`: lo que se sabe de una variable en ese paso. */
 function de(panel, p, antes, dibujo, pasos, infoEn) {
-  const hl = enUnPaso(panel, p, antes, dibujo, pasos, n => infoEn(n, p)), donde = ['current', 'casilla', 'labels'];
+  const hl = enUnPaso(panel, p, antes, dibujo, pasos, (n, x = p) => infoEn(n, x)), donde = ['current', 'casilla', 'labels'];
   // Dentro de una función que no toca esta estructura se sigue viendo por dónde va quien la ha llamado: la arista que mira Kruskal, mientras corre busca(a).
   for (let q = pasos[p.quien]; q && !donde.some(r => hl[r]); q = pasos[q.quien]) {
-    const suyo = enUnPaso(panel, q, undefined, dibujo, pasos, n => infoEn(n, q));
+    const suyo = enUnPaso(panel, q, undefined, dibujo, pasos, (n, x = q) => infoEn(n, x));
     for (const r of donde) if (suyo[r]) { hl[r] = suyo[r]; hl.de = q.i; }
   }
   return hl;
@@ -374,9 +376,9 @@ function enUnPaso(panel, p, antes, dibujo, pasos, infoDe) {
   else if (tipo === 'rejilla') enRejilla(hl, v, nombre, inf, p, cambio, pasos, infoDe);
   else if (dibujo.nodos) {
     const claves = new Set(dibujo.nodos(v, inf, p.vars));
-    if (tipo === 'bipartito') enParejas(hl, claves, inf, p, pasos); else enGrafo(hl, claves, panel, p, pasos, infoDe);
+    if (tipo === 'bipartito') enParejas(hl, claves, nombre, inf, p, pasos, infoDe); else enGrafo(hl, claves, panel, p, pasos, infoDe);
   }
-  if (inf.llaman && !dibujo.nodos) enCasillas(hl, v, inf, p, pasos, dibujo.arbol);
+  if (inf.llaman && !dibujo.nodos) enCasillas(hl, v, nombre, p, pasos, infoDe, dibujo.arbol);
   if (dibujo.indices || tipo === 'mapa') for (const [n, x] of Object.entries(p.vars)) {       // los iteradores que apuntan aquí dentro
     if (!Cuentas.esIterador(x) || x['@'][0] !== nombre || x['@'][1] === null) continue;
     const k = Array.isArray(v) ? Cuentas.sitio(v, x['@'][1]) : x['@'][1];

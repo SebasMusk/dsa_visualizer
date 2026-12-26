@@ -171,6 +171,18 @@ while a:
         break
 """), {"while l <": ["0 < 3 ✓", "2 < 3 ✓", "2 < 2 ✗"], "if a[m] <": ["5 < 7 ✓", "7 < 7 ✗"], "while (l >=": ["✓", "✗"], "while a:": ["✓", "✓"], "if len(a) ==": ["3 == 2 ✗", "2 == 2 ✓"]})
 
+    def test_con_dos_objetos(self):
+        """En un método, p es la del objeto con el que se le ha llamado, aunque haya otro de la misma clase."""
+        python = "class DSU:\n    def __init__(self, v):\n        self.p = v\n        self.n = len(v)\n    def busca(self, x):\n        while self.p[x] != x:\n            x = self.p[x]\n        y = x + self.n\n        return y\nrojo, azul = DSU([2, 0, 2]), DSU([1, 1, 1, 1])\na = rojo.busca(1)\nb = azul.busca(3)\n"
+        cpp = H + "struct DSU {\nvector<int> p;\nint n;\nDSU(vector<int> v) : p(v), n(v.size()) {}\nint busca(int x) {\nwhile (p[x] != x) {\nx = p[x];\n}\nint y = x + n;\nreturn y;\n}\n};\nint main() {\nDSU rojo({2, 0, 2}), azul({1, 1, 1, 1});\nint a = rojo.busca(1);\nint b = azul.busca(3);\n}"
+        for lenguaje, codigo in (("python", python), ("cpp", cpp)):
+            if lenguaje == "cpp" and falta():
+                continue
+            with self.subTest(lenguaje):
+                r = dibuja({"t": {**trazar(lenguaje, codigo), "lupa": 1}})["t"]
+                self.assertEqual([f"{x[1]} {x[2]}" for x in r["decide"]], ["0 != 1 ✓", "2 != 0 ✓", "2 != 2 ✗", "1 != 3 ✓", "1 != 1 ✗"])
+                self.assertEqual([" ".join(" ".join(x[1]).split()) for x in r["lupa"]], ["y = 2 + 3 → 5", "y = 1 + 4 → 5"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -512,6 +512,61 @@ def _subscripts_of(tree: ast.AST) -> Dict[int, List[Tuple[ast.AST, str]]]:
     return res
 
 
+def _nicknames(tree: ast.AST) -> Dict[int, Dict[str, Set[str]]]:
+    """Of every function (by its first line; 0 is the program), the variables that only give another name to something that already has one, and which
+    could it be: `f = up if x > 0 else down`, `for d in (red, blue)`. Not `old = new` if `new = []` comes later: they are the same for a moment, and
+    then no longer."""
+    def options(v: Optional[ast.AST]) -> Set[str]:
+        if isinstance(v, (ast.Name, ast.Attribute)):
+            return {ast.unparse(v)}
+        if isinstance(v, ast.IfExp):
+            parts = [options(v.body), options(v.orelse)]
+        elif isinstance(v, ast.Subscript) and isinstance(v.value, (ast.Tuple, ast.List)):      # (down, up)[x > 0]
+            parts = [options(x) for x in v.value.elts]
+        else:
+            return set()
+        return set().union(*parts) if all(parts) else set()
+
+    res: Dict[int, Dict[str, Set[str]]] = {}
+    functions = [f for f in ast.walk(tree) if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef))]
+    for scope in [tree, *functions]:
+        given: Dict[str, List[Optional[ast.AST]]] = {}
+
+        def gives(target: ast.AST, value: Optional[ast.AST]) -> None:
+            if isinstance(target, ast.Name):
+                given.setdefault(target.id, []).append(value)
+            elif isinstance(target, (ast.Tuple, ast.List)):
+                same_size = isinstance(value, (ast.Tuple, ast.List)) and len(value.elts) == len(target.elts)
+                for k, t in enumerate(target.elts):
+                    gives(t.value if isinstance(t, ast.Starred) else t, value.elts[k] if same_size else None)
+
+        todo = list(ast.iter_child_nodes(scope))
+        while todo:
+            n = todo.pop()
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
+                continue
+            if isinstance(n, ast.arg):
+                given.setdefault(n.arg, []).append(None)
+            for t in n.targets if isinstance(n, ast.Assign) else ():
+                gives(t, n.value)
+            if isinstance(n, (ast.AnnAssign, ast.NamedExpr)):
+                gives(n.target, n.value)
+            elif isinstance(n, (ast.For, ast.AsyncFor)):
+                for x in n.iter.elts if isinstance(n.iter, (ast.Tuple, ast.List)) and n.iter.elts else [None]:
+                    gives(n.target, x)
+            elif isinstance(n, ast.withitem) and n.optional_vars is not None:
+                gives(n.optional_vars, None)
+            todo += ast.iter_child_nodes(n)
+        nicks = {}
+        for name, values in given.items():
+            which = [options(v) for v in values]
+            if all(which) and all(len(given.get(o.split('.')[0], ())) < 2 for o in set().union(*which)):
+                nicks[name] = set().union(*which)
+        for line in (scope.lineno, *(d.lineno for d in scope.decorator_list)) if nicks and scope is not tree else (0,) if nicks else ():
+            res[line] = nicks
+    return res
+
+
 def cached_functions(tree: Optional[ast.AST]) -> Dict[int, ast.FunctionDef]:
     """The functions with an @cache or an @lru_cache(…), by their first line (that of the decorator, and that of the def)."""
     def remembers(d: ast.AST) -> bool:
@@ -627,6 +682,8 @@ class CodeInstrumentor:
         self._classes: Dict[str, str] = {} # 'dsu.parent' → 'DSU'
         self.alias: Set[Tuple[str, str]] = set()   # (visible name, other name of the same object)
         self._same_as: Dict[str, str] = {}
+        self._said: Dict[int, Dict[str, str]] = {}                # and of what it has already been told, by frame
+        self._nicks: Dict[int, Dict[str, Set[str]]] = {}          # see _nicknames
         self._objects: Dict[str, Tuple[Any, int]] = {}       # 's', 's.queue' → the object opened up under that name, and the frame that shows it
         self._selfs: Dict[int, list] = {}          # id(obj) → [obj, first and last step in which it was only «self», its fields then]
         self.renames: List[Tuple[int, str, str, int, int]] = []   # step, 'self.top', 's.top', first and last step in which it was only «self»
@@ -1106,9 +1163,10 @@ class CodeInstrumentor:
                     self._owner[k] = owner
                     self._classes[k] = type(obj).__name__
 
-    def _visible(self, names: Dict[str, Any], fid: int, whole: bool = True) -> Dict[str, Any]:
+    def _visible(self, names: Dict[str, Any], fid: int, whole: bool = True, nicks: Optional[Dict[str, Set[str]]] = None) -> Dict[str, Any]:
         """Variables of a frame as they are shown: objects opened up, nodes as pointers, and
-        nothing twice when an outer function already shows the same list or object under another name."""
+        nothing twice when an outer function already shows the same list or object under another name. `nicks`: the ones that only
+        give another name to something of this frame."""
         outer = {id(v.obj if isinstance(v, _Ref) else v): n for n, v in self.tracker.watched.items()
                  if self._owner.get(n) != fid and isinstance(v, _CONTAINER)}
         known = {id(o): n for n, (o, f) in self._objects.items() if f != fid}
@@ -1121,6 +1179,7 @@ class CodeInstrumentor:
                 if self._is_node(v):
                     res[name] = _Ref(v)
                 elif known.get(id(v), name) != name:
+                    same[name] = known[id(v)]
                     self.alias |= {(f"{known[id(v)]}.{k}", f"{name}.{k}") for k, x in _fields(v) if isinstance(x, _CONTAINER) and not isinstance(x, (tuple, frozenset))}
                     return
                 elif depth < 2:
@@ -1144,8 +1203,22 @@ class CodeInstrumentor:
             if cls:
                 self._classes[_key(name, v)] = cls
 
+        def look(path: str) -> Any:                # g.adj
+            name, *rest = path.split('.')
+            v = names.get(name)
+            for k in rest:
+                v = getattr(v, '__dict__', {}).get(k)
+            return v
+
         for k, v in names.items():
             if not k.startswith('_') and (self.watch_vars is None or k in self.watch_vars):
+                it = next((n for n in nicks[k] if look(n) is v), None) if nicks and k in nicks else None
+                if it and (_is_user_object(v) and not self._is_node(v) or isinstance(v, _CONTAINER) and not isinstance(v, (tuple, frozenset))):
+                    of = it.split('.')[0]
+                    same[k] = it = same.get(of, of) + it[len(of):]
+                    fields = [f".{x}" for x, y in _fields(v) if isinstance(y, _CONTAINER) and not isinstance(y, (tuple, frozenset))] if _is_user_object(v) else [""]
+                    self.alias |= {(it + x, k + x) for x in fields}
+                    continue
                 add(k, v, 0, "")
         add = None      # it refers to itself: without this, the objects seen would outlive their variables
         if whole:
@@ -1308,12 +1381,13 @@ class CodeInstrumentor:
             names = {**self._globals, **names}
         if self._given:
             names = {k: v for k, v in names.items() if self._given.get(k, self) is not v}
-        current = self._visible(names, fid)
+        current = self._visible(names, fid, nicks=self._nicks.get(0 if fid == self._module else frame.f_code.co_firstlineno))
         for k, m in self._memos.items():
             m.looks()
             if m.owner == fid:
                 current[k] = m.table
-        same = self._same_as if call and call['kind'] == 'call' else {}
+        said = {} if call and call['kind'] == 'call' else self._said.get(fid, {})
+        same = {k: v for k, v in self._same_as.items() if said.get(k) != v}
         if frame.f_back is not None and '.sort(' in self._src(frame.f_back.f_lineno):      # while it is being sorted, Python shows the list empty
             current.update({k: self._prev[k] for k, v in current.items() if isinstance(v, list) and not v and self._prev.get(k)})
         back, fresh = [], []
@@ -1354,8 +1428,9 @@ class CodeInstrumentor:
             self._look_far(names if fid == self._module else _collections.ChainMap(names, self._globals or {}), lineno)
         far = {k: {i: v[i] if i < len(v) else None for i in ks} for k, ks in self._far.items() if isinstance(v := watched.get(k), list)} if self._far else {}
         moved = any(self._far_prev.get(k, x).get(i, y) != y for k, x in far.items() for i, y in x.items())
-        if not force and not fresh and not nodes and not moved and (not watched or not self._changed(watched)):
+        if not force and not fresh and not nodes and not moved and not same and (not watched or not self._changed(watched)):
             return
+        self._said[fid] = {**said, **same}
         self._far_prev = far
         for k, v in watched.items():
             kind = tipo_de(v)
@@ -1575,6 +1650,7 @@ class CodeInstrumentor:
         self._selfs     = {}
         self.renames    = []
         self.alias      = set()
+        self._said      = {}
         self._nodes     = {}
         self._node_count = 0
         self.tracker.copy_fn = self._copy
@@ -1614,6 +1690,7 @@ class CodeInstrumentor:
         self._loops = _loops_of(tree)
         self._spans, self._forever, self._comps = _spans_of(tree)
         self._subs = _subscripts_of(tree)
+        self._nicks = _nicknames(tree)
         self._cached = cached_functions(tree)
         self._def_line = {f.decorator_list[0].lineno: f.lineno for f in ast.walk(tree) if isinstance(f, ast.FunctionDef) and f.decorator_list}
         ticks = 0

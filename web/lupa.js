@@ -101,7 +101,8 @@ function mira(codigo, antes, ahora, {py, breve, alias = n => n, cambia = () => t
   const propios = new Set([...s.matchAll(/\bfor\s+([\w\s,()]+?)\s+in\b|\blambda\s+([\w\s,]+):/g)].flatMap(m => (m[1] || m[2]).match(/\w+/g)));      // los nombres de una lista por comprensión son solo suyos
   let valores = 0;
   const vale = (t, p = q.vuelta ? ahora : antes) => {
-    const n = casa(NOMBRE, t, 0), m = /^(?:self\.|this->)(\w+)/.exec(t), suyos = m ? Object.keys(p.vars).filter(k => k.endsWith('.' + m[1])) : [];      // en la traza, self.v se llama como el objeto: caja.v
+    const n = casa(NOMBRE, t, 0), m = /^(self|this)(?:\.|->)(\w+)/.exec(t), dicho = m && alias(m[1] + '.' + m[2]);      // en la traza, self.v se llama como el objeto: caja.v
+    const suyos = !m ? [] : dicho in p.vars ? [dicho] : Object.keys(p.vars).filter(k => k.endsWith('.' + m[2]));
     const v = m && suyos.length !== 1 ? undefined : Cuentas.valor(m ? suyos[0] + t.slice(m[0].length) : n ? alias(n) + t.slice(n.length) : t, p, py);
     return simple(v) ? v : undefined;
   };

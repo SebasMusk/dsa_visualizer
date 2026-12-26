@@ -117,6 +117,58 @@ class Casillas(unittest.TestCase):
             r = dibuja({"t": t})["t"]
             self.assertEqual([x for x in r["llamadas"] if "→" in x], ["por(a=r, b=base, i=0, j=1, k=1) → 16", "por(a=base, b=base, i=0, j=1, k=1) → 48"])
 
+    def test_dos_de_lo_mismo(self):
+        """Dos grafos que recorre la misma función, o dos objetos de una clase: solo pasa algo en el de esta llamada, y cada uno se queda con lo que se visitó en él, aunque la lista tenga otro nombre fuera."""
+        python = "ida, vuelta = [[1], [2], []], [[], [0], [1]]\ndef dfs(g, u, vis):\n    vis[u] = True\n    for v in g[u]:\n        if not vis[v]:\n            dfs(g, v, vis)\na, b = [False] * 3, [False] * 3\ndfs(ida, 1, a)\ndfs(vuelta, 1, b)\nx = 0\n"
+        cpp = H + "void dfs(vector<vector<int>>& g, int u, vector<bool>& vis) {\nvis[u] = true;\nfor (int v : g[u]) if (!vis[v]) dfs(g, v, vis);\n}\nint main() {\nvector<vector<int>> ida = {{1}, {2}, {}}, vuelta = {{}, {0}, {1}};\nvector<bool> a(3), b(3);\ndfs(ida, 1, a);\ndfs(vuelta, 1, b);\nint x = 0;\n}"
+        for lenguaje, codigo in (("python", python), ("cpp", cpp)):
+            if lenguaje == "cpp" and falta():
+                continue
+            with self.subTest(lenguaje):
+                en_ida, en_vuelta = (self.recorre(lenguaje, codigo, g) for g in ("ida", "vuelta"))
+                self.assertEqual([x for x in en_ida if x != ([], [])], [(["1"], []), (["1"], ["1"]), (["2", "1"], ["1"]), (["2", "1"], ["1", "2"]), (["1"], ["1", "2"]), ([], ["1", "2"])])
+                self.assertEqual([x for x in en_vuelta if x != ([], [])], [(["1"], []), (["1"], ["1"]), (["0", "1"], ["1"]), (["0", "1"], ["0", "1"]), (["1"], ["0", "1"]), ([], ["0", "1"])])
+        python = "class DSU:\n    def __init__(self, n):\n        self.p = list(range(n))\n    def busca(self, x):\n        while self.p[x] != x:\n            x = self.p[x]\n        return x\nrojo, azul = DSU(3), DSU(3)\nrojo.p, azul.p = [2, 0, 2], [1, 1, 1]\nrojo.busca(1)\nazul.busca(2)\nfor d in (rojo, azul):\n    d.busca(0)\n"
+        cpp = H + "struct DSU {\nvector<int> p;\nDSU(int n) : p(n) { iota(p.begin(), p.end(), 0); }\nint busca(int x) {\nwhile (p[x] != x) {\nx = p[x];\n}\nreturn x;\n}\n};\nint main() {\nDSU rojo(3), azul(3);\nrojo.p = {2, 0, 2};\nazul.p = {1, 1, 1};\nrojo.busca(1);\nazul.busca(2);\nfor (DSU* d : {&rojo, &azul}) d->busca(0);\n}"
+        for lenguaje, codigo in (("python", python), ("cpp", cpp)):
+            if lenguaje == "cpp" and falta():
+                continue
+            with self.subTest(lenguaje):
+                r = dibuja({"t": {**trazar(lenguaje, codigo), "marcas": True}})["t"]
+                hay = [tuple("".join(map(str, m.get(d + ".p", {}).get("current", []))) for d in ("rojo", "azul")) for m in r["marcas"]]
+                self.assertEqual([x for i, x in enumerate(hay) if x != ("", "") and x != hay[i - 1]], [("0", ""), ("2", ""), ("", "1"), ("2", ""), ("", "1")])
+                self.assertEqual([x for x in r["llamadas"] if "→" in x], ["rojo.busca(x=1) → 2", "azul.busca(x=2) → 1", "rojo.busca(x=0) → 2", "azul.busca(x=0) → 1"])
+
+    def test_otro_nombre_para_lo_mismo(self):
+        """auto& f = x > 0 ? suben : bajan;  y en Python  f = suben if x > 0 else bajan: la f no es otra lista. Con «antes = ahora», y luego una nueva, sí."""
+        python = "suben, bajan = [1, 1], [1, 1]\nfor x in 1, -1, 1:\n    f = suben if x > 0 else bajan\n    f[1] += x\n"
+        cpp = H + "int main() {\nvector<int> suben = {1, 1}, bajan = {1, 1};\nfor (int x : {1, -1, 1}) {\nauto& f = x > 0 ? suben : bajan;\nf[1] += x;\n}\n}"
+        for lenguaje, codigo in (("python", python), ("cpp", cpp)):
+            if lenguaje == "cpp" and falta():
+                continue
+            with self.subTest(lenguaje):
+                t = trazar(lenguaje, codigo)
+                self.assertEqual([p["son"] for p in t["pasos"] if "son" in p], [{"f": "suben"}, {"f": "bajan"}, {"f": "suben"}])
+                r = dibuja({"t": {**t, "marcas": True}})["t"]
+                hay = [tuple(n for n in ("suben", "bajan", "f") if m.get(n, {}).get("updated")) for m in r["marcas"]][2:]
+                self.assertEqual([x for i, x in enumerate(hay) if x and x != hay[i - 1]], [("suben",), ("bajan",), ("suben",)])
+        t = trazar("python", "antes = [1, 1]\nfor i in range(2):\n    ahora = [0, 0]\n    ahora[1] = antes[0] + antes[1]\n    antes = ahora\nprint(antes)\n")
+        self.assertEqual(([p["son"] for p in t["pasos"] if "son" in p], [n for n, d in t["variables"].items() if d.get("tipo") == "list"]), ([], ["antes", "ahora"]))
+
+    @unittest.skipIf(falta(), "hace falta g++ y libclang")
+    def test_un_operador_con_un_bucle_se_ve_por_dentro(self):
+        """El * de dos matrices: en cada una, la casilla que le toca, y se lee «a * b». El < con el que se ordena no se enseña, ni el >> con el que se lee una lista."""
+        c = H + "struct M {\nint a[2][2] = {};\nM operator*(const M& o) const {\nM r;\nfor (int i = 0; i < 2; i++)\nfor (int j = 0; j < 2; j++)\nfor (int k = 0; k < 2; k++)\nr.a[i][j] += a[i][k] * o.a[k][j];\nreturn r;\n}\n" \
+            "bool operator<(const M& o) const { for (int i = 0; i < 2; i++) if (a[0][i] != o.a[0][i]) return a[0][i] < o.a[0][i]; return false; }\n};\n" \
+            "istream& operator>>(istream& e, M& m) { for (auto& f : m.a) for (int& x : f) e >> x; return e; }\nint main() {\nM x, y;\ncin >> x >> y;\nM z = x * y;\ncout << z.a[0][1] << (x < y);\n}"
+        t = trazar("cpp", c, "1 2 3 4\n5 6 7 8\n")
+        self.assertEqual(t["salida"], "221")
+        r = dibuja({"t": {**t, "marcas": True}})["t"]
+        self.assertEqual(sorted(set(r["llamadas"])), ["x * y"])
+        hay = {tuple(tuple(map(tuple, m.get(n, {}).get("current", []))) for n in ("z.a", "x.a", "y.a")) for m in r["marcas"] if m["linea"] == t["codigo"].index("r.a[i][j] += a[i][k] * o.a[k][j];") + 1}
+        hay |= {tuple(tuple(map(tuple, m.get(n, {}).get("current", []))) for n in ("r.a", "x.a", "y.a")) for m in r["marcas"] if m["linea"] == t["codigo"].index("r.a[i][j] += a[i][k] * o.a[k][j];") + 1}
+        self.assertIn((((1, 0),), ((1, 1),), ((1, 0),)), hay)      # i = 1, j = 0, k = 1
+
     def test_mapa(self):
         self.en_los_dos("a = [3, 5, 4]\nv = {}\nr = -1\nfor x in a:\n    if 9 - x in v:\n        r = v[9 - x]\n    v[x] = 1\n",
                         "vector<int> a = {3, 5, 4}; map<int, int> v; int r = -1;\nfor (int x : a) {\nif (v.count(9 - x))\nr = v[9 - x];\nv[x] = 1;\n}",

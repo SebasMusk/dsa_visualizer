@@ -129,10 +129,10 @@ struct Viva {
 static std::vector<Viva>& vivas() { static auto& v = *new std::vector<Viva>; return v; }
 // `linea` es la última que ha corrido en esa llamada, `duda` un if del que aún no se sabe si ha entrado, `roto` si lo último es un break, y
 // `vueltas`, por cuál va cada for (x : v) que está abierto: (línea, número).
-// Y, si es un método, `yo` es su objeto, y `campos` o `nodo`, cómo se enseña.
+// Y, si es un método, `yo` es su objeto, y `campos` o `nodo`, cómo se enseña. `son`: cómo se llama lo que ella conoce con otro nombre, {a: base, this: bit}.
 struct Marco {
   const char* nombre; bool sale = false, roto = false; std::string texto{}; int linea = 0, duda = 0; std::vector<std::pair<int, int>> vueltas{};
-  const void* yo = nullptr; void (*campos)(const std::string&, const void*) = nullptr; Escribe nodo = nullptr;
+  const void* yo = nullptr; void (*campos)(const std::string&, const void*) = nullptr; Escribe nodo = nullptr; std::map<std::string, std::string> son{};
 };
 static std::vector<Marco>& marcos() { static auto& v = *new std::vector<Marco>; return v; }
 static bool es_suelta(const char* t) { return !*t || !strcmp(t, "str") || !strcmp(t, "ptr") || !strcmp(t, "iter"); }
@@ -618,10 +618,18 @@ void paso(int linea, const char* llamada, bool detras) {
     for (size_t i = guarda.fijas; i < V.size(); ++i) if (V[i].de == ESTE && V[i].suelta && V[i].marco == arriba) mias.insert(V[i].p);
     if (!mias.empty()) for (const Viva& e : V) if (e.de != ESTE && e.suelta && !e.objeto && mias.count(e.p)) suyas.insert(e.p);
   }
-  const bool entra = llamada && !strncmp(llamada, "{\"tipo\":\"entra", 14);
+  auto es = [&](const std::string& suyo, const std::string& visible) {      // en esta llamada, a es base. Se vuelve a decir si cambia: auto& f = x > 0 ? suben : bajan;
+    auto& antes = marcos().back().son[suyo];
+    if (antes != visible) { antes = visible; con_coma(son); esc(son, suyo); son += ':'; esc(son, visible); }
+  };
   auto otro_nombre = [&](const std::string& visible, const Viva& e) {
-    if (e.de == ESTE || visible == e.nombre) return;
-    if (entra && e.marco == arriba) { con_coma(son); esc(son, e.nombre); son += ':'; esc(son, visible); }        // en esta llamada, a es base
+    if (visible == e.nombre) return;
+    if (arriba && e.marco == arriba) {
+      const size_t k = std::min(e.nombre.find('.'), e.nombre.size()), j = visible.size() - std::min(visible.size(), e.nombre.size() - k);
+      if (j && !visible.compare(j, std::string::npos, e.nombre, k, std::string::npos)) es(e.nombre.substr(0, k), visible.substr(0, j));      // si this.t es bit.t, this es bit
+      else if (e.de != ESTE) es(e.nombre, visible);
+    }
+    if (e.de == ESTE) return;
     if (t.dicha.insert(visible + "=" + e.nombre).second) { con_coma(alias); alias += '['; esc(alias, visible); alias += ','; esc(alias, e.nombre); alias += ']'; }
   };
   for (const size_t i : orden) {
@@ -710,7 +718,7 @@ void paso(int linea, const char* llamada, bool detras) {
     for (int id : borrados()) { con_coma(red); red += '"' + std::to_string(id) + "\":null"; }
     borrados().clear();
   }
-  if (!llamada && !algo && red.empty() && alias.empty() && sal == t.salida && !t.saltado.first) {          // nada nuevo: no hay paso. «int n;» a secas tampoco lo es: se cuenta con lo siguiente que pase
+  if (!llamada && !algo && red.empty() && alias.empty() && son.empty() && sal == t.salida && !t.saltado.first) {          // nada nuevo: no hay paso. «int n;» a secas tampoco lo es: se cuenta con lo siguiente que pase
     if (!detras && t.abierto && t.abierto == marcos().size()) { t.abierto = 0; t.escribe("{\"sigue\":" + std::to_string(linea) + "}\n"); }
     return;
   }

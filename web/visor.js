@@ -227,8 +227,8 @@ const dibujo = d => { DIBUJOS.set(d.id, d); };
 let T = null, PASOS = [], cur = 0, INFO = {}, ELEGIDAS = {}, RANGO = null, HAY_LLAMADAS = false, HAY_PANELES = false;
 let N = 0, FILAS_LLAMADAS = 0, AVISOS = {}, tocando = false, reloj = null, velocidad = 1, SEGUIA = false, LEIDO = 0;
 
-/** «por(a, b)» → «por(a=r, b=base)», si es lo que se le ha dado. En Python, también en lugar de «a=list[2]». */
-const conNombres = (texto, son) => Object.entries(son || {}).reduce((t, [n, v]) => t.replace(new RegExp('([(,] ?)' + n + '(?:=(?:list|dict|set|deque)\\[\\d+\\])?(?=[,)])'), (_, a) => a + n + '=' + v), texto);
+/** «por(a, b)» → «por(a=r, b=base)», si es lo que se le ha dado. También en lugar de «a=list[2]», «a=Mat» o «a={2,…}», que dicen menos. */
+const conNombres = (texto, son) => Object.entries(son || {}).reduce((t, [n, v]) => t.replace(new RegExp('([(,] ?)' + n.replace(/\W/g, '\\$&') + '(?:=(?:(?:list|dict|set|deque)\\[\\d+\\]|\\{[^{}()]*\\}|[A-Z]\\w*))?(?=[,)])'), (_, a) => a + n + '=' + v), texto);
 // La traza solo guarda lo que cambia en cada paso: aquí se reconstruye el estado completo.
 function expandir(t) {
   const orden = new Map();
@@ -257,12 +257,12 @@ function expandir(t) {
     const fuera = p.llamada ? alguno(entradas, nivel - 1) : -1;
     entradas.length = Math.min(entradas.length, p.llamada ? nivel : nivel + 1);
     if (p.llamada && p.llamada.tipo === 'entra') entradas[nivel] = i;
-    const son = sones[i] = p.son || (previo < 0 ? null : sones[previo]);
+    const son = sones[i] = previo < 0 || !sones[previo] ? p.son || null : p.son ? {...sones[previo], ...p.son} : sones[previo];
     // `aqui`: la línea de la que habla el paso, que es la que acaba de correr. `linea`: la siguiente. `previo`: el paso anterior de esta misma llamada.
     // `llama`: si acaba de entrar en una función, el último de la que la llama. `abre`: en qué paso entró la llamada que está sin acabar más adentro, o -1.
     // `fuera`: al entrar en una o salir de ella, lo mismo de la que la llama. Así se va de una a otra hasta main. `quien`: el último paso de quien la llamó.
     return {i, linea, aqui: p.llamada ? linea : p.tras || (p.salta || [linea])[0], previo, llama, abre: p.llamada && p.llamada.tipo === 'sale' ? fuera : alguno(entradas, nivel), fuera, quien: quienes[nivel] ?? -1, py, nivel, son, salida: p.salida || 0, vars, nodos, vueltas: p.vueltas || [], tipoDe: n => info(n).tipo,
-            llamada: p.llamada ? {...p.llamada, texto: conNombres(legible(p.llamada.texto), son), ...typeof p.llamada.valor === 'string' ? {valor: legible(p.llamada.valor)} : {}} : null, resalta: p.resalta || {}, extra: p.extra || null, tras: p.tras || 0, salta: p.salta ? p.salta[1] : 0,      // cuántas vueltas del bucle han pasado de golpe
+            llamada: p.llamada ? {...p.llamada, de: son && (son.this || son.self), texto: conNombres(legible(p.llamada.texto), son), ...typeof p.llamada.valor === 'string' ? {valor: legible(p.llamada.valor)} : {}} : null, resalta: p.resalta || {}, extra: p.extra || null, tras: p.tras || 0, salta: p.salta ? p.salta[1] : 0,      // cuántas vueltas del bucle han pasado de golpe
             sinCambio: new Set([...p.vuelven || [], ...p.llamada && p.llamada.args || []]),      // se vuelven a ver, o acaban de nacer
             fin: !!p.fin, error: p.error || null};
   });
@@ -281,21 +281,45 @@ function justoAntes(p) {
   return p.antes;
 }
 const info = n => INFO[n] || (INFO[n] = {});
-/** Lo que señala a una estructura en ese paso. Si unas funciones la reciben con un nombre y otras con otro, cuenta lo que se hace con el nombre que tiene en esta llamada. */
+/** Lo que se sabe de una estructura en ese paso. Si unas funciones la reciben con un nombre y otras con otro, o si es de uno de los objetos de una clase, solo cuenta lo que
+ * se hace con ella en esta llamada: mientras un método trabaja con un árbol, en el otro no pasa nada. */
 function infoEn(n, p) {
   const inf = info(n);
-  if (!inf.segun || !p.son) return inf;
-  const suyo = n.replace(/\[\]$/, ''), van = Object.keys(inf.segun).filter(k => k ? p.son[k] === n : !(suyo in p.son)), clave = van.join();
-  inf.en = inf.en || {};
-  if (!inf.en[clave]) {
-    const junta = inf.en[clave] = {...inf, indices: {}, recorre: {}, pares: [], accesos: [], vueltas: []};
-    for (const q of van.map(k => inf.segun[k])) {
-      for (const c of ['indices', 'recorre']) for (const [k, r] of Object.entries(q[c] || {})) junta[c][k] = [...junta[c][k] || [], ...r];
-      for (const c of ['pares', 'accesos', 'vueltas']) junta[c].push(...q[c] || []);
-    }
-    for (const c of ['recorre', 'pares', 'accesos', 'vueltas']) if (!inf[c]) delete junta[c];
+  if (!inf.segun) return inf;
+  inf.pasos = inf.pasos || new Map();
+  if (!inf.pasos.has(p.i)) inf.pasos.set(p.i, enEstaLlamada(n.replace(/\[\]$/, ''), inf, p));
+  return inf.pasos.get(p.i);
+}
+const DE_LA_CASA = ['ancho', 'celda', 'tope', 'min', 'max'];          // lo que apuntan los dibujos para no cambiar de tamaño de un paso a otro
+function enEstaLlamada(n, inf, p) {
+  const nombres = Object.keys(inf.segun).filter(Boolean), llama = (q, k) => Cuentas.enLlamada(q.son, k), es = (q, k) => (llama(q, k) || '').replace(/\[\]$/, '') === n;
+  const suyo = !(p.son && n in p.son) && inf.segun[''], van = nombres.filter(k => es(p, k)), enTraza = (q, l) => llama(q, l) ?? l;
+  // `ajena`: aquí se está trabajando con otra como ella
+  const junta = {...inf, indices: {}, recorre: {}, pares: [], accesos: [], vueltas: [], llaman: [], trozos: [], ajena: !van.length && nombres.some(k => llama(p, k) !== undefined)};
+  for (const c of DE_LA_CASA) Object.defineProperty(junta, c, {get: () => inf[c], set: x => { inf[c] = x; }});
+  for (const c of ['visto', 'vistos', 'esperan', 'grupo']) delete junta[c];
+  for (const d of [suyo || {}, ...van.map(k => inf.segun[k])]) {
+    for (const c of ['indices', 'recorre']) for (const [x, r] of Object.entries(d[c] || {})) junta[c][x] = [...junta[c][x] || [], ...r];
+    for (const c of ['pares', 'accesos', 'vueltas', 'llaman', 'trozos']) junta[c].push(...d[c] || []);
+    if (d.esperan) junta.esperan = {...junta.esperan, ...Object.fromEntries(Object.entries(d.esperan).map(([l, x]) => [enTraza(p, l), x]))};
   }
-  return inf.en[clave];
+  for (const c of ['recorre', 'pares', 'accesos', 'vueltas', 'llaman', 'trozos']) if (!inf[c]) delete junta[c];
+  const apunta = (d, q) => {                  // en qué lista se ha apuntado por dónde se ha pasado, como se llama en la traza
+    if (d.visto) junta.visto = {...d.visto, lista: enTraza(q, d.visto.lista)};
+    if (d.vistos) junta.vistos = d.vistos.map(x => ({...x, lista: enTraza(q, x.lista)}));
+    if (d.grupo) junta.grupo = enTraza(q, d.grupo);
+  };
+  if (suyo) apunta(suyo, p);
+  for (const k of van) apunta(inf.segun[k], p);
+  if (!van.length && inf.visto && !junta.visto) {      // si aquí no se la recibe, en la de la última vez que se la recibió, mientras no la use otra
+    const ultima = vale => { for (let i = p.i; i >= 0; i--) if (PASOS[i].son && vale(PASOS[i])) return PASOS[i]; return null; };
+    const q = ultima(q => nombres.some(k => es(q, k))), nadieMas = q === ultima(q => nombres.some(k => llama(q, k) !== undefined));
+    for (const k of q ? nombres.filter(k => es(q, k)) : []) {
+      const l = llama(q, (inf.segun[k].visto || {}).lista || '');
+      if (nadieMas || l !== undefined && ultima(q => Object.values(q.son).includes(l)) === q) apunta(inf.segun[k], q);
+    }
+  }
+  return junta;
 }
 
 // ── Qué dibujo le toca a cada variable ────────────────────────────────────────
@@ -600,10 +624,21 @@ function estadoLlamadas(hasta) {
   for (let i = 0; i <= hasta; i++) {
     const c = PASOS[i].llamada, d = PASOS[i].nivel;
     if (!c) continue;
-    if (c.tipo === 'entra') abiertas.push({texto: c.texto, d});
-    else { while (abiertas.length && abiertas[abiertas.length - 1].d >= d) abiertas.pop(); hechas.push(c); }
+    if (c.tipo === 'entra') abiertas.push({texto: seLee(c), d});
+    else { while (abiertas.length && abiertas[abiertas.length - 1].d >= d) abiertas.pop(); hechas.push({...c, texto: seLee(c)}); }
   }
   return {hechas: hechas.slice(-4), abiertas: abiertas.slice(-4), nivel: abiertas.length, filas: FILAS_LLAMADAS};
+}
+
+/** Una llamada, como se escribe en el programa: «DSU.une(a=1, b=2)» de rojo es «rojo.une(a=1, b=2)», y «Mat.operator*(o=b)» de res, «res * b». */
+const SIGNOS = {add: '+', sub: '-', mul: '*', matmul: '@', truediv: '/', floordiv: '//', mod: '%', pow: '**', and: '&', or: '|', xor: '^'};
+function seLee({texto: t, de}) {
+  const m = /^(?:[\w:]+\.)?(?:operator([-+*/%^&|]=?)|__(i?)([a-z]+)__)\(/.exec(t), signo = m && (m[1] || SIGNOS[m[2] + m[3]] || SIGNOS[m[3]] && SIGNOS[m[3]] + '=');
+  if (signo) {
+    const acaba = / → .*$/.exec(t), van = argumentos(acaba ? t.slice(0, acaba.index) : t).map(([n, v]) => v || n), dos = van.length === 1 && de ? [de, van[0]] : van;
+    if (dos.length === 2) return dos.join(' ' + signo + ' ') + (acaba ? acaba[0] : '');
+  }
+  return de ? t.replace(/^[\w:]+\.(?=\w+\()/, de + '.') : t;
 }
 
 /** recorre(nodo) → recorre(nodo→7): de un puntero, lo que interesa es a qué nodo lleva. */
@@ -745,7 +780,7 @@ function elige(nombre, id) {
 function contexto(p, q, W) {
   const prev = p.i ? PASOS[p.i - 1] : null, {nombre} = q, seVeia = !q.interno && prev && nombre in prev.vars && !p.sinCambio.has(nombre) && vistaDe(nombre, prev.vars[nombre], prev) === q.tipo;
   const antes = seVeia ? loQuePinta(q.tipo, nombre, prev.vars[nombre], prev) || prev.vars[nombre] : undefined, hl = q.interno ? {} : Marcas.de(q, p, antes, DIBUJOS.get(q.tipo), PASOS, infoEn);
-  return {W, hl, antes, info: info(q.nombre), nombre: q.nombre, vars: p.vars, nodos: p.nodos, prev, paso: p, marca: PASOS[hl.de] || p, pasos: PASOS, N, infoDe: info, letras: T.letras, giros: T.giros};
+  return {W, hl, antes, info: infoEn(q.nombre, p), nombre: q.nombre, vars: p.vars, nodos: p.nodos, prev, paso: p, marca: PASOS[hl.de] || p, pasos: PASOS, N, infoDe: info, letras: T.letras, giros: T.giros};
 }
 /** Que un fallo al pintar una parte no deje sin ver las demás. Se queja en la consola, y ahí lo ven las pruebas. */
 function intenta(f, siFalla) { try { return f(); } catch (e) { console.error(e + '\n' + (e && e.stack || '')); return siFalla && siFalla(); } }      // en Firefox, la pila no dice qué ha pasado
@@ -831,8 +866,10 @@ function pintaSalida(p, prev) {
 }
 /** Cómo se llama en la traza lo que el código llama `n` en el paso `p`. `antes`: cómo estaba todo. */
 function enTraza(n, p, antes) {
-  if (p.son && n in p.son) return p.son[n];
+  const dicho = Cuentas.enLlamada(p.son, n);
+  if (dicho !== undefined) return dicho;
   if (n in antes.vars) return n;
+  for (const de of ['this.', 'self.']) { const suyo = Cuentas.enLlamada(p.son, de + n); if (suyo in antes.vars) return suyo; }
   const van = Object.keys(antes.vars).filter(x => (info(x).alias || []).includes(n));
   return van.length === 1 ? van[0] : n;
 }
@@ -873,7 +910,7 @@ function pintaRotulo(p) {
   const paso = 'Paso ' + (p.i + 1);
   b.innerHTML = p.fin ? '<div>' + esc('Fin del programa' + (p.error ? ': ' + p.error : '') + (EXAMEN && EXAMEN.total ? '. Has acertado ' + EXAMEN.bien + ' de ' + EXAMEN.total : '')) + '</div>'
     : p.salta ? conCuentas(paso + ' → ', p.aqui) + '<div class="lupa"><b>' + esc('⋯ ' + Valores.cuantas(p.salta) + ' más, de golpe') + '</b></div>'
-    : p.llamada ? '<div>' + esc(paso + (p.llamada.tipo === 'sale' ? ' ↩ ' : ' → llamada ') + p.llamada.texto) + '</div>'
+    : p.llamada ? '<div>' + esc(paso + (p.llamada.tipo === 'sale' ? ' ↩ ' : ' → llamada ') + seLee(p.llamada)) + '</div>'
     : conCuentas(paso + ' → ', p.aqui, intenta(() => lupa(p)));
 }
 
@@ -1117,5 +1154,5 @@ function miniatura(traza, svg, W) {
 return {dibujo, montar, prepara, mira, cargar, ir, vistas, opciones, pista, miniatura, parar: para, colorea, examina, valores, modoValores, pasoEn,
         examen, lupa: p => { const l = lupa(p); return l && [Lupa.escribe(l.trozos, 0, String, String), l.fin]; }, decision,
         elegidas: () => ({...ELEGIDAS}), cargarElegidas: e => { ELEGIDAS = {...e}; ir(cur); }, paso: () => cur, pasos: () => PASOS, dibujos: () => [...DIBUJOS.values()],
-        util: {RC, BASE, CELDA, GRIS, ARISTA, esEntero, esSimple, igual, esc, corta, listaDeEnteros, tinta, texto, papel, tienePapel, etiqueta, esPonderada, evalua, activos, estrena, justoAntes, rotulador, sitioRotulo}};
+        util: {RC, BASE, CELDA, GRIS, ARISTA, esEntero, esSimple, igual, esc, corta, listaDeEnteros, tinta, texto, papel, tienePapel, etiqueta, esPonderada, evalua, activos, estrena, justoAntes, rotulador, sitioRotulo, seLee}};
 })();

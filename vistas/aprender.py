@@ -17,7 +17,7 @@ import math
 import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from .hechos import NOMBRE, Uso, nombres, pareja, rectas_de, sin_fallar
 from .juntas import junta, visible
@@ -182,11 +182,11 @@ def _junta(rangos) -> List[List[int]]:
     return res
 
 
-def _senala(u: Uso, quietas: Set[str]) -> Dict[str, Any]:
-    """Qué nombres señalan casillas de una estructura, cuáles toca cada línea y qué bucles la recorren."""
+def _senala(u: Uso, quietas: Set[str], recorre: bool = False) -> Dict[str, Any]:
+    """Qué nombres señalan casillas de una estructura, cuáles toca cada línea y qué bucles la recorren. `recorre`: en otro sitio sí se va de fila en fila."""
     q = u.senala(quietas)
     d: Dict[str, Any] = {"indices": {k: _junta(r) for k, r in sorted(q["indices"].items())}}
-    if u.recorre:                             # en X[u][i], si la fila es una lista, la i es un puesto en ella: no va de fila en fila
+    if u.recorre or recorre:                             # en X[u][i], si la fila es una lista, la i es un puesto en ella: no va de fila en fila
         eligen = {n for es in u.casillas for n in nombres(es[0])} if "fila_crece" in u.hechos else set(u.indices)
         d["recorre"] = {k: _junta(u.indices.get(k, set()) | u.recorre.get(k, set())) for k in sorted((eligen & u.indices.keys() | u.recorre.keys()) - quietas)}
     if q["pares"]:
@@ -239,6 +239,9 @@ def _llamadas_donde_se_ven(variables: Dict[str, Dict[str, Any]]) -> None:
         d.pop("llaman")
         if suyas:
             d["llaman"] = suyas
+        for x in d.get("segun", {}).values():
+            if "llaman" in x:
+                x["llaman"] = [y for y in x["llaman"] if y in suyas]
 
 
 def _como_se_ve(datos: Dict[str, Any], cerca: str, variables: Dict[str, Any]) -> Dict[str, Any]:
@@ -254,6 +257,44 @@ def _como_se_ve(datos: Dict[str, Any], cerca: str, variables: Dict[str, Any]) ->
     if "esperan" in res:
         res["esperan"] = {ve(q): v for q, v in res["esperan"].items()}
     return res
+
+
+_DE_LA_LLAMADA = ("visto", "vistos", "esperan", "grupo", "llaman", "trozos")
+
+
+def _por_separado(traza: Dict[str, Any], ms: Dict[str, Dict[str, Any]], usos: Dict[str, Uso], propios: Dict[str, Uso], alias: List[Tuple[str, str]], quietas: Set[str]) -> None:
+    """por(r, base) y luego por(base, base): lo que la función llama `a` unas veces es una y otras otra. Y si hay dos objetos de la misma clase, lo que en
+    un método es this.t unas veces es de uno y otras del otro. Se cuenta por separado, y cada llamada dice cuál es (`son`)."""
+    variables = traza["variables"]
+
+    def de(n: str, u: Optional[Uso], vale: Callable[[str, Any], bool] = lambda k, x: True) -> Dict[str, Any]:
+        if u is None:
+            return {}
+        return {**_senala(u, quietas, bool(propios[n].recorre)), **_como_se_ve({k: u.datos[k] for k in _DE_LA_LLAMADA if k in u.datos and vale(k, u.datos[k])}, n, variables)}
+
+    veces = Counter(otro for n, otro in {(n, otro) for n, otro in alias if n in ms})
+    for n in {n for n, otro in alias if n in ms and (veces[otro] > 1 or len(variables[n].get("alias", ())) > 1)}:
+        solo = une_usos(usos, {n: variables[n]}, ()).get(n)
+        variables[n]["segun"] = {"": de(n, solo), **{otro: de(n, propios.get(otro) or usos[otro]) for m, otro in alias if m == n and (otro in propios or otro in usos)}}
+    # Los campos: en cada función, de qué objetos son
+    campo = lambda n: (variables[n].get("clase"), n.split(".")[-1])      # noqa: E731
+    cuantas = Counter(campo(n) for n in ms if "." in n)
+    dicen = {k for p in traza["pasos"] for k in p.get("son", ())}
+    for n in [n for n in ms if "." in n and cuantas[campo(n)] > 1 and n in propios and propios[n].por]:
+        u, partes = propios[n], defaultdict(list)
+        for k, x in u.por.items():
+            suya = k in dicen or any(k.startswith(q + ".") for q in dicen)
+            if suya or k == n.removesuffix("[]") or k not in variables and k + "[]" not in variables:
+                partes[k if suya else ""].append(x)       # si no se sabe de cuál es, puede ser de todos
+        res = {}
+        for k, xs in {"": [], **partes}.items():
+            v = Uso(hechos=u.hechos)
+            for x in xs + (partes[""] if k else []):
+                v.une(x)
+            v.recorre = {q: r for q, rs in u.recorre.items() for r in [{b for b in rs if any(f[0] <= b[1] and b[0] <= f[1] for f in v.donde)}] if r}
+            v.hechos, v.datos = u.hechos, u.datos
+            res[k] = de(n, v, lambda c, x, k=k: bool(k) or c in ("visto", "grupo") and "." in (x if isinstance(x, str) else x["lista"]))      # lo que apunta en otro campo suyo vale siempre
+        variables[n]["segun"] = {**variables[n].get("segun", {}), **res}
 
 
 def _filas_de_mapas(traza: Dict[str, Any], usos: Dict[str, Uso]) -> None:
@@ -364,11 +405,7 @@ def completa(traza: Dict[str, Any], usos: Dict[str, Uso], consejero: Optional[Co
             if "lowbit0" in u.hechos or "hijos0" in u.hechos:
                 d["base"] = 0
             d.update(_como_se_ve({k: v for k, v in u.datos.items() if k not in ("columnas", "partes")}, n, variables))
-    # por(r, base) y luego por(base, base): lo que la función llama `a` unas veces es una y otras otra. Se cuenta por separado, y cada llamada dice cuál es (`son`).
-    veces = Counter(otro for n, otro in {(n, otro) for n, otro in alias if n in ms})
-    for n in {n for n, otro in alias if n in ms and (veces[otro] > 1 or len(variables[n].get("alias", ())) > 1)}:
-        solo = une_usos(usos, {n: variables[n]}, ()).get(n)
-        variables[n]["segun"] = {"": _senala(solo, quietas) if solo else {}, **{otro: _senala(propios.get(otro) or usos[otro], quietas) for m, otro in alias if m == n and (otro in propios or otro in usos)}}
+    sin_fallar(_por_separado, traza, ms, usos, propios, alias, quietas)
     _aparta_lo_que_sobra(traza, ms)
     for n in list(variables):
         if "junta" in variables[n]:

@@ -61,7 +61,7 @@ esos cambios y `linea`, la siguiente que va a correr. Se cuentan desde 1. Si una
 | `quita` | variables que dejan de existir |
 | `nivel` | profundidad de la llamada. No está si es 0 |
 | `llamada` | `{"tipo": "entra", "texto": "find(x=3)", "args": ["x"]}` o `{"tipo": "sale", "texto": "find(x=3) → 1", "valor": "1"}`. Si devuelve un booleano, además `"ret": true` o `false`; si devuelve un nodo, `valor` es su referencia |
-| `son` | al entrar en una función, qué estructuras de las que ya se ven son las que recibe: en `por(r, base)`, `{"a": "r", "b": "base"}`. Vale para toda la llamada |
+| `son` | al entrar en una función, cuáles de las que ya se ven son las que recibe: en `por(r, base)`, `{"a": "r", "b": "base"}`. Si es un objeto, el objeto entero: `{"this": "rojo"}` (o `"self"`) quiere decir que `this.p` es `rojo.p`. Vale para toda la llamada, y se vuelve a decir si cambia: `auto& f = x > 0 ? suben : bajan;` |
 | `nodos` | nodos con punteros que cambian: `{id: {"t": "Node", "c": {campo: valor}}}`. `null` si el nodo se ha borrado |
 | `salta` | `[línea, cuántas]`: aquí han pasado de golpe tantas vueltas del bucle que empieza en esa línea, y lo que cambia lo han hecho entre todas. No lleva `tras` |
 | `resalta` | resaltados puestos a mano con `StateTracker`: `{variable: {"current": […], "visited": […]}}` |
@@ -151,7 +151,7 @@ las vueltas por nodos que no se dibujan van en un solo paso.
 | `recuerda` | no es una variable del programa: es lo que recuerda esa función de Python, con su `@cache`, `{argumentos: resultado}`. Se llama `f()`, y `f(i - 1, j)` cuenta como un acceso a `f()[(i-1,j)]` |
 | `suelta` | `true` si se lee mejor como variable que como dibujo |
 | `alias` | con qué otros nombres la usa el código: los de los parámetros que la reciben por referencia |
-| `segun` | si no siempre se la recibe con el mismo nombre, o ese nombre es unas veces una y otras otra: los `indices`, `accesos`, `pares`, `vueltas` y `recorre` de cada nombre por separado, `{"": {…}, "a": {…}}`. `""` es el suyo. Con `son` se sabe cuáles valen en cada llamada |
+| `segun` | si no siempre se la recibe con el mismo nombre, o ese nombre es unas veces una y otras otra: lo que dicen `indices`, `accesos`, `pares`, `vueltas`, `recorre`, `visto`, `esperan`, `llaman`… de cada nombre por separado, `{"": {…}, "a": {…}}`. `""` es el suyo. También si hay varios objetos de la misma clase: `{"": {…}, "this.p": {…}, "otro.p": {…}}`. Con `son` se sabe cuáles valen en cada llamada |
 | `vista` | dibujo que se propone: uno de `DIBUJOS`, en `vistas/reglas.py`. Si no está, decide el visor por la forma del valor |
 | `por`, `motivo` | quién lo propone (`regla`, `memoria` o `modelo`) y por qué. Si la `vista` es `oculta`, `junta` (se ve en el dibujo que hacen varias listas juntas) o `sin usar` |
 | `deriva` | no es una variable del programa: es el grafo que hacen entre todas las que dice, `["head", "nxt", "to"]` |
