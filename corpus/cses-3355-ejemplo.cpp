@@ -6,7 +6,7 @@ tema: numeros
 nivel: 2
 autor: ejemplo
 vistas:
-  dos: mapa  # geometria map mapa_listas
+  dos: mapa  # geometria grupos map mapa_listas
 entrada: |
   3
   30

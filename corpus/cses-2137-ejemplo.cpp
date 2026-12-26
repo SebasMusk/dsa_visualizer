@@ -6,7 +6,7 @@ tema: bits
 nivel: 2
 autor: ejemplo
 vistas:
-  fila: lista  # 2d list
+  fila: rejilla  # 2d list
   f: lista  # 1d list no_enteros
 entrada: |
   4

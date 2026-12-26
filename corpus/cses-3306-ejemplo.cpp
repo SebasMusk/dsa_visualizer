@@ -6,7 +6,6 @@ tema: geometria
 nivel: 3
 autor: ejemplo
 vistas:
-  t: aristas  # crece structs
   ocupadas: lista  # 2d parejas tuple_list
 entrada: |
   6 2

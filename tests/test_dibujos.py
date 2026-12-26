@@ -109,8 +109,13 @@ caso('un mapa de listas no siempre es un grafo', 'python',
      'for x, y, w in [("a", "b", 3), ("b", "c", 1)]:\n'
      '    dist[y] = (dist[x][0] + w, x)\n'
      'ady = {1: [2, 3], 2: [1], 3: [1]}\n'
-     'print(len(ady[1]))\n',
-     '', grupos='cubetas', donde='mapa', dist='mapa', ady='grafo')
+     'print(len(ady[1]))\n'
+     'suma = {}\n'
+     'for i in range(3):\n'
+     '    for j in range(3):\n'
+     '        suma[i * i + j * j] = (i, j)\n'                                        # {0: (0, 0), 1: (1, 0), 2: (1, 1), …}: que la i sea otra clave es casualidad
+     'print(suma[5])\n',
+     '', grupos='cubetas', donde='mapa', dist='mapa', ady='grafo', suma='mapa')
 caso('vértices más allá de las filas usadas', 'cpp',
      'vector<int> g[50]; int h[50];\nvoid dfs(int u){ for(int v:g[u]){ h[v]=h[u]+1; dfs(v); } }\n'
      'int main(){ for(int i=2;i<=9;i++) g[i/2].push_back(i); dfs(1); cout<<h[9]; }',
