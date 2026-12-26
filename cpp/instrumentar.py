@@ -108,11 +108,12 @@ def es_funcion(canonico: str) -> bool:
 
 
 class ErrorDeCompilacion(Exception):
-    """`libreria`: ha saltado dentro de la librería estándar, y la línea es la del programa que la usa mal."""
+    """`libreria`: ha saltado dentro de la librería estándar, y la línea es la del programa que la usa mal. `notas`: lo que añade el compilador,
+    [(línea del programa, o 0 si es de la librería, texto), …]."""
 
-    def __init__(self, linea: int, mensaje: str, columna: int = 0, libreria: bool = False):
+    def __init__(self, linea: int, mensaje: str, columna: int = 0, libreria: bool = False, notas: Sequence[Tuple[int, str]] = ()):
         super().__init__(f"línea {linea}: {mensaje}")
-        self.linea, self.mensaje, self.columna, self.libreria = linea, mensaje, columna, libreria
+        self.linea, self.mensaje, self.columna, self.libreria, self.notas = linea, mensaje, columna, libreria, notas
 
 
 CLANG = "/usr/bin/clang" if sys.platform == "darwin" else "clang"
@@ -192,7 +193,7 @@ class Instrumentador:
         for d in errores:
             for n in (d, *(x for x in d.children if "requested here" in x.spelling)):
                 if suyo(n):
-                    return ErrorDeCompilacion(n.location.line, (d if suyo(d) else errores[0]).spelling, n.location.column, not suyo(d))
+                    return ErrorDeCompilacion(n.location.line, (d if suyo(d) else errores[0]).spelling, n.location.column, not suyo(d), [(x.location.line if suyo(x) else 0, x.spelling) for x in d.children])
         return ErrorDeCompilacion(0, errores[0].spelling, 0, True)
 
     def propios(self):

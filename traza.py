@@ -350,12 +350,11 @@ def trazar_python(codigo: str, entrada: str = "", max_pasos: int = 1500, limite:
 def trazar_cpp(codigo: str, entrada: str = "", max_pasos: int = 1500, limite: float = 3.0, consejero: Optional[Consejero] = None,
                a_medias: bool = False, charla: Optional[Charla] = None, casillas: Optional[Dict[str, List[int]]] = None) -> Dict[str, Any]:
     """`casillas`: el mismo programa otra vez, y de esas listas también lo que hay en esas posiciones."""
-    from cpp import ErrorDeCompilacion, en_castellano, motor
+    from cpp import ErrorDeCompilacion, explica, motor
     try:
         t, usos = motor().trazar(codigo, entrada, max_pasos, limite, a_medias, charla) if casillas is None else motor().con_casillas(codigo, entrada, casillas, max_pasos, limite, charla)
     except ErrorDeCompilacion as e:
-        n = min(e.linea, codigo.count("\n") + 1)
-        raise NoCompila(n, en_castellano(e.mensaje, e.libreria, codigo.split("\n")[n - 1] if n else ""), e.mensaje) from None
+        raise NoCompila(*explica(e, codigo), e.mensaje) from None
     if motor().a_ciegas:
         t["a_ciegas"] = motor().a_ciegas
     t["avisos"] = motor().avisos
@@ -486,11 +485,11 @@ def mide(lenguaje: str, codigo: str, entrada: str, limite: float = 2.0) -> Dict[
             r["error"].update(mensaje=f"Tarda más de {limite:g} segundos.", linea=0)
         e = r["error"] if r["error"] and r["error"]["tipo"] != "grande" else None      # que escriba mucho no es un fallo
         return {"ms": None if e else r["ms"], "error": e}
-    from cpp import ErrorDeCompilacion, en_castellano, motor
+    from cpp import ErrorDeCompilacion, explica, motor
     try:
         r = motor().mide(codigo.replace("\r\n", "\n"), entrada, limite)
     except ErrorDeCompilacion as e:
-        raise NoCompila(e.linea, en_castellano(e.mensaje, e.libreria, ""), e.mensaje) from None
+        raise NoCompila(*explica(e, codigo), e.mensaje) from None
     if r["error"] and r["error"]["tipo"] == "roto":                 # con las sondas se sabe en qué línea, si le da tiempo a llegar
         f = primer_fallo(lenguaje, codigo, [(entrada, None)], limite)
         if f and f["error"] and f["error"]["tipo"] != "timeout":
