@@ -69,6 +69,21 @@ class Formato(unittest.TestCase):
                 if f.autor == "ejemplo":
                     self.assertTrue(f.idea, "un ejemplo empieza con un comentario que diga cómo se resuelve: es la pista")
 
+    def test_en_los_dos_lenguajes(self):
+        """Cada ejercicio de los que vienen con la aplicación está en C++ y en Python: el mismo título, la misma entrada y los mismos casos."""
+        grupos = {}
+        for f in todas():
+            if f.autor == "ejemplo":
+                grupos.setdefault(f.grupo, []).append(f)
+        cs = casos()
+        for grupo, fs in grupos.items():
+            with self.subTest(grupo):
+                self.assertEqual(sorted(f.lenguaje for f in fs), ["cpp", "python"])
+                a, b = fs
+                for c in ("titulo", "original", "problema", "tema", "nivel", "entrada"):
+                    self.assertEqual(getattr(a, c), getattr(b, c), c)
+                self.assertEqual(cs.get(a.archivo), cs.get(b.archivo))
+
     def test_idea(self):
         for codigo, idea in (("// Se ordena\n//  y ya\n#include <map>\n// esto no\n", "Se ordena y ya"), ("/* Se ordena\n * y ya */\nint x;\n", "Se ordena y ya"), ("#pragma GCC optimize\n// no\n", ""), ("int x;\n", "")):
             self.assertEqual(Ficha("cpp", codigo).idea, idea)

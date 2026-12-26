@@ -305,7 +305,8 @@ def casos(fichas: Optional[Iterable[Ficha]] = None) -> Dict[str, List[List[str]]
     fichas = list(todas() if fichas is None else fichas)
     res.update({f.problema: res[f.archivo] for f in fichas if f.problema and f.archivo in res})
     suyos = {f.problema or f.base: res.get(f.problema) or res[f.archivo] for f in fichas if f.problema in res or f.archivo in res}
-    res.update({f.archivo: suyos[f.problema or f.base] for f in fichas if f.archivo not in res and (f.problema or f.base) in suyos})
+    suyos.update({f.grupo: res[f.archivo] for f in fichas if f.archivo in res})          # antes que los del problema, los de su pareja en el otro lenguaje
+    res.update({f.archivo: cs for f in fichas if f.archivo not in res for cs in [suyos.get(f.grupo) or suyos.get(f.problema or f.base)] if cs})
     return res
 
 
