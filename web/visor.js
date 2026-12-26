@@ -234,7 +234,7 @@ function expandir(t) {
   const orden = new Map();
   let vars = {}, nodos = {};
   const py = t.lenguaje !== 'cpp', previos = [], sones = [];             // el último paso de cada llamada abierta, y qué es en cada una lo que recibe
-  const entradas = [], entro = k => { while (k >= 0 && entradas[k] === undefined) k--; return k < 0 ? -1 : entradas[k]; };      // el paso en el que entró cada una
+  const entradas = [], quienes = [], alguno = (de, k) => { while (k >= 0 && de[k] === undefined) k--; return k < 0 ? -1 : de[k]; };      // el paso en el que entró cada una, y el último de quien la llamó
   const conMapas = Object.entries(t.variables || {}).filter(([, d]) => d.mapas).map(([n]) => n);      // en map<int, int> g[N], g[a][b] es lo que hay en la clave b
   const enormes = Object.entries(t.variables || {}).filter(([, d]) => d.n);      // de las que solo ha viajado una parte: cuánto miden y, si no son las primeras, qué casillas son
   return t.pasos.map((p, i) => {
@@ -252,15 +252,16 @@ function expandir(t) {
     }
     const nivel = p.nivel || 0, linea = p.linea || 0, previo = p.llamada && p.llamada.tipo === 'entra' ? -1 : previos[nivel] ?? -1;
     const llama = p.llamada && p.llamada.tipo === 'entra' && previos[nivel - 1] === i - 1 ? i - 1 : -1;
+    if (p.llamada && p.llamada.tipo === 'entra') { quienes.length = Math.min(quienes.length, nivel); quienes[nivel] = alguno(previos, nivel - 1); }
     previos.length = nivel; previos[nivel] = i;
-    const fuera = p.llamada ? entro(nivel - 1) : -1;
+    const fuera = p.llamada ? alguno(entradas, nivel - 1) : -1;
     entradas.length = Math.min(entradas.length, p.llamada ? nivel : nivel + 1);
     if (p.llamada && p.llamada.tipo === 'entra') entradas[nivel] = i;
     const son = sones[i] = p.son || (previo < 0 ? null : sones[previo]);
     // `aqui`: la línea de la que habla el paso, que es la que acaba de correr. `linea`: la siguiente. `previo`: el paso anterior de esta misma llamada.
     // `llama`: si acaba de entrar en una función, el último de la que la llama. `abre`: en qué paso entró la llamada que está sin acabar más adentro, o -1.
-    // `fuera`: al entrar en una o salir de ella, lo mismo de la que la llama. Así se va de una a otra hasta main.
-    return {i, linea, aqui: p.llamada ? linea : p.tras || (p.salta || [linea])[0], previo, llama, abre: p.llamada && p.llamada.tipo === 'sale' ? fuera : entro(nivel), fuera, py, nivel, son, salida: p.salida || 0, vars, nodos, vueltas: p.vueltas || [], tipoDe: n => info(n).tipo,
+    // `fuera`: al entrar en una o salir de ella, lo mismo de la que la llama. Así se va de una a otra hasta main. `quien`: el último paso de quien la llamó.
+    return {i, linea, aqui: p.llamada ? linea : p.tras || (p.salta || [linea])[0], previo, llama, abre: p.llamada && p.llamada.tipo === 'sale' ? fuera : alguno(entradas, nivel), fuera, quien: quienes[nivel] ?? -1, py, nivel, son, salida: p.salida || 0, vars, nodos, vueltas: p.vueltas || [], tipoDe: n => info(n).tipo,
             llamada: p.llamada ? {...p.llamada, texto: conNombres(legible(p.llamada.texto), son), ...typeof p.llamada.valor === 'string' ? {valor: legible(p.llamada.valor)} : {}} : null, resalta: p.resalta || {}, extra: p.extra || null, tras: p.tras || 0, salta: p.salta ? p.salta[1] : 0,      // cuántas vueltas del bucle han pasado de golpe
             sinCambio: new Set([...p.vuelven || [], ...p.llamada && p.llamada.args || []]),      // se vuelven a ver, o acaban de nacer
             fin: !!p.fin, error: p.error || null};
@@ -743,11 +744,11 @@ function elige(nombre, id) {
 /** Todo lo que un dibujo puede necesitar saber del paso, además del valor que pinta. */
 function contexto(p, q, W) {
   const prev = p.i ? PASOS[p.i - 1] : null, {nombre} = q, seVeia = !q.interno && prev && nombre in prev.vars && !p.sinCambio.has(nombre) && vistaDe(nombre, prev.vars[nombre], prev) === q.tipo;
-  const antes = seVeia ? loQuePinta(q.tipo, nombre, prev.vars[nombre], prev) || prev.vars[nombre] : undefined, hl = q.interno ? {} : Marcas.de(q, p, antes, DIBUJOS.get(q.tipo), PASOS, n => infoEn(n, p));
-  return {W, hl, antes, info: info(q.nombre), nombre: q.nombre, vars: p.vars, nodos: p.nodos, prev, paso: p, pasos: PASOS, N, infoDe: info, letras: T.letras, giros: T.giros};
+  const antes = seVeia ? loQuePinta(q.tipo, nombre, prev.vars[nombre], prev) || prev.vars[nombre] : undefined, hl = q.interno ? {} : Marcas.de(q, p, antes, DIBUJOS.get(q.tipo), PASOS, infoEn);
+  return {W, hl, antes, info: info(q.nombre), nombre: q.nombre, vars: p.vars, nodos: p.nodos, prev, paso: p, marca: PASOS[hl.de] || p, pasos: PASOS, N, infoDe: info, letras: T.letras, giros: T.giros};
 }
 /** Que un fallo al pintar una parte no deje sin ver las demás. Se queja en la consola, y ahí lo ven las pruebas. */
-function intenta(f, siFalla) { try { return f(); } catch (e) { console.error(e); return siFalla && siFalla(); } }
+function intenta(f, siFalla) { try { return f(); } catch (e) { console.error(e + '\n' + (e && e.stack || '')); return siFalla && siFalla(); } }      // en Firefox, la pila no dice qué ha pasado
 
 function pintaPaneles(p, prev, lista) {
   const der = $('right'), clave = lista.map(q => q.nombre + ':' + q.tipo).join('|');

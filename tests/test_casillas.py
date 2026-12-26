@@ -256,6 +256,11 @@ class Casillas(unittest.TestCase):
                 hay = self.recorre(lenguaje, codigo, "g")
                 self.assertEqual(hay[1 if hay[0] == ([], []) else 0:], [(["1"], []), (["2", "1"], []), (["1"], ["2"]), (["3", "1"], ["2"]), (["4", "3", "1"], ["2"]), (["3", "1"], ["2", "4"]), (["1"], ["2", "3", "4"]), ([], ["1", "2", "3", "4"])])
 
+    def test_otro_grafo_no_tiene_nada_visitado(self):
+        """Con dos casos seguidos, al leer el segundo árbol no se arrastra lo que se recorrió en el primero."""
+        c = "def dfs(u, p):\n    for v in g[u]:\n        if v != p:\n            dfs(v, u)\nfor a, b in ((0, 1), (2, 1)):\n    g = [[] for _ in range(3)]\n    g[a].append(b)\n    g[b].append(a)\n    dfs(1, -1)\n"
+        self.assertEqual(self.recorre("python", c, "g"), [([], []), (["1"], []), (["0", "1"], []), (["1"], ["0"]), ([], ["1", "0"]), ([], []), (["1"], []), (["2", "1"], []), (["1"], ["2"]), ([], ["1", "2"])])
+
     def test_a_medias_con_lista_de_vistos(self):
         """Con una lista que lo apunta, lo visitado sale de ella, y no se olvida al empezar otra componente."""
         c = "g = [[1], [0], []]\nvis = [False] * 3\ndef dfs(u):\n    vis[u] = True\n    for v in g[u]:\n        if not vis[v]:\n            dfs(v)\nfor i in range(3):\n    if not vis[i]:\n        dfs(i)\n"
@@ -304,15 +309,24 @@ class Casillas(unittest.TestCase):
         self.assertEqual(hay, [([], []), ([1], []), ([2, 1], []), ([1], [2]), ([3, 1], [2]), ([1], [2, 3]), ([], [1, 2, 3]), ([], [])])
 
     def test_a_medias_en_un_arbol_con_punteros(self):
-        """recorre(nodo.izq): los nodos cuya llamada no ha acabado se ven de un color, y los ya recorridos de otro."""
-        c = "class N:\n    def __init__(self, v, i=None, d=None):\n        self.v, self.izq, self.der = v, i, d\nraiz = N(2, N(1), N(3))\ndef recorre(n):\n    if n:\n        recorre(n.izq)\n        recorre(n.der)\nrecorre(raiz)\n"
-        t = {**trazar("python", c), "colores": True}
-        r = dibuja({"t": t})["t"]
-        self.assertEqual(r["mal"], [])
+        """recorre(nodo.izq), o recorre(izq[u]) si el árbol está en unas listas: los nodos cuya llamada no ha acabado se ven de un color, y los ya recorridos de otro."""
+        c = "class N:\n    def __init__(self, v, i=None, d=None):\n        self.v, self.izq, self.der = v, i, d\nraiz = N(1, N(2), N(3))\ndef recorre(n):\n    if n:\n        recorre(n.izq)\n        recorre(n.der)\nrecorre(raiz)\n"
+        listas = "izq, der = [0, 2, 0, 0], [0, 3, 0, 0]\ndef recorre(u):\n    if u:\n        recorre(izq[u])\n        recorre(der[u])\nrecorre(1)\n"
         medias, hecho = "#7a4400", "#1f6f5c"
-        hay = [{n: {medias: "a medias", hecho: "hecho"}[x] for n, x in p.items() if x in (medias, hecho)} for p in r["colores"]["__nodos"]]
-        self.assertEqual([x for i, x in enumerate(hay) if x and x != hay[i - 1]], [{"2": "a medias"}, {"1": "a medias", "2": "a medias"}, {"1": "hecho", "2": "a medias"}, {"1": "hecho", "2": "a medias", "3": "a medias"},
-                                                                                   {"1": "hecho", "2": "a medias", "3": "hecho"}, {"1": "hecho", "2": "hecho", "3": "hecho"}])
+        for como, codigo in (("con punteros", c), ("en unas listas", listas)):
+            with self.subTest(como):
+                r = dibuja({"t": {**trazar("python", codigo), "colores": True}})["t"]
+                self.assertEqual(r["mal"], [])
+                hay = [{n: {medias: "a medias", hecho: "hecho"}[x] for n, x in p.items() if x in (medias, hecho)} for p in r["colores"]["__nodos"]]
+                self.assertEqual([x for i, x in enumerate(hay) if x and x != hay[i - 1]], [{"1": "a medias"}, {"1": "a medias", "2": "a medias"}, {"1": "a medias", "2": "hecho"}, {"1": "a medias", "2": "hecho", "3": "a medias"},
+                                                                                           {"1": "a medias", "2": "hecho", "3": "hecho"}, {"1": "hecho", "2": "hecho", "3": "hecho"}])
+
+    def test_por_donde_va_quien_llama(self):
+        """Mientras corre una función que no toca la lista, se sigue viendo por qué elemento va el bucle que la ha llamado."""
+        c = "p = [0, 1, 2]\ne = [(0, 1), (1, 2)]\ndef busca(x):\n    while p[x] != x:\n        x = p[x]\n    return x\nfor a, b in e:\n    p[busca(a)] = busca(b)\n"
+        r = dibuja({"t": {**trazar("python", c), "marcas": True}})["t"]
+        dentro = [m["e"] for m in r["marcas"] if m["linea"] in (4, 6)]
+        self.assertTrue(dentro and all(m.get("current") and "de" in m for m in dentro), dentro)
 
     def test_que_elige_cada_llamada(self):
         """sigue() y sigue() no dicen nada: en el árbol de llamadas se pone la x que ha elegido cada una. Si solo se repiten a veces, en la flecha."""

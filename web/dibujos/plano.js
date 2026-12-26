@@ -24,11 +24,10 @@ function losGiros(pasos, giros) {
   if (!giros) return hechos;
   const sale = p => !!p.llamada && p.llamada.tipo === 'sale';
   const entrada = p => { let j = sale(p) ? p.i - 1 : p.abre; while (sale(p) && j >= 0 && !(pasos[j].abre === j && pasos[j].nivel === p.nivel)) j--; return j; };      // cuándo entró la llamada que está corriendo
-  const quienLlama = j => { const n = j < 0 ? 0 : pasos[j].nivel - 1; while (j >= 0 && pasos[j].nivel !== n) j--; return j < 0 ? null : pasos[j]; };
   const de = (van, q) => { const ps = van.map(v => v.map(e => elPunto(e, q))); return ps.flat().every(Boolean) ? {van, ps} : null; };
   const resta = ([a, b]) => String([b[0] - a[0], b[1] - a[1]]);
   for (const p of pasos) {
-    const j = entrada(p), f = quienLlama(j), ultimo = hechos[hechos.length - 1];
+    const j = entrada(p), f = pasos[p.quien] || null, ultimo = hechos[hechos.length - 1];
     let g = null, quien = p, linea = 0, suyos = [];
     const luego = p.abre === p.i ? pasos[p.i + 1] : null;                  // al entrar en la función que la hace, la cuenta está en la línea que viene
     for (const l of new Set([p.aqui, p.linea, ...luego && luego.nivel === p.nivel ? [luego.linea] : []])) if (!g && giros[l]) { const hay = giros[l].map(v => de(v, p)).filter(Boolean); g = (p.fin || l === p.aqui && l !== p.linea ? hay[hay.length - 1] : hay[0]) || null; linea = l; }
@@ -139,7 +138,7 @@ const tramo = (x, inf) => { const q = inf.tramo ? inf.tramo.campos.map(c => lleg
 Visor.dibujo({id: 'intervalos', nombre: 'Intervalos', entero: true, indices: true,
   vale: (v, inf) => Array.isArray(v) && v.length > 0 && v.every(x => { const q = x && typeof x === 'object' && tramo(x, inf); return q && q[0] <= q[1]; }),
   alto: v => 30 + FI * Math.min(MAXI, v.length),
-  pinta(L, v, {hl, info, vars, paso: p}) {
+  pinta(L, v, {hl, info, marca: p}) {
     const de = info.tramo && info.tramo.nombres ? info.tramo : null, aqui = de && activos(info.recorre, p).includes(de.nombres[0]) ? de.nombres.map(n => evalua(n, p)) : null;
     const t = v.map(x => tramo(x, info));
     info.min = Math.min(info.min ?? Infinity, ...t.map(q => q[0])); info.max = Math.max(info.max ?? -Infinity, ...t.map(q => q[1]));

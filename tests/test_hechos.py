@@ -42,6 +42,9 @@ for marca in ("vis.set(u);", "vis[u]=vis[u]|1;", "marca(u);"):
 cpp("dos DFS en un árbol", "vector<int> g[9]; int t[9]; void baja(int u,int p){ t[u]=1; for(int v:g[u]) if(v!=p){ baja(v,u); t[u]+=t[v]; } } void mueve(int x,int p){ for(int v:g[x]) if(v!=p) mueve(v,x); } int main(){ baja(1,0); mueve(1,0); }", g=[{"en": [["u"], ["x"]], "sola": True}])
 cpp("DFS con una lambda", "int main(){ vector<vector<int>> g(9); auto dfs=[&](auto&& yo,int u,int p)->void{ for(int v:g[u]) if(v!=p) yo(yo,v,u); }; dfs(dfs,1,0); }", g=[{"en": [["u"]], "sola": True}])
 cpp("mochila de arriba abajo", "int h[9],dp[9][9]; int f(int i,int w){ if(i==9) return 0; int&r=dp[i][w]; if(r!=-1) return r; r=f(i+1,w); if(h[i]<=w) r=max(r,f(i+1,w-h[i])); return r; } int main(){ f(0,8); }", dp=[{"en": [["i", "w"]]}])
+cpp("a los lados de donde se está", "int g[9][9]; int h[]={1,2},w[]={2,1}; int va(int y,int x){ int s=0; if(!g[y-1][x]) s+=va(y-1,x); if(!g[y+1][x]) s+=va(y+1,x); return s; } int sal(int x,int y){ for(int i=0;i<2;i++) if(!g[x+h[i]][y+w[i]]) sal(x+h[i],y+w[i]); return 1; } int main(){ va(1,1); sal(1,1); }",
+    g=[{"en": [["y", "x"], ["x", "y"]]}])
+cpp("el hijo pesado no está fuera", "vector<int> g[9]; int son[9]; void dfs(int u,int p){ for(int v:g[u]) if(v!=p&&v!=son[u]&&!son[v]) dfs(v,u); } int main(){ son[1]=2; son[2]=3; dfs(1,0); }", g=[{"en": [["u"]], "sola": True, "fuera": [None]}])
 cpp("inundar mirando a dónde se va", "char g[9][9]; int dx[]={0,1},dy[]={1,0}; void va(int x,int y){ g[x][y]='#'; for(int d=0;d<2;d++){ int a=x+dx[d],b=y+dy[d]; if(g[a][b]=='.') va(a,b); } } int main(){ va(1,1); }", g=[{"en": [["x", "y"]]}])
 cpp("árbol de segmentos", "int a[9],t[36]; void haz(int v,int l,int r){ if(l==r){ t[v]=a[l]; return; } int m=(l+r)/2; haz(2*v,l,m); haz(2*v+1,m+1,r); t[v]=t[2*v]+t[2*v+1]; } int main(){ haz(1,0,8); }", t=[{"en": [["v"]]}])
 python("sudoku, casilla a casilla", "def pon(k):\n    if k == 81:\n        return True\n    if t[k // 9][k % 9]:\n        return pon(k + 1)\n    for x in range(1, 10):\n        t[k // 9][k % 9] = x\n        if pon(k + 1):\n            return True\n    t[k // 9][k % 9] = 0\n    return False\n",
@@ -316,6 +319,7 @@ class Giros(unittest.TestCase):
                 ("con un método de tres puntos", struct % "ll cross(P o) const { return x * o.y - y * o.x; }\nll cross(P b, P c) const { return (b - *this).cross(c - *this); }" + "cout << a.cross(b, c);", {"3": abc}),
                 ("con un operador", struct % "ll operator^(const P& o) const { return x * o.y - y * o.x; }" + "if (((b - a) ^ (c - a)) > 0) puts(\"LEFT\");", {"2": abc}),
                 ("con complejos", "double cruz(P a, P b) { return (conj(a) * b).imag(); }\ncout << cruz(b - a, c - a);", {"2": abc}),
+                ("con complejos, sin función", "if ((conj(b - a) * (c - a)).imag() > 0) cout << 1;", {"1": abc}),
                 ("con una clase de Python", "class V:\n    def cruz(self, o):\n        return self.x * o.y - self.y * o.x\nprint((b - a).cruz(c - a))", {"4": abc}),
                 ("un producto escalar no", "ll dot(P a, P b, P c) { return (b.x - a.x) * (c.x - a.x) + (b.y - a.y) * (c.y - a.y); }", {}),
                 ("una distancia tampoco", "ll d = (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y);", {}),

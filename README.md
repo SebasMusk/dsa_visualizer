@@ -14,8 +14,9 @@ de Sevilla (CAUS).
   cuánto va a valer `dp[i][j]`, si se cumple un `if` o qué sale de la cola. También con tu código.
 - **Dónde está mirando.** En una búsqueda binaria se apaga lo que ya está descartado, y en un mergesort o un
   quicksort, lo que no es cosa de esa llamada.
-- **Lo que recuerda la recursión.** Con un `@cache` de Python, o con un `memo` en un mapa, se ve la tabla que
-  se va llenando, casilla a casilla, junto al árbol de llamadas.
+- **La recursión, por dentro.** En un DFS, en un árbol de segmentos o en una DP con `memo`, de un color lo que está a
+  medias y de otro lo que ya ha acabado. Con un `@cache` de Python, la tabla que se va llenando. Y en una vuelta
+  atrás, el árbol de llamadas con lo que elige cada una.
 - **Tu código, tal cual.** Con tu plantilla, tus macros y tus nombres. No hay que añadir nada.
 - **Aunque precalcules un millón.** De un bucle largo se ven las primeras vueltas, y luego «⋯ 999 980 vueltas más,
   de golpe». De un `cnt[1000001]`, solo las casillas que tocas, y de un árbol de segmentos con `4 * N`, los nodos por

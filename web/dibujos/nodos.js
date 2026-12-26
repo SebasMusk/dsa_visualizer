@@ -105,11 +105,13 @@ function colocados(cuantos, nodos, vars, W, letras) {
   return {ids, C, ref, cajas, w, h, E, enlazada, binario: binario.size > 0, bloqueDe};
 }
 
-/** Una función que se llama a sí misma con un hijo del nodo que tiene, recorre(t->izq): en qué nodos están las llamadas que siguen a medias y en cuáles las que ya
- * han acabado, desde que se la llamó desde fuera. */
+/** Una función que se llama a sí misma con un hijo del nodo que tiene, recorre(t->izq) o recorre(izq[t]): en qué nodos están las llamadas que siguen a medias y en
+ * cuáles las que ya han acabado, desde que se la llamó desde fuera. */
 let BAJAN = new Map();                        // de cada función, el parámetro con el que baja, o null
-function medias(p, pasos) {
-  const entra = q => !!q.llamada && q.llamada.tipo === 'entra', quien = q => q.llamada.texto.slice(0, q.llamada.texto.indexOf('(')), nodo = (q, n) => esRef(q.vars[n]) ? String(q.vars[n]['@']) : null;
+function medias({paso: p, pasos, infoDe}) {
+  const entra = q => !!q.llamada && q.llamada.tipo === 'entra', quien = q => q.llamada.texto.slice(0, q.llamada.texto.indexOf('('));
+  const sitio = (q, n) => infoDe && infoDe(n).nodo && activos({n: infoDe(n).nodo}, q).length;        // la p de izq[p] también es un nodo
+  const nodo = (q, n) => esRef(q.vars[n]) ? String(q.vars[n]['@']) : Number.isInteger(q.vars[n]) && q.nodos[q.vars[n]] && sitio(q, n) ? String(q.vars[n]) : null;
   const conBajada = q => {                     // lo dice la traza entera: ¿alguna vez la llamada de dentro ha recibido un hijo del nodo que tenía la de fuera?
     const f = quien(q);
     if (!BAJAN.has(f)) BAJAN.set(f, pasos.filter(h => entra(h) && quien(h) === f && h.fuera >= 0 && quien(pasos[h.fuera]) === f).flatMap(h => [...h.llamada.args || [], 'self', 'this'].filter(a => {
@@ -147,7 +149,7 @@ Visor.dibujo({id: 'nodos', nombre: 'Nodos', entero: true, interno: true, vale: (
     }
     for (const i of ids) for (const [k, x, campo] of C[i].hijos) if (x !== null && v[x]) { ida.add(x + '>' + i); aristas.push({id: i + k + x, a: i, b: x, flecha: true, texto: campo && (enlazada || binario) ? '' : k, tenue: binario && bloqueDe[i] !== bloqueDe[x]}); }      // en un árbol persistente, lo que se comparte con otra versión
     for (const i of ids) for (const [k, x] of C[i].vuelta) if (v[x] && !ida.has(i + '>' + x)) aristas.push({id: i + k + x, a: i, b: x, flecha: true, tenue: true, curva: 26});
-    const {abiertos, hechos} = medias(paso, ctx.pasos);
+    const {abiertos, hechos} = medias(ctx);
     L.red(celdas.concat(ids.map(i => {
       const a = prev && prev.nodos[i], cambia = prev && (!a || a !== v[i] && !igual(a, v[i]));
       return {id: i, ...E.pos.get(i), w, h, lineas: cajas[i], relleno: cambia ? RC.updated : abiertos.has(i) ? '#7a4400' : hechos.has(i) ? '#1f6f5c' : v[i].fuera ? '#24242e' : BASE, borde: ref[i] ? RC.frontier : undefined, etiqueta: (ref[i] || []).join(', '), lado: true};

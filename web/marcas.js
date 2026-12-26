@@ -12,7 +12,8 @@
  * Sale de lo que la traza sabe de cada variable: `indices`, `pares`, `accesos`, `vueltas` y `recorre`
  * (docs/formato_traza.md). Los nombres de abajo solo cuentan donde el código no puede decirlo.
  *
- * El resultado es {papel: [claves], casilla: [[fila, columna]], labels: {clave: rótulo}, padre, grupo: {vértice: número}, fuera: [vértices que ya no cuentan]}.
+ * El resultado es {papel: [claves], casilla: [[fila, columna]], labels: {clave: rótulo}, padre, grupo: {vértice: número}, fuera: [vértices que ya no cuentan],
+ * de: el paso del que salen, si no es este}.
  */
 const Marcas = (() => {
 'use strict';
@@ -86,6 +87,7 @@ function recursion(llaman, p, pasos) {
   if (!ultima.length) return null;
   const f = de(ultima[0]), raiz = ultima[ultima.length - 1], sin = new Set(abiertas), entran = (desde = raiz) => { const res = []; for (let j = desde; j <= p.i; j++) if (de(j) === f) res.push(j); return res; };
   return {f, abiertas, hechas: entran().filter(j => !sin.has(j)), entran, madre: j => seguidas(j)[1], sitio: j => f.en.map(e => evalua(e, pasos[j])),
+          fin: () => { let j = raiz; while (j < p.i && pasos[j + 1].nivel >= pasos[raiz].nivel) j++; return j; },
           viva: abiertas.length > 0 || !!p.llamada && p.nivel === pasos[raiz].nivel};
 }
 
@@ -265,7 +267,9 @@ function dondeLoVisto(inf, p, pasos) {
 }
 function enGrafo(hl, claves, panel, p, pasos, infoDe) {
   const {nombre, tipo} = panel, {vars} = p, inf = infoDe(nombre), listas = Object.entries(vars).filter(([, x]) => Array.isArray(x));
-  const llaman = (panel.de || [nombre]).flatMap(n => infoDe(n).llaman || []), rec = llaman.length ? recursion(llaman, p, pasos) : null, sitio = j => String(rec.sitio(j)[0]);
+  const llaman = (panel.de || [nombre]).flatMap(n => infoDe(n).llaman || []), sitio = j => String(rec.sitio(j)[0]);
+  let rec = llaman.length ? recursion(llaman, p, pasos) : null;
+  if (rec && !rec.abiertas.length && pasos[rec.fin()].vars[nombre] !== vars[nombre]) rec = null;      // ya es otro grafo: el del caso siguiente
   const sola = rec && (rec.f.sola || tipo === 'arbol') && (rec.abiertas.length > 0 || !inf.visto);      // nadie apunta a dónde ha llegado: lo dicen las llamadas
   let visitado = !!inf.visto || !!sola;
   if (rec) {
@@ -351,8 +355,17 @@ function cambios(hl, panel, v, antes, inf, dibujo) {
   else if (panel.tipo === 'rejilla' && antes.length === v.length) v.forEach((f, r) => Array.from(f).forEach((x, c) => { if (!antes[r] || !igual(x, antes[r][c])) pon(hl, 'updated', [r, c]); }));
 }
 
-/** Los resaltados de un panel. `antes`: su valor en el paso anterior, si se veía igual. */
-function de(panel, p, antes, dibujo, pasos, infoDe) {
+/** Los resaltados de un panel. `antes`: su valor en el paso anterior, si se veía igual. `infoEn(n, p)`: lo que se sabe de una variable en ese paso. */
+function de(panel, p, antes, dibujo, pasos, infoEn) {
+  const hl = enUnPaso(panel, p, antes, dibujo, pasos, n => infoEn(n, p)), donde = ['current', 'casilla', 'labels'];
+  // Dentro de una función que no toca esta estructura se sigue viendo por dónde va quien la ha llamado: la arista que mira Kruskal, mientras corre busca(a).
+  for (let q = pasos[p.quien]; q && !donde.some(r => hl[r]); q = pasos[q.quien]) {
+    const suyo = enUnPaso(panel, q, undefined, dibujo, pasos, n => infoEn(n, q));
+    for (const r of donde) if (suyo[r]) { hl[r] = suyo[r]; hl.de = q.i; }
+  }
+  return hl;
+}
+function enUnPaso(panel, p, antes, dibujo, pasos, infoDe) {
   const {nombre, tipo, valor: v} = panel, inf = infoDe(nombre), hl = JSON.parse(JSON.stringify(p.resalta[nombre] || {})), cambio = antes !== undefined && antes !== v;
   if (cambio) cambios(hl, panel, v, antes, inf, dibujo);
   if (deClaves(panel)) enMapa(hl, v, inf, p, cambio, pasos);

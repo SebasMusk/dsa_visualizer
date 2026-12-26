@@ -6,7 +6,7 @@ tema: combinatoria
 nivel: 2
 autor: ejemplo
 vistas:
-  padre: bosque  # 1d al_padre busca_raiz comprime identidad list raiz_igual salta todos_saltan
+  padre: bosque  # 1d busca_raiz comprime identidad list raiz_igual salta todos_saltan
 entrada: |
   5 6
   1 2

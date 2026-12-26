@@ -1029,6 +1029,7 @@ _CRUZ = re.compile(rf"{_YA}{_RESTA}\*{_YA}{_RESTA}{_SIGNO}{_YA}{_RESTA}\*{_YA}{_
 _CRUZ_SUELTA = re.compile(rf"{_YA}\((\w+)-(\w+)\)\*{_YA}\((\w+)-(\w+)\){_SIGNO}{_YA}\((\w+)-(\w+)\)\*{_YA}\((\w+)-(\w+)\)")
 _CRUZ_DOS = re.compile(rf"(?<![\w.])(\w+)({_EJE})\*(\w+)({_EJE})-(\w+)({_EJE})\*(\w+)({_EJE})|(?<![\w.])()([xyXY])\*(\w+)({_EJE})-()([xyXY])\*(\w+)({_EJE})|conj\((\w+)\)\*(\w+)\)(?:\.imag\(\))?")
 _VECTOR = rf"\(?({_PUNTO})-({_PUNTO})\)?"
+_CRUZ_CONJ = re.compile(rf"conj\(({_PUNTO})-({_PUNTO})\)\*\(({_PUNTO})-({_PUNTO})\)")
 
 
 def _es_y(eje: str) -> bool:
@@ -1066,6 +1067,8 @@ def giros(codigo: str) -> Dict[str, List[Vectores]]:
             if len(f) == 4 and f[0][2] != f[1][2] and f[2][2] != f[3][2] and f[0][:2] != f[1][:2] and {f[0][:2], f[1][:2]} == {f[2][:2], f[3][:2]}:
                 de = _cabeza(lineas, n, f[0][0])
                 res[str(n + 1)].append(_de_la_base([f[0][1], f[0][0]], [f[1][1], f[1][0]], lambda t: de.group(2).find(t) if de else 0))
+        for m in _CRUZ_CONJ.finditer(li):                                  # (conj(b - a) * (c - a)).imag(), con complejos
+            res[str(n + 1)].append(_de_la_base([m[2], m[1]], [m[4], m[3]], lambda t: 0))
         for m in _CRUZ_SUELTA.finditer(li):                                # (x2 - x1) * (y3 - y1) - (y2 - y1) * (x3 - x1)
             g = m.groups()
             otra = lambda t: re.sub(r"[xyXY]", lambda q: {"x": "y", "y": "x", "X": "Y", "Y": "X"}[q.group()], t, count=1)      # noqa: E731
@@ -1413,6 +1416,12 @@ def _apunta_en(p: _Programa, f: Rango, lista: str) -> bool:
     return any(escribe.search(li) for a, b in tramos for li in p.lineas[max(0, a - 1):b])
 
 
+def _de_si_o_no(p: _Programa, lista: str) -> bool:
+    """fuera[c] = true, o fuera.insert(c): dice quién ya no cuenta. pesado[u] = v guarda otra cosa."""
+    pone = [s.texto for s in p.sobre[lista] if s.que == "asigna" and s.op == "=" and s.acceso.indices]
+    return set(pone) <= {"0", "1", "true", "false", "True", "False"} and (bool({"1", "true", "True"} & set(pone)) or any(s.que == "metodo" and s.nombre in ("insert", "add", "emplace") for s in p.sobre[lista]))
+
+
 def _vistos(p: _Programa) -> None:
     """En qué lista apunta el programa a qué vértices ha llegado (vis[v], dist[v] == -1, v in vistos) y, si la hay, de qué
     grupo es cada uno (comp[u] = k, color[v] = 3 - color[u]). Se llamen como se llamen."""
@@ -1446,7 +1455,7 @@ def _vistos(p: _Programa) -> None:
                 reloj = p.es_contador(k) and any(z.que == "asigna" and z.acceso and (k in (z.texto.strip("+"),) and (z.texto != k or z.acceso.clave != otra)) for z in p.sucesos)
                 if otro_color or NOMBRE.fullmatch(k) and k not in verts and (sigue or p.es_contador(k) and not llega and not reloj):
                     u.datos.setdefault("grupo", otra)
-        p.miran[clave] = {f: None if _apunta_en(p, f, x["lista"]) else x for f, (_, x) in mejor.items()}
+        p.miran[clave] = {f: None if _apunta_en(p, f, x["lista"]) else x if _de_si_o_no(p, x["lista"]) else {} for f, (_, x) in mejor.items()}
         if mejor:
             u.datos["visto"] = max(mejor.values(), key=lambda x: x[0])[1]
             if len({x["lista"] for _, x in mejor.values()}) > 1:          # un DFS que mira vis[v] y un BFS que mira dist[v]: cada uno, lo suyo
@@ -1474,7 +1483,13 @@ def _llaman(p: _Programa) -> None:
         if NOMBRE.fullmatch(e) and e not in params[f]:
             ss = [s for s in p.cambios(e, f) if s.que == "asigna"]
             e = ss[0].texto if len(ss) == 1 and ss[0].op == "=" else ""
-        return e if nombres(e) and nombres(e) <= params[f].keys() else None
+        usa = set(re.findall(r"(?<![\w.])[A-Za-z_]\w*", e))
+        return e if usa and usa <= params[f].keys() else None
+
+    def al_lado(e: str, f: Rango) -> Optional[str]:
+        """De x-1 o x+dx[i], x: la función está en la casilla de donde se mira a los lados."""
+        m = re.match(r"([A-Za-z_]\w*)[+-]", e)
+        return m.group(1) if m and m.group(1) in params[f] else e if e in params[f] else None
 
     for clave, u in p.usos.items():
         res = []
@@ -1484,8 +1499,10 @@ def _llaman(p: _Programa) -> None:
                 es = tuple(a.indices[:2])
                 if a.funcion != f or not es or len(set(es)) < len(es):
                     continue
-                de = tuple(con_params(e, f) for e in es)
-                if all(de):                                                # g[u], dp[i][w], t[k/9][k%9]
+                de, lado = tuple(con_params(e, f) for e in es), tuple(al_lado(e, f) for e in es) if len(es) > 1 else ()
+                if lado and all(lado) and len(set(lado)) > 1:              # g[y-1][x] y g[y+1][x]: está en (y, x)
+                    votos[lado] += 2
+                elif all(de):                                              # g[u], dp[i][w], t[k/9][k%9]
                     votos[de] += 2
                 else:                                                      # solo mira g[nf][nc], y luego llama a dfs(nf, nc)
                     suyo = [next((q for q, ts in suyos.items() if e in ts and nombres(e)), None) for e in es]
@@ -1601,7 +1618,7 @@ def _padres(p: _Programa) -> None:
     for k in p.usos:
         x = rf"(?<![\w.]){re.escape(k.split('.')[-1])}"
         m = re.search(rf"(?<![\w.])(\w+)\[{x}\[(\w+)\]\](?:[-+|^&*]|<<)?=(?!=)[^;\n]*(?<![\w.])\1\[\2\]", todo) or re.search(rf"(?<![\w.])(\w+)\[(\w+)\]=(?!=)[^;\n]*(?<![\w.])\1\[{x}\[\2\]\]", todo)
-        if m:
+        if m and m.group(1) != k.split(".")[-1]:                            # l[i] = l[l[i]] es ir dando saltos
             p.apunta(k, "al_padre", m.group()[:40])
     saltan = [k for k, u in p.usos.items() if u.hechos.keys() & {"salta", "al_padre"}]
     if len(saltan) != 1 or any(u.hechos.keys() & {"vecinos", "matriz", "bipartito", "aristas"} for u in p.usos.values()):

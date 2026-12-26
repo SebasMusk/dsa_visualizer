@@ -204,7 +204,7 @@ Visor.dibujo({id: 'aristas', nombre: 'Aristas', entero: true, vale: DIBUJO.arist
   pinta(L, v, ctx) {
     const {info: inf, vars, prev, nombre} = ctx, f = enFila(v, inf), abajo = Visor.util.celdas.alto(f, L.W, inf), antes = prev && prev.vars[nombre];
     pinta(L, v, ctx, 'aristas', L.H - abajo - 6, new Set(quedan(ctx)));
-    const hl = {}, [x, y] = ctx.hl.current && inf.aristas ? inf.aristas.nombres.map(n => evalua(n, ctx.paso)) : [], [a, b] = extremos(inf);
+    const hl = {}, [x, y] = ctx.hl.current && inf.aristas ? inf.aristas.nombres.map(n => evalua(n, ctx.marca)) : [], [a, b] = extremos(inf);
     if (x !== undefined) hl.current = v.map((e, i) => llega(e, a) === x && llega(e, b) === y ? i : -1).filter(i => i >= 0);
     if (Array.isArray(antes) && antes !== v) hl.updated = v.map((e, i) => i >= antes.length || !igual(e, antes[i]) ? i : -1).filter(i => i >= 0);
     Visor.util.celdas.pinta(L, f, {...ctx, hl}, {y0: L.H - abajo});

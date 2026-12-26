@@ -8,7 +8,7 @@ autor: ejemplo
 vistas:
   conexiones: lista  # 2d fija parejas set
   rotas: aristas  # 2d aristas fija parejas tuple_list
-  padre: bosque  # 1d al_padre busca_raiz comprime identidad list raiz_igual salta todos_saltan
+  padre: bosque  # 1d busca_raiz comprime identidad list raiz_igual salta todos_saltan
   res: lista  # 1d crece list
 entrada: |
   5 5 3
