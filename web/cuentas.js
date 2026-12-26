@@ -32,6 +32,8 @@ function enLlamada(son, n) {
 /** `n` puede ser el campo de un objeto que solo se ve por fuera: dentro del método se llama `n`, y en la traza `arbol.n`. Si hay varios objetos con ese campo, `son` dice de cuál es. */
 function busca(vars, n, son) {
   if (n in vars) return vars[n];
+  const i = n.indexOf('[].'), lista = i > 0 && busca(vars, n.slice(0, i), son);      // red[].vista: ese campo de cada uno
+  if (i > 0) return Array.isArray(lista) ? lista.map(x => x ? x[n.slice(i + 3)] : undefined) : undefined;
   for (const x of son ? [n, 'this.' + n, 'self.' + n] : []) { const suyo = enLlamada(son, x); if (suyo in vars) return vars[suyo]; }
   const k = Object.keys(vars).filter(x => x.endsWith('.' + n));
   return k.length === 1 ? vars[k[0]] : FIJAS.get(n);

@@ -20,6 +20,8 @@ MAXIMO = 200                                              # vértices o nodos: m
 
 def visible(clave: str, cerca: str, variables: Dict[str, Any]) -> Optional[str]:
     """«Grafo.nxt» → «g.nxt», si la que se conoce es «g.head»."""
+    if "[]." in clave:                                    # red[].vista: un campo de lo que hay en red
+        return clave
     corto, mia = clave.split(".")[-1], cerca.removesuffix("[]")
     pref = mia[:len(mia) - len(mia.split(".")[-1])]
     return next((n for n in (pref + corto, corto, corto + "[]", *variables) if n in variables and (n.removesuffix("[]").split(".")[-1] == corto)), None)

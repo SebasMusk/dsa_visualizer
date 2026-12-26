@@ -40,7 +40,7 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 Rango = Tuple[int, int]            # líneas, las dos incluidas
@@ -785,12 +785,13 @@ def _grafos(p: _Programa) -> None:
         for n in es | {v}:
             p.usos[clave].recorre.setdefault(n, set()).add(bucle)
     for clave, u in p.usos.items():
+        en_campo = re.escape(clave.split("[].")[1]) if "[]." in clave else ""      # x.ady[i], con x = red[u]
         # El vecino puede llegar en dos pasos: e = X[u][i] o for e in X[u], y luego v = e.first.
         for v, ss in p.asigna.items():
             for s in ss:
-                if s.op == "=" and "fila_crece" in u.hechos and re.fullmatch(rf"\(?[\w.>\-]*\[[^\[\]]*\]({_INDICE}|\.(back|front|top|pop)\(\)){_PRIMERO}\)?|\*[\w.]*\[[^\[\]]*\]\.c?r?begin\(\)|next\(iter\([\w.]*\[[^\[\]]*\]\)\)", s.texto):
+                if s.op == "=" and "fila_crece" in u.hechos and (re.fullmatch(rf"\(?[\w.>\-]*\[[^\[\]]*\]({_INDICE}|\.(back|front|top|pop)\(\)){_PRIMERO}\)?|\*[\w.]*\[[^\[\]]*\]\.c?r?begin\(\)|next\(iter\([\w.]*\[[^\[\]]*\]\)\)", s.texto) or en_campo and re.fullmatch(rf"\(?[^()]*\.{en_campo}{_INDICE}{_PRIMERO}\)?", s.texto)):
                     for a in s.dentro:
-                        if a.clave == clave and len(a.indices) == (2 if s.texto.count("[") > 1 else 1):
+                        if a.clave == clave and len(a.indices) == (2 if en_campo or s.texto.count("[") > 1 else 1):
                             p.apunta(clave, "recorre_fila", f"{v} = {s.texto}")
                             eligen[clave] |= nombres(a.indices[0])
                             for n in {v} | nombres(a.indices[0]):
@@ -1475,6 +1476,8 @@ def _pregunta_si_visto(lineas: List[str], corto: str, x: str, v: str) -> Optiona
 
 def _apunta_en(p: _Programa, f: Rango, lista: str) -> bool:
     """¿Escribe esa función algo en la lista? vis[u] = true, vis.set(u)… o marca(u), si es la otra la que lo hace."""
+    if "[]." in lista:                                                    # red[u].vista = true
+        return any(re.search(rf"\.{re.escape(lista.split('[].')[1])}(?:=(?!=)|\+\+|[-+|]=)", li) for li in p.lineas[max(0, f[0] - 1):f[1]])
     x = rf"(?<![\w.]){re.escape(lista.split('.')[-1])}"
     escribe = re.compile(rf"{x}(?:\[[^\]]*\])+(?:=(?!=)|[-+|^&*]=|\+\+|--)|(?:\+\+|--){x}\[|{x}\.(?:set|flip|insert|emplace|add|append|push\w*)\(|{x}\|=")
     tramos = [f] + [g for g in {a.funcion for a in p.accesos[lista]} if any(s.que == "llama" and s.funcion == f and s.linea == g[0] for s in p.sucesos)]
@@ -1554,12 +1557,18 @@ def _vistos(p: _Programa) -> None:
             hay = [(q, _pregunta_si_visto(p.lineas[max(0, a - 1):b], corto, x, v)) for q, (corto, x) in miradas.items()]
             return sorted([((h[0], _apunta_en(p, f, q), -h[1]), {"lista": q, "vacio": h[2]}) for q, h in hay if h], key=lambda x: x[0], reverse=True)
 
+        base = clave.split("[].")[0] if "[]." in clave else None          # if (!red[v].vista): está en otro campo de lo mismo
+        if base:
+            de_v = [n for n, ss in p.asigna.items() if any(s.op == "=" and re.fullmatch(rf"[&*]?{re.escape(base)}\[{v}\]", s.texto) for s in ss)]      # x = red[v]
+            suyo = rf"(?:(?<![\w.]){re.escape(base)}\[{v}\]{''.join(rf'|(?<![\w.]){x}\b' for x in de_v)})\."
+            for q in sorted({m.group(1) for li in p.lineas for m in re.finditer(rf"{suyo}(\w+)", li)} - {clave.split("[].")[1]}):
+                miradas[f"{base}[].{q}"] = r"(?!)", rf"{suyo}{q}\b"
         for f in dentro:                                                  # if v in otro: un parámetro del que no se usa nada más
             for q in {m.group(1) for li in p.lineas[max(0, f[0] - 1):f[1]] for m in re.finditer(rf"(?<!for )(?<![\w.]){v} (?:not )?in ([A-Za-z_]\w*)(?![\w.\[(])", li)} - p.usos.keys():
                 miradas[q] = rf"(?<![\w.]){q}", rf"(?<![\w.]){q}\[{v}\]"
         partes: Dict[Rango, List[Dict[str, Any]]] = {}
         for f in dentro:
-            todas = [x for x in entre(f, *f) if x[1]["lista"] in p.usos]
+            todas = [x for x in entre(f, *f) if x[1]["lista"] in p.usos or "[]." in x[1]["lista"]]
             if todas:
                 mejor[f], partes[f] = todas[0], _cada_bucle(p, clave, v, f, entre)
         p.miran[clave] = {f: None if _apunta_en(p, f, x["lista"]) else x if _de_si_o_no(p, x["lista"]) else {} for f, (_, x) in mejor.items()}
@@ -2079,6 +2088,41 @@ _COORDENADAS = re.compile(r"(?:\.x|\.first|\[0\])\*\(?[\w.\[\]()+%>-]*?(?:\.y|\.
                            r"(?<![\w.])(?:this->)?([xX])\*\w+\.([yY])-(?:this->)?\4\*\w+\.\3(?!\w)")
 
 
+def _en_un_campo(p: _Programa) -> None:
+    """struct Ciudad { vector<int> ady; bool vista; } red[N]: el grafo está en un campo de una lista. Se apunta también como si fuera una lista de
+    listas, «red[].ady», con red[u].ady por fila u. Lo mismo si antes se le pone nombre: x = red[u]; for v in x.ady."""
+    for clave in [k for k in p.sobre if "." in k]:
+        campo, donde = clave.rsplit(".", 1)[-1], defaultdict(list)          # en cada línea, por orden, de qué fila es cada vez que sale
+        for n, li in enumerate(p.lineas, 1):
+            for m in re.finditer(rf"(?<![\w.])([A-Za-z_]\w*)({_INDICE})?\.{re.escape(campo)}\b", li):
+                es = (m.group(1), m.group(2)[1:-1]) if m.group(2) else None
+                for s in reversed(p.asigna.get(m.group(1), [])) if not es else ():
+                    q = re.fullmatch(rf"[&*]?([A-Za-z_]\w*)({_INDICE})", s.texto) if s.op == "=" and s.linea <= n else None
+                    if q:
+                        es = q.group(1), q.group(2)[1:-1]
+                        break
+                donde[n].append(es)
+
+        cuantas: Dict[Tuple[int, str], int] = defaultdict(int)
+
+        def como(a: Acceso, linea: int, que: str) -> Optional[Acceso]:
+            hay = donde.get(linea)
+            if not hay:
+                return None
+            es = hay[min(cuantas[linea, que], len(hay) - 1)]
+            cuantas[linea, que] += 1
+            return replace(a, clave=f"{es[0]}[].{campo}", indices=[es[1], *a.indices]) if es and es[0] in p.usos else None
+
+        for s in list(p.sobre[clave]):
+            a = como(s.acceso, s.linea or s.acceso.linea, s.que)
+            if a:
+                p.usos.setdefault(a.clave, Uso())
+                p.sobre[a.clave].append(replace(s, acceso=a))
+                p.accesos[a.clave].append(a)
+        for s in p.sucesos:
+            s.dentro += [b for a in s.dentro if a.clave == clave for b in [como(a, s.linea or a.linea, "dentro")] if b]
+
+
 def _pisan(a: Iterable[Rango], b: Iterable[Rango]) -> bool:
     return any(x[0] <= y[1] and y[0] <= x[1] for x in a for y in b)
 
@@ -2087,7 +2131,7 @@ def reunir(sucesos: List[Suceso], codigo: str = "") -> Dict[str, Uso]:
     """Sucesos (y el código, por si hay algo que solo se ve leyéndolo entero) → qué se sabe de cada estructura."""
     sin_fallar(_desenvuelve, sucesos, codigo)
     p = _Programa(sucesos, codigo)
-    for detector in (_indices, _seguidos, _letras, _dsu, _arbol_en_lista, _dos_dimensiones, _trie_de_structs, _otros, _ordena_a_mano, _grafos, _aristas, _flujos, _intervalos, _rectas, _matrices, _de_principio_a_fin, _cubetas, _mallas, _desplazan, _repartidas, _a_mano, _vistos, _llaman, _esperan, _padres, _ventanas, _trozos):
+    for detector in (_en_un_campo, _indices, _seguidos, _letras, _dsu, _arbol_en_lista, _dos_dimensiones, _trie_de_structs, _otros, _ordena_a_mano, _grafos, _aristas, _flujos, _intervalos, _rectas, _matrices, _de_principio_a_fin, _cubetas, _mallas, _desplazan, _repartidas, _a_mano, _vistos, _llaman, _esperan, _padres, _ventanas, _trozos):
         sin_fallar(detector, p)
     m = _COORDENADAS.search(_junto(codigo))
     for u in p.usos.values() if m else ():

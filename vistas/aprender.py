@@ -154,7 +154,7 @@ def une_usos(usos: Dict[str, Uso], variables: Dict[str, Dict[str, Any]], alias: 
     res: Dict[str, Uso] = {}
     for n, d in variables.items():
         corto, clase = n.split(".")[-1], d.get("clase", "")
-        for k in ([f"{clase}.{corto}", f".{corto}"] if "." in n else [n.removesuffix("[]")]):
+        for k in ([n] if "[]." in n else [f"{clase}.{corto}", f".{corto}"] if "." in n else [n.removesuffix("[]")]):
             if k in usos:
                 res.setdefault(n, Uso()).une(usos[k])
     for visible, otro in alias:
@@ -363,9 +363,37 @@ def _malla(traza: Dict[str, Any], n: str, u: Uso, quietas: Set[str]) -> Optional
     return res
 
 
+def _de_un_campo(traza: Dict[str, Any], usos: Dict[str, Uso]) -> None:
+    """struct Ciudad { vector<int> ady; bool vista; } red[N]: además de la tabla, el grafo que hay en ese campo, «red[].ady»."""
+    for k, u in usos.items():
+        base, _, campo = k.partition("[].")
+        if not campo or "vecinos" not in u.hechos or not u.recorre or base not in traza["variables"]:
+            continue
+        pone, antes = [], None
+        for p in traza["pasos"]:
+            v = p.get("cambia", {}).get(base)
+            if not isinstance(v, list) or not v:
+                continue
+            filas = [x.get(campo) if isinstance(x, dict) else None for x in v]
+            if not all(isinstance(f, list) for f in filas):
+                pone = []
+                break
+            if filas != antes:
+                pone.append((p, filas))
+                antes = filas
+        for p, filas in pone:
+            p["cambia"] = {k: filas, **p["cambia"]}
+        if pone:
+            traza["variables"][k] = {"tipo": "weighted_adj" if any(isinstance(x, (list, dict)) for _, filas in pone for f in filas for x in f) else "list", "deriva": [base]}
+            for p in traza["pasos"]:
+                if base in p.get("quita", ()):
+                    p["quita"] = [*p["quita"], k]
+
+
 def completa(traza: Dict[str, Any], usos: Dict[str, Uso], consejero: Optional[Consejero] = None) -> None:
     """Añade a traza['variables'] qué dibujo le toca a cada una, por qué, y qué nombres la señalan."""
     variables = traza["variables"]
+    sin_fallar(_de_un_campo, traza, usos)
     _filas_de_mapas(traza, usos)
     ms = muestras(traza["pasos"])
     for n in ms:
