@@ -86,12 +86,13 @@ function colocados(cuantos, nodos, vars, W, letras) {
   const h = 14 * filas + 14, hijosDe = i => C[i].hijos.map(x => x[1]).filter(x => x !== null && nodos[x]);
   const tabla = enlazada && simples.size ? conTabla(nodos, vars, hijosDe, ids, W, w, h) : null;
   if (tabla) return {ids, C, ref, cajas, w, h, E: tabla.E, enlazada, binario: false, tabla};
+  const hijo = (i, lado) => { const h = (C[i].hijos.find(x => lado.test(x[0])) || [])[1]; return nodos[h] ? h : null; };
   const largo = i => { const v = new Set(); for (let k = i; k && !v.has(k); k = hijosDe(k)[0]) v.add(k); return v.size; };
   let raices = ids.filter(i => !entrantes.has(i));
   if (enlazada) raices.sort((a, b) => !!nodos[a].fuera - !!nodos[b].fuera || !ref[a] - !ref[b] || largo(b) - largo(a));      // primero, las cadenas que alguien tiene cogidas
   const bloques = [], visto = new Set(), bloqueDe = {};
   const pon = i => {
-    const b = binario.size ? Colocar.binario(i, k => (C[k].hijos.find(x => IZQ.test(x[0])) || [])[1], k => (C[k].hijos.find(x => DER.test(x[0])) || [])[1]) : Colocar.arbol(i, hijosDe);
+    const b = binario.size ? Colocar.binario(i, k => hijo(k, IZQ), k => hijo(k, DER)) : Colocar.arbol(i, hijosDe);
     const nuevos = [...b.pos.keys()].filter(k => !visto.has(k)).sort((p, q) => b.pos.get(p).y - b.pos.get(q).y);
     if (!nuevos.length) return;
     if (enlazada) { const m = Math.max(2, Math.floor((W - 20) / (w + 34))); nuevos.forEach((k, j) => b.pos.set(k, {x: j % m, y: Math.floor(j / m)})); b.w = Math.min(m, nuevos.length) - 1; b.h = Math.floor((nuevos.length - 1) / m); }

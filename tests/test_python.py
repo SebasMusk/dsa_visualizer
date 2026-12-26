@@ -107,6 +107,21 @@ class Python(unittest.TestCase):
         self.assertEqual((t["error"]["linea"], v), (4, [{}]))
         self.assertNotIn("f()", trazar("python", "from functools import cache\n@cache\ndef f():\n    return 7\nprint(f() + f())\n")["variables"])      # sin argumentos no hay tabla que enseñar
 
+    def test_numeros_enormes(self):
+        """El factorial de 2000 tiene 5736 cifras, y Python no escribe más de 4300: se ven las primeras y las últimas, y el programa sigue."""
+        t = trazar("python", "def f(n):\n    return n\nx = 1\nfor i in range(1, 2001):\n    x *= i\ny = f(x + 7)\nd = {-x: 1}\nv = [y, 10 ** 100, 10 ** 99 - 1]\nprint(x % 1000003)\n")
+        self.assertIsNone(t["error"])
+        v = {n: x for p in t["pasos"] for n, x in p.get("cambia", {}).items()}
+        self.assertEqual((v["x"], v["y"], v["d"]), ("331627…000000 (5736 cifras)", "331627…000007 (5736 cifras)", {"-331627…000000 (5736 cifras)": 1}))
+        self.assertEqual(v["v"][1:], ["100000…000000 (101 cifras)", "9" * 99])
+        self.assertIn("f(n=331627…000007 (5736 cifras)) → 331627…000007 (5736 cifras)", [p["llamada"]["texto"] for p in t["pasos"] if "llamada" in p])
+        self.assertIn("más de 4300 cifras", trazar("python", "print(10 ** 5000)\n")["error"]["mensaje"])
+
+    def test_se_quita_el_ultimo_nodo(self):
+        """Al hacer x.sig = None el nodo que había detrás desaparece en ese mismo paso, y el enlace también."""
+        t = trazar("python", "class N:\n    def __init__(self, v):\n        self.v = v\n        self.sig = None\na = N(1)\na.sig = N(2)\na.sig.sig = N(3)\nx = a.sig\nx.sig = None\nprint(x.sig)\n")
+        self.assertEqual([p["nodos"] for p in t["pasos"] if p.get("tras") == 9], [{"3": None, "2": {"t": "N", "c": {"v": 2, "sig": None}}}])
+
     def test_mientras_se_ordena(self):
         """Python vacía la lista mientras sort llama a la función. Eso no lo ha hecho el programa, así que no se ve; lo que apunta la función, sí."""
         for codigo, espera in (("def clave(p):\n    return p[1]\nv = [('a', 3), ('b', 1)]\nv.sort(key=clave)\n", [[["a", 3], ["b", 1]], [["b", 1], ["a", 3]]]),

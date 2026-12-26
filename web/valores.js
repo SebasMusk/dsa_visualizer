@@ -25,7 +25,7 @@ function breve(v, ctx, max = 26, n = 0, par = false) {
   if (typeof v === 'boolean') return ctx.py ? v ? 'True' : 'False' : String(v);
   if (typeof v === 'number') return ctx.numero(String(v));
   if (typeof v === 'string') v = v.replace(/\0/g, '');               // char s[N], con el texto a partir de s + 1
-  if (typeof v === 'string') return v === NADA || /^(-?\d{16,}|-?∞|NaN|…)$/.test(v) ? ctx.numero(v) : /^((memoria )?liberada|→ .*)$/.test(v) ? corta(v, max) : "'" + corta(v, max - 2) + "'";
+  if (typeof v === 'string') return v === NADA || /^(-?\d{16,}|-?∞|NaN|…|-?\d+…\d+ \(\d+ cifras\))$/.test(v) ? ctx.numero(v) : /^((memoria )?liberada|→ .*)$/.test(v) ? corta(v, max) : "'" + corta(v, max - 2) + "'";
   if (esRef(v)) return nombre(v, ctx);
   if (Array.isArray(v)) {
     if (!v.length) return '[ ]';

@@ -20,7 +20,7 @@ const igual = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const corta = (s, n) => s.length > n ? s.slice(0, Math.max(1, n - 1)) + '…' : s;
 const listaDeEnteros = v => Array.isArray(v) && v.length > 0 && v.every(esEntero);
-const AVISO = /^(memoria )?liberada$|^→ /;        // lo que hay al otro lado de un puntero, o que ya no hay nada
+const AVISO = /^(memoria )?liberada$|^→ |^-?\d+…\d+ \(\d+ cifras\)$/;        // lo que hay al otro lado de un puntero, que ya no hay nada, o un número enorme
 const NADA = '¿?';                          // así llega de C++ una variable sin inicializar
 const $ = id => document.getElementById(id);
 

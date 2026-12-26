@@ -85,7 +85,7 @@ _ERRORES: List[Tuple[str, str]] = [
     (r"cannot convert float infinity to integer", "el infinito no cabe en un entero"),
     (r"cannot convert float NaN to integer", "NaN no es un entero"),
     (r"int too large to convert to float|\(34, .*\)|math range error", "el número es demasiado grande para un float"),
-    (r"Exceeds the limit \((\d+) digits\) for integer string conversion.*", "un entero de más de {0} cifras no se escribe sin sys.set_int_max_str_digits(0)"),
+    (r"Exceeds the limit \((\d+) digits\) for integer string conversion.*", "Python no escribe enteros de más de {0} cifras. En tu ordenador se le quita el límite con sys.set_int_max_str_digits(0); aquí, de momento, no"),
     (r"negative shift count", "no se puede desplazar un número negativo de bits"),
     (r"sequence item (\d+): expected str instance, (\w+) found", "join() solo une textos, y el elemento {0} es {t1}: ¿map(str, …)?"),
     (r"generator already executing", "el generador se llama a sí mismo"),

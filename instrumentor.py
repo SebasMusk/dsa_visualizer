@@ -404,15 +404,34 @@ def _clip(text: str, n: int = _CALL_TEXT_MAX) -> str:
     return text if len(text) <= n else text[:n - 1] + '…'
 
 
+def big_int(v: int) -> str:
+    """'123456…654321 (5001 cifras)'. str() takes long with a huge number, and Python itself refuses to write more than 4300 digits."""
+    size = abs(v)
+    log = _math.log10(size)
+    n = int(log)
+    head = int(10 ** (log - n + 5) + 1e-6)
+    if abs(log - round(log)) < 1e-9:               # 1000…000 or 999…999: the logarithm cannot tell
+        n = round(log)
+        head = 10 ** 5 if size >= 10 ** n else 999999
+        n -= size < 10 ** n
+    return f"{'-' if v < 0 else ''}{head}…{size % 10 ** 6:06d} ({n + 1} cifras)"
+
+
+def is_big(v: Any) -> bool:
+    return isinstance(v, int) and v.bit_length() > 330          # more than 100 digits
+
+
 def _short(value: Any, room: int = 14) -> str:
     """Compact repr for call traces: '[2, 1]', and never a big structure ('list[30]')."""
+    if is_big(value):
+        return big_int(value)
     if value is None or isinstance(value, (bool, int, float, complex)):
         return _clip(repr(value), 20)
     if isinstance(value, str):
         return _clip(repr(value), 20)
     if isinstance(value, _CONTAINER):
-        if len(value) <= 12 and type(value) in (list, tuple, dict, set) and all(isinstance(x, _ATOMIC) for x in value) \
-                and (not isinstance(value, dict) or all(isinstance(x, _ATOMIC) for x in value.values())):
+        if len(value) <= 12 and type(value) in (list, tuple, dict, set) and all(isinstance(x, _ATOMIC) and not is_big(x) for x in value) \
+                and (not isinstance(value, dict) or all(isinstance(x, _ATOMIC) and not is_big(x) for x in value.values())):
             text = repr(value)
             if len(text) <= room:
                 return text
@@ -1248,8 +1267,8 @@ class CodeInstrumentor:
         now = obj.__dict__
         if len(now) != len(seen):
             return False
-        for a, b in zip(seen, now.values()):
-            if a is not b and (a[1]() is not b if type(a) is list else type(a) is not type(b) or a != b):
+        for a, b in zip(seen, now.values()):       # a node that is gone gives None, and that is not the same as a link that is None
+            if a is not b and (b is None or a[1]() is not b if type(a) is list else type(a) is not type(b) or a != b):
                 return False
         return True
 

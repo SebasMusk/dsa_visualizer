@@ -17,7 +17,7 @@ from typing import Any, Dict, List, Optional, Sequence, Set
 
 from charla import Charla
 from errores_python import explica
-from instrumentor import CodeInstrumentor, tipo_de
+from instrumentor import CodeInstrumentor, big_int, is_big, tipo_de
 from jueces import pega
 from leetcode import FaltaEntrada, de_cpp, de_python, juez_python, sin_clase
 from tracker import Snapshot, StateTracker
@@ -43,11 +43,11 @@ def seguro(v: Any) -> Any:
     if v is None or isinstance(v, (bool, str)):
         return v
     if isinstance(v, int):
-        return v if -10**15 < v < 10**15 else str(v)          # JavaScript pierde cifras a partir de 2^53
+        return v if -10**15 < v < 10**15 else big_int(v) if is_big(v) else str(v)          # JavaScript pierde cifras a partir de 2^53
     if isinstance(v, float):
         return "∞" if v == float("inf") else "-∞" if v == float("-inf") else "NaN" if v != v else float(f"{v:.6g}")
     if isinstance(v, dict):
-        return {str(k): seguro(x) for k, x in v.items()}
+        return {big_int(k) if is_big(k) else str(k): seguro(x) for k, x in v.items()}
     if isinstance(v, (list, tuple, deque)):
         return [seguro(x) for x in v]
     if isinstance(v, (set, frozenset)):
