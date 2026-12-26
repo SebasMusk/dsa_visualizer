@@ -397,7 +397,7 @@ function enFilas(nombre, v, p) {
     if (typeof v !== 'object' || Array.isArray(v) || '@' in v) return null;
     if (hechas.has(v)) return hechas.get(v);
     const [a, b] = m.filas, [c, d] = m.columnas;
-    sitio = k => Array.isArray(k) && k[0] >= a && k[0] <= b && k[1] >= c && k[1] <= d ? [k[0] - a, k[1] - c] : null;
+    sitio = k => { const q = Cuentas.enFila(k); return q && q[0] >= a && q[0] <= b && q[1] >= c && q[1] <= d ? [q[0] - a, q[1] - c] : null; };
     filas = Array.from({length: b - a + 1}, () => Array(d - c + 1).fill(undefined));
     for (const [k, x] of Object.entries(v)) { const q = sitio((k.match(/-?\d+/g) || []).map(Number)); if (q) filas[q[0]][q[1]] = x; }
   } else {

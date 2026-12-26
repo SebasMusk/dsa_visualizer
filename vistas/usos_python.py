@@ -39,6 +39,7 @@ class _Lector(ast.NodeVisitor):
         self.clase = ""
         self.params: Dict[str, Tuple[List[str], int]] = {}
         self.recuerdan: Set[str] = set()                                   # las funciones con @cache o @lru_cache(…)
+        self.tipos: Set[str] = set()                                       # las clases del programa, y lo que hace namedtuple(…)
         self.bucle: Optional[Tuple[int, int]] = None
         self.por: List[str] = []                                           # las variables de los «for» en los que se está, de fuera adentro
         self.funcion = (0, 10**9)
@@ -55,9 +56,15 @@ class _Lector(ast.NodeVisitor):
         idx: List[str] = []
         linea = getattr(n, "lineno", 0)
         while isinstance(n, ast.Subscript):
-            idx.insert(0, texto(n.slice))
+            idx.insert(0, self.indice(n.slice))
             n = n.value
         return self.en(n, idx, linea) if idx else None
+
+    def indice(self, n: ast.AST) -> str:
+        """d[Casilla(f, c)] es d[(f, c)]: la clave es una pareja con nombre."""
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in self.tipos and len(n.args) > 1 and not n.keywords and not any(isinstance(a, ast.Starred) for a in n.args):
+            return f"({','.join(map(texto, n.args))})"
+        return texto(n)
 
     def en(self, n: ast.AST, idx: List[str], linea: int = 0) -> Optional[Acceso]:
         """El acceso a la estructura que nombra `n`, o None si no es un nombre."""
@@ -238,5 +245,9 @@ def usos(codigo: str) -> Dict[str, Uso]:
             v.params[n.name] = ([a.arg for a in n.args.args if a.arg != "self"], n.lineno)
             if any(re.match(r"(functools\.)?(lru_)?cache\b", ast.unparse(d)) for d in n.decorator_list):
                 v.recuerdan.add(n.name)
+        elif isinstance(n, ast.ClassDef):
+            v.tipos.add(n.name)
+        elif isinstance(n, ast.Assign) and isinstance(n.value, ast.Call) and texto(n.value.func).split(".")[-1] == "namedtuple":
+            v.tipos |= {texto(d) for d in n.targets}
     v.visit(arbol)
     return reunir(v.sucesos, codigo)

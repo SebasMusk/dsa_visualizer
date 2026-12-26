@@ -113,6 +113,7 @@ llamadas abiertas tienen una lista con el mismo nombre, se ve la de la última.
 | puntero al principio de un `new T[n]` o un `malloc` | lista: la memoria pedida, entera |
 | puntero a un objeto que no es un nodo (`Grafo* g = new Grafo(5)`) | sus campos, como si fuera el objeto: `g.n`, `g.ady` |
 | puntero a una variable suelta | un texto con lo que hay ahí: `"→ 7"` |
+| mapa cuya clave es una pareja, o un struct u objeto con varios campos | la clave, como una pareja: `{"[1,2]": 3}` en C++ y `{"(1, 2)": 3}` en Python |
 | `multimap` | objeto con listas: `{"1": [2, 3]}` |
 | `optional`, `variant` | lo que tengan dentro. Un `optional` vacío, `null` |
 | `char s[N]` | un texto. Si empieza en la posición 1 (`scanf("%s", s + 1)`), con un carácter 0 delante, `"\u0000hola"`, para que `s[1]` siga siendo la `h` |

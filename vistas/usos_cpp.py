@@ -77,6 +77,12 @@ class _Lector:
         pref = de.spelling if de.kind == K.DECL_REF_EXPR else self.de_quien(de)
         return f"{pref}.{c.spelling}" if pref and pref != "?" else "?"
 
+    def indice(self, c) -> str:
+        """d[Casilla(f, c)] es d[Casilla{f, c}], una pareja con nombre, y no lo que devuelve una función."""
+        t = self.texto(c)
+        m = re.fullmatch(r"(\w+)\((.+)\)", t)
+        return f"{m[1]}{{{m[2]}}}" if m and re.sub(r"^const |[\w:]*::| ?&+$", "", c.type.spelling) == m[1] else t
+
     @staticmethod
     def es_corchete(c) -> bool:
         return c.kind == K.ARRAY_SUBSCRIPT_EXPR or c.kind == K.CALL_EXPR and c.spelling in ("operator[]", "at")
@@ -89,7 +95,7 @@ class _Lector:
             h = list(c.get_children())
             if len(h) < 2:
                 return None
-            idx.insert(0, self.texto(h[-1]))
+            idx.insert(0, self.indice(h[-1]))
             if c.spelling == "at" and h[0].kind == K.MEMBER_REF_EXPR:      # X.at(i): debajo está primero X.at
                 h = list(h[0].get_children())
                 if not h:

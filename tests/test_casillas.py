@@ -278,6 +278,18 @@ class Casillas(unittest.TestCase):
             self.assertEqual(self.marcas("cpp", H + "map<pair<int,int>, int> m;\nint f(int i, int j) {\nif (!i || !j) return 1;\nif (m.count({i, j})) return m[{i, j}];\nreturn m[make_pair(i, j)] = f(i - 1, j) + f(i, j - 1);\n}\nint main() { cout << f(2, 2); }", "make_pair", "m"),
                              ([[1, 1]], [], {"f1": "i", "c1": "j"}))
 
+    def test_una_casilla_con_nombre_como_clave(self):
+        """map<Casilla, int>, dict[Casilla, int]: la misma tabla que con parejas, tanto si es un struct como un NamedTuple o un dataclass."""
+        busca = "s = 2\nd = {C(0, 0): 0}\ncola = [C(0, 0)]\nwhile cola:\n    x = cola.pop(0)\n    for f, c in (x.f + 1, x.c), (x.f, x.c + 1):\n        if f <= s and c <= s and C(f, c) not in d:\n            d[C(f, c)] = d[x] + 1\n            cola.append(C(f, c))\n"
+        trazas = {"NamedTuple": trazar("python", "from typing import NamedTuple\nclass C(NamedTuple):\n    f: int\n    c: int\n" + busca), "dataclass": trazar("python", "from dataclasses import dataclass\n@dataclass(frozen=True)\nclass C:\n    f: int\n    c: int\n" + busca)}
+        if not falta():
+            trazas["struct"] = trazar("cpp", H + "struct C { int f, c; bool operator<(const C& o) const { return tie(f, c) < tie(o.f, o.c); } };\nint main() {\nint s = 2;\nmap<C, int> d;\nqueue<C> cola;\ncola.push({0, 0});\nd[{0, 0}] = 0;\nwhile (!cola.empty()) {\nC x = cola.front(); cola.pop();\n"
+                                              "for (C y : {C{x.f + 1, x.c}, C{x.f, x.c + 1}}) if (y.f <= s && y.c <= s && !d.count(y)) {\nd[y] = d[x] + 1;\ncola.push(y);\n}\n}\n}")
+        for k, r in dibuja({k: {**t, "marcas": True} for k, t in trazas.items()}).items():
+            with self.subTest(k):
+                self.assertEqual((trazas[k]["error"], r["mal"], r["vistas"]["d"], sorted(r["textos"]["d"])), (None, [], "rejilla", ["0", "1", "1", "2", "2", "2", "3", "3", "4"]))
+                self.assertIn([[1, 2]], [m["d"].get("current") for m in r["marcas"] if "d" in m])
+
     def test_constantes(self):
         """t[i + N]: la N no está en los pasos, pero se sabe cuánto vale."""
         if falta():

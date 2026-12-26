@@ -29,14 +29,25 @@ function enLlamada(son, n) {
   if (!son || n in son) return son ? son[n] : undefined;
   for (let i = n.lastIndexOf('.'); i > 0; i = n.lastIndexOf('.', i - 1)) if (n.slice(0, i) in son) return son[n.slice(0, i)] + n.slice(i);
 }
+/** x, si de él solo se ven los campos, x.f y x.c: con ellos se vuelve a montar. */
+function montado(vars, n) {
+  let x;
+  for (const k in vars) if (k.startsWith(n + '.')) {
+    const c = k.slice(n.length + 1).split('.'), ultimo = c.pop();
+    let y = x = x || {};
+    for (const q of c) y = esObjeto(y[q]) ? y[q] : y[q] = {};
+    y[ultimo] = vars[k];
+  }
+  return x;
+}
 /** `n` puede ser el campo de un objeto que solo se ve por fuera: dentro del método se llama `n`, y en la traza `arbol.n`. Si hay varios objetos con ese campo, `son` dice de cuál es. */
 function busca(vars, n, son) {
   if (n in vars) return vars[n];
   const i = n.indexOf('[].'), lista = i > 0 && busca(vars, n.slice(0, i), son);      // red[].vista: ese campo de cada uno
   if (i > 0) return Array.isArray(lista) ? lista.map(x => x ? x[n.slice(i + 3)] : undefined) : undefined;
   for (const x of son ? [n, 'this.' + n, 'self.' + n] : []) { const suyo = enLlamada(son, x); if (suyo in vars) return vars[suyo]; }
-  const k = Object.keys(vars).filter(x => x.endsWith('.' + n));
-  return k.length === 1 ? vars[k[0]] : FIJAS.get(n);
+  const x = montado(vars, n), k = x ? [] : Object.keys(vars).filter(x => x.endsWith('.' + n));
+  return x || (k.length === 1 ? vars[k[0]] : FIJAS.get(n));
 }
 /** Dónde está en `v` la casilla `k` del programa, o -1. Si `v` es un mapa que ha llegado como parejas, donde está esa clave. De una lista enorme solo hay algunas: `v.largo` es lo que mide de verdad y `v.casillas`, cuáles son. */
 function sitio(v, k, py) {
@@ -169,5 +180,5 @@ function valor(texto, p, py) {
   const f = LEIDAS.get(texto), v = f ? f(p, py) : undefined;
   return typeof v === 'number' && isNaN(v) ? undefined : v;
 }
-return {valor, busca, enLlamada, esIterador, apuntado, sitio, clave, vertice, deParejas, escribeClave, conFijas: x => { FIJAS = new Map(Object.entries(x || {})); }, esFija: n => FIJAS.has(n)};
+return {valor, busca, enLlamada, esIterador, apuntado, sitio, enFila, clave, vertice, deParejas, escribeClave, conFijas: x => { FIJAS = new Map(Object.entries(x || {})); }, esFija: n => FIJAS.has(n)};
 })();
