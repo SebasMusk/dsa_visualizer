@@ -10,6 +10,8 @@ const partes = x => Array.isArray(x) ? x : x !== null && typeof x === 'object' &
 const conPeso = x => { const p = partes(x), n = p.filter(esRef).length; return p.length > (Array.isArray(x) ? 1 : 0) && n > 0 && n < 3 - Array.isArray(x) && p.every(y => esRef(y) || esSimple(y)); };      // [vecino, peso], {a: vecino, peso}, {de: él, a: vecino, peso}
 /** A quién lleva y con qué peso. Si dice los dos extremos, el que no es él. */
 const vecinoDe = (x, id) => { const p = partes(x), refs = p.filter(esRef), r = refs.find(y => String(y['@']) !== String(id)) || refs[0]; return [p.filter(y => !esRef(y)).map(texto).join(','), String(r['@']), false, true]; };
+/** ¿Es algo suyo, Jugador(nombre, equipo) en equipo.gente? Lo único a lo que señala es a él: no lleva a ningún otro sitio. */
+const esSuyo = (x, id) => !Array.isArray(x) && !esRef(x) && conPeso(x) && partes(x).filter(esRef).every(y => String(y['@']) === String(id));
 const PUNTERO = /^\{"@":(\d+)\}$/;                       // map<Nodo*, int>: la clave es un nodo
 
 let SABE = null;
@@ -19,6 +21,7 @@ function campos(n, letras = {}, id = '') {    // separa los datos de los puntero
     if (esRef(v) && deDict(n)) hijos.push([k, String(v['@']), false]);
     else if (esRef(v)) (atras(k) ? vuelta : hijos).push([k, String(v['@']), true]);
     else if (v === null) { if (!atras(k)) hijos.push([k, null, true]); }
+    else if (Array.isArray(v) && v.length && v.every(x => esSuyo(x, id))) datos.push([k, v.map(x => partes(x).find(y => !esRef(y)))]);
     else if (Array.isArray(v) && S.listas.has(n.t + '.' + k)) for (const x of v) hijos.push(esRef(x) ? ['', String(x['@']), false, true] : vecinoDe(x, id));
     else if (Array.isArray(v) && v.length && v.every(conPeso)) for (const x of v) hijos.push(vecinoDe(x, id));
     else if (!Array.isArray(v) && typeof v === 'object' && Object.keys(v).length && Object.keys(v).every(q => PUNTERO.test(q))) for (const [q, x] of Object.entries(v)) hijos.push([esSimple(x) ? texto(x) : '', PUNTERO.exec(q)[1], false, true]);

@@ -6,7 +6,7 @@ const MAXF = 60, MAXC = 80;
 
 Visor.dibujo({id: 'rejilla', nombre: 'Rejilla', entero: true,
   vale: v => Array.isArray(v) && v.length > 0 && v.every(f => (Array.isArray(f) || typeof f === 'string' && f.length > 1)) &&
-    v.some(f => f.length > 0) && v.every(f => typeof f === 'string' || f.every(x => esSimple(x) || Array.isArray(x))),
+    v.some(f => f.length > 0),
   alto(v, W, inf) { const m = this.medida(v, W, inf); return m.arriba + m.f * m.cs + 8; },
   medida(v, W, inf) {
     const f = Math.min(MAXF, v.length), c = Math.min(MAXC, Math.max(1, ...v.map(x => x.length)));

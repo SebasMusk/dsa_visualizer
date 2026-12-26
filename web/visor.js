@@ -44,8 +44,14 @@ function texto(v) {                         // un valor dentro de una celda
   if (v === true) return '✓';
   if (v === false) return '·';
   if (Array.isArray(v)) return v.map(x => Array.isArray(x) && x.length > 1 ? '(' + texto(x) + ')' : texto(x)).join(',');      // 5,(0,1)
-  if (typeof v === 'object') return '@' in v ? '•' : Object.values(v).map(texto).join(',');
+  if (typeof v === 'object') return '@' in v ? porFuera(v) : Object.values(v).map(texto).join(',');
   return String(v);
+}
+/** Un puntero dentro de una celda: a quién lleva, con lo primero que hay en ese nodo. */
+let AHORA = null;                           // el paso que se está pintando
+function porFuera(ref) {
+  const n = !Cuentas.esIterador(ref) && AHORA && AHORA.nodos[ref['@']], x = n ? Object.values(n.c).find(y => y !== null && typeof y !== 'object') : undefined;
+  return x === undefined ? '•' : '→' + corta(texto(x), 6);
 }
 /** Una tupla que puede llevar otras dentro: {d, {i, j}}. */
 const esTupla = x => Array.isArray(x) && (x.every(esSimple) || x.length < 6 && x.every(y => esSimple(y) || Array.isArray(y) && y.length < 5 && y.every(esSimple)));
@@ -801,6 +807,7 @@ function elige(nombre, id) {
 }
 /** Todo lo que un dibujo puede necesitar saber del paso, además del valor que pinta. */
 function contexto(p, q, W) {
+  AHORA = p;
   const prev = p.i ? PASOS[p.i - 1] : null, {nombre} = q, seVeia = !q.interno && prev && nombre in prev.vars && !p.sinCambio.has(nombre) && vistaDe(nombre, prev.vars[nombre], prev) === q.tipo;
   const antes = seVeia ? loQuePinta(q.tipo, nombre, prev.vars[nombre], prev) || prev.vars[nombre] : undefined, hl = q.interno ? {} : Marcas.de(q, p, antes, DIBUJOS.get(q.tipo), PASOS, infoEn);
   return {W, hl, antes, info: infoEn(q.nombre, p), nombre: q.nombre, vars: p.vars, nodos: p.nodos, prev, paso: p, marca: PASOS[hl.de] || p, pasos: PASOS, N, infoDe: info, letras: T.letras, giros: T.giros};
@@ -854,7 +861,7 @@ function pintaPanel(p, q, z) {
   z.caja.querySelector('.vtam').textContent = q.tam || '';
   const s = z.caja.querySelector('.vcomo');
   if (s && document.activeElement !== s) {
-    s.innerHTML = q.opciones ? q.opciones.map(([id, n]) => '<option value="' + id + '"' + (id === q.tipo ? ' selected' : '') + '>' + n + '</option>').join('') : opcionesDe(q.nombre, q.crudo, p).map(o => '<option value="' + o.id + '"' + (o.id === q.tipo ? ' selected' : '') + '>' + esc(o.nombre) + '</option>').join('') + '<option value="oculta">No mostrar</option>';
+    s.innerHTML = q.opciones ? q.opciones.map(([id, n]) => '<option value="' + id + '"' + (id === q.tipo ? ' selected' : '') + '>' + n + '</option>').join('') : [...new Set([...opcionesDe(q.nombre, q.crudo, p), d])].map(o => '<option value="' + o.id + '"' + (o.id === q.tipo ? ' selected' : '') + '>' + esc(o.nombre) + '</option>').join('') + '<option value="oculta">No mostrar</option>';
     s.classList.toggle('mano', q.nombre in ELEGIDAS);
   }
   const ctx = contexto(p, q, W);
