@@ -108,6 +108,8 @@ class _Lector(ast.NodeVisitor):
         k = dict(op=op, texto=texto(valor), dentro=self.dentro(valor), linea=getattr(destino, "lineno", 0), funcion=self.funcion)
         if isinstance(destino, ast.Name):
             self.anota("asigna", nombre=destino.id, nombres=list(juntos), **k)
+        elif isinstance(destino, ast.Attribute) and isinstance(destino.value, ast.Name) and destino.value.id == "self":      # self.ultimo = v: un campo suyo es una variable más
+            self.anota("asigna", nombre=destino.attr, nombres=list(juntos), **k)
         elif isinstance(destino, ast.Subscript):
             a = self.acceso(destino)
             if a:

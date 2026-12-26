@@ -146,6 +146,8 @@ class _Lector:
                 self.sucesos.append(Suceso("asigna", acceso=a, destino=self.texto(d), **k))
             elif d.kind == K.MEMBER_REF_EXPR and de and self.acceso(de[0]):
                 self.sucesos.append(Suceso("campo", acceso=self.acceso(de[0]), destino=self.texto(d), **k))
+            elif d.kind == K.MEMBER_REF_EXPR and (not de or self.pela(de[0]).kind == K.CXX_THIS_EXPR):      # ultimo = v, en un método: un campo suyo es una variable más
+                self.sucesos.append(Suceso("asigna", nombre=self.nombre(d), **k))
 
     def compara(self, izq, op: str, der) -> None:
         for x, y in ((izq, der), (der, izq)):

@@ -2094,6 +2094,24 @@ _COORDENADAS = re.compile(r"(?:\.x|\.first|\[0\])\*\(?[\w.\[\]()+%>-]*?(?:\.y|\.
                            r"(?<![\w.])(?:this->)?([xX])\*\w+\.([yY])-(?:this->)?\4\*\w+\.\3(?!\w)")
 
 
+_CRUZ_CAMPOS = re.compile(r"\([\w.\[\]]+\.(\w+)-[\w.\[\]]+\.\1\)\*\([\w.\[\]]+\.(?!\1\b)(\w+)-[\w.\[\]]+\.\2\)-\([\w.\[\]]+\.\2-[\w.\[\]]+\.\2\)\*\([\w.\[\]]+\.\1-[\w.\[\]]+\.\1\)")
+
+
+def _producto_vectorial(p: _Programa) -> Optional[str]:
+    """a*d - c*b, con (a, b) = p[i] y (c, d) = p[j]: son puntos, se llamen como se llamen las coordenadas. Con structs, (b.u - a.u) * (c.v - a.v) - (b.v - a.v) * (c.u - a.u)."""
+    codigo = "\n".join(p.lineas)
+    m = _CRUZ_CAMPOS.search(codigo)
+    if m:
+        return m.group()
+    for a, b in sorted({tuple(s.nombres) for s in p.sucesos if len(s.nombres) == 2 and all(map(NOMBRE.fullmatch, s.nombres)) and
+                        (s.que == "recorre" or s.que == "asigna" and any(not i.isdigit() for q in s.dentro for i in q.indices))}):      # a, b = m[0]; c, d = m[1]: eso es un determinante
+        for m in re.finditer(rf"(?<![\w.*])(?:{a}\*(\w+)|(\w+)\*{a})-(?:{b}\*(\w+)|(\w+)\*{b})(?![\w.*(\[])", codigo):
+            d, c = m.group(1) or m.group(2), m.group(3) or m.group(4)
+            if re.search(rf"(?<!\w){c},{d}(?!\w)", codigo):               # c, d también son dos de una vez
+                return m.group()
+    return None
+
+
 def _en_un_campo(p: _Programa) -> None:
     """struct Ciudad { vector<int> ady; bool vista; } red[N]: el grafo está en un campo de una lista. Se apunta también como si fuera una lista de
     listas, «red[].ady», con red[u].ady por fila u. Lo mismo si antes se le pone nombre: x = red[u]; for v in x.ady."""
@@ -2140,8 +2158,9 @@ def reunir(sucesos: List[Suceso], codigo: str = "") -> Dict[str, Uso]:
     for detector in (_en_un_campo, _indices, _seguidos, _letras, _dsu, _arbol_en_lista, _dos_dimensiones, _trie_de_structs, _otros, _ordena_a_mano, _grafos, _aristas, _flujos, _intervalos, _rectas, _matrices, _de_principio_a_fin, _cubetas, _mallas, _desplazan, _repartidas, _a_mano, _vistos, _llaman, _esperan, _padres, _ventanas, _trozos):
         sin_fallar(detector, p)
     m = _COORDENADAS.search(_junto(codigo))
-    for u in p.usos.values() if m else ():
-        u.hechos.setdefault("geometria", m.group()[:40])
+    cruz = m.group() if m else sin_fallar(_producto_vectorial, p)
+    for u in p.usos.values() if cruz else ():
+        u.hechos.setdefault("geometria", cruz[:40])
     # Lo que no es de ninguna estructura, sino del programa
     datos = {"ramas": {str(s.desde): s.nombres for s in sucesos if s.que == "rama"}, "giros": sin_fallar(giros, codigo, si_falla={}), "busquedas": sin_fallar(_busquedas, p, si_falla=[])}
     if any(datos.values()):
