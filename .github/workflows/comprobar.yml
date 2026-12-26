@@ -67,6 +67,17 @@ jobs:
       - name: El navegador, para probar también el editor y la galería
         if: runner.os == 'Linux'
         run: pip install playwright            # usa el Chrome que ya trae la máquina
+      - name: Y en un Mac, el motor de Safari
+        if: runner.os == 'macOS'
+        run: |
+          pip install playwright
+          python3 -m playwright install webkit
+          echo "NAVEGADOR=webkit" >> "$GITHUB_ENV"
       - name: Pruebas
         if: success() || failure()
         run: python3 -m unittest
+      - name: El editor y la galería, también en Firefox
+        if: runner.os == 'Linux' && (success() || failure())
+        run: |
+          python3 -m playwright install --with-deps firefox
+          NAVEGADOR=firefox python3 -m unittest tests.test_navegador

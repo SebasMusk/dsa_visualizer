@@ -1,8 +1,10 @@
 """El editor y la galería, en un navegador de verdad. Opcional: pip install playwright
 
-Usa el Chromium de Playwright o, si no está, el Chrome del ordenador.
+Usa el Chromium de Playwright o, si no está, el Chrome del ordenador. Con NAVEGADOR=firefox o NAVEGADOR=webkit, el motor de Safari,
+usa ese: hay que bajarlo antes con «python3 -m playwright install webkit».
 """
 import functools
+import os
 import tempfile
 import threading
 import time
@@ -30,15 +32,17 @@ class Callado(SimpleHTTPRequestHandler):
 class Navegador(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.pw = sync_playwright().start()
+        cls.pw, cual = sync_playwright().start(), os.environ.get("NAVEGADOR", "")
         try:
             try:
-                cls.nav = cls.pw.chromium.launch()
+                cls.nav = getattr(cls.pw, cual or "chromium").launch()
             except Error:
+                if cual:                                  # si se pide uno, tiene que estar
+                    raise
                 cls.nav = cls.pw.chromium.launch(channel="chrome")
-        except Error:
+        except Error as e:
             cls.pw.stop()
-            raise unittest.SkipTest("no hay ningún navegador")
+            raise e if cual else unittest.SkipTest("no hay ningún navegador")
 
     @classmethod
     def tearDownClass(cls):

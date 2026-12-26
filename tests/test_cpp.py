@@ -60,6 +60,7 @@ BIEN['return con comas'] = (H + 'typedef long long ll; ll euclid(ll a, ll b, ll 
 BIEN['return con llaves'] = (H + 'pair<int,int> f(int a){ return {a,a+1}; } pair<int,int> g(int a){ return /* hola */ { a , a*2 }; } int main(){ auto [a,b]=f(3); cout<<a<<b<<g(4).second; }','','348')
 BIEN['plantilla que solo se mueve'] = (H + 'template<class T> T pasa(T x){ return x; } int main(){ auto p=pasa(make_unique<int>(4)); cout<<*p; }','','4')
 BIEN['macros con llaves'] = (H + '#define ADD { s+=i; }\n#define REP(i,n) for(int i=0;i<(n);i++)\n#define DBG(x) if(0) cerr<<x<<endl\nint main(){ int s=0; REP(i,5) if(i%2) ADD; REP(i,3) { DBG(i); s++; } int i=1; while(s<20) if(s>0) ADD\n cout<<s; }','','20')
+BIEN['los unos de un bitset'] = (H + 'bitset<70> f(bitset<70> a){ return a<<1; } int main(){ bitset<70> b; b[3]=b[64]=1; b|=f(b); for(int i=b._Find_first();i<70;i=b._Find_next(i)) cout<<i<<" "; auto c=(b&~f(b))^bitset<70>(1); cout<<c._Find_first()<<c.count()<<bitset<70>()._Find_first(); }','','3 4 64 65 0370')
 BIEN['recursión de cien mil niveles'] = (H + 'vector<int> g[200005]; int prof(int u,int p){ int m=0; for(int v:g[u]) if(v!=p) m=max(m,prof(v,u)); return m+1; } int main(){ int n=100000; for(int i=1;i<n;i++){ g[i].push_back(i+1); g[i+1].push_back(i);} cout<<prof(1,0); }','','100000')
 
 FALLAN = {}
