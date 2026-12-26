@@ -46,9 +46,10 @@ function sitio(v, k, py) {
 }
 /** La clave de un mapa, como está en la traza. La de una pareja es un texto: «(1, 2)» en Python y «[1,2]» en C++. */
 const deParejas = k => ['(' + k.map(x => typeof x === 'string' ? "'" + x + "'" : String(x)).join(', ') + ')', JSON.stringify(k)];
-const clave = (v, k) => Array.isArray(k) ? deParejas(k).find(x => x in v) : k;
+const enFila = k => k === null || typeof k !== 'object' || '@' in k ? null : Array.isArray(k) ? k : Object.values(k);      // un struct {f, c}, como una pareja
+const clave = (v, k) => { const f = enFila(k); return f ? deParejas(f).find(x => x in v) : k; };
 /** Qué vértice es `x`, de los que hay en `claves`: un número, un nombre o, si son casillas, la suya. undefined si no es ninguno. */
-const vertice = (claves, x) => (Array.isArray(x) ? deParejas(x) : [String(x)]).find(k => claves.has(k));
+const vertice = (claves, x) => { const f = enFila(x); return (f ? deParejas(f) : [String(x)]).find(k => claves.has(k)); };
 /** Y cómo se escribe en el programa: «{1,2}». La del trazador de Python ya va como en Python. */
 const escribeClave = k => /^\[.*\]$/.test(k) ? '{' + k.slice(1, -1).replace(/"/g, '') + '}' : k;
 const esIterador = v => esObjeto(v) && Array.isArray(v['@']);

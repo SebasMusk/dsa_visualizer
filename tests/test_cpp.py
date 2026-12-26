@@ -214,6 +214,12 @@ cout << resta({5, 1}, {2, 3}).y << k({{1, 2}, 4}, 1) << mide(crea(3)) << suma({1
         t = trazar("cpp", H + 'int main(){\nlist<pair<int,string>> l;\nmap<int,list<pair<int,string>>::iterator> d;\nl.push_front({7,"b"});\nd[1]=l.begin();\nd[2]=l.end();\n}')
         self.assertEqual([p["cambia"]["d"] for p in t["pasos"] if "d" in p.get("cambia", {})][-1], {"1": '→ 7,"b"', "2": "→ end()"})
 
+    def test_un_struct_como_clave(self):
+        """map<Casilla, int>: cada clave, como una pareja, [1,2], y no con el nombre de sus campos. Lo que lleve dentro no se toca."""
+        t = trazar("cpp", H + "struct C { int f, c; bool operator<(const C& o) const { return tie(f, c) < tie(o.f, o.c); } };\nstruct D { string s; C c; bool operator<(const D& o) const { return s < o.s; } };\nint main() {\nmap<C, int> d;\nd[{1, 2}] = 3;\nmap<D, int> e;\ne[{\"a\\\"b\", {4, 5}}] = 6;\n}")
+        v = self.ultimos(t)
+        self.assertEqual((t["error"], v["d"], v["e"]), (None, {"[1,2]": 3}, {'["a\\"b",{"f":4,"c":5}]': 6}))
+
     def ultimos(self, t):
         """Lo último que se ha visto de cada variable."""
         v = {}

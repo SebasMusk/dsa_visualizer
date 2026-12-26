@@ -90,6 +90,7 @@ enum Que { POS, FIN, VALOR, ACABA };
 using Donde = bool (*)(std::string& o, const void* c, const void* e, const std::type_info& t, Que que);
 // Un iterador → {"@": ["v", 2]}; dentro de otra cosa, "→ 7": lo que hay ahí. De un puntero (`tam` y `lee`), también si no es de ninguna lista.
 bool senala(std::string& o, const void* e, const std::type_info& t, bool dentro, size_t tam = 0, Escribe lee = nullptr);
+void en_fila(std::string& s);            // {"f":1,"c":2} → [1,2]: un struct que es la clave de un mapa, como una pareja
 size_t tira(const void* p, size_t tam, bool cuenta);                  // cuántos hay desde p, si es el principio de un new T[n] o un malloc. 0 si no
 struct Puntero {                         // lo que hay que saber de un puntero para mirar al otro lado
   size_t tam; bool cuenta, casilla;      // `cuenta`: T tiene destructor, y new T[n] guarda delante cuántos son
@@ -307,6 +308,7 @@ template <class T> bool dump(std::string& o, const T& x, int prof) {
     for (auto& kv : x) {
       if (n >= CAP || quedan <= 0) break;
       k.clear(); if (!suelto(k, kv.first, prof + 1)) return false;
+      if constexpr (es_struct<limpio<decltype(kv.first)>>::value) en_fila(k);
       if (multi && n && k == antes) o += ',';
       else { if (multi && n) o += ']'; if (n) o += ','; if (k[0] == '"') o += k; else esc(o, k); o += multi ? ":[" : ":"; }
       ++n; if (multi) antes = k;

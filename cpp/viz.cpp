@@ -181,6 +181,21 @@ bool senala(std::string& o, const void* e, const std::type_info& t, bool dentro,
   if (cual == VZ_NADA) o += cual; else flecha(o, cual);
   return true;
 }
+void en_fila(std::string& s) {
+  std::string o; int prof = 0;
+  for (size_t i = 0; i < s.size(); ++i) {
+    if (s[i] == '"') {
+      const size_t a = i; for (++i; s[i] != '"'; ++i) if (s[i] == '\\') ++i;
+      if (prof == 1 && s[i + 1] == ':') { ++i; continue; }      // el nombre de un campo
+      o.append(s, a, i - a + 1); continue;
+    }
+    const bool abre = s[i] == '{' || s[i] == '[', cierra = s[i] == '}' || s[i] == ']';
+    prof += abre;
+    o += prof == 1 && abre ? '[' : prof == 1 && cierra ? ']' : s[i];
+    prof -= cierra;
+  }
+  s = o;
+}
 size_t cuantas() { return vivas().size(); }
 void quita_desde(size_t marca) { vivas().erase(vivas().begin() + marca, vivas().end()); }
 

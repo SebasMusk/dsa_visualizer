@@ -114,7 +114,7 @@ function enLista(hl, v, inf, p, cambio, pasos) {
 }
 function enMapa(hl, v, inf, p, cambio, pasos) {
   const marca = (k, n) => {
-    const clave = Array.isArray(k) ? Cuentas.clave(v, k) : k === undefined || !esSimple(k) || !(String(k) in v) ? undefined : String(k);
+    const clave = k !== undefined && !esSimple(k) ? Cuentas.clave(v, k) : k === undefined || !(String(k) in v) ? undefined : String(k);
     if (clave !== undefined) { pon(hl, 'current', clave); rotula(hl, clave, n); }
   };
   const [es, q] = tocadas(inf, p, cambio), punteros = activos(inf.indices, p);
