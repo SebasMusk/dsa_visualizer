@@ -18,7 +18,8 @@ de Sevilla (CAUS).
 - **La recursión, por dentro.** En un DFS, en un árbol de segmentos o en una DP con `memo`, de un color lo que está a
   medias y de otro lo que ya ha acabado. Con un `@cache` de Python, la tabla que se va llenando. Y en una vuelta
   atrás, el árbol de llamadas con lo que elige cada una.
-- **Tu código, tal cual.** Con tu plantilla, tus macros y tus nombres. No hay que añadir nada.
+- **Tu código, tal cual.** Con tu plantilla, tus macros y tus nombres, y guardes como guardes el grafo: en listas, en
+  un `struct`, con objetos o con punteros. No hay que añadir nada.
 - **Aunque precalcules un millón.** De un bucle largo se ven las primeras vueltas, y luego «⋯ 999 980 vueltas más,
   de golpe». De un `cnt[1000001]`, solo las casillas que tocas, y de un árbol de segmentos con `4 * N`, los nodos por
   los que pasas.

@@ -325,6 +325,19 @@ def _fields(obj: Any) -> Iterator[Tuple[str, Any]]:
                 yield k, getattr(obj, k)
 
 
+def _untouched(obj: Any, prev: Any) -> bool:
+    """Does an object still hold the numbers, texts and short lists that its copy shows? Only True when it is sure, and without copying it again:
+    a segment tree made of objects has hundreds of them, and one step changes one."""
+    d = getattr(obj, '__dict__', None)
+    if type(d) is not dict or type(prev) is not dict or len(d) != len(prev):
+        return False
+    for k, x in d.items():
+        p = prev.get(k, _MARK)
+        if type(x) is not type(p) or x != p or not isinstance(x, _ATOMIC) and not (type(x) is list and all(isinstance(y, _ATOMIC) for y in x)):
+            return False
+    return True
+
+
 def _is_call(frame) -> bool:
     """Not the module, a <lambda>, a <genexpr> or the body of a class, which also runs in a frame of its own."""
     return not frame.f_code.co_name.startswith('<') and bool(frame.f_code.co_flags & 0x1)       # CO_OPTIMIZED: only functions are
@@ -1170,13 +1183,25 @@ class CodeInstrumentor:
         c = type(obj)
         if c.__name__ in self._node_cls:
             return True
-        if any(_holds(x, c) for _, x in _fields(obj)):
-            self._node_cls.add(c.__name__)
-            if self.late_nodes is not None and sys.gettrace() is not None:      # up to here its objects were not nodes: again, from the start
-                self.late_nodes.add(c.__name__)
-                raise _Again()
-            return True
+        held = [x for _, x in _fields(obj) if not isinstance(x, _ATOMIC)]
+        if any(_holds(x, c) for x in held):
+            return self._discover(c)
+        for x in held:                                 # Node has a list of Edge, and Edge knows where it goes: the node is the one with the list
+            if _is_user_object(x):
+                if type(x).__name__ not in self._node_cls and any(isinstance(y, _CONTAINER) and _holds(y, c) for _, y in _fields(x)):
+                    self._discover(type(x))
+            elif isinstance(x, (list, tuple, set, deque)):
+                y = next(iter(x), None)
+                if _is_user_object(y) and any(_holds(z, c) for _, z in _fields(y)):
+                    return self._discover(c)
         return False
+
+    def _discover(self, c: type) -> bool:
+        self._node_cls.add(c.__name__)
+        if self.late_nodes is not None and sys.gettrace() is not None:      # up to here its objects were not nodes: again, from the start
+            self.late_nodes.add(c.__name__)
+            raise _Again()
+        return True
 
     def _open(self, name: str, obj: Any, depth: int = 0) -> Iterator[Tuple[str, Any, str]]:
         """'s' → ('s.top', 3, 'Stack'), ('s.items', [...], 'Stack')…"""
@@ -1359,6 +1384,8 @@ class CodeInstrumentor:
         """Is the live value `v` still what the last snapshot shows?"""
         try:
             if isinstance(v, (list, tuple)):
+                if v and _is_user_object(v[0]) and type(v[0]).__name__ not in self._node_cls and type(prev) is type(v) and len(prev) == min(len(v), _SNAP_MAX_ITEMS) and all(map(_untouched, v, prev)):
+                    return True
                 if v and (_is_user_object(v[0]) or isinstance(v[0], (set, deque))):
                     return self._copy(v) == prev
                 return _view(v) == prev

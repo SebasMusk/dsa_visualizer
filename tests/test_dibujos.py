@@ -519,7 +519,8 @@ int main() {
     AMIGOS = "0 1, 1 2, 2 3, 0 3, 3 4".split(", ")
 
     def test_objetos_que_guardan_a_sus_vecinos(self):
-        """self.vecinos.append(otro): lo que forman es un grafo, y no un árbol ni una lista de structs. Con pesos, en parejas o como claves de un diccionario."""
+        """self.vecinos.append(otro): lo que forman es un grafo, y no un árbol ni una lista de structs. Con pesos, en parejas, como claves de un diccionario o en
+        objetos de otra clase, Arista(destino, peso), aunque cada una sepa sus dos extremos."""
         lee = "red = [Nodo(i) for i in range(5)]\nfor linea in " + repr(self.AMIGOS) + ":\n    a, b = map(int, linea.split())\n    %s\n    %s\n"
         clase = "class Nodo:\n    def __init__(self, i):\n        self.i = i\n        self.vecinos = %s\n        self.visto = False\n"
         recorre = "def dfs(u):\n    u.visto = True\n    for v in %s:\n        if not v.visto:\n            dfs(v)\ndfs(red[0])\n"
@@ -527,15 +528,21 @@ int main() {
         trazas = {"lista": clase % "[]" + lee % ("red[a].vecinos.append(red[b])", "red[b].vecinos.append(red[a])") + recorre % "u.vecinos",
                   "cola": clase % "[]" + lee % ("red[a].vecinos.append(red[b])", "red[b].vecinos.append(red[a])") + cola,
                   "parejas": clase % "[]" + lee % ("red[a].vecinos.append((red[b], 7))", "red[b].vecinos.append((red[a], 7))") + recorre.replace("for v in %s", "for v, w in u.vecinos"),
-                  "diccionario": clase % "{}" + lee % ("red[a].vecinos[red[b]] = 7", "red[b].vecinos[red[a]] = 7") + recorre % "u.vecinos"}
+                  "diccionario": clase % "{}" + lee % ("red[a].vecinos[red[b]] = 7", "red[b].vecinos[red[a]] = 7") + recorre % "u.vecinos",
+                  "aristas": "class Arista:\n    def __init__(self, destino, peso):\n        self.destino, self.peso = destino, peso\n" + clase % "[]" +
+                             lee % ("red[a].vecinos.append(Arista(red[b], 7))", "red[b].vecinos.append(Arista(red[a], 7))") + recorre.replace("for v in %s:", "for e in u.vecinos:\n        v = e.destino"),
+                  "extremos": "class Arista:\n    def __init__(self, u, v, peso):\n        self.u, self.v, self.peso = u, v, peso\n" + clase % "[]" +
+                              lee % ("e = Arista(red[a], red[b], 7)", "red[a].vecinos.append(e); red[b].vecinos.append(e)") + recorre.replace("for v in %s:", "for e in u.vecinos:\n        v = e.v if e.u is u else e.u")}
         trazas = {k: {**trazar("python", c), "colores": True} for k, c in trazas.items()}
         if not falta():
             trazas["cpp"] = {**trazar("cpp", H + "struct Nodo { int i; vector<Nodo*> vecinos; bool visto = false; };\nvoid dfs(Nodo* u) {\nu->visto = true;\nfor (Nodo* v : u->vecinos) if (!v->visto) dfs(v);\n}\nint main() {\nvector<Nodo*> red;\nfor (int i = 0; i < 5; i++) red.push_back(new Nodo{i});\n"
                                       "for (auto [a, b] : vector<pair<int, int>>{{0, 1}, {1, 2}, {2, 3}, {0, 3}, {3, 4}}) {\nred[a]->vecinos.push_back(red[b]);\nred[b]->vecinos.push_back(red[a]);\n}\ndfs(red[0]);\n}"), "colores": True}
+            trazas["cpp, aristas"] = {**trazar("cpp", H + "struct Nodo;\nstruct Arista { Nodo* a; int peso; };\nstruct Nodo { int i; vector<Arista> salen; bool visto = false; };\nvoid dfs(Nodo* u) {\nu->visto = true;\nfor (auto& e : u->salen) if (!e.a->visto) dfs(e.a);\n}\nint main() {\nvector<Nodo*> red;\n"
+                                               "for (int i = 0; i < 5; i++) red.push_back(new Nodo{i});\nfor (auto [a, b] : vector<pair<int, int>>{{0, 1}, {1, 2}, {2, 3}, {0, 3}, {3, 4}}) {\nred[a]->salen.push_back({red[b], 7});\nred[b]->salen.push_back({red[a], 7});\n}\ndfs(red[0]);\n}"), "colores": True}
         for k, r in dibuja(trazas).items():
             with self.subTest(k):
                 self.assertEqual((trazas[k]["error"], r["mal"], r["choques"]), (None, [], 0))
-                peso = " 7" if k in ("parejas", "diccionario") else ""
+                peso = " 7" if k in ("parejas", "diccionario", "aristas", "extremos", "cpp, aristas") else ""
                 self.assertEqual({tuple(sorted(x.replace(peso, "").split(">"))) for x in r["redes"]["__nodos"]}, {tuple(str(int(q) + 1) for q in x.split()) for x in self.AMIGOS})
                 self.assertEqual(all(x.endswith(peso) for x in r["redes"]["__nodos"]), True)
                 verde = r["colores"]["__nodos"][-1]

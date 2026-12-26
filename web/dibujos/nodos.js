@@ -6,18 +6,21 @@ const IZQ = /^(l|lc|left|izq|izquierda|hi)$/i, DER = /^(r|rc|right|der|derecha|h
 const DATO = ['key', 'clave', 'val', 'value', 'valor', 'x', 'v', 'data', 'dato', 'info', 'ch', 'c', 'name', 'nombre', 'id', 'num'];
 const deDict = n => n.t === 'dict';                      // trie hecho con diccionarios: cada clave es una letra
 const esRef = x => x !== null && typeof x === 'object' && !Array.isArray(x) && '@' in x, esSimple = x => x === null || typeof x !== 'object';
-const conPeso = x => Array.isArray(x) && x.length > 1 && x.filter(esRef).length === 1 && x.every(y => esRef(y) || esSimple(y));      // [vecino, peso]
+const partes = x => Array.isArray(x) ? x : x !== null && typeof x === 'object' && !esRef(x) ? Object.values(x) : [];
+const conPeso = x => { const p = partes(x), n = p.filter(esRef).length; return p.length > (Array.isArray(x) ? 1 : 0) && n > 0 && n < 3 - Array.isArray(x) && p.every(y => esRef(y) || esSimple(y)); };      // [vecino, peso], {a: vecino, peso}, {de: él, a: vecino, peso}
+/** A quién lleva y con qué peso. Si dice los dos extremos, el que no es él. */
+const vecinoDe = (x, id) => { const p = partes(x), refs = p.filter(esRef), r = refs.find(y => String(y['@']) !== String(id)) || refs[0]; return [p.filter(y => !esRef(y)).map(texto).join(','), String(r['@']), false, true]; };
 const PUNTERO = /^\{"@":(\d+)\}$/;                       // map<Nodo*, int>: la clave es un nodo
 
 let SABE = null;
-function campos(n, letras = {}) {             // separa los datos de los punteros de un nodo
+function campos(n, letras = {}, id = '') {    // separa los datos de los punteros de un nodo
   const datos = [], hijos = [], vuelta = [], S = SABE || {listas: new Set(), atras: new Set()}, atras = k => VUELTA.test(k) || S.atras.has(n.t + '.' + k);
   for (const [k, v] of Object.entries(n.c)) {            // hijo: [rótulo, nodo, ¿es un campo suelto (l, r, next)?, ¿es uno más de una lista que crece?]
     if (esRef(v) && deDict(n)) hijos.push([k, String(v['@']), false]);
     else if (esRef(v)) (atras(k) ? vuelta : hijos).push([k, String(v['@']), true]);
     else if (v === null) { if (!atras(k)) hijos.push([k, null, true]); }
-    else if (Array.isArray(v) && S.listas.has(n.t + '.' + k)) for (const x of v) { const r = esRef(x) ? x : x.find(esRef); hijos.push([x === r ? '' : x.filter(y => y !== r).map(texto).join(','), String(r['@']), false, true]); }
-    else if (Array.isArray(v) && v.length && v.every(conPeso)) for (const x of v) hijos.push([x.filter(y => !esRef(y)).map(texto).join(','), String(x.find(esRef)['@']), false, true]);
+    else if (Array.isArray(v) && S.listas.has(n.t + '.' + k)) for (const x of v) hijos.push(esRef(x) ? ['', String(x['@']), false, true] : vecinoDe(x, id));
+    else if (Array.isArray(v) && v.length && v.every(conPeso)) for (const x of v) hijos.push(vecinoDe(x, id));
     else if (!Array.isArray(v) && typeof v === 'object' && Object.keys(v).length && Object.keys(v).every(q => PUNTERO.test(q))) for (const [q, x] of Object.entries(v)) hijos.push([esSimple(x) ? texto(x) : '', PUNTERO.exec(q)[1], false, true]);
     else if (Array.isArray(v) && v.some(x => esRef(x) || x === null) && v.every(x => esRef(x) || x === null)) v.forEach((x, i) => { if (x) hijos.push([letras[k] || v.length === 26 ? String.fromCharCode((letras[k] || 'a').charCodeAt(0) + i) : v.length === 2 ? String(i) : k + i, String(x['@'])]); });
     else if (typeof v === 'object' && !Array.isArray(v) && Object.values(v).length && Object.values(v).every(esRef)) for (const [i, x] of Object.entries(v)) hijos.push([i, String(x['@'])]);
@@ -33,7 +36,7 @@ function campos(n, letras = {}) {             // separa los datos de los puntero
 function conoce(pasos) {
   if (SABE) return SABE;
   SABE = {listas: new Set(), atras: new Set(), red: null};
-  const de = new Map(), largos = new Map(), clases = new Set(), enlaces = new Map(), sueltos = new Map(), cuantos = p => Object.values(p.nodos).reduce((t, n) => t + campos(n).hijos.filter(h => h[3]).length, 0);
+  const de = new Map(), largos = new Map(), clases = new Set(), enlaces = new Map(), sueltos = new Map(), cuantos = p => Object.entries(p.nodos).reduce((t, [i, n]) => t + campos(n, {}, i).hijos.filter(h => h[3]).length, 0);
   for (const p of pasos) for (const [i, n] of Object.entries(p.nodos)) if (!de.has(n)) {
     de.set(n, i); clases.add(n.t);
     for (const [k, v] of Object.entries(n.c)) if (Array.isArray(v)) {
@@ -43,12 +46,12 @@ function conoce(pasos) {
     }
   }
   for (const [k, q] of largos) if (q.si && !q.no && q.largos.size > 1) SABE.listas.add(k);
-  for (const [n, i] of de) for (const [k, x, campo, lista] of campos(n).hijos) if (x !== null && x !== i) { if (lista) enlaces.set(i + '>' + x, [i, x]); else sueltos.set(n.t + '.' + k, [...sueltos.get(n.t + '.' + k) || [], [i, x]]); }
+  for (const [n, i] of de) for (const [k, x, campo, lista] of campos(n, {}, i).hijos) if (x !== null && x !== i) { if (lista) enlaces.set(i + '>' + x, [i, x]); else sueltos.set(n.t + '.' + k, [...sueltos.get(n.t + '.' + k) || [], [i, x]]); }
   for (const [k, xs] of sueltos) if (xs.every(([a, b]) => enlaces.has(b + '>' + a))) { SABE.atras.add(k); sueltos.delete(k); }
   if (!enlaces.size || clases.size > 1 || sueltos.size) return SABE;
   let lleno = null, cuanto = 0, antes = null;
   for (const p of pasos) if (p.nodos !== antes) { antes = p.nodos; const n = cuantos(p); if (n > cuanto) { lleno = p; cuanto = n; } }
-  const van = Object.entries(lleno.nodos).flatMap(([i, n]) => campos(n).hijos.filter(h => h[3] && h[1] !== i).map(h => i + '>' + h[1])), hay = new Set(van), ids = [...new Set(de.values())].sort((a, b) => a - b);
+  const van = Object.entries(lleno.nodos).flatMap(([i, n]) => campos(n, {}, i).hijos.filter(h => h[3] && h[1] !== i).map(h => i + '>' + h[1])), hay = new Set(van), ids = [...new Set(de.values())].sort((a, b) => a - b);
   const deDos = [...hay].some(k => hay.has(k.split('>').reverse().join('>'))), llegan = new Set([...hay].map(k => k.split('>')[1])).size < hay.size;      // a alguno se llega desde dos sitios
   const dirigido = ![...hay].every(k => hay.has(k.split('>').reverse().join('>')));
   if ((deDos || llegan) && ids.length <= 60) SABE.red = {dirigido, bloques: Colocar.grafo(ids, [...enlaces.values()], dirigido)};
@@ -96,7 +99,7 @@ function disposicion(...a) {
   return d;
 }
 function colocados(cuantos, nodos, vars, W, letras) {
-  const ids = Object.keys(nodos).sort((a, b) => a - b), C = Object.fromEntries(ids.map(i => [i, campos(nodos[i], letras)]));
+  const ids = Object.keys(nodos).sort((a, b) => a - b), C = Object.fromEntries(ids.map(i => [i, campos(nodos[i], letras, i)]));
   const ref = {}, entrantes = new Set(), simples = new Set(), binario = new Set();
   let multiple = false;
   for (const i of ids) {
@@ -167,7 +170,7 @@ function medias({paso: p, pasos, infoDe}) {
 // ── Un grafo de objetos: cada nodo guarda la lista de sus vecinos ─────────────
 const ESPERAN = ['deque', 'stack', 'heap'];
 function encajaRed(red, nodos) {
-  const C = Object.fromEntries(Object.entries(nodos).map(([i, n]) => [i, campos(n)])), unSolo = [...new Set(Object.values(C).flatMap(c => c.datos.filter(d => typeof d[1] === 'boolean').map(d => d[0])))];
+  const C = Object.fromEntries(Object.entries(nodos).map(([i, n]) => [i, campos(n, {}, i)])), unSolo = [...new Set(Object.values(C).flatMap(c => c.datos.filter(d => typeof d[1] === 'boolean').map(d => d[0])))];
   const marca = unSolo.length === 1 ? unSolo[0] : null, cajas = {};             // self.visto = False: el color ya lo dice
   let w = 34, filas = 1;
   for (const i in C) {
