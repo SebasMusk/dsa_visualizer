@@ -4,7 +4,7 @@ import unittest
 
 from cpp import falta
 from vistas import usos_cpp, usos_python
-from vistas.hechos import mascaras
+from vistas.hechos import giros, mascaras
 
 H = "#include <bits/stdc++.h>\nusing namespace std;\n"
 CPP, PYTHON = [], []
@@ -32,7 +32,22 @@ python("búsqueda binaria recursiva", "def b(v, l, r, x):\n    if l > r:\n      
 # Sin una lista de marcas, valen los que ya se han ido dejando en orden
 cpp("orden topológico", "vector<int> g[9]; int gr[9]; int main(){ queue<int> q; q.push(1); vector<int> orden; while(q.size()){ int u=q.front(); q.pop(); orden.push_back(u); for(int v:g[u]) if(--gr[v]==0) q.push(v); } for(int x:orden) cout<<x; }", g=[{"visto": {"lista": "orden", "vacio": "fuera"}}])
 cpp("orden topológico con la lista de cola", "vector<int> g[9]; int gr[9]; int main(){ vector<int> q{1}; for(int i=0;i<(int)q.size();i++){ int u=q[i]; for(int v:g[u]) if(--gr[v]==0) q.push_back(v); } }", g=[{"visto": None}])
-python("DFS que solo apunta el orden", "g = [[1, 2], [], []]\nres = []\ndef dfs(u, p):\n    res.append(u)\n    for v in g[u]:\n        if v != p:\n            dfs(v, u)\ndfs(0, -1)\n", g=[{"visto": {"lista": "res", "vacio": "fuera"}}])
+python("DFS que solo apunta el orden", "g = [[1, 2], [], []]\nres = []\ndef dfs(u, p):\n    res.append(u)\n    for v in g[u]:\n        if v != p:\n            dfs(v, u)\ndfs(0, -1)\n",
+       g=[{"visto": None, "llaman": [{"lineas": [3, 7], "en": ["u"], "sola": True}]}], res=[{"llaman": None}])
+# De qué sitio es cada llamada de una función que se llama a sí misma
+cpp("DFS con lista de vistos", "vector<int> g[9]; bool vis[9]; void dfs(int u){ vis[u]=true; for(int v:g[u]) if(!vis[v]) dfs(v); } int main(){ dfs(1); }", g=[{"en": [["u"]], "sola": False}], vis=[{"en": [["u"]]}])
+cpp("dos DFS en un árbol", "vector<int> g[9]; int t[9]; void baja(int u,int p){ t[u]=1; for(int v:g[u]) if(v!=p){ baja(v,u); t[u]+=t[v]; } } void mueve(int x,int p){ for(int v:g[x]) if(v!=p) mueve(v,x); } int main(){ baja(1,0); mueve(1,0); }", g=[{"en": [["u"], ["x"]], "sola": True}])
+cpp("DFS con una lambda", "int main(){ vector<vector<int>> g(9); auto dfs=[&](auto&& yo,int u,int p)->void{ for(int v:g[u]) if(v!=p) yo(yo,v,u); }; dfs(dfs,1,0); }", g=[{"en": [["u"]], "sola": True}])
+cpp("mochila de arriba abajo", "int h[9],dp[9][9]; int f(int i,int w){ if(i==9) return 0; int&r=dp[i][w]; if(r!=-1) return r; r=f(i+1,w); if(h[i]<=w) r=max(r,f(i+1,w-h[i])); return r; } int main(){ f(0,8); }", dp=[{"en": [["i", "w"]]}])
+cpp("inundar mirando a dónde se va", "char g[9][9]; int dx[]={0,1},dy[]={1,0}; void va(int x,int y){ g[x][y]='#'; for(int d=0;d<2;d++){ int a=x+dx[d],b=y+dy[d]; if(g[a][b]=='.') va(a,b); } } int main(){ va(1,1); }", g=[{"en": [["x", "y"]]}])
+cpp("árbol de segmentos", "int a[9],t[36]; void haz(int v,int l,int r){ if(l==r){ t[v]=a[l]; return; } int m=(l+r)/2; haz(2*v,l,m); haz(2*v+1,m+1,r); t[v]=t[2*v]+t[2*v+1]; } int main(){ haz(1,0,8); }", t=[{"en": [["v"]]}])
+python("sudoku, casilla a casilla", "def pon(k):\n    if k == 81:\n        return True\n    if t[k // 9][k % 9]:\n        return pon(k + 1)\n    for x in range(1, 10):\n        t[k // 9][k % 9] = x\n        if pon(k + 1):\n            return True\n    t[k // 9][k % 9] = 0\n    return False\n",
+       t=[{"en": [["k//9", "k%9"]]}])
+python("si se mira dentro, el sitio es a dónde se va", "def va(f, c):\n    for a, b in ((f + 1, c), (f, c + 1)):\n        if g[a][b] == '.':\n            g[a][b] = '#'\n            va(a, b)\n", g=[{"en": [["f", "c"]]}])
+# Qué distingue a unas llamadas de otras: por dónde va el bucle que las hace
+cpp("permutaciones", "int n; bool u[9]; void f(){\nfor(int i=0;i<n;i++) if(!u[i]){\nu[i]=true;\nf();\nu[i]=false;\n}\n} int main(){ f(); }", **{"": [{"ramas": [["i"]]}]})
+cpp("dos bucles, y uno con pares", "int t[9][9]; void f(int k){\nfor(int a=0;a<9;a++) for(auto [b,c]:vector<pair<int,int>>{{1,2}}) if(!t[a][b]) f(k+1);\n} int main(){ f(0); }", **{"": [{"ramas": [["a", "b", "c"]]}]})
+python("letras de un teclado", "def f(i):\n    for c in T[s[i]]:\n        f(i + 1)\nfor x in range(3):\n    f(x)\n", **{"": [{"ramas": [["c"]]}]})
 # Una tabla en una lista, con la fila y la columna escritas de varias maneras
 cpp("malla", "int id(int i,int j,int m){ return i*m+j; } int main(){ int n=3,m=4; vector<int> g(n*m); for(int i=0;i<n;i++) for(int j=0;j<m;j++) g[id(i,j,m)]=i; }", g=["malla"])
 cpp("malla con el ancho delante y desde 1", "int main(){ int n=3,m=4; vector<int> g(n*m+1); for(int i=1;i<=n;i++) for(int j=1;j<=m;j++) g[m*(i-1)+j]=i; }", g=["malla"])
@@ -241,6 +256,13 @@ class Hechos(unittest.TestCase):
                     continue
                 if isinstance(h, dict):                                     # lo que el dibujo necesita saber
                     sabe = {k: usos[clave].datos.get(k) for k in h}
+                    if "en" in h:                                           # de qué sitio es cada llamada, y si solo ellas dicen a dónde se ha llegado
+                        van = usos[clave].datos["llaman"]
+                        sabe["en"] = [x["en"] for x in van]
+                        if "sola" in h:
+                            sabe["sola"] = any(x.get("sola") for x in van)
+                    if sabe.get("ramas"):
+                        sabe["ramas"] = list(sabe["ramas"].values())
                     if sabe.get("trozos"):
                         sabe["trozos"] = [f"{t['desde']}…{t['hasta']}" for t in sabe["trozos"]]
                     self.assertEqual({k: {q: v.get(q) for q in h[k]} if isinstance(v, dict) and isinstance(h[k], dict) else v for k, v in sabe.items()}, h, clave)
@@ -265,6 +287,32 @@ class Hechos(unittest.TestCase):
         for titulo, codigo, espera in PYTHON:
             with self.subTest(titulo):
                 self.mira(usos_python.usos(codigo), espera)
+
+
+class Giros(unittest.TestCase):
+    def test_producto_vectorial(self):
+        """A qué lado queda un punto se escribe de muchas maneras; de todas sale de dónde a dónde va cada vector."""
+        abc = [[["a", "b"], ["a", "c"]]]
+        struct = "struct P { ll x, y; P operator-(P o) const { return {x - o.x, y - o.y}; } %s };\n"
+        for titulo, codigo, espera in (
+                ("con tres puntos", "ll cruz(P a, P b, P c) {\n    return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);\n}", {"2": abc}),
+                ("al revés", "bool f(P a, P b, P c) { return (c.y - a.y) * (b.x - a.x) > (b.y - a.y) * (c.x - a.x); }", {"1": abc}),
+                ("con pares y long long", "ll area(pii a, pii b, pii c) { return (long long)(b.first - a.first) * (c.second - a.second) - (long long)(b.second - a.second) * (c.first - a.first); }", {"1": abc}),
+                ("en Python", "def cruz(o, a, b):\n    return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])", {"2": [[["o", "a"], ["o", "b"]]]}),
+                ("el segundo sale de donde llega el primero, y en dos líneas", "int v = (q.y - p.y) * (r.x - q.x) -\n        (q.x - p.x) * (r.y - q.y);", {"1": [[["p", "q"], ["q", "r"]]]}),
+                ("con las coordenadas sueltas", "ll c = 1LL * (y3 - y1) * (x2 - x1) - 1LL * (y2 - y1) * (x3 - x1);", {"1": [[["(x1,y1)", "(x2,y2)"], ["(x1,y1)", "(x3,y3)"]]]}),
+                ("con vectores, dos en una línea", "ll cross(P a, P b) { return a.x * b.y - a.y * b.x; }\nbool r = (cross(p[i] - p[0], q - p[0]) > 0) != (cross(p[i]-p[0], s-p[0]) > 0);",
+                 {"2": [[["p[0]", "p[i]"], ["p[0]", "q"]], [["p[0]", "p[i]"], ["p[0]", "s"]]]}),
+                ("con un método", struct % "ll cross(P o) const { return x * o.y - y * o.x; }" + "cout << (b - a).cross(c - a);", {"2": abc}),
+                ("con un método de tres puntos", struct % "ll cross(P o) const { return x * o.y - y * o.x; }\nll cross(P b, P c) const { return (b - *this).cross(c - *this); }" + "cout << a.cross(b, c);", {"3": abc}),
+                ("con un operador", struct % "ll operator^(const P& o) const { return x * o.y - y * o.x; }" + "if (((b - a) ^ (c - a)) > 0) puts(\"LEFT\");", {"2": abc}),
+                ("con complejos", "double cruz(P a, P b) { return (conj(a) * b).imag(); }\ncout << cruz(b - a, c - a);", {"2": abc}),
+                ("con una clase de Python", "class V:\n    def cruz(self, o):\n        return self.x * o.y - self.y * o.x\nprint((b - a).cruz(c - a))", {"4": abc}),
+                ("un producto escalar no", "ll dot(P a, P b, P c) { return (b.x - a.x) * (c.x - a.x) + (b.y - a.y) * (c.y - a.y); }", {}),
+                ("una distancia tampoco", "ll d = (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y);", {}),
+                ("ni el área de un polígono", "for (int i = 0; i < n; i++) s += p[i].x * p[(i + 1) % n].y - p[(i + 1) % n].x * p[i].y;", {})):
+            with self.subTest(titulo):
+                self.assertEqual(giros(codigo), espera)
 
 
 class Mascaras(unittest.TestCase):

@@ -21,12 +21,12 @@ class Falso {
   ve(id, o) { this.n++; for (const [k, v] of Object.entries(o)) if (v === undefined || typeof v === 'number' && !Number.isFinite(v) || /NaN|undefined|Infinity/.test(String(v))) this.mal.push(id + '.' + k + ' = ' + v); }
   pon(tag, id, a, txt) { this.ve(id, a); if (txt !== undefined) this.ve(id, {txt}); }
   rect(id, x, y, w, h, relleno, mas) { this.ve(id, {x, y, w, h, relleno, ...mas}); if (y + h > this.H + 1 || x < -1 || x + w > this.W + 1) this.mal.push(id + ' se sale'); }
-  texto(id, x, y, txt, color, mas) { this.ve(id, {x, y, txt, color, ...mas}); if (id[0] === 'v') this.textos.push(String(txt)); if (/^[fi]\d+$/.test(id)) this.rotulos.push(String(txt)); }
+  texto(id, x, y, txt, color, mas) { this.ve(id, {x, y, txt, color, ...mas}); if (id === 'giro') this.giro = txt; if (id[0] === 'v') this.textos.push(String(txt)); if (/^[fi]\d+$/.test(id)) this.rotulos.push(String(txt)); }
   linea(id, x1, y1, x2, y2, color, mas) { this.ve(id, {x1, y1, x2, y2, color, ...mas}); }
   capa() { return null; }
   aviso(txt) { this.ve('aviso', {txt}); }
   red(nodos, aristas) {
-    this.nodos = nodos; this.aristas = aristas; this.rotulos = nodos.map(n => String(n.texto));
+    this.nodos = nodos; this.aristas = aristas; this.rotulos = nodos.map(n => String((n.lineas || [n.texto])[0]));
     for (const {id, x, y, r, w, h, relleno} of nodos) {
       this.ve('nodo ' + id, w ? {x, y, w, h, relleno} : {x, y, r, relleno});
       if (y + (r || h / 2) > this.H + 1 || x - (r || w / 2) < -1 || x + (r || w / 2) > this.W + 1) this.mal.push('nodo ' + id + ' se sale');
@@ -63,6 +63,8 @@ for (const [nombre, traza] of process.argv[2] === '--dibujos' ? [] : Object.entr
       if (i === pasos.length - 1 && L.nodos.length) (r.redes = r.redes || {})[q.nombre] = L.aristas.map(e => e.a + '>' + e.b + (e.texto ? ' ' + e.texto : '') + (e.tenue ? ' …' : ''));      // con qué acaba
       if (i === pasos.length - 1 && L.textos.length) (r.textos = r.textos || {})[q.nombre] = L.textos;
       if (i === pasos.length - 1 && L.rotulos.length) (r.rotulos = r.rotulos || {})[q.nombre] = L.rotulos;      // cómo se llama cada fila, cada casilla o cada nodo
+      if (W === 760 && L.giro && (r.giros = r.giros || [])[r.giros.length - 1] !== L.giro) r.giros.push(L.giro);      // hacia dónde se gira en cada producto vectorial
+      if (W === 760 && traza.colores && L.nodos.length) ((r.colores = r.colores || {})[q.nombre] = r.colores[q.nombre] || []).push(Object.fromEntries(L.nodos.map(n => [(n.lineas || [n.texto])[0], n.relleno])));
       for (const m of L.mal.slice(0, 2)) r.mal.push('paso ' + i + ', ' + q.nombre + ' (' + q.tipo + ', ' + W + ' px): ' + m);
     } catch (e) { r.mal.push('paso ' + i + ', ' + q.nombre + ' (' + q.tipo + '): ' + e.stack.split('\n').slice(0, 3).join(' ')); }
     if (r.mal.length > 6) break;

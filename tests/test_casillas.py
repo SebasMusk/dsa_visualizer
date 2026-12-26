@@ -236,6 +236,78 @@ class Casillas(unittest.TestCase):
             c = H + "int v[] = {3, 4, 2, 1};\nvoid cambia(int& x, int& y) {\nint t = x;\nx = y;\ny = t;\n}\nvoid qs(int l, int r) {\nif (l >= r) return;\nint i = l;\nfor (int j = l; j < r; j++) if (v[j] < v[r]) cambia(v[i++], v[j]);\ncambia(v[i], v[r]);\nqs(l, i - 1);\nqs(i + 1, r);\n}\nint main() { qs(0, 3); }"
             self.assertEqual(self.trozos("cpp", c, 6, "v"), [[0, 1, 2, 3], [1, 2, 3]])
 
+    def recorre(self, lenguaje, codigo, nombre, entrada=""):
+        """Lo que se ve de `nombre` en cada paso, sin repetir: (lo que está a medias, lo que ya se ha visitado)."""
+        t = {**trazar(lenguaje, codigo, entrada), "marcas": True}
+        self.assertIsNone(t["error"])
+        r = dibuja({"t": t})["t"]
+        self.assertEqual(r["mal"], [])
+        hay = [(m[nombre].get("frontier", []), m[nombre].get("visited", [])) for m in r["marcas"] if nombre in m]
+        return [x for i, x in enumerate(hay) if not i or x != hay[i - 1]]
+
+    def test_que_llamadas_estan_a_medias(self):
+        """En un DFS sin lista de vistos: 1 → 2, y al acabar 2, 1 → 3 → 4. Lo dice la recursión, y en el dibujo se ve."""
+        python = "g = [[], [2, 3], [1], [1, 4], [3]]\ndef dfs(u, p):\n    for v in g[u]:\n        if v != p:\n            dfs(v, u)\ndfs(1, 0)\n"
+        cpp = H + "vector<int> g[] = {{}, {2, 3}, {1}, {1, 4}, {3}};\nvoid dfs(int u, int p) {\nfor (int v : g[u]) if (v != p) dfs(v, u);\n}\nint main() { dfs(1, 0); }"
+        for lenguaje, codigo in (("python", python), ("cpp", cpp)):
+            if lenguaje == "cpp" and falta():
+                continue
+            with self.subTest(lenguaje):
+                hay = self.recorre(lenguaje, codigo, "g")
+                self.assertEqual(hay[1 if hay[0] == ([], []) else 0:], [(["1"], []), (["2", "1"], []), (["1"], ["2"]), (["3", "1"], ["2"]), (["4", "3", "1"], ["2"]), (["3", "1"], ["2", "4"]), (["1"], ["2", "3", "4"]), ([], ["1", "2", "3", "4"])])
+
+    def test_a_medias_con_lista_de_vistos(self):
+        """Con una lista que lo apunta, lo visitado sale de ella, y no se olvida al empezar otra componente."""
+        c = "g = [[1], [0], []]\nvis = [False] * 3\ndef dfs(u):\n    vis[u] = True\n    for v in g[u]:\n        if not vis[v]:\n            dfs(v)\nfor i in range(3):\n    if not vis[i]:\n        dfs(i)\n"
+        hay = self.recorre("python", c, "g")
+        self.assertIn((["1", "0"], ["0", "1"]), hay)
+        self.assertEqual(hay[-3:], [(["2"], ["0", "1"]), (["2"], ["0", "1", "2"]), ([], ["0", "1", "2"])])
+
+    def test_a_medias_en_una_tabla(self):
+        """La mochila de arriba abajo: de qué casillas se está esperando el resultado."""
+        c = "h = [2, 3]\ndp = [[-1] * 4 for _ in range(2)]\ndef f(i, w):\n    if i == 2:\n        return 0\n    if dp[i][w] < 0:\n        dp[i][w] = max(f(i + 1, w), f(i + 1, w - h[i]) + 1 if w >= h[i] else 0)\n    return dp[i][w]\nf(0, 3)\n"
+        self.assertEqual([a for a, _ in self.recorre("python", c, "dp")], [[], [[0, 3]], [[1, 3], [0, 3]], [[0, 3]], [[1, 1], [0, 3]], [[0, 3]], []])
+
+    def test_a_medias_en_un_arbol_de_segmentos(self):
+        """Por qué nodos pasa una consulta, y cuáles ha acabado de mirar. Al terminar no queda nada marcado."""
+        c = "t = [0, 10, 3, 7, 1, 2, 3, 4]\ndef suma(v, l, r, a, b):\n    if b < l or r < a:\n        return 0\n    if a <= l and r <= b:\n        return t[v]\n    m = (l + r) // 2\n    return suma(2 * v, l, m, a, b) + suma(2 * v + 1, m + 1, r, a, b)\nx = suma(1, 0, 3, 0, 1)\nt[1] += x\n"
+        hay = self.recorre("python", c, "t")
+        self.assertEqual(hay, [([], []), ([1], []), ([2, 1], []), ([1], [2]), ([3, 1], [2]), ([1], [2, 3]), ([], [1, 2, 3]), ([], [])])
+
+    def test_a_medias_en_un_arbol_con_punteros(self):
+        """recorre(nodo.izq): los nodos cuya llamada no ha acabado se ven de un color, y los ya recorridos de otro."""
+        c = "class N:\n    def __init__(self, v, i=None, d=None):\n        self.v, self.izq, self.der = v, i, d\nraiz = N(2, N(1), N(3))\ndef recorre(n):\n    if n:\n        recorre(n.izq)\n        recorre(n.der)\nrecorre(raiz)\n"
+        t = {**trazar("python", c), "colores": True}
+        r = dibuja({"t": t})["t"]
+        self.assertEqual(r["mal"], [])
+        medias, hecho = "#7a4400", "#1f6f5c"
+        hay = [{n: {medias: "a medias", hecho: "hecho"}[x] for n, x in p.items() if x in (medias, hecho)} for p in r["colores"]["__nodos"]]
+        self.assertEqual([x for i, x in enumerate(hay) if x and x != hay[i - 1]], [{"2": "a medias"}, {"1": "a medias", "2": "a medias"}, {"1": "hecho", "2": "a medias"}, {"1": "hecho", "2": "a medias", "3": "a medias"},
+                                                                                   {"1": "hecho", "2": "a medias", "3": "hecho"}, {"1": "hecho", "2": "hecho", "3": "hecho"}])
+
+    def test_que_elige_cada_llamada(self):
+        """sigue() y sigue() no dicen nada: en el árbol de llamadas se pone la x que ha elegido cada una. Si solo se repiten a veces, en la flecha."""
+        c = "n = 2\nusado = [False] * 3\ndef sigue(k):\n    if k == n:\n        return\n    for x in range(1, 3):\n        if not usado[x]:\n            usado[x] = True\n            sigue(k + 1)\n            usado[x] = False\nsigue(0)\n"
+        r = dibuja({"sin": trazar("python", c.replace("(k + 1)", "()").replace("(k)", "()").replace("(0)", "()").replace("k == n", "all(usado[1:])")), "con": trazar("python", c),
+                    "distintas": trazar("python", "def f(i):\n    for j in range(i):\n        f(j)\nf(3)\n")})
+        self.assertEqual(r["sin"]["rotulos"]["__llamadas"], ["sigue", "1", "2", "2", "1"])
+        self.assertEqual((r["con"]["rotulos"]["__llamadas"], r["con"]["redes"]["__llamadas"]), (["0", "1", "2", "1", "2"], ["0>1 1", "1>2 2", "0>3 2", "3>4 1"]))
+        self.assertEqual(r["distintas"]["redes"]["__llamadas"][:3], ["0>1", "0>2", "2>3"])                      # con lo que reciben ya se distinguen
+
+    def test_hacia_donde_se_gira(self):
+        """El producto vectorial, dibujado y dicho: con los puntos en una lista, en structs sueltos o en x1, y1, x2…"""
+        f = "def cruz(a, b, c):\n    return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])\n"
+        v = "def cruz(u, v):\n    return u[0] * v[1] - u[1] * v[0]\n"
+        r = dibuja({"lista": trazar("python", f + "p = [(0, 0), (4, 0), (2, 3), (2, -1), (8, 0)]\nfor q in p[2:]:\n    r = cruz(p[0], p[1], q)\n"),
+                    "sueltas": trazar("python", "x1, y1, x2, y2 = 0, 0, 4, 0\nfor x3, y3 in ((2, 3), (2, -1)):\n    r = (x2 - x1) * (y3 - y1) - (y2 - y1) * (x3 - x1)\n")})
+        self.assertEqual([r[k]["mal"] for k in r], [[], []])
+        self.assertEqual(r["lista"]["giros"], ["c queda a la izquierda de a→b", "c queda a la derecha de a→b", "a, b, c: en línea"])
+        self.assertEqual(r["sueltas"]["giros"], ["(x3,y3) queda a la izquierda de (x1,y1)→(x2,y2)", "(x3,y3) queda a la derecha de (x1,y1)→(x2,y2)"])
+        if not falta():                                   # dos en la misma línea: el que toca, el que ha recibido la función
+            c = H + "struct P { int x, y; P operator-(P o) const { return {x - o.x, y - o.y}; } };\nint cruz(P a, P b) { return a.x * b.y - a.y * b.x; }\nint main() {\nP a{0, 0}, b{4, 0}, c{1, 2}, d{3, -2};\nint s = cruz(b - a, c - a), t = cruz(b - a, d - a);\n}"
+            r = dibuja({"t": trazar("cpp", c)})["t"]
+            self.assertEqual((r["mal"], r["giros"]), ([], ["c queda a la izquierda de a→b", "d queda a la derecha de a→b"]))
+
     def test_claves_de_un_mapa(self):
         self.en_los_dos("m = {'a': 1, 'b': 2}\ns = 0\nfor k, v in m.items():\n    s += v\n", "map<string, int> m = {{\"a\", 1}, {\"b\", 2}}; int s = 0;\nfor (auto [k, v] : m)\ns += v;",
                         ("s += v", "s += v;"), "m", ["b"], [], {"b": "k,v"})
