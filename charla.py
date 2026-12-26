@@ -135,6 +135,7 @@ class Charla:
         self.mal: Optional[str] = None                       # qué dice el juez que está mal
         self.callados = False                                # se han quedado esperando los dos
         self.oido, self.leido = "", 0                        # lo último que ha leído el juez, y cuánto lleva
+        self.silencio = SILENCIO
         self.hilo: Optional[threading.Thread] = None
         try:
             compile(self.juez, "<juez>", "exec")
@@ -197,10 +198,11 @@ class Charla:
             fin.update({"error": e["mensaje"], "linea": e["linea"]} if e else {})
         return t
 
-    def otra_vez(self) -> None:
+    def otra_vez(self, silencio: float = SILENCIO) -> None:
         """Desde el principio: el programa se va a volver a ejecutar."""
         self.acaba()
         self.__init__(self.juez, self.dato, self.limite)      # type: ignore[misc]
+        self.silencio = silencio
 
     def _empieza(self, *como: Any) -> None:
         self.hilo = threading.Thread(target=self._juzga, args=como, daemon=True)
@@ -247,7 +249,7 @@ class Charla:
                     s, queda[0] = queda[0][:i or None], queda[0][i:] if i else b""
                     return s.decode(errors="replace")
                 quieto = time.monotonic() - t0
-                if quieto > min(SILENCIO, self.limite):
+                if quieto > min(self.silencio, self.limite):
                     p.send_signal(signal.SIGALRM)            # que diga dónde se ha quedado, y si es que espera algo
                     return ""
                 if quieto > .0005:

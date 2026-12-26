@@ -21,7 +21,7 @@ import clang.cindex as ci
 import leetcode
 from avisos import Aviso
 from avisos.cpp import de_cpp as mira_despistes
-from charla import Charla
+from charla import SILENCIO, Charla
 from instrumentor import turns_for
 from traza import se_llama
 from vistas import usos_cpp
@@ -303,6 +303,9 @@ class Motor:
         pasos = [{"lee": lee}] * bool(lee) + [p for p in pasos if "lee" not in p]
         with open(sale, "rb") as f:
             salida = f.read(MAX_SALIDA + 1)
+        if charla and not salida and not charla.leido and charla.silencio < SILENCIO * 3 and any(p.get("error") == "espera" for p in pasos[-1:]):
+            charla.otra_vez(SILENCIO * 3)                 # no ha llegado a decir nada: en un ordenador muy cargado, quizá aún estaba arrancando
+            return self.ejecutar(exe, entrada, max_pasos, limite, charla, corta)
         return pasos, salida[:MAX_SALIDA].decode(errors="ignore"), stderr, rc
 
     def _analiza(self, codigo: str, a_medias: bool, inst: Optional[Instrumentador] = None, previo: str = "") -> Tuple[str, str]:

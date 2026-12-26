@@ -360,16 +360,37 @@ static const char* motivo(const void* pc) {
 #endif
   }
 }
+// ¿Estaba dentro de una llamada al sistema, como read? Si es así, la señal lo ha pillado en la instrucción que la hace, o justo detrás.
+static bool estaba_en_read(void* ctx) {
+  const unsigned char* pc = nullptr; (void)ctx;
+#if defined(__APPLE__) && defined(__aarch64__)
+  pc = (const unsigned char*)((ucontext_t*)ctx)->uc_mcontext->__ss.__pc;
+#elif defined(__APPLE__) && defined(__x86_64__)
+  pc = (const unsigned char*)((ucontext_t*)ctx)->uc_mcontext->__ss.__rip;
+#elif defined(__linux__) && defined(__x86_64__)
+  pc = (const unsigned char*)((ucontext_t*)ctx)->uc_mcontext.gregs[REG_RIP];
+#elif defined(__linux__) && defined(__aarch64__)
+  pc = (const unsigned char*)((ucontext_t*)ctx)->uc_mcontext.pc;
+#endif
+  if (!pc) return true;                                 // no se sabe
+#if defined(__x86_64__)
+  return (pc[0] == 0x0f && pc[1] == 0x05) || (pc[-2] == 0x0f && pc[-1] == 0x05);
+#else
+  uint32_t i[2]; memcpy(i, pc - 4, sizeof i);
+  return (i[0] & 0xffe0001f) == 0xd4000001 || (i[1] & 0xffe0001f) == 0xd4000001;
+#endif
+}
+static bool parado = true;
 static const char* sin_tiempo() {
   if (hondo > 20000) return "honda";                    // una recursión sin fin tarda en llenar la pila
   if (!traza().charla) return "timeout";
   timespec a, t; clock_gettime(CLOCK_MONOTONIC, &a); clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t);
   const double van = (a.tv_sec - traza().empezo.tv_sec) + (a.tv_nsec - traza().empezo.tv_nsec) * 1e-9;
-  return (t.tv_sec + t.tv_nsec * 1e-9) * 2 < van ? "espera" : "timeout";      // casi todo el rato ha estado parado
+  return parado && (t.tv_sec + t.tv_nsec * 1e-9) * 2 < van ? "espera" : "timeout";      // casi todo el rato ha estado parado, y no porque otros no le dejaran
 }
 static void senal(int s, siginfo_t* si, void* ctx) {
   static volatile sig_atomic_t veces = 0; (void)ctx;
-  if (s == SIGALRM && !veces) { veces = 1; traza().cortar = 1; deprisa = false; Traza::alarma(60); return; }     // primero, por las buenas
+  if (s == SIGALRM && !veces) { veces = 1; parado = estaba_en_read(ctx); traza().cortar = 1; deprisa = false; Traza::alarma(60); return; }     // primero, por las buenas
   const char* que = "abort";
   if (s == SIGALRM) que = sin_tiempo();
   else if (s == SIGXFSZ) que = "output";
