@@ -242,6 +242,8 @@ class Motor:
         self.rapido = ""                                 # el último compilado sin sondas, para ver cuánto tarda
         # En Linux, lld enlaza en la mitad de tiempo; si no está, se usa el enlazador normal.
         self.enlaza = ["-fuse-ld=lld"] if self.con.es_clang and sys.platform != "darwin" and shutil.which("ld.lld") else []
+        if sys.platform == "darwin":                     # ahí setrlimit no pasa de 64 MB, pero el programa puede traer su propia pila
+            self.enlaza = [f"-Wl,-stack_size,{PILA:#x}"]
 
     # ── pasos sueltos ─────────────────────────────────────────────────────────
     def compilar(self, codigo: str) -> Path:

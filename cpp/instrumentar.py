@@ -703,7 +703,7 @@ class Instrumentador:
             for n in c.walk_preorder():
                 if n.kind == K.CALL_EXPR and n.spelling == "operator[]":
                     de, *_, i = n.get_children()
-                    m = re.match(r"(?:const )?std::(?:__\w+::)?bitset<(\d+)", de.type.get_canonical().spelling)
+                    m = re.match(r"(?:const )?std::(?:__\w+::)?(?:__viz_)?bitset<(\d+)", de.type.get_canonical().spelling)
                     if m and n.extent.start.line not in self.sin and not self.en_macro(n) and not self.en_macro(i) and self.raw[n.extent.end.offset - 1:n.extent.end.offset] == b"]":
                         self.pon(i.extent.start.offset, f"__viz::vz_bit({m[1]},")
                         self.pon(n.extent.end.offset - 1, ")")

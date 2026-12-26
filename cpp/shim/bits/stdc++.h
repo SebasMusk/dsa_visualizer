@@ -93,6 +93,36 @@
 #include <span>
 #endif
 
+// En g++, un bitset sabe además cuál es su primer uno, b._Find_first(), y el que va detrás del i, b._Find_next(i).
+namespace std {
+template <size_t N> struct __viz_bitset : bitset<N> {
+  using bitset<N>::bitset;
+  __viz_bitset() = default;
+  constexpr __viz_bitset(const bitset<N>& b) : bitset<N>(b) {}
+  size_t _Find_next(size_t i) const {
+    if (++i >= N) return N;
+    if constexpr (sizeof(bitset<N>) == (N + 63) / 64 * 8) {      // de 64 en 64
+      const char* p = reinterpret_cast<const char*>(this);
+      unsigned long long x;
+      size_t w = i / 64;
+      memcpy(&x, p + 8 * w, 8);
+      for (x &= ~0ull << i % 64; !x; memcpy(&x, p + 8 * w, 8)) if (++w * 64 >= N) return N;
+      i = 64 * w + __builtin_ctzll(x);
+    } else while (i < N && !(*this)[i]) ++i;
+    return i < N ? i : N;
+  }
+  size_t _Find_first() const { return _Find_next(size_t(-1)); }
+  __viz_bitset operator~() const { return bitset<N>::operator~(); }
+  __viz_bitset operator<<(size_t k) const { return bitset<N>::operator<<(k); }
+  __viz_bitset operator>>(size_t k) const { return bitset<N>::operator>>(k); }
+  friend __viz_bitset operator&(const __viz_bitset& a, const __viz_bitset& b) { __viz_bitset c(a); c &= b; return c; }
+  friend __viz_bitset operator|(const __viz_bitset& a, const __viz_bitset& b) { __viz_bitset c(a); c |= b; return c; }
+  friend __viz_bitset operator^(const __viz_bitset& a, const __viz_bitset& b) { __viz_bitset c(a); c ^= b; return c; }
+};
+template <size_t N> struct hash<__viz_bitset<N>> : hash<bitset<N>> {};
+}  // namespace std
+#define bitset __viz_bitset
+
 // Dos funciones internas de la biblioteca de g++ que usa todo el mundo.
 namespace std {
 constexpr int __lg(int n) { return 31 - __builtin_clz(unsigned(n)); }
