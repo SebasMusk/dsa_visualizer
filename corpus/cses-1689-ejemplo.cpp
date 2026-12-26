@@ -8,7 +8,7 @@ autor: ejemplo
 vistas:
   DF: oculta  # 1d desplaza fija list
   DC: oculta  # 1d desplaza fija list
-  tablero: rejilla  # 2d dos_indices list
+  tablero: rejilla  # 2d dos_indices filas_enteras list
   sigue: rejilla  # 2d crece list ordena
 entrada: |
   1 1

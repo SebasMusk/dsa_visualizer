@@ -6,7 +6,7 @@ tema: rangos
 nivel: 3
 autor: ejemplo
 vistas:
-  a: fenwick  # 1d fija list lowbit1
+  a: lista  # 1d fija list
   bit: fenwick  # 1d list lowbit1
 entrada: |
   6

@@ -6,8 +6,8 @@ tema: geometria
 nivel: 3
 autor: ejemplo
 vistas:
-  p: lista  # 2d dos_indices fija parejas tuple_list
-  cerca: lista  # 2d dos_indices mengua parejas tuple_list
+  p: puntos  # 2d dos_indices fija geometria parejas tuple_list
+  cerca: lista  # 2d dos_indices en_orden geometria mengua parejas tuple_list
 entrada: |
   8
   1 1

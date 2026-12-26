@@ -6,7 +6,7 @@ tema: rangos
 nivel: 2
 autor: ejemplo
 vistas:
-  st: lista  # 2d hijos1 parejas tuple_list
+  st: segmentos  # 2d hijos1 parejas tuple_list
 entrada: |
   6 3
   2 -1 4 -9 5 3

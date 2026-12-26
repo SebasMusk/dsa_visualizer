@@ -6,7 +6,7 @@ tema: pasos
 nivel: 1
 autor: ejemplo
 vistas:
-  rejilla: rejilla  # 2d dos_indices list
+  rejilla: rejilla  # 2d dos_indices filas_enteras list
   vistos: lista  # 1d crece set
 entrada: |
   4

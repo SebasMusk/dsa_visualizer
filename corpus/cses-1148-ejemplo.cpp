@@ -9,7 +9,7 @@ vistas:
   g: rejilla  # dos_indices list textos
   sitios: rejilla  # 2d cuenta dos_indices list seguidos
   alto: lista  # 1d list
-  pila: pila  # 1d crece list mengua
+  pila: pila  # 1d crece list mengua solo_el_final
 entrada: |
   3 4
   ..*.

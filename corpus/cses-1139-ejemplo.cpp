@@ -7,7 +7,7 @@ nivel: 3
 autor: ejemplo
 vistas:
   adj: grafo  # 2d_desigual fila_crece list recorre_fila vecinos
-  colores: cubetas  # 2d_desigual fila_crece intercambia list no_nodos recorre_fila
+  colores: cubetas  # 2d_desigual entre_si fila_crece intercambia list no_nodos recorre_fila
   distintos: lista  # 1d list
 entrada: |
   6

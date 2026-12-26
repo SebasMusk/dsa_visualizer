@@ -6,7 +6,7 @@ tema: ordenar
 nivel: 2
 autor: ejemplo
 vistas:
-  num: lista  # 1d intercambia list
+  num: lista  # 1d entre_si intercambia list
   donde: lista  # 1d list seguidos
   parejas: lista  # 1d crece set
 entrada: |

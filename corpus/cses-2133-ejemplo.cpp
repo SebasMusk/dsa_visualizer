@@ -11,7 +11,7 @@ vistas:
   t: segmentos  # 2d_desigual fila_crece filas_ajenas hijos1 por_niveles recorre_fila weighted_adj
   res: lista  # 1d list
   desde: mapa  # map mapa
-  hechos: lista  # 1d crece list mengua
+  hechos: pila  # 1d crece list mengua solo_el_final
 entrada: |
   4 2 3
   1 2

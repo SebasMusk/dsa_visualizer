@@ -6,9 +6,9 @@ tema: estructuras
 nivel: 2
 autor: ejemplo
 vistas:
-  a: lista  # 1d fija list
+  a: barras  # 1d fija list
   res: lista  # 1d list
-  pila: pila  # 1d crece list mengua
+  pila: pila  # 1d crece list mengua solo_el_final
 entrada: |
   8
   2 5 1 4 8 3 2 5

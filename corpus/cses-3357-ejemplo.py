@@ -7,7 +7,7 @@ nivel: 3
 autor: ejemplo
 vistas:
   ady: grafo  # 2d_desigual fila_crece list recorre_fila vecinos
-  dist: mapa  # dos_indices grupos map mapa_listas
+  dist: cubetas  # dos_indices filas_largas grupos map mapa_listas
   d: rejilla  # 2d dos_indices list
   cola: cola  # 2d crece deque mengua parejas
 entrada: |

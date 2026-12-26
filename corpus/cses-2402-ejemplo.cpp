@@ -9,12 +9,12 @@ vistas:
   x: lista  # 1d list
   debajo: lista  # 1d fija list
   distinto: grafo  # 2d_desigual fila_crece list recorre_fila vecinos
-  bloques: tabla  # crece mengua structs
-  nuevo.arriba: lista  # clase:Bloque 1d intercambia list
-  nuevo.abajo: lista  # clase:Bloque 1d intercambia list
+  bloques: tabla  # crece mengua solo_el_final structs
+  nuevo.arriba: lista  # clase:Bloque 1d entre_si intercambia list
+  nuevo.abajo: lista  # clase:Bloque 1d entre_si intercambia list
   juntos: tabla  # 1d structs
-  b.arriba: lista  # clase:Bloque 1d intercambia list
-  b.abajo: lista  # clase:Bloque 1d intercambia list
+  b.arriba: lista  # clase:Bloque 1d entre_si intercambia list
+  b.abajo: lista  # clase:Bloque 1d entre_si intercambia list
 entrada: |
   6
   3 4 1 6 2 5

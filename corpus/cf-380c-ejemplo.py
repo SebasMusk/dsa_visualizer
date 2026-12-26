@@ -7,7 +7,7 @@ nivel: 3
 autor: ejemplo
 vistas:
   s: texto  # fija str texto
-  t: lista  # 2d hijos1 tuple_list
+  t: segmentos  # 2d hijos1 tuple_list
 entrada: |
   ())(()()
   3

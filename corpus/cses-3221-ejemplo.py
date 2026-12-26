@@ -6,7 +6,7 @@ tema: rangos
 nivel: 2
 autor: ejemplo
 vistas:
-  cola: rejilla  # 2d crece deque dos_indices mengua parejas
+  cola: cola  # 2d crece deque dos_indices mengua parejas
 entrada: |
   8 3
   5 3 4 17

@@ -40,7 +40,8 @@ class _Lector(ast.NodeVisitor):
         self.params: Dict[str, Tuple[List[str], int]] = {}
         self.recuerdan: Set[str] = set()                                   # las funciones con @cache o @lru_cache(…)
         self.tipos: Set[str] = set()                                       # las clases del programa, y lo que hace namedtuple(…)
-        self.bucle: Optional[Tuple[int, int]] = None
+        self.bucle: Optional[Tuple[int, int]] = None                       # el más exterior de los bucles en los que se está
+        self.vuelta: Optional[Tuple[int, int]] = None                      # y el más interior
         self.por: List[str] = []                                           # las variables de los «for» en los que se está, de fuera adentro
         self.funcion = (0, 10**9)
 
@@ -105,7 +106,7 @@ class _Lector(ast.NodeVisitor):
                     if isinstance(d, ast.Name):
                         self._asigna(d, op, valor, [x.id if isinstance(x, ast.Name) else "_" for x in destino.elts])
             return
-        k = dict(op=op, texto=texto(valor), dentro=self.dentro(valor), linea=getattr(destino, "lineno", 0), funcion=self.funcion)
+        k = dict(op=op, texto=texto(valor), dentro=self.dentro(valor), linea=getattr(destino, "lineno", 0), funcion=self.funcion, vuelta=self.vuelta or self.funcion)
         if isinstance(destino, ast.Name):
             self.anota("asigna", nombre=destino.id, nombres=list(juntos), **k)
         elif isinstance(destino, ast.Attribute) and isinstance(destino.value, ast.Name) and destino.value.id == "self":      # self.ultimo = v: un campo suyo es una variable más
@@ -180,12 +181,13 @@ class _Lector(ast.NodeVisitor):
             self.anota("recorre", acceso=a, nombre=nombres[0] if nombres else "", nombres=nombres, linea=getattr(destino, "lineno", 0), hasta=hasta if orden else 0, orden=orden or ("0", 1))
 
     def _bucle(self, n: ast.AST) -> None:
-        antes, self.bucle = (self.bucle, self.por), self.bucle or (n.lineno, n.end_lineno)
+        antes, self.vuelta = (self.bucle, self.por, self.vuelta), (n.lineno, n.end_lineno)
+        self.bucle = self.bucle or self.vuelta
         if isinstance(n, ast.For):
             self._recorre(n.target, n.iter, n.end_lineno)
             self.por = [*self.por, *(x.id for x in ast.walk(n.target) if isinstance(x, ast.Name))]
         self.generic_visit(n)
-        self.bucle, self.por = antes
+        self.bucle, self.por, self.vuelta = antes
 
     visit_For = visit_While = _bucle
 
@@ -205,11 +207,11 @@ class _Lector(ast.NodeVisitor):
         self.generic_visit(n)
 
     def visit_FunctionDef(self, n: ast.FunctionDef) -> None:
-        antes, self.funcion, self.bucle, self.por = (self.funcion, self.bucle, self.por), (n.lineno, n.end_lineno), None, []
+        antes, self.funcion, self.bucle, self.por, self.vuelta = (self.funcion, self.bucle, self.por, self.vuelta), (n.lineno, n.end_lineno), None, [], None
         if n.name in self.recuerdan:              # lo que recuerda es una tabla más, f(), y se está rellenando la casilla de sus parámetros
             self._recuerda(n.name, [a.arg for a in n.args.args if a.arg != "self"], 0)
         self.generic_visit(n)
-        self.funcion, self.bucle, self.por = antes
+        self.funcion, self.bucle, self.por, self.vuelta = antes
 
     def visit_Call(self, n: ast.Call) -> None:
         f = n.func

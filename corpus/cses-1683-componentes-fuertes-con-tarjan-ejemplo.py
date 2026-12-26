@@ -10,7 +10,7 @@ vistas:
   num: lista  # 1d list
   low: lista  # 1d list
   comp: lista  # 1d list
-  pila: pila  # 1d crece list mengua
+  pila: pila  # 1d crece list mengua solo_el_final
 entrada: |
   6 7
   1 2

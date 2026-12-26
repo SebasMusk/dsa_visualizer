@@ -11,7 +11,7 @@ vistas:
   num: lista  # 1d list
   low: lista  # 1d list
   mejor: lista  # 1d list
-  pila: pila  # 1d crece list mengua
+  pila: pila  # 1d crece list mengua solo_el_final
   suyos: lista  # 1d crece list
 entrada: |
   5 5

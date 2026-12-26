@@ -9,7 +9,7 @@ vistas:
   ida: grafo  # 2d_desigual fila_crece list recorre_fila vecinos
   vuelta: grafo  # 2d_desigual fila_crece list recorre_fila vecinos
   visitados: lista  # 1d crece set
-  pila: pila  # 1d crece list mengua
+  pila: pila  # 1d crece list mengua solo_el_final
   desde: lista  # 1d fija set
   hasta: lista  # 1d fija set
   mal: lista  # list textos

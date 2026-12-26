@@ -9,8 +9,8 @@ vistas:
   h: lista  # 1d fija list
   izq: lista  # 1d list
   der: lista  # 1d list
-  pila: pila  # 1d crece list mengua
-  t: lista  # 2d hijos1 intercambia parejas tuple_list
+  pila: pila  # 1d crece list mengua solo_el_final
+  t: segmentos  # 2d hijos1 intercambia parejas rectas tuple_list
 entrada: |
   5 3
   2 4 3 1 5

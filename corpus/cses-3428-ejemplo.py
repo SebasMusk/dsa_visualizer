@@ -6,7 +6,7 @@ tema: geometria
 nivel: 3
 autor: ejemplo
 vistas:
-  t: lista  # 2d hijos1 intercambia parejas rectas tuple_list
+  t: segmentos  # 2d hijos1 intercambia parejas rectas tuple_list
   res: lista  # 1d crece list
 entrada: |
   3 6

@@ -20,7 +20,8 @@ class _Lector:
     def __init__(self, inst) -> None:
         self.inst, self.raw = inst, inst.raw
         self.sucesos: List[Suceso] = []
-        self.bucle = None
+        self.bucle = None                                                  # el más exterior de los bucles en los que se está
+        self.vuelta = None                                                 # y el más interior
         self.por: List[str] = []                                           # las variables de los «for» en los que se está, de fuera adentro
         self.funcion = (0, 10**9)
         self.lambdas: Dict[Tuple[int, int], Any] = {}                      # dónde se declara el nombre con el que se la llama → la lambda
@@ -131,7 +132,7 @@ class _Lector:
     def asigna(self, destino, op: str, valor, linea: int) -> None:
         if valor is not None:                                              # int& v = t[u][c]; … u = v; es u = t[u][c]
             valor = self.a_quien(valor) or valor
-        k = dict(op=op, texto=self.texto(valor) if valor is not None else "", dentro=self.dentro(valor) if valor is not None else [], linea=linea, funcion=self.funcion)
+        k = dict(op=op, texto=self.texto(valor) if valor is not None else "", dentro=self.dentro(valor) if valor is not None else [], linea=linea, funcion=self.funcion, vuelta=self.vuelta or self.funcion)
         d = self.pela(destino)
         if d.kind == K.CONDITIONAL_OPERATOR:                               # (vale(m) ? lo : hi) = m;
             for h in list(d.get_children())[1:]:
@@ -165,13 +166,14 @@ class _Lector:
 
     def mira(self, c) -> None:
         k, linea = c.kind, c.extent.start.line
-        antes = self.funcion, self.bucle, self.por
+        antes = self.funcion, self.bucle, self.por, self.vuelta
         if k == K.LAMBDA_EXPR:                                             # [&](auto&& self, int x) {… self(self, x - 1) …}
             self.lambdas.update({(p.location.line, p.location.column): c for p in c.get_children() if p.kind == K.PARM_DECL and self.texto(p).startswith("auto")})
         if k in FUNCIONES or k == K.LAMBDA_EXPR:
-            self.funcion, self.bucle, self.por = (linea, c.extent.end.line), None, []
-        elif k in BUCLES and self.bucle is None:
-            self.bucle = (linea, c.extent.end.line)
+            self.funcion, self.bucle, self.por, self.vuelta = (linea, c.extent.end.line), None, [], None
+        elif k in BUCLES:
+            self.vuelta = (linea, c.extent.end.line)
+            self.bucle = self.bucle or self.vuelta
         if k in (K.FOR_STMT, K.CXX_FOR_RANGE_STMT):
             m = re.match(r"for\s*\((?:[^;:=(){}]|::)*?(?:\[([^\]]*)\]|\b(\w+))\s*(?:=|:(?!:)|\{|;)", self.raw[c.extent.start.offset:c.extent.end.offset].decode(errors="replace"))
             self.por = [*self.por, *re.findall(r"\w+", (m.group(1) or m.group(2)) if m else "")]
@@ -229,7 +231,7 @@ class _Lector:
                 self.sucesos.append(Suceso("accede", acceso=a))
         for h in c.get_children():
             self.mira(h)
-        self.funcion, self.bucle, self.por = antes
+        self.funcion, self.bucle, self.por, self.vuelta = antes
 
     def llamada(self, c) -> None:
         h = list(c.get_children())

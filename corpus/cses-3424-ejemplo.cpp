@@ -6,7 +6,7 @@ tema: combinatoria
 nivel: 3
 autor: ejemplo
 vistas:
-  g: rejilla  # 2d dos_indices intercambia list
+  g: rejilla  # 2d dos_indices entre_si filas_enteras intercambia list
   fila: lista  # 1d cuenta list
   col: lista  # 1d cuenta list
   veces: mapa  # cuenta map mapa

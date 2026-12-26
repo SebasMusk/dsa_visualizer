@@ -8,7 +8,7 @@ autor: ejemplo
 vistas:
   s[]: lista  # 1d fija list
   f[]: lista  # 1d fija list
-  t: lista  # 2d hijos1 intercambia tuple_list
+  t: segmentos  # 2d hijos1 intercambia rectas tuple_list
 entrada: |
   4 20
   12 3 6 14

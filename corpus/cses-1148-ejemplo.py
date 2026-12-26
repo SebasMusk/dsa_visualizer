@@ -6,11 +6,11 @@ tema: estructuras
 nivel: 3
 autor: ejemplo
 vistas:
-  g: lista  # fija list textos
+  g: rejilla  # fija list por_filas textos
   sitios: rejilla  # 2d cuenta dos_indices list seguidos
   alto: lista  # 1d list
   fila: texto  # str texto
-  pila: pila  # 1d crece list mengua
+  pila: pila  # 1d crece list mengua solo_el_final
 entrada: |
   3 4
   ..*.

@@ -10,7 +10,7 @@ vistas:
   num: lista  # 1d list
   bajo: lista  # 1d list
   grupo: lista  # 1d list raiz_negativa
-  pila: pila  # 1d crece list mengua
+  pila: pila  # 1d crece list mengua solo_el_final
   son: cubetas  # 2d_desigual fila_crece filas_ajenas list no_nodos recorre_fila
   llega: rejilla  # 2d dos_indices list
 entrada: |

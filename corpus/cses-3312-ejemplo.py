@@ -13,7 +13,7 @@ vistas:
   num: lista  # 1d list
   bajo: lista  # 1d list
   grupo: lista  # 1d list
-  pila: pila  # 1d crece list mengua
+  pila: pila  # 1d crece list mengua solo_el_final
   nuevo: texto  # fija str texto
 entrada: |
   2 3

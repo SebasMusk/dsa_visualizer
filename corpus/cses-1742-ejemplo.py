@@ -12,7 +12,7 @@ vistas:
   esquina: lista  # 2d crece parejas tuple_list
   andado: lista  # 1d crece list
   ev: intervalos  # 2d crece intervalos ordena tuple_list
-  alturas: lista  # 1d list mengua
+  alturas: lista  # 1d en_orden list mengua
 entrada: |
   6
   U 3

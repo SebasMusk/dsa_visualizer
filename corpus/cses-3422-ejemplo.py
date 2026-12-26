@@ -8,7 +8,7 @@ autor: ejemplo
 vistas:
   a: lista  # 1d fija list
   b: lista  # 1d fija list
-  c: lista  # 1d identidad intercambia list
+  c: lista  # 1d entre_si identidad intercambia list
   mal: lista  # 1d crece identidad list mengua
 entrada: |
   5

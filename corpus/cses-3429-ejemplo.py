@@ -7,8 +7,8 @@ nivel: 3
 autor: ejemplo
 vistas:
   pide: cubetas  # 2d_desigual fija list no_nodos
-  p[]: rectas  # 1d list rectas
-  t: lista  # 2d hijos1 intercambia rectas tuple_list
+  p[]: lista  # 1d list rectas
+  t: segmentos  # 2d hijos1 intercambia rectas tuple_list
 entrada: |
   6
   1 1 0

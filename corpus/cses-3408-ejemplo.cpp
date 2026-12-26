@@ -8,7 +8,7 @@ autor: ejemplo
 vistas:
   padre: bosque  # 1d busca_raiz identidad list raiz_igual salta todos_saltan
   tam: lista  # 1d cuenta list
-  hechos: lista  # 2d crece mengua parejas tuple_list
+  hechos: pila  # 2d crece mengua parejas solo_el_final tuple_list
   porPeso: cubetas  # fila_crece grupos map mapa_listas
   aristas: rejilla  # 2d list
   bien: lista  # 1d list no_enteros

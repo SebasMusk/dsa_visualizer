@@ -9,7 +9,7 @@ vistas:
   p: lista  # 1d crece list
   dp: lista  # 1d list no_enteros
   sig: lista  # 1d list no_enteros
-  cola: cola  # 2d crece deque mengua parejas
+  cola: rectas  # 2d crece deque mengua parejas rectas
 entrada: |
   6 3
   4 1 3 2 5 1

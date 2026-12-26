@@ -4,7 +4,7 @@ tema: ordenar
 nivel: 2
 autor: ejemplo
 vistas:
-  a: monticulo  # 1d hijos0 intercambia list ordena_a_mano seguidos
+  a: monticulo  # 1d entre_si hijos0 intercambia list ordena_a_mano seguidos
 entrada: |
   7
   5 2 9 1 6 3 4

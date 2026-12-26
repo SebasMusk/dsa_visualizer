@@ -6,7 +6,7 @@ tema: geometria
 nivel: 3
 autor: ejemplo
 vistas:
-  pila: pila  # 2d crece mengua parejas tuple_list
+  pila: pila  # 2d crece mengua parejas solo_el_final tuple_list
 entrada: |
   7
   2 5 3 6 1 4 8

@@ -9,7 +9,7 @@ vistas:
   alto: lista  # 1d list
   izq: lista  # 1d list
   der: lista  # 1d list
-  pila: pila  # 1d crece list mengua
+  pila: pila  # 1d crece list mengua solo_el_final
   orden: lista  # 1d identidad list ordena
   st: segmentos  # 1d hijos1 list
 entrada: |

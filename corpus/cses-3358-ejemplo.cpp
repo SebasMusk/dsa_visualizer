@@ -14,7 +14,7 @@ vistas:
   desde: grafo  # 2d_desigual fila_crece list recorre_fila vecinos
   seguido: lista  # 1d identidad list
   dp: lista  # 1d list raiz_negativa
-  camino: cubetas  # 2d_desigual fila_crece list no_nodos parejas
+  camino: cubetas  # 2d_desigual fila_crece list no_nodos parejas por_filas
 entrada: |
   5 5
   1 3

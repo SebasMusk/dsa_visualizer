@@ -8,7 +8,7 @@ autor: ejemplo
 vistas:
   tiendas: lista  # 1d fija list
   ady: grafo  # 2d_desigual fila_crece list recorre_fila vecinos
-  llegan: grafo  # 2d_desigual dos_indices recorre_fila vecinos weighted_adj
+  llegan: cubetas  # 2d_desigual dos_indices recorre_fila vecinos weighted_adj
   q: cola  # 2d crece deque mengua parejas
   otras: lista  # 1d list
 entrada: |

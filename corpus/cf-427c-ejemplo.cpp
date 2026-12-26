@@ -11,7 +11,7 @@ vistas:
   entra: lista  # 1d list
   bajo: lista  # 1d list
   dentro: lista  # 1d list no_enteros
-  pila: pila  # 1d crece list mengua
+  pila: pila  # 1d crece list mengua solo_el_final
 entrada: |
   6
   3 1 1 5 2 2

@@ -7,7 +7,7 @@ vistas:
   s: texto  # fija str texto
   largo: lista  # 1d crece list
   enlace: bosque  # 1d crece leida list padres salta
-  sig: tabla  # crece dos_indices list structs
+  sig: trie  # crea_nodo crece dos_indices list salta2 structs
 entrada: |
   abaabb
 salida: |

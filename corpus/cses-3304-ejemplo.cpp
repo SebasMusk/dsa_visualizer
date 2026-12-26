@@ -8,7 +8,7 @@ autor: ejemplo
 vistas:
   h: lista  # 1d list
   res: lista  # 1d list
-  pila: pila  # 1d crece list mengua
+  pila: pila  # 1d crece list mengua solo_el_final
   desde: cubetas  # 2d_desigual fila_crece filas_ajenas recorre_fila weighted_adj
 entrada: |
   6 3

@@ -7,7 +7,7 @@ nivel: 2
 autor: ejemplo
 vistas:
   x: funcional  # 1d leida list salta todos_saltan
-  rondas: rejilla  # 2d fila_crece filas_ajenas recorre_fila weighted_adj
+  rondas: cubetas  # 2d fila_crece filas_ajenas recorre_fila weighted_adj
   visto: lista  # 1d list no_enteros
   ciclo: lista  # 1d crece list
 entrada: |

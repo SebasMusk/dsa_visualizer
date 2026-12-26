@@ -4,7 +4,7 @@ tema: completa
 nivel: 2
 autor: ejemplo
 vistas:
-  t: rejilla  # 2d dos_indices list
+  t: rejilla  # 2d dos_indices filas_enteras list
 entrada: |
   0 0 3 0
   3 0 0 2

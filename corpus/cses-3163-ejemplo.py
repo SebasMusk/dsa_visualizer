@@ -8,7 +8,7 @@ autor: ejemplo
 vistas:
   x: lista  # 1d fija list
   orden: lista  # 1d fija list
-  en: grafo  # 2d_desigual fila_crece list recorre_fila vecinos
+  en: cubetas  # 2d_desigual fila_crece filas_ajenas list recorre_fila
   bit: fenwick  # 1d cuenta list lowbit1
   res: lista  # 1d cuenta list
 entrada: |

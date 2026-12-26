@@ -5,7 +5,7 @@ nivel: 1
 autor: ejemplo
 vistas:
   adj: grafo  # fila_crece map mapa_listas recorre_fila vecinos
-  pila: pila  # 1d crece list mengua
+  pila: pila  # 1d crece list mengua solo_el_final
   visto: lista  # 1d list no_enteros
   orden: lista  # 1d crece list
 entrada: |

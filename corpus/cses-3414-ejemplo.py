@@ -10,7 +10,7 @@ vistas:
   alto: lista  # 1d list
   cuantos: lista  # 1d cuenta list
   acaban: lista  # 1d list
-  pila: pila  # 1d crece list mengua
+  pila: pila  # 1d crece list mengua solo_el_final
 entrada: |
   4 2
   AABB

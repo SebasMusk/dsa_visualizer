@@ -8,7 +8,7 @@ autor: ejemplo
 vistas:
   s: lista  # 1d fija list
   f: lista  # 1d fija list
-  rectas: cola  # 2d crece deque mengua parejas
+  rectas: rectas  # 2d crece deque mengua parejas rectas
 entrada: |
   5 100
   20 30 40 50 90

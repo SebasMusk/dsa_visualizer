@@ -11,7 +11,7 @@ vistas:
   num: lista  # 1d list
   bajo: lista  # 1d list
   grupo: lista  # 1d list raiz_negativa
-  pila: pila  # 1d crece list mengua
+  pila: pila  # 1d crece list mengua solo_el_final
   alguna: lista  # 1d crece list
   visto: lista  # 1d list no_enteros
   llega: lista  # 1d list no_enteros

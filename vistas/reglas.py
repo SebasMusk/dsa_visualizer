@@ -66,7 +66,7 @@ def muestras(pasos: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
     res: Dict[str, Dict[str, Any]] = {}
     for p in pasos:
         for n, v in p.get("cambia", {}).items():
-            m = res.setdefault(n, {"forma": "suelta", "cambios": 0, "largo": 0, "enteros": True, "no_nodos": False, "parejas": False, "todos": False, "padres": False, "claves": False, "de_dos": False, "pasitos": False, "campos": ()})
+            m = res.setdefault(n, {"forma": "suelta", "cambios": 0, "largo": 0, "enteros": True, "no_nodos": False, "parejas": False, "todos": False, "padres": False, "claves": False, "de_dos": False, "largas": False, "pasitos": False, "campos": ()})
             f = forma(v)
             t = len(v) if isinstance(v, (list, dict, str)) else 0
             if f != "suelta" and (t >= m["largo"] or m["forma"] == "suelta"):
@@ -80,6 +80,7 @@ def muestras(pasos: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
             if f in ("mapa_listas", "mapa_hijos"):         # {1: [2, 3], 2: [1], 3: []}: lo que hay en las filas son otras claves
                 m["claves"] = all(str(y).lower() in v or str(y) in v for fila in v.values() for x in fila if x is not None for y in [x[0] if isinstance(x, list) and x else x])
                 m["de_dos"] = all(len(fila) == 2 for fila in v.values())
+                m["largas"] = any(len(fila) > 4 for fila in v.values())        # no caben en una casilla
             if f == "1d" and t > 2 and m["enteros"] and "¿?" not in v:             # ¿lleva cada posición a otra? (de 1 a n, o de 0 a n-1)
                 m["todos"] = all(1 <= x < t for x in v[1:]) and v[1:] != list(range(1, t)) or v[0] > 0 and all(0 <= x < t for x in v)
                 m["padres"] = -1 in v and all(-1 <= x < t for x in v) and sum(x >= 0 for x in v) > 1 and _acaban(v) or _desde_uno(v)
@@ -105,6 +106,8 @@ def senales(info: Dict[str, Any], uso: Optional[Uso], muestra: Dict[str, Any]) -
     casual = muestra["forma"] == "mapa_listas" and muestra["de_dos"] and not s & {"fila_crece", "recorre_fila"}      # en dos[suma] = {i, j}, que la i sea otra clave no dice nada
     if muestra["forma"] in ("mapa_listas", "mapa_hijos") and uso and (casual or not muestra["claves"]) and not s & {"vecinos", "bipartito", "matriz"}:
         s.add("grupos")                                   # nadie va de una clave a otra: cada una tiene sus datos, y ya está
+        if muestra["largas"]:
+            s.add("filas_largas")
     if muestra["parejas"]:
         s.add("parejas")                                  # cada elemento son dos números: puede ser un punto
     if muestra["todos"] and "salta" in s:
@@ -127,10 +130,10 @@ def regla(nombre: str, senal: Set[str]) -> Tuple[Optional[str], str]:
         return "monticulo", "heapq"
     if "busca_raiz" in s and ("mapa" in s or "mapa_listas" in s and not s & {"fila_crece", "recorre_fila"}):      # un DSU con nombres, {ana: luis, luis: luis}, o de casillas
         return "bosque", "busca_raiz"
+    for h in ("lowbit1", "lowbit0") if lista else ():
+        if h in s:
+            return "fenwick", h
     if lista and "no_enteros" not in s:
-        for h in ("lowbit1", "lowbit0"):
-            if h in s:
-                return "fenwick", h
         if "busca_raiz" in s:
             return "bosque", "busca_raiz"
         if "todos_saltan" in s:
@@ -145,22 +148,26 @@ def regla(nombre: str, senal: Set[str]) -> Tuple[Optional[str], str]:
         return "aristas", "aristas"
     if "intervalos" in s and s & {"2d", "structs"}:
         return "intervalos", "intervalos"
-    if "rectas" in s and not s & {"hijos0", "hijos1"}:       # en un árbol de Li Chao, cada nodo del árbol tiene la suya
+    if "rectas" in s and not s & {"hijos0", "hijos1", "1d"}:       # en un árbol de Li Chao, cada nodo del árbol tiene la suya
         return "rectas", "rectas"
-    if {"geometria", "parejas"} <= s and not s & {"deque", "heap", "set", "heapq"}:
+    if {"geometria", "parejas"} <= s and not s & {"deque", "heap", "set", "heapq", "en_orden"}:
         return "puntos", "geometria"
     if "structs" in s and {"salta2", "crea_nodo"} <= s:
         return "trie", "crea_nodo"
-    if ("1d" in s or "structs" in s) and not s & {"deque", "stack", "heap", "set", "str", "heapq"}:
+    if s & {"1d", "structs", "2d"} and not s & {"deque", "stack", "heap", "set", "str", "heapq", "vecinos", "bipartito", "matriz", "fila_crece"}:
         for h in ("hijos1", "hijos0"):
-            if h in s:
-                return ("monticulo" if "1d" in s and s & {"intercambia", "por_niveles"} else "segmentos"), h
+            if h in s:                                    # en un árbol de Li Chao también hay swap(r, t[p]), pero r no es de la lista
+                return ("monticulo" if "entre_si" in s or "1d" in s and s & {"intercambia", "por_niveles"} else "segmentos"), h
     if "2d_desigual" in s and not s & {"vecinos", "bipartito", "matriz"}:      # una lista en cada nodo: ordenada, o las aristas que viven en su tramo
         for h in ("hijos1", "hijos0"):
             if h in s:
                 return "segmentos", h
     if "grupos" in s:
-        return ("cubetas" if s & {"fila_crece", "recorre_fila", "crece"} else "mapa"), "grupos"
+        return ("cubetas" if s & {"fila_crece", "recorre_fila", "crece", "filas_largas"} else "mapa"), "grupos"
+    if s & {"1d", "tuple_list"} and not s & {"deque", "stack", "heap", "set", "str"}:      # con structs se ve mejor la tabla, que dice qué es cada dato
+        for h, dibujo in (("solo_el_final", "pila"), ("sale_por_delante", "cola")):
+            if h in s:
+                return dibujo, h
     if lista and "ordena_a_mano" in s and "no_enteros" not in s:
         return "barras", "ordena_a_mano"
     if s & {"2d", "2d_desigual"}:
@@ -175,13 +182,15 @@ def regla(nombre: str, senal: Set[str]) -> Tuple[Optional[str], str]:
             return "cubetas", "fila_mengua"
         for h in ("no_nodos", "filas_ajenas"):
             if h in s:                                    # un triángulo de Pascal o una tabla dispersa son tablas, aunque no todas las filas midan igual
-                return "cubetas" if "2d_desigual" in s and ("dos_indices" not in s or s & {"fila_crece", "recorre_fila"}) else "rejilla", h
+                return "cubetas" if "2d_desigual" in s and ("dos_indices" not in s or s & {"fila_crece", "recorre_fila"}) or "fila_crece" in s and "dos_indices" not in s else "rejilla", h
+        if s & {"filas_enteras", "por_filas"} and "recorre_fila" not in s and ("2d_desigual" in s or "fila_crece" in s and "dos_indices" not in s):      # nadie pregunta por la fila de un vértice: se miran todas, una a una
+            return "cubetas" if "fila_crece" in s else "rejilla", "filas_enteras" if "filas_enteras" in s else "por_filas"
         if "fila_crece" in s and "dos_indices" not in s:
             return None, ""
-        if "dos_indices" in s and "tuple_list" not in s:      # a[i][0], si a es una lista de tuplas de Python, es un campo, no una columna
+        if "dos_indices" in s and not s & {"tuple_list", "deque", "stack", "heap", "set"}:      # a[i][0], si a es una lista de tuplas de Python, es un campo, no una columna
             return "rejilla", "dos_indices"
-    if "textos" in s and "dos_indices" in s:
-        return "rejilla", "dos_indices"
+    if "textos" in s and s & {"dos_indices", "por_filas"}:
+        return "rejilla", "dos_indices" if "dos_indices" in s else "por_filas"
     return None, ""
 
 

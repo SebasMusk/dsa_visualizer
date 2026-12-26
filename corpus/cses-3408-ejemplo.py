@@ -11,7 +11,7 @@ vistas:
   tam: lista  # 1d cuenta list
   por_peso: cubetas  # fila_crece filas_ajenas grupos map mapa_listas recorre_fila
   bien: lista  # 1d list no_enteros
-  hechos: lista  # 2d crece mengua parejas tuple_list
+  hechos: pila  # 2d crece mengua parejas solo_el_final tuple_list
 entrada: |
   4 5 2
   1 2 1

@@ -7,7 +7,7 @@ nivel: 2
 autor: ejemplo
 vistas:
   adj: grafo  # 2d fila_borra fila_crece list recorre_fila vecinos
-  pila: pila  # 1d crece list mengua
+  pila: pila  # 1d crece list mengua solo_el_final
   circuito: lista  # 1d crece list
 entrada: |
   6 8

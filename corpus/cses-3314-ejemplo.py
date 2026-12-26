@@ -9,7 +9,7 @@ vistas:
   alto: lista  # 1d fija list
   izq: lista  # 1d list
   der: lista  # 1d list
-  pila: pila  # 1d crece list mengua
+  pila: pila  # 1d crece list mengua solo_el_final
   st: segmentos  # 1d hijos1 list
 entrada: |
   8

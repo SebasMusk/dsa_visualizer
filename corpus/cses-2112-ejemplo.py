@@ -7,8 +7,8 @@ nivel: 3
 autor: ejemplo
 vistas:
   s: texto  # fija str texto
-  a: lista  # 1d intercambia list
-  b: lista  # 1d intercambia list
+  a: lista  # 1d entre_si intercambia list
+  b: lista  # 1d entre_si intercambia list
 entrada: |
   1101
 salida: |

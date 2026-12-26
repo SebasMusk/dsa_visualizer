@@ -8,7 +8,7 @@ autor: ejemplo
 vistas:
   grid: rejilla  # 2d dos_indices fija list
   seen: rejilla  # 2d dos_indices list
-  stack: pila  # 2d crece mengua parejas tuple_list
+  stack: pila  # 2d crece mengua parejas solo_el_final tuple_list
 entrada: |
   5 8
   ########

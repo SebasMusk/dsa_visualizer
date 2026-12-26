@@ -6,8 +6,8 @@ tema: numeros
 nivel: 3
 autor: ejemplo
 vistas:
-  a[]: lista  # 1d cuenta intercambia list
-  b[]: lista  # 1d cuenta intercambia list
+  a[]: lista  # 1d cuenta entre_si intercambia list
+  b[]: lista  # 1d cuenta entre_si intercambia list
 entrada: |
   3 4 3
   3 1 2 1

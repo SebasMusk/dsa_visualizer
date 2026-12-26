@@ -8,7 +8,7 @@ autor: ejemplo
 vistas:
   dist: mapa  # map mapa
   q: cola  # deque mengua textos
-  v: texto  # intercambia str texto
+  v: texto  # entre_si intercambia str texto
 entrada: |
   2 1 3
   4 5 6

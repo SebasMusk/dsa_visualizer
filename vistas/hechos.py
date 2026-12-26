@@ -31,7 +31,12 @@ aquí se miran esos sucesos y se apuntan hechos de cada estructura, da igual có
     seguidos        X[i] y X[i+1] a la vez      da_la_vuelta   X[(i+1) % n]
     malla           X[i*m + j]: una tabla en una lista, una fila detrás de otra
     desplaza        lo de X solo se suma a algo: nx = x + X[d]. Con números pequeños, son las direcciones
-    intercambia     swap(X[i], X[j])            ordena_a_mano  además, compara X[i] con X[j]
+    intercambia     swap(X[i], y)               ordena_a_mano  además, compara X[i] con X[j]
+    entre_si        swap(X[i], X[j])
+    solo_el_final   X solo se toca por el final: append, pop() y X[-1]
+    sale_por_delante  se mete por detrás y se saca con pop(0)
+    por_filas       for fila in X: … fila[j]    filas_enteras  for fila in X: for y in fila
+    en_orden        insort(X, v)
 
 Las reglas se afinaron leyendo unos 2000 programas de gente distinta: casi todo lo que parece
 una rareza de este archivo viene de un caso real.
@@ -86,6 +91,7 @@ class Suceso:
     destino: str = ""                            # en una asignación, el lado izquierdo entero: X[v].next[c]
     desde: int = 0                               # en una llamada, la línea que llama
     funcion: Rango = (0, 10**9)                  # y la función desde la que se llama, o en la que se asigna
+    vuelta: Rango = (0, 10**9)                   # en una asignación, el bucle más interior en el que está (o la función, si no hay)
     hasta: int = 0                               # en un «for x in X», la última línea del bucle, si va elemento a elemento y en orden
     orden: Tuple[str, int] = ("0", 1)            # y en qué posición empieza (negativa, desde el final) y cuánto avanza: ("1", 1) en X[1:]
 
@@ -467,11 +473,13 @@ def _arbol_en_lista(p: _Programa) -> None:
         hijos: Dict[str, Set[str]] = defaultdict(set)                     # y todo lo que se compara con el tamaño: {"2*w", "2*w+1"}
         sueltos = {(a.indices[0], r) for a in accesos if a.indices for r in (a.bucle, a.funcion)}
         por_v: Dict[str, Set[Tuple[Rango, Rango]]] = defaultdict(set)     # v → bucles (y funciones) donde aparece X[v]
+        lineas_v: Dict[str, Set[int]] = defaultdict(set)                  # y en qué líneas
         for a in accesos:
             if a.indices:
                 m = re.fullmatch(r"[-+]*(\w+)([-+]*|[-+|&]=.*)", a.indices[0])
                 if m:
                     por_v[m.group(1)].add((a.bucle, a.funcion))
+                    lineas_v[m.group(1)].add(a.linea)
         for a in accesos:
             if not a.indices:
                 continue
@@ -485,6 +493,8 @@ def _arbol_en_lista(p: _Programa) -> None:
             cambios = [s for s in p.asigna.get(v, []) if any(f[0] == s.linea if s.que == "llama" else b[0] <= s.linea <= b[1] for b, f in sitios)]
             for s in cambios:
                 h = _lowbit(v, s.op, s.texto)
+                if h and s.que == "asigna" and not any(s.vuelta[0] <= n <= s.vuelta[1] for n in lineas_v[v]):
+                    continue                                              # print(a[pos]), y luego «while pos <= n: bit[pos] -= 1; pos += pos & -pos»: el Fenwick es bit
                 if h == "lowbit":
                     duda = f"{v} {s.op} {s.texto}"
                 elif h:
@@ -524,7 +534,7 @@ def _arbol_en_lista(p: _Programa) -> None:
 
 def _nuevo(p: _Programa, s: Suceso) -> bool:
     """¿Lo que se asigna es un nodo recién hecho? ++n, t.size(), nodo(), o int v = nodo(); … = v"""
-    crea = r"(?:\w+=)*(?:\+\+[\w.]+|[\w.]+\+\+|(\(int\))?\(?(int\()?[\w.]+\.size\(\)\)?|len\([\w.]+\)|\w+\([^()]*\))"
+    crea = r"(?:\w+=)*(?:\+\+[\w.]+|[\w.]+\+\+|(\(int\))?\(?(int\()?[\w.]+\.size\(\)\)?(?:-1)?|len\([\w.]+\)(?:-1)?|\w+\([^()]*\))"
     if s.dentro:
         return False
     if re.fullmatch(crea, s.texto):
@@ -533,9 +543,18 @@ def _nuevo(p: _Programa, s: Suceso) -> bool:
         q.que == "asigna" and q.op == "=" and not q.dentro and re.fullmatch(crea, q.texto) and not re.match(r"(abs|min|max|stoi|int|ord)\(", q.texto) for q in p.cambios(s.texto, s.acceso.funcion)))
 
 
-def _por_enlaces(p: _Programa, u: str, funcion: Rango) -> Optional[str]:
-    """¿Se mueve `u` por un enlace, p = enlace[p] o p = t[p].enlace? Así se llega a todos los estados de un autómata de sufijos."""
-    return next((f"{u} = {s.texto}" for s in p.cambios(u, funcion) if s.op == "=" and re.fullmatch(rf"[\w.]+\[{re.escape(u)}\](\.\w+)?", s.texto)), None) if NOMBRE.fullmatch(u) else None
+def _por_enlaces(p: _Programa, u: str, funcion: Rango, hondo: bool = True) -> Optional[str]:
+    """¿Se mueve `u` por un enlace, p = enlace[p] o p = t[p].enlace? Así se llega a todos los estados de un autómata de sufijos. Vale también si lo
+    mueve una función, p = cabe(p, i), y es ella la que sube por el enlace."""
+    if not NOMBRE.fullmatch(u):
+        return None
+    cambios = p.cambios(u, funcion)
+    directo = next((f"{u} = {s.texto}" for s in cambios if s.op == "=" and re.fullmatch(rf"[\w.]+\[{re.escape(u)}\](\.\w+)?", s.texto)), None)
+    if directo or not hondo:
+        return directo
+    llamadas = {s.linea for s in cambios if s.que == "asigna" and re.fullmatch(r"\w+\(.*\)", s.texto)}
+    return next((r for ss in p.asigna.values() for q in ss if q.que == "llama" and q.desde in llamadas
+                 for f in {a.funcion for xs in p.accesos.values() for a in xs if a.funcion[0] == q.linea} for r in [_por_enlaces(p, q.nombre, f, False)] if r), None)
 
 
 def _trie_de_structs(p: _Programa) -> None:
@@ -611,12 +630,56 @@ def _otros(p: _Programa) -> None:
                     p.apunta(clave, "fila_borra", f"[{a.indices[0]}].{m}({s.texto})")
                 elif m == "swap":
                     p.apunta(clave, "intercambia", f"swap([{a.indices[0]}])")
+                    if any(q is not s and q.que == "metodo" and q.nombre == "swap" and q.texto == s.texto and q.linea == s.linea for q in sobre):
+                        p.apunta(clave, "entre_si", f"swap([{a.indices[0]}], …)")
                 elif m == "iota":
                     p.apunta(clave, "identidad", "iota")
                 elif m == "sort":
                     p.apunta(clave, "ordena", "sort")
                 elif m == "revuelve":
                     p.apunta(clave, "revuelve", s.texto)
+
+
+def _en_orden(p: _Programa) -> None:
+    """insort(X, v): la lista hace de conjunto ordenado, como un set de C++."""
+    for m in re.finditer(r"\binsort(?:_left|_right)?\((?:\w+\.)?(\w+),", "\n".join(p.lineas)):
+        for clave in [k for k in p.usos if k.split(".")[-1] == m.group(1)]:
+            p.apunta(clave, "en_orden", m.group())
+
+
+def _por_un_lado(p: _Programa) -> None:
+    """Una lista en la que solo se toca el final es una pila: append, pop() y X[-1]. Si se mete por detrás y se saca por delante, una cola."""
+    for clave, sobre in p.sobre.items():
+        corto = re.escape(clave.split(".")[-1])
+        ultimos, metodos = re.compile(rf"-[12]|(?:len\({corto}\)|(?:\(int\))?(?:\w+\.)?{corto}\.size\(\))-[12]"), [s for s in sobre if s.que == "metodo" and not s.acceso.indices]
+        mete, saca = [s for s in metodos if s.nombre in ("append", "push_back", "emplace_back")], [s for s in metodos if s.nombre in ("pop", "pop_back")]
+        delante = [s for s in metodos if s.nombre == "pop" and s.texto == "0" or s.nombre == "erase" and re.fullmatch(rf"(?:\w+\.)?{corto}\.begin\(\)", s.texto)]
+        sueltos = [i for a in p.accesos[clave] for i in a.indices[:1]]
+        if not mete or any(s.que == "recorre" and not s.acceso.indices for s in sobre) or any(s.nombre not in _POR_UN_LADO for s in metodos):
+            continue
+        if re.search(rf"(?<![\w)\]])\*{corto}(?!\w)|(?<!\blen)\((?:[^()]*,)?{corto}[,)]", "\n".join(p.lineas)):
+            continue                                                      # print(*camino), todos.append(camino), map(str, camino): se mira entera, es una lista de cosas
+        if delante and all(s in delante for s in saca) and all(i == "0" or ultimos.fullmatch(i) for i in sueltos):
+            p.apunta(clave, "sale_por_delante", f"{delante[0].nombre}({delante[0].texto})")
+        elif saca and not delante and all(s.texto in ("", "-1") for s in saca) and all(map(ultimos.fullmatch, sueltos)):
+            p.apunta(clave, "solo_el_final", f"{mete[0].nombre}, {saca[0].nombre}")
+
+
+_POR_UN_LADO = {"append", "push_back", "emplace_back", "pop", "pop_back", "back", "front", "empty", "size", "clear", "erase", "reserve", "extend"}
+
+
+def _por_filas(p: _Programa) -> None:
+    """for fila in X: … fila[j] …: las filas se miran una a una, sin decir cuál es cada una. Es una tabla, o una lista de listas; de vértices no va."""
+    for clave, sobre in p.sobre.items():
+        for s in sobre:
+            if s.que != "recorre" or s.acceso.indices or len(s.nombres) != 1:
+                continue
+            f, dentro = s.nombres[0], lambda n: s.linea <= n <= (s.hasta or s.linea)      # noqa: B023,E731
+            casilla = next((a for a in p.accesos.get(f, []) if a.indices and dentro(a.linea) and nombres(a.indices[0])), None)
+            if casilla:
+                p.apunta(clave, "por_filas", f"for {f} : {f}[{casilla.indices[0]}]")
+            elif any(q.que == "recorre" and not q.acceso.indices and dentro(q.linea) for q in p.sobre.get(f, [])):
+                p.apunta(clave, "filas_enteras", f"for {f}, y luego sus elementos")
 
 
 def _ordena_a_mano(p: _Programa) -> None:
@@ -639,10 +702,16 @@ def _sin_condicion(t: str) -> str:
     return re.sub(r"[^?]*\?|\bif\b.*?\belse\b", " ", t)
 
 
+def _con_que_se_llama(p: _Programa, clave: str, n: str) -> List[Suceso]:
+    """dfs(v) → la u de dfs(u) recibe v: las llamadas a la función en la que `n` elige la fila de X. El parámetro de otra, aunque se llame igual, no es ese."""
+    suyas = {a.funcion[0] for a in p.accesos[clave] if a.indices and n in nombres(_sin_condicion(a.indices[0]))}
+    return [s for s in p.asigna.get(n, []) if s.que == "llama" and s.linea in suyas]
+
+
 def _parece_vertice(p: _Programa, clave: str, v: str, rangos: Set[Rango]) -> bool:
     """¿Se usa `v` como los que eligen fila en X? nivel[v] y nivel[u], dfs(v)…"""
     idx = {n for a in p.accesos[clave] if a.indices for n in nombres(_sin_condicion(a.indices[0]))}
-    if any(re.fullmatch(rf"\(?{re.escape(v)}\)?", s.texto) for n in idx for s in p.asigna.get(n, []) if s.que == "llama"):
+    if any(re.fullmatch(rf"\(?{re.escape(v)}\)?", s.texto) for n in idx for s in _con_que_se_llama(p, clave, n)):
         return True
     saca = {m.group(1) for n in idx for s in p.asigna.get(n, []) for m in [re.match(r"\(?(\w+)\.(?:front|top|back|popleft|pop)\(", s.texto)] if m}      # u = q.front() … q.push(v)
     if any(c.split(".")[-1] in saca and any(s.que == "metodo" and s.texto and v in nombres(re.sub(r"[{}()]", " ", s.texto)) for s in ss) for c, ss in p.sobre.items()):
@@ -700,9 +769,8 @@ def _de_la_arista(p: _Programa, clave: str, u: Uso) -> None:
                 if a.indices:
                     vota(a.indices[0], a.linea, 3, otra)
     for n in idx:
-        for s in p.asigna.get(n, []):
-            if s.que == "llama":
-                vota(s.texto, s.desde, 2, n)
+        for s in _con_que_se_llama(p, clave, n):
+            vota(s.texto, s.desde, 2, n)
     for q, sobre in p.sobre.items():
         if idx & _salen(p, q):
             for s in sobre:
@@ -854,7 +922,7 @@ def _grafos(p: _Programa) -> None:
         prueba = u.hechos["recorre_fila"]
         por_v = lambda ts: any(re.fullmatch(rf"\(?{re.escape(v)}\)?{_PRIMERO}", t) for t in ts for v in rec)      # noqa: E731
         ajena, variable = False, any(s.que == "recorre" and s.acceso.indices and nombres(s.acceso.indices[0]) for s in p.sobre[clave])
-        if rec & idx or por_v(s.texto for n in idx for s in p.asigna.get(n, []) if s.que == "llama"):
+        if rec & idx or por_v(s.texto for n in idx for s in _con_que_se_llama(p, clave, n)):
             p.apunta(clave, "vecinos", prueba)
             continue
         partes = {n: {s.acceso.bucle} for s in p.sobre[clave] if s.que == "recorre" and s.acceso.indices for n in s.nombres}      # (l, id) de una consulta
@@ -1082,7 +1150,9 @@ def _rectas(p: _Programa) -> None:
                 {c for c, ss in p.sobre.items() if any(s.que == "recorre" and s.nombres == [corto] and not s.acceso.indices for s in ss)}
             van = [(c, [orden[k], orden[b]], x) for c in claves]
         for u, v in ((k, x), (x, k)) if not de else ():
-            van += [(a.clave, [s.nombres.index(u), s.nombres.index(b)], v) for s in p.asigna.get(u, []) if u in s.nombres and b in s.nombres and u != b for a in s.dentro]
+            for s in p.asigna.get(u, []):
+                if u in s.nombres and b in s.nombres and u != b:          # m, b = hull[i];  o m, b = recta, con recta lo que se le pasa a la función
+                    van += [(a.clave, [s.nombres.index(u), s.nombres.index(b)], v) for a in s.dentro or [a for q in p.asigna.get(s.texto, []) if q.que == "llama" or q.op == "=" for a in q.dentro]]
         for clave, campos, donde in van:
             p.apunta(clave, "rectas", f"{de}{k}*{x}+{b}")
             p.usos[clave].datos.setdefault("rectas", {"campos": campos, "x": donde})
@@ -2091,7 +2161,9 @@ def _desplazan(p: _Programa) -> None:
 # (b.x - a.x) * (c.y - a.y): producto vectorial o distancia
 _COORDENADAS = re.compile(r"(?:\.x|\.first|\[0\])\*\(?[\w.\[\]()+%>-]*?(?:\.y|\.second|\[1\])-|\bx1\*y2-|\b(\w+)\*\1\+(\w+)\*\2\b|\bhypot\(|"
                            r"[-*]?\(?[\w.\[\]>-]*\.(?:x|first|real\(\))-[\w.\[\]>-]*\.(?:x|first|real\(\))\)?\*|\.(?:x|first)\*\(?[\w.\[\]]*\.(?:y|second)-[\w.\[\]]*\.(?:x|first)\*|\[0\]-[\w.\[\]]*\[0\]\)\*\([\w.\[\]]*\[1\]-|\bconj\(|"
-                           r"(?<![\w.])(?:this->)?([xX])\*\w+\.([yY])-(?:this->)?\4\*\w+\.\3(?!\w)")
+                           r"(?<![\w.])(?:this->)?([xX])\*\w+\.([yY])-(?:this->)?\4\*\w+\.\3(?!\w)|"
+                           r"\([\w.\[\]]+-[\w.\[\]]+\)\*\*2\+\([\w.\[\]]+-[\w.\[\]]+\)\*\*2|"                                        # (x - a)**2 + (y - b)**2
+                           r"abs\([\w.\[\]]*(?:\.x|\.first|\[0\])-[\w.\[\]]*(?:\.x|\.first|\[0\])\)\+(?:std::)?abs\([\w.\[\]]*(?:\.y|\.second|\[1\])-")
 
 
 _CRUZ_CAMPOS = re.compile(r"\([\w.\[\]]+\.(\w+)-[\w.\[\]]+\.\1\)\*\([\w.\[\]]+\.(?!\1\b)(\w+)-[\w.\[\]]+\.\2\)-\([\w.\[\]]+\.\2-[\w.\[\]]+\.\2\)\*\([\w.\[\]]+\.\1-[\w.\[\]]+\.\1\)")
@@ -2155,7 +2227,7 @@ def reunir(sucesos: List[Suceso], codigo: str = "") -> Dict[str, Uso]:
     """Sucesos (y el código, por si hay algo que solo se ve leyéndolo entero) → qué se sabe de cada estructura."""
     sin_fallar(_desenvuelve, sucesos, codigo)
     p = _Programa(sucesos, codigo)
-    for detector in (_en_un_campo, _indices, _seguidos, _letras, _dsu, _arbol_en_lista, _dos_dimensiones, _trie_de_structs, _otros, _ordena_a_mano, _grafos, _aristas, _flujos, _intervalos, _rectas, _matrices, _de_principio_a_fin, _cubetas, _mallas, _desplazan, _repartidas, _a_mano, _vistos, _llaman, _esperan, _padres, _ventanas, _trozos):
+    for detector in (_en_un_campo, _indices, _seguidos, _letras, _dsu, _arbol_en_lista, _dos_dimensiones, _trie_de_structs, _otros, _en_orden, _por_un_lado, _por_filas, _ordena_a_mano, _grafos, _aristas, _flujos, _intervalos, _rectas, _matrices, _de_principio_a_fin, _cubetas, _mallas, _desplazan, _repartidas, _a_mano, _vistos, _llaman, _esperan, _padres, _ventanas, _trozos):
         sin_fallar(detector, p)
     m = _COORDENADAS.search(_junto(codigo))
     cruz = m.group() if m else sin_fallar(_producto_vectorial, p)

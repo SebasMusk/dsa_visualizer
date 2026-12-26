@@ -5,7 +5,7 @@ nivel: 1
 autor: ejemplo
 vistas:
   valores: monticulo  # 1d hijos0 list no_enteros por_niveles
-  niveles: cubetas  # 2d_desigual crece fila_crece list no_nodos
+  niveles: cubetas  # 2d_desigual crece fila_crece filas_enteras list no_nodos
   q: cola  # 2d deque mengua parejas
 entrada: |
   7

@@ -8,7 +8,7 @@ autor: ejemplo
 vistas:
   p: lista  # 2d crece ordena tuple_list
   res: lista  # 1d list no_enteros
-  mayor: lista  # 1d list lowbit1 no_enteros
+  mayor: fenwick  # 1d list lowbit1 no_enteros
 entrada: |
   3 3
   2 3

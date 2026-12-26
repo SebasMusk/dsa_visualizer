@@ -5,8 +5,8 @@ nivel: 1
 autor: ejemplo
 vistas:
   orden: lista  # 1d list no_enteros
-  entrada: lista  # 1d crece list mengua
-  salida: lista  # 1d crece list mengua
+  entrada: pila  # 1d crece list mengua solo_el_final
+  salida: pila  # 1d crece list mengua solo_el_final
 entrada: |
   8
   mete 4

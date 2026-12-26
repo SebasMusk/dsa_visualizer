@@ -8,7 +8,7 @@ autor: ejemplo
 vistas:
   di: oculta  # 1d desplaza fija list
   dj: oculta  # 1d desplaza fija list
-  dist: rejilla  # 2d dos_indices list
+  dist: rejilla  # 2d dos_indices filas_enteras list
   cola: cola  # 2d deque mengua parejas
 entrada: |
   5

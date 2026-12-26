@@ -4,7 +4,7 @@ tema: numeros
 nivel: 3
 autor: ejemplo
 vistas:
-  a[]: rejilla  # 2d dos_indices intercambia list recorre_fila
+  a[]: rejilla  # 2d dos_indices entre_si filas_enteras intercambia list recorre_fila
   donde: lista  # 1d list
 entrada: |
   3 3

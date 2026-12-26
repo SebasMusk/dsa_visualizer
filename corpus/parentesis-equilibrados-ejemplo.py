@@ -6,7 +6,7 @@ autor: ejemplo
 vistas:
   s: texto  # fija str texto
   pareja: mapa  # fija map mapa
-  stack: pila  # 1d crece list mengua no_enteros
+  stack: pila  # 1d crece list mengua no_enteros solo_el_final
 entrada: |
   ([]{()})[
 salida: |

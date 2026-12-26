@@ -5,7 +5,7 @@ nivel: 2
 autor: ejemplo
 vistas:
   a: lista  # 1d crece list
-  cubos: cubetas  # 2d_desigual cubetas fila_crece list no_nodos
+  cubos: cubetas  # 2d_desigual cubetas fila_crece filas_enteras list no_nodos
 entrada: |
   8
   170 45 75 90 802 24 2 66

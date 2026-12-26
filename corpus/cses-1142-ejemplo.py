@@ -6,8 +6,8 @@ tema: estructuras
 nivel: 3
 autor: ejemplo
 vistas:
-  h: lista  # 1d crece list
-  pila: pila  # 1d crece list mengua
+  h: barras  # 1d crece list
+  pila: pila  # 1d crece list mengua solo_el_final
 entrada: |
   8
   4 1 5 3 3 2 4 1

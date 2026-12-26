@@ -9,7 +9,7 @@ vistas:
   a: lista  # 1d fija list
   izq: lista  # 1d list
   der: lista  # 1d list
-  pila: pila  # 1d crece list mengua
+  pila: pila  # 1d crece list mengua solo_el_final
   mejor: lista  # 1d list seguidos
 entrada: |
   7

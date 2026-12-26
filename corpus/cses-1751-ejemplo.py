@@ -9,7 +9,7 @@ vistas:
   sig: funcional  # 1d al_padre fija leida list salta todos_saltan
   cuenta: lista  # 1d list
   paso: lista  # 1d list
-  viaje: lista  # 1d crece list mengua
+  viaje: pila  # 1d crece list mengua solo_el_final
 entrada: |
   8
   2 4 3 5 2 3 6 7

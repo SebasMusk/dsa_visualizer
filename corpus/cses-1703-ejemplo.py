@@ -13,7 +13,7 @@ vistas:
   sitio: lista  # 1d list raiz_negativa
   visto: lista  # 1d list no_enteros
   res: lista  # 1d crece list
-  pila: pila  # 1d crece list mengua
+  pila: pila  # 1d crece list mengua solo_el_final
 entrada: |
   6 7
   1 3

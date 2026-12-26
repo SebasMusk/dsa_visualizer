@@ -13,7 +13,7 @@ vistas:
   der: rejilla  # 2d cuenta dos_indices list
   cuantos: lista  # 1d cuenta list
   t: fenwick  # 1d cuenta list lowbit1
-  dejan: grafo  # 2d_desigual fila_crece list recorre_fila
+  dejan: cubetas  # 2d_desigual fila_crece list recorre_fila
 entrada: |
   3 2
   AAA

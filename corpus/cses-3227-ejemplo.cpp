@@ -10,7 +10,7 @@ vistas:
   h: lista  # 1d list
   izq: lista  # 1d list
   der: lista  # 1d list
-  pila: pila  # 1d crece list mengua
+  pila: pila  # 1d crece list mengua solo_el_final
 entrada: |
   5 3
   2 4 3 1 5

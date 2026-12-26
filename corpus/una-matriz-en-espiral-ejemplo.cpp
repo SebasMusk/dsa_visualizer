@@ -4,7 +4,7 @@ tema: pasos
 nivel: 1
 autor: ejemplo
 vistas:
-  m: rejilla  # 2d dos_indices list
+  m: rejilla  # 2d dos_indices filas_enteras list
 entrada: |
   5
 salida: |

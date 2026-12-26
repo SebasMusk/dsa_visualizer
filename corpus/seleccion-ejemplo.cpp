@@ -4,7 +4,7 @@ tema: ordenar
 nivel: 1
 autor: ejemplo
 vistas:
-  a: barras  # 1d intercambia list ordena_a_mano
+  a: barras  # 1d entre_si intercambia list ordena_a_mano
 entrada: |
   7
   5 2 9 1 6 3 4

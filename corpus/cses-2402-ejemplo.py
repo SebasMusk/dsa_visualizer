@@ -11,7 +11,7 @@ vistas:
   distinto: grafo  # 2d_desigual fila_crece list recorre_fila vecinos
   nuevo.arriba: lista  # clase:Bloque 1d list
   nuevo.abajo: lista  # clase:Bloque 1d list
-  bloques: tabla  # crece mengua structs
+  bloques: tabla  # crece mengua solo_el_final structs
   b.arriba: lista  # clase:Bloque 1d list
   b.abajo: lista  # clase:Bloque 1d list
 entrada: |

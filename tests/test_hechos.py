@@ -292,6 +292,33 @@ cpp("un DSU con nombres", "map<string,string> p; string raiz(string x){ if(p[x]=
 cpp("dijkstra sin cola, con una matriz", "int g[9][9],d[9]; bool ya[9]; int main(){ int n=3; memset(d,63,sizeof d); d[0]=0; for(int i=0;i<n;i++){ int t=-1; for(int j=0;j<n;j++) if(!ya[j]&&(t==-1||d[j]<d[t])) t=j; ya[t]=true; for(int j=0;j<n;j++) d[j]=min(d[j],d[t]+g[t][j]); } }", g=["matriz", {"visto": {"lista": "ya"}}])
 cpp("make_heap", "int main(){ vector<int> v{3,1,2}; make_heap(v.begin(),v.end()); pop_heap(v.begin(),v.end()); v.pop_back(); }", v=["heapq", "mengua"])
 
+# Lo que cambia al pasar de C++ a Python y no debería cambiar el dibujo
+QUITA = "n = 9\nbit = [0] * (n + 1)\na = list(range(n))\nfor k in range(1, 4):\n    pos, salto = 0, 8\n    while salto:\n        if pos + salto <= n and bit[pos + salto] < k:\n            pos += salto\n            k -= bit[pos]\n        salto //= 2\n" \
+        "    pos += 1\n    print(a[pos - 1], a[pos])\n    while pos <= n:\n        bit[pos] -= 1\n        pos += pos & -pos\n"
+python("el Fenwick es el que se toca mientras el índice se mueve", QUITA, bit=["lowbit1"], a=["-lowbit1"])
+cpp("el Fenwick es el que se toca mientras el índice se mueve", "int main(){ vector<int> bit(9), a(9); for(int k=0;k<3;k++){ int pos=k+1; cout<<a[pos]; for(;pos<9;pos+=pos&-pos) bit[pos]--; } }", bit=["lowbit1"], a=["-lowbit1"])
+cpp("un Fenwick de dos dimensiones", "int t[9][9]; int main(){ for(int i=2;i<9;i+=i&-i) for(int j=3;j<9;j+=j&-j) t[i][j]++; }", t=["lowbit1"])
+python("consultas en cada posición: la i de hasta(i) es otra", "t = [0] * 9\nen = [[] for _ in range(9)]\nres = [0] * 9\ndef hasta(i):\n    s = 0\n    while i > 0:\n        s += t[i]\n        i -= i & -i\n    return s\n"
+       "for k, b in (0, 2), (1, 3):\n    en[b].append((k, 1, 2, 5))\nfor i in range(9):\n    for k, signo, c, d in en[i]:\n        res[k] += signo * (hasta(d) - hasta(c - 1))\n", en=["-vecinos", "filas_ajenas"])
+python("la recta se reparte dentro de la función", "from collections import deque\ndef en(recta, x):\n    m, b = recta\n    return m * x + b\ncola = deque([(1, 2), (3, 4)])\nwhile len(cola) > 1 and en(cola[1], 5) <= en(cola[0], 5):\n    cola.popleft()\n",
+       cola=["rectas", {"rectas": {"campos": [0, 1], "x": "x"}}])
+AUTOMATA = "s = 'abaab'\nenlace, largo, sig = [0, 0], [-1, 0], [{}, {}]\ndef cabe(p, i):\n    while i - largo[p] - 1 < 0 or s[i - largo[p] - 1] != s[i]:\n        p = enlace[p]\n    return p\nu = 1\nfor i in range(5):\n    p = cabe(u, i)\n" \
+           "    if s[i] not in sig[p]:\n        largo.append(largo[p] + 2)\n        enlace.append(1 if p == 0 else sig[cabe(enlace[p], i)][s[i]])\n        sig.append({})\n        sig[p][s[i]] = len(sig) - 1\n    u = sig[p][s[i]]\n"
+python("un árbol de palíndromos: el nodo nuevo es len(sig) - 1, y se sube con una función", AUTOMATA, sig=["salta2", "crea_nodo"])
+python("dos listas que son pilas", "entrada, salida = [], []\nfor x in 1, 2, 3:\n    entrada.append(x)\nwhile entrada:\n    salida.append(entrada.pop())\nprint(salida.pop(), salida[-1] if salida else 0)\n", entrada=["solo_el_final"], salida=["solo_el_final"])
+python("una lista que es una cola", "q = [1]\nwhile q and len(q) < 9:\n    x = q.pop(0)\n    q.append(x + 1)\n    q.append(x * 2)\n", q=["sale_por_delante", "-solo_el_final"])
+python("un camino que luego se escribe entero no es una pila", "camino, v = [], [3, 4]\nfor x in v:\n    camino.append(x)\n    print(*camino)\n    camino.pop()\n", camino=["-solo_el_final"])
+python("ni si se mira por en medio", "p = []\nfor x in 3, 4:\n    p.append(x)\n    print(p[0], p[x - 3])\n    p.pop()\n", p=["-solo_el_final"])
+cpp("un vector que es una pila", "int main(){ vector<int> v; for(int x=0;x<5;x++){ while(!v.empty()&&v.back()>x) v.pop_back(); v.push_back(x); } cout<<v[v.size()-1]; }", v=["solo_el_final"])
+cpp("un vector que se recorre no es una pila", "int main(){ vector<int> v; v.push_back(1); v.pop_back(); for(int x:v) cout<<x; }", v=["-solo_el_final"])
+python("las filas de un tablero, una a una", "g = ['..*', '*..']\nalto = [0] * 3\nfor fila in g:\n    for j in range(3):\n        alto[j] = alto[j] + 1 if fila[j] == '.' else 0\n", g=["por_filas"])
+python("los grupos, uno a uno", "grupos = [[], []]\nfor x in range(5):\n    grupos[x % 2].append(x)\nfor g in grupos:\n    for x in g:\n        print(x)\n", grupos=["filas_enteras", "-vecinos"])
+python("cambiar dos de sitio, o uno por el que se trae en la mano", "h, t = [3, 1], [(0, 1)] * 4\nh[0], h[1] = h[1], h[0]\nr = (2, 3)\nr, t[1] = t[1], r\n", h=["intercambia", "entre_si"], t=["intercambia", "-entre_si"])
+cpp("cambiar dos de sitio, o uno por el que se trae en la mano", "int main(){ vector<int> h(3); vector<pair<int,int>> t(3); pair<int,int> r; swap(h[0],h[1]); swap(r,t[1]); }", h=["intercambia", "entre_si"], t=["intercambia", "-entre_si"])
+python("una lista en orden, con insort", "from bisect import insort\nv = []\nfor x in 3, 1, 2:\n    insort(v, x)\n    v.pop(0) if len(v) > 2 else v[0]\n", v=["en_orden"])
+python("distancias con cuadrados", "p = [(1, 2), (3, 4)]\nm = 99\nfor x, y in p:\n    for a, b in p:\n        m = min(m, (x - a) ** 2 + (y - b) ** 2)\n", p=["geometria"])
+python("distancias de Manhattan", "p = [(1, 2), (3, 4)]\nprint(abs(p[0][0] - p[1][0]) + abs(p[0][1] - p[1][1]))\n", p=["geometria"])
+
 
 class Hechos(unittest.TestCase):
     def mira(self, usos, espera):

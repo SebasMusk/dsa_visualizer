@@ -9,8 +9,8 @@ vistas:
   g: grafo  # 2d_desigual fila_crece list recorre_fila vecinos
   num: lista  # 1d list
   bajo: lista  # 1d list
-  grupo: segmentos  # 1d list
-  pila: pila  # 1d crece list mengua
+  grupo: lista  # 1d list
+  pila: pila  # 1d crece list mengua solo_el_final
   mapa: rejilla  # dos_indices list textos
   nuevo: rejilla  # dos_indices list textos
 entrada: |

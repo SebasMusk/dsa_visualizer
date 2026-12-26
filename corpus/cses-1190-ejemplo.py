@@ -6,7 +6,7 @@ tema: rangos
 nivel: 3
 autor: ejemplo
 vistas:
-  t: lista  # 2d dos_indices hijos1 tuple_list
+  t: segmentos  # 2d dos_indices hijos1 tuple_list
 entrada: |
   5 3
   1 2 -3 5 -1

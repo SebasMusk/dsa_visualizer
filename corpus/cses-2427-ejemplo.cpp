@@ -6,12 +6,12 @@ tema: completa
 nivel: 3
 autor: ejemplo
 vistas:
-  tablero: texto  # intercambia seguidos str texto
+  tablero: texto  # entre_si intercambia seguidos str texto
   pasos: lista  # crece list textos
   antes: mapa  # map mapa salta
   q: cola  # deque mengua textos
   u: texto  # seguidos str texto
-  v: texto  # intercambia seguidos str texto
+  v: texto  # entre_si intercambia seguidos str texto
   camino: lista  # crece list revuelve textos
 entrada: |
   3

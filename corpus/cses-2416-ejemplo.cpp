@@ -11,7 +11,7 @@ vistas:
   coste: lista  # 1d list
   desde: cubetas  # 2d_desigual fila_crece filas_ajenas recorre_fila weighted_adj
   res: lista  # 1d list
-  pila: pila  # 1d crece list mengua
+  pila: pila  # 1d crece list mengua solo_el_final
 entrada: |
   6 3
   2 1 5 3 4 6

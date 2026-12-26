@@ -102,9 +102,11 @@ Visor.dibujo({id: 'cola', nombre: 'Cola', indices: true, vale: plana, alto,
 Visor.dibujo({id: 'prioridad', nombre: 'Cola de prioridad', indices: true, vale: (v, inf) => inf.tipo === 'heap' && plana(v), alto,
   pinta: (L, v, ctx) => pintaCeldas(L, v, {...ctx, hl: {...ctx.hl, current: [], labels: {}}}, {vacio: '[ vacía ]', cabeza: i => i ? ['', GRIS] : ['sale ya', RC.frontier]})});
 
-Visor.dibujo({id: 'mapa', nombre: 'Mapa', vale: v => v && typeof v === 'object' && !Array.isArray(v) && !('@' in v) && Object.values(v).every(x => esSimple(x) || Array.isArray(x) && x.length < 5 && x.every(esSimple)),
-  alto: (v, W, inf) => { const k = Object.keys(v); return medidas(Object.values(v), W, inf, k.map(x => corta(x, 9))).filas * FILA; },
-  pinta: (L, v, ctx) => pintaCeldas(L, Object.values(v), ctx, {claves: Object.keys(v), vacio: '{ vacío }', fondo: '#3b6ea5'})});
+// Un número, un texto o unos pocos: {3, 2}, y también {{3, 2}, "EMPTY A"}.
+const cabeEnUna = (x, hondo) => esSimple(x) || Array.isArray(x) && x.length < 5 && x.every(y => hondo === true ? esSimple(y) : cabeEnUna(y, true));
+Visor.dibujo({id: 'mapa', nombre: 'Mapa', vale: v => v && typeof v === 'object' && !Array.isArray(v) && !('@' in v) && Object.values(v).every(cabeEnUna),
+  alto: (v, W, inf) => { const k = v.orden || Object.keys(v); return medidas(k.map(x => v[x]), W, inf, k.map(x => corta(x, 9))).filas * FILA; },
+  pinta: (L, v, ctx) => { const k = v.orden || Object.keys(v); pintaCeldas(L, k.map(x => v[x]), ctx, {claves: k, vacio: '{ vacío }', fondo: '#3b6ea5'}); }});
 
 // La pila crece hacia arriba: el tope, siempre a la vista.
 const HP = 26;

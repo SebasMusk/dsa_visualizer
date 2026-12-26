@@ -4,7 +4,7 @@ tema: grafos
 nivel: 1
 autor: ejemplo
 vistas:
-  g: matriz  # 2d dos_indices list matriz
+  g: matriz  # 2d dos_indices filas_enteras list matriz
   grupo: lista  # 1d list
 entrada: |
   6
