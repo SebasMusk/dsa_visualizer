@@ -192,11 +192,11 @@ class _Lector(ast.NodeVisitor):
         else:
             nombre = ""
         if nombre and n.args and self.clave(n.args[0]):
-            self.anota("metodo", acceso=self.en(self.clave(n.args[0]), []), nombre="heapq", texto=",".join([nombre, *map(texto, n.args[1:])]))
+            self.anota("metodo", acceso=self.en(self.clave(n.args[0]), []), nombre="heapq", texto=",".join([nombre, *map(texto, n.args[1:])]), linea=n.lineno)
         elif isinstance(f, ast.Attribute):
             a = self.acceso(f.value) or (self.en(self.clave(f.value), []) if self.clave(f.value) else None)
             if a:
-                self.anota("metodo", acceso=a, nombre=f.attr, texto=",".join(map(texto, n.args)))
+                self.anota("metodo", acceso=a, nombre=f.attr, texto=",".join(map(texto, n.args)), linea=n.lineno)
         nom = f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else ""
         params, linea = self.params.get(nom, ([], 0))
         for p, v in zip(params, n.args):

@@ -113,6 +113,8 @@ def regla(nombre: str, senal: Set[str]) -> Tuple[Optional[str], str]:
         return "oculta", "fija"
     if "heapq" in s and s & {"1d", "tuple_list", "parejas"}:
         return "monticulo", "heapq"
+    if "mapa" in s and "busca_raiz" in s:                 # un DSU con nombres: {ana: luis, luis: luis}
+        return "bosque", "busca_raiz"
     if lista and "no_enteros" not in s:
         for h in ("lowbit1", "lowbit0"):
             if h in s:
@@ -158,8 +160,8 @@ def regla(nombre: str, senal: Set[str]) -> Tuple[Optional[str], str]:
         if {"fila_crece", "fila_mengua"} <= s:                # varias pilas, como las torres de Hanoi
             return "cubetas", "fila_mengua"
         for h in ("no_nodos", "filas_ajenas"):
-            if h in s:
-                return "cubetas" if "2d_desigual" in s else "rejilla", h
+            if h in s:                                    # un triángulo de Pascal o una tabla dispersa son tablas, aunque no todas las filas midan igual
+                return "cubetas" if "2d_desigual" in s and ("dos_indices" not in s or s & {"fila_crece", "recorre_fila"}) else "rejilla", h
         if "fila_crece" in s and "dos_indices" not in s:
             return None, ""
         if "dos_indices" in s:

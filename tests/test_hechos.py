@@ -49,6 +49,7 @@ cpp('hijos con funciones', "int h[99], tam; int izq(int i){ return 2*i+1; } int 
 cpp('hijos con macros', "int h[99], tam;\n#define izq(i) ((i) * 2 + 1)   // hijo izquierdo\n#define der(i) 2*i+2\n#define padre(i) ((i-1)/2)\n" + HEAP, h=['hijos0'])
 cpp('hijos con macros sin parámetros', "#define ls p<<1\n#define rs p<<1|1\nint t[99],a[9]; void hace(int p,int l,int r){ if(l==r){ t[p]=a[l]; return; } int m=(l+r)>>1; hace(ls,l,m); hace(rs,m+1,r); t[p]=t[ls]+t[rs]; } int main(){ hace(1,1,8); }", t=['hijos1'])
 cpp('montículo con h[n--]', "int h[99],n; void mete(int x){ h[++n]=x; for(int i=n;i>1&&h[i]<h[i/2];i/=2) swap(h[i],h[i/2]); } int saca(){ int r=h[1]; h[1]=h[n--]; for(int i=1;2*i<=n;){ int c=2*i; if(c+1<=n&&h[c+1]<h[c]) c++; if(h[i]<=h[c]) break; swap(h[i],h[c]); i=c; } return r; } int main(){ mete(1); saca(); }", h=['hijos1', 'intercambia', {'vivo': {'desde': None, 'hasta': 'n', 'incluido': True}}])
+cpp('montículo que compara u*2 y luego lo guarda', "int h[99],cnt; void baja(int u){ int t=u; if(u*2<=cnt&&h[u*2]<h[t]) t=u*2; if(u*2+1<=cnt&&h[u*2+1]<h[t]) t=u*2+1; if(u!=t){ swap(h[u],h[t]); baja(t); } } int main(){ for(int i=cnt/2;i;i--) baja(i); while(cnt){ cout<<h[1]; h[1]=h[cnt--]; baja(1); } }", h=['hijos1', {'vivo': {'desde': None, 'hasta': 'cnt', 'incluido': True}}])
 cpp('la n de amontona solo vale ahí', "void amontona(int a[],int n,int i){\nint m=i,l=2*i+1,r=2*i+2;\nif(l<n&&a[l]>a[m]) m=l;\nif(r<n&&a[r]>a[m]) m=r;\nif(m!=i){ swap(a[i],a[m]); amontona(a,n,m); }\n}\nint main(){ int a[5]={},n=5; for(int i=n-1;i>0;i--){ swap(a[0],a[i]); amontona(a,i,0); } }", a=['hijos0', {'vivo': {'desde': None, 'hasta': 'n', 'incluido': False, 'lineas': [3, 16]}}])
 cpp('las dos opciones de un 2-SAT no son hijos', "int grupo[99]; vector<int> g[99]; int main(){ int n=4; auto letra=[&](int x,int cual){ return x+cual; }; for(int x=0;x<n;x++) g[2*x+1].push_back(2*letra(x,1)); for(int x=0;x<n;x++){ if(grupo[2*x]==grupo[2*x+1]) return 0; cout<<letra(x,grupo[2*x+1]<grupo[2*x]); } }", grupo=['-hijos1', '-hijos0'])
 cpp('lo que decide la fila no es la fila', "int main(){ vector<int> g[2]; int x[9]={3,1,2}; for(int i=0;i<9;i++) g[x[i]%2].push_back(x[i]); while(g[0].size()&&g[1].size()){ int a=g[0].back(); g[0].pop_back(); int b=g[1].back(); g[1].pop_back(); g[a>=b?0:1].push_back(abs(a-b)); } }", g=['-vecinos', 'fila_mengua'])
@@ -133,8 +134,11 @@ cpp("dos campos en la misma llamada no son una arista", "struct N{long long s,p,
 cpp("consultas por número", "vector<int> qs[9]; vector<pair<int,int>> q; int r[9]; int main(){ for(int i=0;i<9;i++) for(int k:qs[i]) r[k]=q[k].first+i; }", qs=["-vecinos", {"aristas_en": None}])
 cpp("cadenas pesadas", "int cab[9],pad[9]; int main(){ int a=5; while(cab[a]!=cab[0]) a=pad[cab[a]]; }", cab=["-salta"], pad=["-salta"])
 cpp("pila en un array", "int st[99],n=0; int main(){ st[n++]=3; while(n>0) cout<<st[--n]; }", st=["pila_a_mano", {"vivo": {"desde": None, "hasta": "n", "incluido": False}}])
-cpp("pila que empieza en 1", "int st[99],t=0; int main(){ st[++t]=3; while(t) t--; }", st=["pila_a_mano", {"vivo": {"desde": None, "hasta": "t", "incluido": True}}])
+cpp("pila que empieza en 1", "int st[99],t=0; int main(){ st[++t]=3; while(t) t--; }", st=["pila_a_mano", {"vivo": {"desde": "1", "hasta": "t", "incluido": True}}])
 cpp("cola en un array", "int c[99],h=0,t=0; int main(){ c[t++]=1; while(h<t){ int u=c[h++]; if(u<5) c[t++]=u+1; } }", c=["cola_a_mano", {"vivo": {"desde": "h", "hasta": "t", "incluido": False}}])
+cpp("una lista que se recorre mientras crece", D + "int main(){ vector<int> ord{1},d(9,-1); d[1]=0; for(int i=0;i<(int)ord.size();i++){ int u=ord[i]; for(int v:ady[u]) if(d[v]<0){ d[v]=d[u]+1; ord.push_back(v); } } }", ord=["cola_a_mano", {"vivo": {"desde": "i+1", "hasta": None}}], ady=[{"esperan": {"ord": [[]]}, "visto": {"lista": "d"}}])
+cpp("un DFS con la pila en un array", D + "int st[99],top; bool vis[99]; int main(){ st[++top]=1; vis[1]=true; while(top){ int u=st[top--]; for(int v:ady[u]) if(!vis[v]){ vis[v]=true; st[++top]=v; } } }", st=["pila_a_mano", {"vivo": {"desde": "1", "hasta": "top", "incluido": True}}], ady=[{"esperan": {"st": [[]]}}])
+cpp("cada recorrido lo apunta en su lista", D + "bool vis[9]; int d[9]; void dfs(int u){ vis[u]=true; for(int v:ady[u]) if(!vis[v]) dfs(v); } void bfs(int s){ queue<int> q; q.push(s); d[s]=1; while(!q.empty()){ int u=q.front(); q.pop(); for(int v:ady[u]) if(d[v]==0){ d[v]=d[u]+1; q.push(v); } } } int main(){ dfs(1); bfs(1); }", ady=[{"vistos_en": ["d", "vis"]}])
 cpp("cola monótona", "int c[99],a[99],l=1,r=0; int main(){ for(int i=0;i<9;i++){ while(l<=r&&a[c[r]]>a[i]) r--; c[++r]=i; if(c[l]<=i-3) l++; } }", c=["cola_a_mano", {"vivo": {"desde": "l", "hasta": "r", "incluido": True}}])
 cpp("rellenar no es apilar", "int a[99],k=0; int main(){ for(int i=0;i<9;i++) if(i%2) a[k++]=i; for(int i=0;i<k;i++) cout<<a[i]; }", a=["-pila_a_mano", "-cola_a_mano"])
 cpp("aristas de un tipo propio", "struct Via{int a,b,w;}; vector<Via> v; int d[9]; int main(){ for(const Via& e : v) if(d[e.a]+e.w<d[e.b]) d[e.b]=d[e.a]+e.w; }", v=["aristas", {"aristas": {"campos": [["a"], ["b"]], "nombres": ["e.a", "e.b"], "dirigida": True}}])
@@ -159,12 +163,53 @@ cpp("un árbol persistente, con los hijos en una variable", "struct N{int l,r,s;
 cpp("un trie que pide los nodos a una función", "vector<array<int,26>> to; int nodo(){ to.push_back({}); return to.size()-1; } void mete(string s){ int u=0; for(char c:s){ int i=c-'a'; if(!to[u][i]){ int v=nodo(); to[u][i]=v; } u=to[u][i]; } } int main(){ nodo(); mete(\"ab\"); }", to=["crea_nodo", "salta2", {"junta": None}])
 cpp("autómata de sufijos en arrays", "int sig[99][26],en[99],la[99],tot=1,ul=1; void mete(int c){ int p=ul,np=ul=++tot; la[np]=la[p]+1; for(;p&&!sig[p][c];p=en[p]) sig[p][c]=np; if(!p){ en[np]=1; return; } int q=sig[p][c]; if(la[q]==la[p]+1){ en[np]=q; return; } int nq=++tot; la[nq]=la[p]+1; memcpy(sig[nq],sig[q],sizeof sig[q]); en[nq]=en[q]; en[q]=en[np]=nq; for(;p&&sig[p][c]==q;p=en[p]) sig[p][c]=nq; } int main(){ mete(0); mete(1); }", sig=["crea_nodo", "salta2", {"junta": None}])
 
+# Las mil maneras de escribir una arista con peso y de recorrer los vecinos. `campo`: qué parte es el vértice, si no es la primera
+DIJ = "TIPO g[9]; int d[9]; int main(){ g[1].push_back({3,2}); priority_queue<pair<int,int>,vector<pair<int,int>>,greater<>> q; q.push({0,1}); while(!q.empty()){ auto [w,u]=q.top(); q.pop(); if(w>d[u]) continue; BUCLE } }"
+for titulo, tipo, bucle, campo, sigue in (
+        ("(a quién, peso)", "vector<pair<int,int>>", "for(auto [v,c]:g[u]) if(d[v]>w+c){ d[v]=w+c; q.push({d[v],v}); }", None, ["u", "v"]),
+        ("(peso, a quién)", "vector<pair<int,int>>", "for(auto [c,v]:g[u]) if(d[v]>w+c){ d[v]=w+c; q.push({d[v],v}); }", 1, ["u", "v"]),
+        ("e.second", "vector<pair<int,int>>", "for(auto e:g[u]) if(d[e.second]>w+e.first){ d[e.second]=w+e.first; q.push({d[e.second],e.second}); }", 1, ["e.second", "u"]),
+        ("v = e.second", "vector<pair<int,int>>", "for(auto &e:g[u]){ int v=e.second,c=e.first; if(d[v]>w+c){ d[v]=w+c; q.push({d[v],v}); } }", 1, ["u", "v"]),
+        ("g[u][i].second", "vector<pair<int,int>>", "for(int i=0;i<g[u].size();i++) if(d[g[u][i].second]>w+g[u][i].first){ d[g[u][i].second]=w+g[u][i].first; q.push({d[g[u][i].second],g[u][i].second}); }", 1, ["g[u][i].second", "u"]),
+        ("e[1]", "vector<array<int,2>>", "for(auto &e:g[u]) if(d[e[1]]>w+e[0]){ d[e[1]]=w+e[0]; q.push({d[e[1]],e[1]}); }", 1, ["e[1]", "u"]),
+        ("get<1>(e)", "vector<tuple<int,int>>", "for(auto &e:g[u]) if(d[get<1>(e)]>w+get<0>(e)){ d[get<1>(e)]=w+get<0>(e); q.push({d[get<1>(e)],get<1>(e)}); }", 1, ["get<1>(e)", "u"]),
+        ("con un iterador", "vector<pair<int,int>>", "for(auto it=g[u].begin();it!=g[u].end();++it){ int v=it->second; if(d[v]>w+it->first){ d[v]=w+it->first; q.push({d[v],v}); } }", 1, ["u", "v"]),
+        ("struct con el peso delante", "struct A{int c,a;}; vector<A>", "for(auto &e:g[u]) if(d[e.a]>w+e.c){ d[e.a]=w+e.c; q.push({d[e.a],e.a}); }", "a", ["e.a", "u"]),
+        ("struct con su número", "struct A{int id,a,c;}; vector<A>", "for(auto [k,v,c]:g[u]) if(d[v]>w+c){ d[v]=w+c; q.push({d[v],v}); }", 1, ["u", "v"])):
+    cpp(titulo, DIJ.replace("TIPO", tipo).replace("BUCLE", bucle), g=["vecinos", "-filas_ajenas", {"campo": campo, "visto": {"lista": "d"}, "esperan": {"q": [[1]]}, "recorre": sigue}])
+DFS = "vector<int> g[9]; bool vis[9]; void dfs(int u){ vis[u]=true; BUCLE } int main(){ g[1].push_back(2); dfs(1); }"
+cpp("g[u][i] sin guardarlo", DFS.replace("BUCLE", "for(int i=0;i<g[u].size();i++) if(!vis[g[u][i]]) dfs(g[u][i]);"), g=["vecinos", {"campo": None, "visto": {"lista": "vis"}, "recorre": ["g[u][i]", "u", "-i"]}])
+cpp("*it", DFS.replace("BUCLE", "for(auto it=g[u].begin();it!=g[u].end();it++) if(!vis[*it]) dfs(*it);"), g=["vecinos", {"visto": {"lista": "vis"}, "recorre": ["*it", "u"]}])
+cpp("at()", DFS.replace("BUCLE", "for(int v:g.at(u)) if(!vis.at(v)) dfs(v);").replace("vector<int> g[9]; bool vis[9]", "vector<vector<int>> g(9); vector<bool> vis(9)"), g=["vecinos", {"visto": {"lista": "vis"}, "recorre": ["u", "v"]}])
+cpp("un set de cola de prioridad", "vector<pair<int,int>> g[9]; int d[9]; int main(){ g[1].push_back({2,3}); set<pair<int,int>> q; q.insert({0,1}); while(!q.empty()){ auto [w,u]=*q.begin(); q.erase(q.begin()); for(auto [v,c]:g[u]) if(d[v]>w+c){ q.erase({d[v],v}); d[v]=w+c; q.insert({d[v],v}); } } }", g=["vecinos", {"esperan": {"q": [[1]]}}])
+cpp("consultas, y no vecinos: (número, desde dónde)", "int main(){ int n=3; vector<vector<pair<int,int>>> c(n); vector<int> pre(n),res(n); c[0].push_back({1,2}); for(int i=0;i<n;i++) for(auto [k,b]:c[i]) res[k]=pre[i]-pre[b]; }", c=["-vecinos"])
+cpp("consultas sin nombre para cada parte", "int main(){ int n=3; vector<vector<array<int,2>>> c(n); vector<int> pre(n),res(n); c[0].push_back({1,2}); for(int i=0;i<n;i++) for(auto &q:c[i]) res[q[0]]=pre[i]-pre[q[1]]; }", c=["-vecinos"])
+python("e[0] y e[1]", "from collections import deque\ng = [[] for _ in range(9)]\ng[1].append([2, 5])\nd = [99] * 9\nd[1] = 0\nq = deque([1])\nwhile q:\n    u = q.popleft()\n    for e in g[u]:\n        if d[u] + e[1] < d[e[0]]:\n            d[e[0]] = d[u] + e[1]\n            q.append(e[0])\n", g=["vecinos", {"campo": None, "visto": {"lista": "d"}, "recorre": ["e[0]", "u"]}])
+python("(peso, a quién)", "import heapq\ng = [[] for _ in range(9)]\ng[1].append((5, 2))\nd = [99] * 9\nq = [(0, 1)]\nwhile q:\n    w, u = heapq.heappop(q)\n    for c, v in g[u]:\n        if w + c < d[v]:\n            d[v] = w + c\n            heapq.heappush(q, (d[v], v))\n", g=["vecinos", {"campo": 1, "recorre": ["u", "v", "-c"]}])
+
+
+python("for u in cola, que crece", "g = [[] for _ in range(9)]\ng[1].append(2)\nvistos = {1}\ncola = [1]\nfor u in cola:\n    for v in g[u]:\n        if v not in vistos:\n            vistos.add(v)\n            cola.append(v)\n", cola=["cola_a_mano", {"vivo": {"bucle": 5}}], g=[{"esperan": {"cola": [[]]}, "visto": {"lista": "vistos", "vacio": "fuera"}}])
+python("while i < len(cola)", "g = [[] for _ in range(9)]\ng[1].append(2)\nd = [-1] * 9\ncola = [1]\ni = 0\nwhile i < len(cola):\n    u = cola[i]\n    i += 1\n    for v in g[u]:\n        if d[v] == -1:\n            d[v] = d[u] + 1\n            cola.append(v)\n", cola=["cola_a_mano", {"vivo": {"desde": "i", "hasta": None}}], g=[{"esperan": {"cola": [[]]}}])
+python("en una clase, con self", "class G:\n    def __init__(self, n):\n        self.ady = [[] for _ in range(n)]\n        self.vis = [False] * n\n    def une(self, a, b):\n        self.ady[a].append(b)\n    def dfs(self, u):\n        self.vis[u] = True\n        for v in self.ady[u]:\n            if not self.vis[v]:\n                self.dfs(v)\n", **{"G.ady": ["vecinos", {"visto": {"lista": "G.vis", "vacio": 0}}]})
+cpp("un DSU con una lambda", "int main(){ vector<int> p(9); iota(p.begin(),p.end(),0); function<int(int)> raiz=[&](int x){ return p[x]==x?x:p[x]=raiz(p[x]); }; p[raiz(1)]=raiz(2); }", p=["busca_raiz", "identidad"])
+cpp("un DSU con una lambda genérica", "int main(){ vector<int> p(9,-1); auto raiz=[&](auto&& yo,int x)->int{ return p[x]<0?x:p[x]=yo(yo,p[x]); }; p[raiz(raiz,1)]=raiz(raiz,2); }", p=["busca_raiz"])
+cpp("un DSU con nombres", "map<string,string> p; string raiz(string x){ if(p[x]==x) return x; return p[x]=raiz(p[x]); } int main(){ p[\"a\"]=\"a\"; raiz(\"a\"); }", p=["busca_raiz"])
+cpp("dijkstra sin cola, con una matriz", "int g[9][9],d[9]; bool ya[9]; int main(){ int n=3; memset(d,63,sizeof d); d[0]=0; for(int i=0;i<n;i++){ int t=-1; for(int j=0;j<n;j++) if(!ya[j]&&(t==-1||d[j]<d[t])) t=j; ya[t]=true; for(int j=0;j<n;j++) d[j]=min(d[j],d[t]+g[t][j]); } }", g=["matriz", {"visto": {"lista": "ya"}}])
+cpp("make_heap", "int main(){ vector<int> v{3,1,2}; make_heap(v.begin(),v.end()); pop_heap(v.begin(),v.end()); v.pop_back(); }", v=["heapq", "mengua"])
+
 
 class Hechos(unittest.TestCase):
     def mira(self, usos, espera):
         for clave, hechos in espera.items():
             hay = usos[clave].hechos if clave in usos else {}
             for h in hechos:
+                if isinstance(h, dict) and "recorre" in h:                  # con qué nombres se sigue a los vértices
+                    van, h = usos[clave].recorre, dict(h)
+                    self.assertEqual([n for n in h["recorre"] if (n.removeprefix("-") in van) == (n[0] == "-")], [], (clave, sorted(van)))
+                    del h["recorre"]
+                if isinstance(h, dict) and "vistos_en" in h:                # y dónde apunta cada función a quién ha llegado
+                    self.assertEqual(sorted(x["lista"] for x in usos[clave].datos["vistos"]), h["vistos_en"], clave)
+                    continue
                 if isinstance(h, dict):                                     # lo que el dibujo necesita saber
                     sabe = {k: usos[clave].datos.get(k) for k in h}
                     self.assertEqual({k: {q: v.get(q) for q in h[k]} if isinstance(v, dict) and isinstance(h[k], dict) else v for k, v in sabe.items()}, h, clave)

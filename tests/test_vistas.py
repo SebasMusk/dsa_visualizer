@@ -50,6 +50,15 @@ class Reglas(unittest.TestCase):
         t = trazar("python", "a = [1, 2, 3]\nb = [4, 5, 6]\nfor i in range(3):\n    a[i] += 1\nfor i in range(3):\n    b[i] += 1\n")
         self.assertEqual((t["variables"]["a"]["indices"], t["variables"]["b"]["indices"]), ({"i": [[3, 4]]}, {"i": [[5, 6]]}))
 
+    def test_dentro_de_una_clase(self):
+        """En la clase, las listas se llaman nivel y aristas. En la traza, d.nivel y d.aristas: las del objeto."""
+        t = trazar("python", "class Flujo:\n    def __init__(self, n):\n        self.ady = [[] for _ in range(n)]\n        self.aristas = []\n        self.nivel = [-1] * n\n    def une(self, a, b, c):\n        self.ady[a].append(len(self.aristas))\n"
+                   "        self.aristas.append([b, c])\n        self.ady[b].append(len(self.aristas))\n        self.aristas.append([a, 0])\n    def bfs(self, s):\n        self.nivel[s] = 0\n        cola = [s]\n        for u in cola:\n            for i in self.ady[u]:\n"
+                   "                v, c = self.aristas[i]\n                if c and self.nivel[v] == -1:\n                    self.nivel[v] = self.nivel[u] + 1\n                    cola.append(v)\nd = Flujo(4)\nd.une(0, 1, 5)\nd.une(1, 2, 3)\nd.une(2, 3, 4)\nd.bfs(0)\n")
+        self.assertIsNone(t["error"])
+        d = t["variables"]["d.ady"]
+        self.assertEqual((d["vista"], d["aristas_en"], d["visto"], d["esperan"]), ("grafo", "d.aristas", {"lista": "d.nivel", "vacio": -1}, {"cola": [[]]}))
+
     def test_otros_vertices(self):
         """lca(a, b) no toca el grafo, pero a y b son vértices: miran las mismas listas que la u del DFS. La k de una lista que no va por vértices, no."""
         t = trazar("python", "n, q = map(int, input().split())\nady = [[] for _ in range(n + 1)]\nfor _ in range(n - 1):\n    x, y = map(int, input().split())\n    ady[x].append(y)\n    ady[y].append(x)\npadre = [0] * (n + 1)\nprof = [0] * (n + 1)\n"

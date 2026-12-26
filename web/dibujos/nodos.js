@@ -27,11 +27,11 @@ function campos(n, letras = {}) {             // separa los datos de los puntero
 const objeto = x => x !== null && typeof x === 'object' && !Array.isArray(x);
 const cabeza = x => esRef(x) ? String(x['@']) : objeto(x) ? cabeza(Object.values(x).find(esRef)) : null;
 const cabe = x => x === null || esRef(x) || objeto(x) && Object.values(x).filter(y => y === null || esRef(y)).length === 1;      // Node* t[N], o struct {Node* cabeza;} t[N]
-const FILAS = 12;
+const FILAS = 12, donde = (v, i) => v.casillas ? v.casillas[i] : i;      // de una tabla hash de 100003 solo viajan algunas casillas
 function conTabla(nodos, vars, hijosDe, ids, W, w, h, solo) {          // `solo`: de una tabla grande, solo las casillas con algo
   const hay = Object.entries(vars).filter(([, v]) => Array.isArray(v) && v.length > 1 && v.every(cabe) && v.some(x => nodos[cabeza(x)]));
   if (hay.length !== 1) return null;
-  const [nombre, v] = hay[0], visto = new Set(), pos = new Map(), filas = [], ancho = Math.max(30, 14 + 8 * String(v.length - 1).length), cuantas = solo ? v.filter(x => cabeza(x) !== null).length : v.length;
+  const [nombre, v] = hay[0], visto = new Set(), pos = new Map(), filas = [], ancho = Math.max(30, 14 + 8 * String(donde(v, v.length - 1)).length), cuantas = solo ? v.filter(x => cabeza(x) !== null).length : v.length;
   const paso = h + (44 + (cuantas + 1) * (h + 20) <= 520 ? 20 : 10);  // con sitio para los nombres que van encima
   let larga = 0;
   for (let i = 0; i < v.length; i++) {
@@ -41,7 +41,7 @@ function conTabla(nodos, vars, hijosDe, ids, W, w, h, solo) {          // `solo`
     let n = 0;
     for (let k = lleva; k && nodos[k] && !visto.has(k); k = hijosDe(k)[0]) { visto.add(k); pos.set(k, {x: 74 + ancho + w / 2 + n++ * (w + 34), y}); }
     larga = Math.max(larga, n);
-    filas.push({i, lleva, x: 44 + ancho / 2, y});
+    filas.push({i: donde(v, i), lleva, x: 44 + ancho / 2, y});
   }
   const caben = Math.floor((W - 74 - ancho) / (w + 34)), otros = ids.filter(i => !visto.has(i));
   otros.forEach((k, j) => pos.set(k, {x: 74 + ancho + w / 2 + j % caben * (w + 34), y: 44 + h / 2 + (filas.length + Math.floor(j / caben)) * paso}));      // los que aún no cuelgan de ninguna
@@ -53,8 +53,8 @@ function conTabla(nodos, vars, hijosDe, ids, W, w, h, solo) {          // `solo`
 /** Las variables, con las que son la posición de un nodo guardado en unas listas (la p de izq[p]) vueltas punteros a él. */
 function apuntan({vars, infoDe, paso}, nodos) {
   if (!infoDe || !Object.keys(vars).some(n => infoDe(n).nodo)) return vars;
-  const ref = x => Number.isInteger(x) && nodos[x] ? {'@': x} : null;
-  return Object.fromEntries(Object.entries(vars).map(([n, v]) => [n, !infoDe(n).nodo ? v : !activos({n: infoDe(n).nodo}, paso).length ? null : Array.isArray(v) ? v.map(ref) : ref(v)]));
+  const ref = x => Number.isInteger(x) && nodos[x] ? {'@': x} : null, refs = v => Object.defineProperty(v.map(ref), 'casillas', {value: v.casillas});
+  return Object.fromEntries(Object.entries(vars).map(([n, v]) => [n, !infoDe(n).nodo ? v : !activos({n: infoDe(n).nodo}, paso).length ? null : Array.isArray(v) ? refs(v) : ref(v)]));
 }
 /** Con todos los datos en cada nodo; si así no caben, con menos. */
 function disposicion(...a) {
@@ -75,7 +75,7 @@ function colocados(cuantos, nodos, vars, W, letras) {
     if (C[i].hijos.filter(h => h[1] !== null).length > 1) multiple = true;
   }
   const senala = (x, n) => { if (esRef(x) && nodos[x['@']]) (ref[x['@']] = ref[x['@']] || []).push(n); };
-  for (const [n, v] of Object.entries(vars)) if (Array.isArray(v) && v.length <= 40) v.forEach((x, i) => senala(x, n + '[' + i + ']')); else senala(v, n);
+  for (const [n, v] of Object.entries(vars)) if (Array.isArray(v) && v.length <= 40) v.forEach((x, i) => senala(x, n + '[' + donde(v, i) + ']')); else senala(v, n);
   const enlazada = !multiple && !binario.size && simples.size <= 1;
   const cajas = {};
   let w = 34, filas = 1;
@@ -214,7 +214,7 @@ const encajaTrie = (t, W) => {
 Visor.dibujo({id: 'trie', nombre: 'Trie', entero: true, indices: true,
   alCargar() { familias = new Map(); automatas = new Map(); },
   vale: v => Array.isArray(v) && v.length > 0 && (v.every(f => Array.isArray(f) && f.length === v[0].length && f.length >= 2 && f.every(Number.isInteger)) ||
-    v.every(f => f && typeof f === 'object' && !Array.isArray(f) && !('@' in f)) && v.some(f => listaDe(f) || Object.values(f).some(Number.isInteger) || !Object.keys(f).length)),
+    v.every(f => f && typeof f === 'object' && !Array.isArray(f) && !('@' in f)) && v.some(f => listaDe(f) || Object.values(f).some(Number.isInteger) || !Object.keys(f).length || Object.values(mapaDe(f)).some(Number.isInteger))),
   alto(v, W, inf, ctx) { const t = trie(v, ctx); return t.ids.length > 90 ? 90 : Math.max(96, encajaTrie(t, W).alto); },
   pinta(L, v, ctx) {
     const t = trie(v, ctx), {hl} = ctx;

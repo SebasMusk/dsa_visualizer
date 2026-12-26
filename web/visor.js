@@ -153,7 +153,7 @@ class Lienzo {
       else this.pon('circle', id + 'f', {r: n.r, fill: n.relleno, stroke: borde, 'stroke-width': 2, class: 'suave'}, undefined, g);
       const color = tinta(n.relleno), filas = n.lineas || [n.texto];
       filas.forEach((t, i) => {
-        const tam = i ? 11 : n.w ? 13 : Math.max(9, Math.min(13, 2.1 * n.r / Math.max(1.6, String(t).length * 0.62)));
+        const tam = n.w ? Math.max(8.5, Math.min(i ? 11 : 13, (n.w - 6) / (.6 * Math.max(1, String(t).length)))) : i ? 11 : Math.max(9, Math.min(13, 2.1 * n.r / Math.max(1.6, String(t).length * 0.62)));
         this.pon('text', id + 't' + i, {x: 0, y: (i - (filas.length - 1) / 2) * 14 + 4.5, 'text-anchor': 'middle', 'font-size': tam, fill: color, 'font-weight': i ? 400 : 700}, t, g);
       });
       const [lado, mas, caben] = ladoDe(n), [ex, ey, ancla] = !n.etiqueta ? [] : lado ? [lado * ((n.w ? n.w / 2 : n.r) + 5 + mas), 4, lado > 0 ? 'start' : 'end'] : sitioDe(n);
@@ -234,9 +234,11 @@ function expandir(t) {
   const orden = new Map();
   let vars = {}, nodos = {};
   const py = t.lenguaje !== 'cpp', previos = [], sones = [];             // el último paso de cada llamada abierta, y qué es en cada una lo que recibe
+  const conMapas = Object.entries(t.variables || {}).filter(([, d]) => d.mapas).map(([n]) => n);      // en map<int, int> g[N], g[a][b] es lo que hay en la clave b
   const enormes = Object.entries(t.variables || {}).filter(([, d]) => d.n);      // de las que solo ha viajado una parte: cuánto miden y, si no son las primeras, qué casillas son
   return t.pasos.map((p, i) => {
     for (const [n, d] of p.cambia ? enormes : []) if (Array.isArray(p.cambia[n])) Object.defineProperties(p.cambia[n], {largo: {value: d.n, configurable: true}, casillas: {value: d.casillas, configurable: true}});
+    for (const n of p.cambia ? conMapas : []) for (const f of Object.values(p.cambia[n] || {})) if (Array.isArray(f)) Object.defineProperty(f, 'mapa', {value: true, configurable: true});
     if (p.cambia || p.quita) {
       vars = {...vars, ...p.cambia};
       for (const q of p.quita || []) delete vars[q];
@@ -302,9 +304,10 @@ function pareceAdyacencia(v) {
   return v.every(r => new Set(r).size === r.length && r.every(n => esEntero(n) && n >= 0 && n <= v.length));
 }
 function esPonderada(v, inf) {
-  if (inf.tipo !== 'weighted_adj') return false;
+  if (inf.tipo !== 'weighted_adj' && !(inf.senales || []).includes('vecinos')) return false;      // vector<array<int, 2>> g[N]: no lo dice el tipo, lo dice el código
   const arr = Array.isArray(v), filas = arr ? v : Object.values(v), claves = arr ? null : new Set(Object.keys(v));
-  const ok = x => Array.isArray(x) && x.length >= 2 && (claves ? claves.has(String(x[0])) : esEntero(x[0]) && x[0] >= 0 && x[0] < v.length);
+  const k = esEntero(inf.campo) ? inf.campo : 0, hay = Math.max(v.length, inf.n || 0);      // de g[100005] no llega la fila del último vértice, si de él no sale nada
+  const ok = x => Array.isArray(x) && x.length >= 2 && (claves ? esSimple(x[k]) && x[k] !== null && (claves.has(String(x[k])) || (inf.senales || []).includes('vecinos')) : esEntero(x[k]) && x[k] >= 0 && x[k] < hay);      // en un diccionario, uno del que no sale nada puede no estar
   return filas.length > 0 && filas.length <= 300 && filas.every(f => Array.isArray(f) && f.every(ok));
 }
 function esDictArbol(nombre, v) {

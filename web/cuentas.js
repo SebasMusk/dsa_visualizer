@@ -28,8 +28,9 @@ function busca(vars, n) {
   const k = Object.keys(vars).filter(x => x.endsWith('.' + n));
   return k.length === 1 ? vars[k[0]] : undefined;
 }
-/** Dónde está en `v` la casilla `k` del programa, o -1. De una lista enorme solo hay algunas: `v.largo` es lo que mide de verdad y `v.casillas`, cuáles son. */
+/** Dónde está en `v` la casilla `k` del programa, o -1. Si `v` es un mapa que ha llegado como parejas, donde está esa clave. De una lista enorme solo hay algunas: `v.largo` es lo que mide de verdad y `v.casillas`, cuáles son. */
 function sitio(v, k, py) {
+  if (v.mapa) return v.findIndex(x => String(x[0]) === String(k));
   if (py && k < 0) k += v.largo || v.length;
   return v.casillas ? v.casillas.indexOf(k) : k >= 0 && k < v.length ? k : -1;
 }
@@ -89,13 +90,18 @@ function lee(texto) {
         i++;
         const k = cuenta(1);
         pide(']');
-        f = (p, py) => { const v = g(p, py), j = k(p, py); return v === undefined || v === null || j === undefined ? undefined : Array.isArray(v) ? v[sitio(v, j, py)] : v[py && j < 0 ? v.length + j : j]; };
+        f = (p, py) => { const v = g(p, py), j = k(p, py); return v === undefined || v === null || j === undefined ? undefined : v.mapa ? (v[sitio(v, j)] || [])[1] : Array.isArray(v) ? v[sitio(v, j, py)] : v[py && j < 0 ? v.length + j : j]; };
         ruta = '';
       } else if (hay('.') || hay('->')) {
         i++;
         const c = P[i++];
         if (!c || !c.id) throw SyntaxError(texto);
-        if (hay('(')) {
+        if (c.id === 'at' && hay('(')) {     // v.at(i) es v[i]
+          i++;
+          const k = cuenta(1);
+          pide(')');
+          f = (p, py) => { const v = g(p, py), j = k(p, py); return v === undefined || v === null || j === undefined ? undefined : v.mapa ? (v[sitio(v, j)] || [])[1] : Array.isArray(v) ? v[sitio(v, j)] : v[j]; };
+        } else if (hay('(')) {
           i++; pide(')');
           const quien = ruta, m = METODOS[c.id];
           if (!m) throw SyntaxError(texto);
@@ -133,7 +139,7 @@ function lee(texto) {
 const LEIDAS = new Map();
 /** Lo que vale `texto` en el paso `p` ({vars, nodos}), o undefined. */
 function valor(texto, p, py) {
-  if (!LEIDAS.has(texto)) LEIDAS.set(texto, lee(texto));
+  if (!LEIDAS.has(texto)) LEIDAS.set(texto, lee(texto.replace(/(?:std::)?\bget<(\d)>\((\w+)\)/g, '$2[$1]')));      // get<1>(e) es el segundo de e
   const f = LEIDAS.get(texto), v = f ? f(p, py) : undefined;
   return typeof v === 'number' && isNaN(v) ? undefined : v;
 }

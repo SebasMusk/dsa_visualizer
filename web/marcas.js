@@ -77,7 +77,7 @@ function enLista(hl, v, inf, p, cambio, pasos) {
   for (const n of punteros) marca(n, p);
   for (const e of es) if (!punteros.includes(e[0])) marca(e[0], q);
   if (filas) {
-    const casilla = (a, b, paso) => { const f = posicion(a, paso, v.length), c = f < 0 ? -1 : posicion(b, paso, v[f].length); if (c >= 0) pon(hl, 'casilla', [f, c]); };
+    const casilla = (a, b, paso) => { const f = posicion(a, paso, v.length), c = f < 0 ? -1 : v[f].mapa ? Cuentas.sitio(v[f], evalua(b, paso)) : posicion(b, paso, v[f].length); if (c >= 0) pon(hl, 'casilla', [f, c]); };
     for (const [a, b, rangos] of suyas) if (activos({[a + ',' + b]: rangos}, p).length) casilla(a, b, p);
     for (const e of es) if (e.length > 1) casilla(e[0], e[1], q);
   }
@@ -86,7 +86,7 @@ function enLista(hl, v, inf, p, cambio, pasos) {
     const k = inf.tipo === 'set' && w.solo ? v.findIndex(x => igual(x, w.valor)) : Cuentas.sitio(v, casillaDe(w, largo));      // un set de Python no se recorre en el orden en que se enseña
     if (k >= 0) { pon(hl, 'current', k); rotula(hl, k, w.n); }
   }
-  if (inf.vivo && inf.vivo.desde) for (const n of [inf.vivo.desde, inf.vivo.hasta]) { const k = Cuentas.sitio(v, posicion(n, p, largo)); if (k >= 0) rotula(hl, k, n); }      // los dos cabos de una cola a mano
+  if (inf.vivo && inf.vivo.desde) for (const n of [inf.vivo.desde, inf.vivo.hasta].filter(n => /^[A-Za-z_][\w.]*$/.test(n || ''))) { const k = Cuentas.sitio(v, posicion(n, p, largo)); if (k >= 0) rotula(hl, k, n); }      // los dos cabos de una cola a mano
 }
 function enMapa(hl, v, inf, p, cambio, pasos) {
   const marca = (k, n) => {
@@ -124,7 +124,7 @@ function enRejilla(hl, v, nombre, inf, p, cambio, pasos, infoDe) {
   // Lo visitado y la frontera también se ven en el mapa: qué lista lo sabe lo dice el código y, si no, su nombre.
   const dentro = (f, c) => esEntero(f) && esEntero(c) && f >= 0 && f < v.length && c >= 0 && c < v[f].length, {visto, esperan} = inf;
   const guarda = (rol, x, [a, b]) => { for (const y of Array.isArray(x) ? x : []) { const f = baja(y, a), c = baja(y, b); if (dentro(f, c)) pon(hl, rol, [f, c]); } };
-  for (const [q, donde] of Object.entries(esperan || {})) if (donde.length === 2) guarda('frontier', esperando(q, donde, p, pasos), donde);
+  for (const [q, donde] of Object.entries(esperan || {})) if (donde.length === 2) guarda('frontier', esperando(q, donde, p, pasos, infoDe), donde);
   if (visto) {
     const x = Cuentas.busca(vars, visto.lista), nada = vacia(visto, pasos);
     if (visto.donde) guarda('visited', x, visto.donde);
@@ -134,7 +134,7 @@ function enRejilla(hl, v, nombre, inf, p, cambio, pasos, infoDe) {
   for (const [n, x] of Object.entries(vars)) {
     const c = ultimo(n), rol = !visto && NOM_VISITADO.includes(c) ? 'visited' : !esperan && NOM_FRONTERA.includes(c) ? 'frontier' : null;
     if (!rol || !Array.isArray(x) || n === nombre) continue;
-    if (!['list', 'heap'].includes(infoDe(n).tipo) && x.every(esCasilla)) for (const k of rol === 'visited' ? x : esperando(n, [[]], p, pasos)) pon(hl, rol, k);
+    if (!['list', 'heap'].includes(infoDe(n).tipo) && x.every(esCasilla)) for (const k of rol === 'visited' ? x : esperando(n, [[]], p, pasos, infoDe)) pon(hl, rol, k);
     else if (rol === 'visited' && x.length === v.length && x.every((f, r) => Array.isArray(f) && f.length === v[r].length)) x.forEach((f, r) => f.forEach((y, k) => { if (y === true || y === 1) pon(hl, rol, [r, k]); }));
   }
 }
@@ -152,10 +152,16 @@ function nodosEn(v, tipo, cuantos) {          // nodos que nombra un «visited»
 }
 /** El trozo de `x` al que lleva ese camino: con [1, 0], x[1][0]. En un struct se cuentan los campos. */
 const baja = (x, camino) => camino.reduce((y, k) => y === null || typeof y !== 'object' ? undefined : (Array.isArray(y) ? y : Object.values(y))[k], x);
+/** De una cola hecha a mano en un array, los que quedan en ella. */
+function vivos(x, inf, p, pasos) {
+  const dentro = inf.vivo && Array.isArray(x) && Visor.util.tramoVivo(x, inf, p, pasos, true);
+  return dentro ? x.filter((_, i) => dentro(i)) : x;
+}
 /** Los que esperan en la cola `q`. El que ya ha salido y sigue ahí (a un Dijkstra le quedan repetidos) no espera: ya le ha tocado. */
-function esperando(q, donde, p, pasos) {
+function esperando(q, donde, p, pasos, infoDe) {
   const hay = Cuentas.busca(p.vars, q), clave = y => JSON.stringify(donde.map(c => baja(y, c))), fuera = new Set();
   if (!Array.isArray(hay) || !hay.length) return [];
+  if (infoDe(q).vivo) return vivos(hay, infoDe(q), p, pasos);
   for (let i = p.i - 1, luego = hay; i >= 0; i--) {
     const x = Cuentas.busca(pasos[i].vars, q);
     if (x === luego) continue;
@@ -206,16 +212,21 @@ function grupos(lista, p, pasos) {
   const x = Cuentas.busca(p.vars, lista), orden = GRUPOS.get(lista);
   return orden && Array.isArray(x) ? Object.fromEntries(x.flatMap((y, i) => lleno(y) ? [[i, orden.get(y)]] : [])) : null;
 }
+/** Dónde se apunta lo visitado. Si lo recorren varias funciones y cada una lo apunta en un sitio, donde lo haga la que está corriendo, o la última que corrió. */
+function dondeLoVisto(inf, p, pasos) {
+  for (let i = inf.vistos ? p.i : -1; i >= 0; i--) { const l = pasos[i].aqui || pasos[i].linea, x = inf.vistos.find(x => l >= x.lineas[0] && l <= x.lineas[1]); if (x) return x; }
+  return inf.vistos ? inf.vistos[0] : inf.visto;
+}
 function enGrafo(hl, claves, panel, p, pasos, infoDe) {
   const {nombre, tipo} = panel, {vars} = p, inf = infoDe(nombre), listas = Object.entries(vars).filter(([, x]) => Array.isArray(x));
   let visitado = !!inf.visto;
-  if (inf.visto) for (const id of vistos(inf.visto, p, claves, pasos, infoDe)) pon(hl, 'visited', id);
+  if (inf.visto) for (const id of vistos(dondeLoVisto(inf, p, pasos), p, claves, pasos, infoDe)) pon(hl, 'visited', id);
   if (inf.grupo) hl.grupo = grupos(inf.grupo, p, pasos);
-  for (const [q, donde] of Object.entries(inf.esperan || {})) for (const y of esperando(q, donde, p, pasos)) { const id = String(baja(y, donde[0])); if (claves.has(id)) pon(hl, 'frontier', id); }
+  for (const [q, donde] of Object.entries(inf.esperan || {})) for (const y of esperando(q, donde, p, pasos, infoDe)) { const id = String(baja(y, donde[0])); if (claves.has(id)) pon(hl, 'frontier', id); }
   for (const [n, x] of Object.entries(vars)) {
-    const c = ultimo(n), marca = (rol, t) => { for (const id of nodosEn(x, t, claves.size)) if (claves.has(id)) pon(hl, rol, id); };
+    const c = ultimo(n), marca = (rol, t) => { for (const id of nodosEn(vivos(x, infoDe(n), p, pasos), t, claves.size)) if (claves.has(id)) pon(hl, rol, id); };
     if (!inf.visto && NOM_VISITADO.includes(c)) { visitado = true; marca('visited', infoDe(n).tipo); }
-    if (!inf.esperan && NOM_FRONTERA.includes(c) && Array.isArray(x)) marca('frontier', infoDe(n).tipo || 'deque');
+    if (!inf.esperan && NOM_FRONTERA.includes(c) && Array.isArray(x) && !x.some(y => typeof y === 'boolean') && !(inf.visto && inf.visto.lista === n)) marca('frontier', infoDe(n).tipo || 'deque');
   }
   if (tipo !== 'arbol') {
     const dist = !visitado && listas.find(([n, x]) => NOM_DIST.includes(ultimo(n)) && x.length >= claves.size);      // sin «visited»: un nodo con distancia ya está alcanzado
@@ -230,7 +241,7 @@ function enGrafo(hl, claves, panel, p, pasos, infoDe) {
   const nombres = tablas.length ? new Set(tablas.flatMap(t => activos(t, p))) : [...NOM_NODO, 'x', ...(tipo === 'arbol' ? ['i', 'idx'] : [])];
   for (const n of tipo === 'aristas' && inf.aristas ? inf.aristas.nombres.filter(n => [...nombres].includes(n)) : nombres) {
     const x = evalua(n, p);
-    if (x !== null && x !== undefined && esSimple(x) && typeof x !== 'boolean' && claves.has(String(x))) { pon(hl, 'current', String(x)); rotula(hl, x, /\W(\d|first|second)\]?$/.test(n) ? '·' : n.replace(/^.*\W(?=\w)/, '')); }
+    if (x !== null && x !== undefined && esSimple(x) && typeof x !== 'boolean' && claves.has(String(x))) { pon(hl, 'current', String(x)); rotula(hl, x, /\W(\d|first|second)\]?$|^(std::)?get</.test(n) ? '·' : /\]$/.test(n) ? n : n.replace(/^.*\W(?=\w)/, '')); }
   }
 }
 /** En un emparejamiento cada nombre está en su lado: el que indexa, a la izquierda, y el vecino, a la derecha. */
@@ -248,7 +259,7 @@ function nuevos(ahora, antes) {               // posiciones de `ahora` que no es
   ahora.forEach((x, i) => { const k = JSON.stringify(x), c = cuenta.get(k) || 0; if (c) cuenta.set(k, c - 1); else res.push(i); });
   return res;
 }
-const deClaves = ({tipo, valor}) => tipo === 'mapa' || tipo === 'cubetas' && !Array.isArray(valor);      // lo que se señala son claves, no posiciones
+const deClaves = ({tipo, valor}) => tipo === 'mapa' || ['cubetas', 'bosque'].includes(tipo) && !Array.isArray(valor);      // lo que se señala son claves, no posiciones
 function cambios(hl, panel, v, antes, inf, dibujo) {
   if (dibujo.indices && !deClaves(panel)) {
     const a = Array.from(v), b = Array.from(antes);

@@ -13,7 +13,7 @@ import keyword
 import re
 import time
 from collections import deque
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Set
 
 from charla import Charla
 from errores_python import explica
@@ -226,9 +226,60 @@ def desde_snapshots(snaps: Sequence[Snapshot], codigo: Sequence[str] = (), salid
     traza = {"formato": 1, "lenguaje": "python", "codigo": lineas(codigo), "entrada": entrada, "salida": salida, "variables": variables, "pasos": pasos,
              "error": None, "truncada": False, "alias": alias}
     nombra(traza)
+    sin_fallar(espera_a_la_libreria, traza)
     _recorta_colas(traza)
     completa(traza, sin_fallar(usos_python.usos, "\n".join(codigo), si_falla={}), consejero)
     return traza
+
+
+def _sentencia(lineas_: Sequence[str], n: int) -> str:
+    """La línea n y, si no se han cerrado sus paréntesis, las que siguen."""
+    t = ""
+    for li in lineas_[max(0, n - 1):n + 9]:
+        t += li + "\n"
+        if t.count("(") <= t.count(")") and t.strip():
+            break
+    return t
+
+
+def espera_a_la_libreria(traza: Dict[str, Any]) -> None:
+    """Mientras sort llama a la función que compara, la lista está a medio ordenar (en Python, vacía), y una cola de prioridad tiene un hueco. Eso no
+    lo ha hecho el programa: hasta que la librería acaba, se sigue viendo como estaba."""
+    pasos, codigo, py = traza["pasos"], traza["codigo"], traza["lenguaje"] != "cpp"
+    nivel = lambda p: p.get("nivel", 0)      # noqa: E731
+    vars_: Dict[str, Any] = {}
+    corre = {0: ""}                                       # qué función hay abierta en cada nivel
+    otros: Dict[str, Set[str]] = {}                       # cómo llaman las funciones a cada lista que se les pasa
+    for n, otro in traza.get("alias", ()):
+        otros.setdefault(n, set()).add(otro)
+
+    def nombra_a(texto: str, n: str) -> bool:
+        return any(re.search(rf"(?<!\w){re.escape(x.split('.')[-1])}(?!\w)", texto) for x in {n.removesuffix("[]"), *otros.get(n, ()), *otros.get(n.removesuffix("[]"), ())})
+    i = 0
+    while i < len(pasos):
+        p, dice = pasos[i], pasos[i].get("llamada", {})
+        if i and nivel(p) > nivel(pasos[i - 1]) and (py or dice.get("tipo") == "entra"):
+            quien = re.split(r"[.:]", dice.get("texto", "").split("(")[0])[-1] if dice else ""
+            llama = _sentencia(codigo, p.get("tras") or pasos[i - 1]["linea"])
+            sola = quien != corre.get(nivel(p) - 1) and not re.search(rf"(?<!\w){re.escape(quien)}\s*(?:<[^;()]*>\s*)?\(", llama) if quien else re.search(r"\bkey\s*=|\b(?:map|filter|reduce)\(", llama)
+            corre[nivel(p)] = quien
+            fin = next((j for j in range(i + 1, len(pasos)) if nivel(pasos[j]) < nivel(p)), len(pasos) - 1) if sola else i
+            suyas = "\n".join(codigo[k - 1] for k in {q.get("tras") or 0 for q in pasos[i:fin] if q.get("llamada", {}).get("tipo") != "entra"} if k and codigo[k - 1] not in llama) + llama.partition("lambda")[2]      # lo que hace la función por su cuenta sí se ve
+            queda: Dict[str, Any] = {}
+            for q in pasos[i:fin]:
+                for n in [n for n, v in q.get("cambia", {}).items() if isinstance(v, (list, dict)) and isinstance(vars_.get(n), (list, dict)) and "@" not in v and not nombra_a(suyas, n)]:
+                    queda[n] = q["cambia"].pop(n)
+                if q.get("cambia") == {}:
+                    del q["cambia"]
+            if queda:
+                queda = {n: v for n, v in queda.items() if v != vars_[n] or n in pasos[fin].get("cambia", {})}
+                pasos[fin]["cambia"] = {**queda, **pasos[fin].get("cambia", {})}
+                if not pasos[fin]["cambia"]:
+                    del pasos[fin]["cambia"]
+        for n in p.get("quita", ()):
+            vars_.pop(n, None)
+        vars_.update(p.get("cambia", {}))
+        i += 1
 
 
 def _recorta_colas(traza: Dict[str, Any], minimo: int = 64) -> None:
@@ -292,6 +343,7 @@ def trazar_cpp(codigo: str, entrada: str = "", max_pasos: int = 1500, limite: fl
         t["a_ciegas"] = motor().a_ciegas
     t["codigo"] = lineas(t["codigo"])
     nombra(t)
+    sin_fallar(espera_a_la_libreria, t)
     completa(t, usos, consejero)
     if de_cpp(codigo, entrada):
         sin_clase(t)

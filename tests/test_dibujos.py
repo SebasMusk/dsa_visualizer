@@ -115,6 +115,93 @@ caso('vértices más allá de las filas usadas', 'cpp',
      'vector<int> g[50]; int h[50];\nvoid dfs(int u){ for(int v:g[u]){ h[v]=h[u]+1; dfs(v); } }\n'
      'int main(){ for(int i=2;i<=9;i++) g[i/2].push_back(i); dfs(1); cout<<h[9]; }',
      '', g='grafo')
+# La misma arista con peso, guardada de las maneras que se ven por ahí. Del último vértice no sale nada, y no hay ninguna n que diga cuántos son
+CORTO = """GUARDA
+int d[1005];
+int main() {
+    memset(d, 63, sizeof d);
+    for (auto [a, b, c] : vector<array<int, 3>>{{1, 2, 70}, {1, 3, 20}, {3, 2, 30}, {2, 4, 90}}) METE;
+    queue<int> q;
+    q.push(1);
+    d[1] = 0;
+    while (q.size()) {
+        int u = q.front(); q.pop();
+        for (auto &e : g[u]) if (d[u] + PESO < d[QUIEN]) { d[QUIEN] = d[u] + PESO; q.push(QUIEN); }
+    }
+    cout << d[4];
+}
+"""
+for titulo, guarda, mete, peso, quien in (("el peso delante", "vector<pair<int, int>> g[1005];", "g[a].push_back({c, b})", "e.first", "e.second"),
+                                          ("un array en vez de una pareja", "vector<array<int, 2>> g[1005];", "g[a].push_back({b, c})", "e[1]", "e[0]"),
+                                          ("una tupla", "vector<tuple<int, int, int>> g[1005];", "g[a].push_back({7, b, c})", "get<2>(e)", "get<1>(e)"),
+                                          ("un struct con el peso delante", "struct A { int peso, a; };\nvector<A> g[1005];", "g[a].push_back({c, b})", "e.peso", "e.a"),
+                                          ("un vector dentro de otro", "vector<vector<int>> g[1005];", "g[a].push_back({c, b})", "e[0]", "e[1]"),
+                                          ("un mapa de vecinos", "map<int, int> g[1005];", "g[a][b] = c", "e.second", "e.first")):
+    caso("grafo: " + titulo, "cpp", CORTO.replace("GUARDA", guarda).replace("METE", mete).replace("PESO", peso).replace("QUIEN", quien), "", g="grafo")
+caso("grafo: un diccionario de diccionarios", "python", """from collections import defaultdict, deque
+g = defaultdict(dict)
+for a, b, c in [("s", "a", 7), ("s", "b", 2), ("b", "a", 3), ("a", "t", 9)]:
+    g[a][b] = c
+d = {"s": 0}
+q = deque(["s"])
+while q:
+    u = q.popleft()
+    for v, c in g[u].items():
+        if v not in d or d[u] + c < d[v]:
+            d[v] = d[u] + c
+            q.append(v)
+print(d["t"])
+""", "", g="grafo")
+caso("la matriz de un Dijkstra sin cola", "cpp", """int g[505][505], d[505];
+bool ya[505];
+int main() {
+    int n = 4;
+    memset(g, 0x3f, sizeof g);
+    memset(d, 0x3f, sizeof d);
+    for (auto [a, b, c] : vector<array<int, 3>>{{1, 2, 70}, {1, 3, 20}, {3, 2, 30}, {2, 4, 90}}) g[a][b] = c;
+    d[1] = 0;
+    for (int i = 0; i < n; i++) {
+        int t = -1;
+        for (int j = 1; j <= n; j++) if (!ya[j] && (t == -1 || d[j] < d[t])) t = j;
+        ya[t] = true;
+        for (int j = 1; j <= n; j++) d[j] = min(d[j], d[t] + g[t][j]);
+    }
+    cout << d[4];
+}
+""", "", g="matriz")
+caso("un DSU con nombres", "python", """padre = {}
+def raiz(x):
+    padre.setdefault(x, x)
+    while padre[x] != x:
+        padre[x] = padre[padre[x]]
+        x = padre[x]
+    return x
+for a, b in [("ana", "luis"), ("eva", "ana"), ("pepe", "juan")]:
+    padre[raiz(a)] = raiz(b)
+print(raiz("eva"))
+""", "", padre="bosque")
+caso("un DSU con textos", "cpp", """map<string, string> p;
+string raiz(string x) { if (p[x] == x) return x; return p[x] = raiz(p[x]); }
+int main() {
+    for (string s : {"ana", "luis", "eva"}) p[s] = s;
+    p[raiz("ana")] = raiz("luis");
+    p[raiz("eva")] = raiz("ana");
+    cout << raiz("eva");
+}
+""", "", p="bosque")
+caso("un trie con un mapa en cada nodo", "cpp", """struct N { map<char, int> h; bool fin = false; };
+vector<N> t(1);
+void mete(string s) { int u = 0; for (char c : s) { if (!t[u].h.count(c)) { t[u].h[c] = t.size(); t.emplace_back(); } u = t[u].h[c]; } t[u].fin = true; }
+int main() { mete("sol"); mete("sal"); mete("solar"); cout << t.size(); }
+""", "", t="trie")
+caso("un triángulo de Pascal", "python", "t = [[1]]\nfor i in range(4):\n    t.append([1] + [t[i][j] + t[i][j + 1] for j in range(i)] + [1])\nprint(t[4][2])\n", "", t="rejilla")
+caso("make_heap", "cpp", "int main(){ vector<int> v{5,2,8,1};\n make_heap(v.begin(),v.end(),greater<int>());\n while(!v.empty()){\n pop_heap(v.begin(),v.end(),greater<int>());\n cout<<v.back();\n v.pop_back(); } }", "", v="monticulo")
+caso("marcas de un byte", "cpp", """vector<int> g[1005];
+char vis[1005];
+vector<vector<char>> pisada(2, vector<char>(3));
+void dfs(int u) { vis[u] = 1; for (int v : g[u]) if (!vis[v]) dfs(v); }
+int main() { g[1] = {2, 3}; g[3] = {2}; dfs(1); pisada[1][2] = 1; cout << (int)vis[3] << (int)pisada[1][2]; }
+""", "", g="grafo", vis="lista", pisada="rejilla")
 # Un autómata de sufijos, de tres maneras: st con structs, con arrays y con objetos de Python
 SUFIJOS = {
     "cpp struct": ("cpp", H + """
@@ -308,6 +395,40 @@ int main() { N* raiz = new N; mete(raiz, "sal", 0); mete(raiz, "si", 0); }""")
         self.assertEqual([x for x in r["python"]["llamadas"] if x.startswith("suma")][:3] + r["python"]["llamadas"][-1:], ["suma(t→5)", "suma(t→2)", "suma(t=None)", "suma(t→5) → 7"])
         if "cpp" in r:
             self.assertEqual({e.split()[1] for e in next(iter(r["cpp"]["redes"].values()))}, set("sali"))
+
+    @unittest.skipIf(falta(), "hace falta g++ y libclang")
+    def test_flujo_dentro_de_una_clase(self):
+        """Dinic.aristas se ve como d.aristas. Se dibuja cuánto pasa y cuánto cabe, y no de dónde sale cada arista, que ya se ve."""
+        r = dibuja({"t": trazar("cpp", H + """
+struct Arista { int de, a; long long cap, pasa = 0; };
+struct Dinic {
+    vector<Arista> aristas;
+    vector<vector<int>> ady;
+    vector<int> nivel;
+    Dinic(int n) : ady(n), nivel(n, -1) {}
+    void une(int a, int b, int c) {
+        ady[a].push_back(aristas.size()); aristas.push_back({a, b, c});
+        ady[b].push_back(aristas.size()); aristas.push_back({b, a, 0});
+    }
+    bool dfs(int u, int t) {
+        if (u == t) return true;
+        nivel[u] = 1;
+        for (int i : ady[u]) {
+            if (aristas[i].pasa == aristas[i].cap || nivel[aristas[i].a] != -1) continue;
+            if (dfs(aristas[i].a, t)) { aristas[i].pasa++; aristas[i ^ 1].pasa--; return true; }
+        }
+        return false;
+    }
+};
+int main() { Dinic d(4); d.une(1, 2, 3); d.une(2, 3, 2); d.une(1, 3, 5); cout << d.dfs(1, 3); }
+""")})["t"]
+        self.assertEqual((r["mal"], r["vistas"]["d.ady"]), ([], "grafo"))
+        self.assertEqual({e for e in r["redes"]["d.ady"] if "/0" not in e}, {"1>2 1/3", "2>3 1/2", "1>3 0/5"})
+
+    def test_hojas_desde_el_principio(self):
+        """t = [0] * n + a: las hojas ya están antes de construir nada, y se dibujan aunque nadie las cambie."""
+        r = dibuja({"t": trazar("python", "a = [3, 1, 4, 1, 5]\nn = len(a)\nt = [0] * n + a\nfor i in range(n - 1, 0, -1):\n    t[i] = t[2 * i] + t[2 * i + 1]\nprint(t[1])\n")})["t"]
+        self.assertEqual((r["vistas"]["t"], r["rotulos"]["t"], r["textos"]["t"]), ("segmentos", [str(i) for i in range(1, 10)], ["14", "9", "5", "6", "3", "1", "4", "1", "5"]))
 
     def test_cada_estructura_con_su_dibujo(self):
         trazas, espera = {}, {}

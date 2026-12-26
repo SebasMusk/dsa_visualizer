@@ -2,16 +2,18 @@
 from __future__ import annotations
 
 import re
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from clang.cindex import CursorKind as K
 
-from .hechos import Acceso, Suceso, Uso, reunir
+from .hechos import Acceso, Suceso, Uso, corchetes, reunir
 
 _STRUCTS = {K.STRUCT_DECL, K.CLASS_DECL, K.CLASS_TEMPLATE, K.CLASS_TEMPLATE_PARTIAL_SPECIALIZATION}
 FUNCIONES = {K.FUNCTION_DECL, K.CXX_METHOD, K.CONSTRUCTOR, K.DESTRUCTOR, K.FUNCTION_TEMPLATE}
 BUCLES = {K.FOR_STMT, K.CXX_FOR_RANGE_STMT, K.WHILE_STMT, K.DO_STMT}
-_CONTENEDOR = {"push_back", "emplace_back", "pop_back", "push", "pop", "insert", "emplace", "pop_front", "push_front"}
+_REVUELVE = ("next_permutation", "prev_permutation", "reverse", "rotate", "shuffle", "random_shuffle")
+_COMPARA = {"==", "!=", "<", ">", "<=", ">="}
+_CONTENEDOR = {"push_back", "emplace_back", "pop_back", "push", "pop", "insert", "emplace", "pop_front", "push_front", "erase"}
 
 
 class _Lector:
@@ -20,13 +22,14 @@ class _Lector:
         self.sucesos: List[Suceso] = []
         self.bucle = None
         self.funcion = (0, 10**9)
+        self.lambdas: Dict[Tuple[int, int], Any] = {}                      # dónde se declara el nombre con el que se la llama → la lambda
 
     def en(self, clave: str, idx: List[str], linea: int = 0) -> Acceso:
         return Acceso(clave, idx, self.bucle or self.funcion, self.funcion, linea)
 
     def texto(self, c) -> str:
         t = re.sub(rb"\s+", b"", self.raw[c.extent.start.offset:c.extent.end.offset]).decode(errors="replace")
-        t = t.replace("this->", "").replace("->", ".")
+        t = corchetes(t.replace("this->", "").replace("->", "."))
         while t.startswith("(") and t.endswith(")") and self._cierra(t):
             t = t[1:-1]
         return t
@@ -62,7 +65,7 @@ class _Lector:
 
     @staticmethod
     def es_corchete(c) -> bool:
-        return c.kind == K.ARRAY_SUBSCRIPT_EXPR or c.kind == K.CALL_EXPR and c.spelling == "operator[]"
+        return c.kind == K.ARRAY_SUBSCRIPT_EXPR or c.kind == K.CALL_EXPR and c.spelling in ("operator[]", "at")
 
     def acceso(self, c) -> Optional[Acceso]:
         idx: List[str] = []
@@ -73,6 +76,10 @@ class _Lector:
             if len(h) < 2:
                 return None
             idx.insert(0, self.texto(h[-1]))
+            if c.spelling == "at" and h[0].kind == K.MEMBER_REF_EXPR:      # X.at(i): debajo está primero X.at
+                h = list(h[0].get_children())
+                if not h:
+                    return None
             c = self.pela(h[0])
         k = self.clave(c)
         return self.en(k, idx, linea) if k and idx else None
@@ -98,9 +105,25 @@ class _Lector:
             elif d.kind == K.MEMBER_REF_EXPR and de and self.acceso(de[0]):
                 self.sucesos.append(Suceso("campo", acceso=self.acceso(de[0]), destino=self.texto(d), **k))
 
+    def compara(self, izq, op: str, der) -> None:
+        for x, y in ((izq, der), (der, izq)):
+            a = self.acceso(x)
+            if a:
+                self.sucesos.append(Suceso("compara", acceso=a, op=op, texto=self.texto(y)))
+
+    def se_llama(self, quien, valor) -> None:
+        """function<int(int)> find = [&](int x) {…}: desde aquí, find(3) es llamar a esa lambda."""
+        d = self.pela(quien).referenced if quien.kind != K.VAR_DECL else quien
+        if d is not None and self.texto(valor).startswith("["):
+            la = next((x for x in valor.walk_preorder() if x.kind == K.LAMBDA_EXPR), None)
+            if la is not None:
+                self.lambdas[d.location.line, d.location.column] = la
+
     def mira(self, c) -> None:
         k, linea = c.kind, c.extent.start.line
         antes = self.funcion, self.bucle
+        if k == K.LAMBDA_EXPR:                                             # [&](auto&& self, int x) {… self(self, x - 1) …}
+            self.lambdas.update({(p.location.line, p.location.column): c for p in c.get_children() if p.kind == K.PARM_DECL and self.texto(p).startswith("auto")})
         if k in FUNCIONES or k == K.LAMBDA_EXPR:
             self.funcion, self.bucle = (linea, c.extent.end.line), None
         elif k in BUCLES and self.bucle is None:
@@ -111,11 +134,8 @@ class _Lector:
                 op = re.sub(rb"\s+|\)|\(", b"", self.raw[h[0].extent.end.offset:h[1].extent.start.offset]).decode(errors="replace")
                 if op == "=" or len(op) in (2, 3) and op.endswith("=") and op not in ("==", "!=", "<=", ">="):
                     self.asigna(h[0], op, h[1], linea)
-                elif op in ("==", "!=", "<", ">", "<=", ">="):
-                    for x, y in ((h[0], h[1]), (h[1], h[0])):
-                        a = self.acceso(x)
-                        if a:
-                            self.sucesos.append(Suceso("compara", acceso=a, op=op, texto=self.texto(y)))
+                elif op in _COMPARA:
+                    self.compara(h[0], op, h[1])
         elif k == K.UNARY_OPERATOR:
             t = self.texto(c)
             if t.startswith("++") or t.endswith("++"):
@@ -129,7 +149,14 @@ class _Lector:
         elif k == K.VAR_DECL:
             h = [x for x in c.get_children() if x.kind.is_expression()]
             if h and c.spelling:
+                self.se_llama(c, h[-1])
                 self.sucesos.append(Suceso("asigna", nombre=c.spelling, op="=", texto=self.texto(h[-1]), dentro=self.dentro(h[-1]), linea=linea))
+        elif k == K.FOR_STMT and (it := re.match(r"for\([^;]*?(\w+)=((?:[^;{}]|\{[^;{}]*\})+?)\.c?begin\(\);\1!=\2\.c?end\(\)", self.texto(c)[:400])):
+            x = next((y for y in c.walk_preorder() if y.kind == K.MEMBER_REF_EXPR and y.spelling in ("begin", "cbegin")), None)
+            de = next(iter(x.get_children()), None) if x is not None else None
+            a = de is not None and (self.acceso(de) or (self.en(self.clave(de), []) if self.clave(de) else None))
+            if a:
+                self.sucesos.append(Suceso("recorre", acceso=a, nombre="*" + it.group(1), linea=linea))
         elif k == K.CXX_FOR_RANGE_STMT:
             h = list(c.get_children())
             m = re.match(rb"for\s*\(([^:]*?):(?!:)", self.raw[c.extent.start.offset:c.extent.end.offset])
@@ -160,25 +187,32 @@ class _Lector:
         h = list(c.get_children())
         args = list(c.get_arguments())
         if nombre == "operator=" and len(args) == 2:               # structs, strings, pares
+            self.se_llama(args[0], args[1])
             self.asigna(args[0], "=", args[1], c.extent.start.line)
+        if len(args) == 2 and nombre[8:] in _COMPARA and nombre.startswith("operator"):      # p[x] == x, con textos
+            self.compara(args[0], nombre[8:], args[1])
         if h and h[0].kind == K.MEMBER_REF_EXPR:
             metodo, dueno = nombre or h[0].spelling, list(h[0].get_children())
             if dueno and metodo in _CONTENEDOR:
                 a = self.acceso(dueno[0]) or (self.en(self.clave(dueno[0]), []) if self.clave(dueno[0]) else None)
                 if a:
-                    self.sucesos.append(Suceso("metodo", acceso=a, nombre=metodo, texto=",".join(map(self.texto, args))))
+                    self.sucesos.append(Suceso("metodo", acceso=a, nombre=metodo, texto=",".join(map(self.texto, args)), linea=c.extent.start.line))
         if nombre in ("swap", "exchange") and len(args) == 2:
             for a in filter(None, map(self.acceso, args)):
                 self.sucesos.append(Suceso("metodo", acceso=a, nombre="swap", texto=self.texto(args[1])))
-        if nombre in ("iota", "sort", "make_heap", "push_heap"):
-            for x in c.walk_preorder():
-                k = self.clave(x)
-                if k and k != nombre:
-                    self.sucesos.append(Suceso("metodo", acceso=self.en(k, []), nombre="heapq" if "heap" in nombre else nombre))
+        if nombre in ("iota", "sort", "stable_sort", "make_heap", "push_heap", "pop_heap", *_REVUELVE) and args:
+            for x in args[0].walk_preorder():                      # sort(v.begin(), v.end()), sort(a, a + n), sort(g[u].begin(), …)
+                a = None if x.kind == K.MEMBER_REF_EXPR and x.spelling.endswith("begin") else self.acceso(x) or (self.en(self.clave(x), []) if self.clave(x) else None)
+                if a:
+                    self.sucesos.append(Suceso("metodo", acceso=a, nombre="heapq" if "heap" in nombre else "revuelve" if nombre in _REVUELVE else nombre.removeprefix("stable_"), texto=nombre if nombre in _REVUELVE else "", linea=c.extent.start.line))
                     break
         d = c.referenced
+        quien = self.pela(args[0] if nombre == "operator()" else h[0]).referenced if args and h else None
+        d = self.lambdas.get((quien.location.line, quien.location.column), d) if quien is not None and quien.kind in (K.VAR_DECL, K.PARM_DECL) else d
         if d is not None and d.location.file and d.location.file.name == self.inst.ruta:
             params = [p.spelling for p in d.get_children() if p.kind == K.PARM_DECL]
+            if nombre.startswith("operator") and len(args) > len(params):      # en g(x, y), el primero es la propia g; y en a + b, a
+                args = args[1:]
             for p, v in zip(params, args):
                 if p:
                     self.sucesos.append(Suceso("llama", nombre=p, op="=", texto=self.texto(v), dentro=self.dentro(v), linea=d.extent.start.line, desde=c.extent.start.line, funcion=self.funcion))

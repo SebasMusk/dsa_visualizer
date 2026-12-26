@@ -91,6 +91,7 @@ function deBolsa(que, a, b, res, ctx) {
 }
 /** Añade a `res` las diferencias; false si son demasiadas y sale mejor escribirlo entero. */
 function difiere(que, a, b, mapa, res, ctx, par, casillas) {
+  if (a.mapa) return difiere(que, Object.fromEntries(a), Object.fromEntries(b), true, res, ctx, par);      // map<int, int> g[N]:  g[a][b] = 7
   const mete = c => { res.push(c); return res.length <= MAX_CELDAS; };
   const celda = (k, x, y, punto) => {
     const q = que + (punto ? '.' + k : '[' + k + ']');

@@ -76,6 +76,16 @@ class Casillas(unittest.TestCase):
                                         "lejos[nf][nc] = -d + g[nf][nc];\nsalen.push({-lejos[nf][nc], nf, nc});\n}\n}\n}", "g", (16, 2, [[0, 1], [1, 0]], [[0, 0], [0, 1], [1, 0]])),
             "un grafo": ("python", "ady = [[1, 2], [3], [3], []]\nmirados = [False] * 4\nmirados[0] = True\nluego = [(0, 0)]\nwhile luego:\n    u, pasos = luego.pop(0)\n    for v in ady[u]:\n        if not mirados[v]:\n            mirados[v] = True\n"
                          "            luego.append((v, pasos + 1))\n", "ady", (10, 2, ["1", "2"], ["0", "1", "2"])),
+            "una cola hecha a mano": ("cpp", H + "int main() {\nvector<vector<int>> g = {{1, 2}, {3}, {3}, {}};\nvector<int> lejos(4, -1);\nint cola[9], ini = 0, fin = 0;\ncola[fin++] = 0;\nlejos[0] = 0;\nwhile (ini < fin) {\nint u = cola[ini++];\n"
+                                      "for (int v : g[u]) if (lejos[v] < 0) {\nlejos[v] = lejos[u] + 1;\ncola[fin++] = v;\n}\n}\n}", "g", (13, 2, ["1", "2"], ["0", "1", "2"])),
+            "una lista que se recorre mientras crece": ("python", "g = [[1, 2], [3], [3], []]\nlejos = {0: 0}\norden = [0]\nfor u in orden:\n    for v in g[u]:\n        if v not in lejos:\n            lejos[v] = lejos[u] + 1\n            orden.append(v)\n",
+                                                        "g", (8, 2, ["1", "2"], ["0", "1", "2"])),
+            "el que ya ha salido no espera": ("python", "g = [[1, 2], [3], [3], []]\nlejos = {0: 0}\norden = [0]\nfor u in orden:\n    for v in g[u]:\n        if v not in lejos:\n            lejos[v] = lejos[u] + 1\n            orden.append(v)\n",
+                                              "g", (8, 3, ["2", "3"], ["0", "1", "2", "3"])),
+            "en una clase, el DFS apunta en una lista y el BFS en otra": ("python", "class G:\n    def __init__(self):\n        self.ady = [[1, 2], [3], [], []]\n        self.vis = [False] * 4\n        self.lejos = [-1] * 4\n    def dfs(self, u):\n"
+                                                                          "        self.vis[u] = True\n        for v in self.ady[u]:\n            if not self.vis[v]:\n                self.dfs(v)\n    def bfs(self, s):\n        self.lejos[s] = 0\n        cola = [s]\n        while cola:\n"
+                                                                          "            u = cola.pop(0)\n            for v in self.ady[u]:\n                if self.lejos[v] == -1:\n                    self.lejos[v] = self.lejos[u] + 1\n                    cola.append(v)\ng = G()\ng.dfs(0)\ng.bfs(0)\n",
+                                                                          "g.ady", (19, 1, ["1"], ["0", "1"])),
             "pares que no son casillas": ("cpp", H + "int main() {\nvector<string> g(2, \"..\");\nvector<int> falta = {1, 1};\nfor (int f = 0; f < 2; f++) {\npriority_queue<pair<int, int>> pq;\nfor (int c = 0; c < 2; c++) pq.push({falta[c], c});\n"
                                           "auto [x, c] = pq.top();\ng[f][c] = 'X';\nfalta[c]--;\n}\n}", "g", (8, 1, [], [])),
         }

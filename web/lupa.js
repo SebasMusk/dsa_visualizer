@@ -70,9 +70,12 @@ function parte(s, py, d = 0) {
 
 /** Hasta dónde llega «a[i].x» desde el nombre que empieza en `i`, y si lo que sigue es una llamada. */
 function ruta(s, i) {
-  let j = i + casa(NOMBRE, s, i).length;
+  const get = /^get<\d>\(\w+\)/.exec(s.slice(i, i + 40));               // get<1>(e): el segundo de e
+  let j = i + (get ? get[0] : casa(NOMBRE, s, i)).length;
   for (;;) {
     if (s[j] === '[') { j = salta(s, j); continue; }
+    const at = /^(?:\.|->)at(?=\()/.exec(s.slice(j));                  // v.at(i) es v[i]
+    if (at) { j = salta(s, j + at[0].length); continue; }
     const m = /^(?:\.|->)([A-Za-z_]\w*)/.exec(s.slice(j));
     if (!m) return {fin: j, llama: s[j] === '('};
     const k = j + m[0].length;

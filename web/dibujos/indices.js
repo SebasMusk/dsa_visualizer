@@ -27,7 +27,7 @@ Visor.dibujo({id: 'fenwick', nombre: 'Fenwick (BIT)', entero: true, indices: tru
 
 // ── Árbol de segmentos en una lista: los hijos de i están en 2i y 2i+1 ────────
 let tocadas = new Map(), repartos = new Map();
-function uso(ctx) {                           // casillas que en algún momento dejan de valer lo inicial
+function uso(ctx) {                           // casillas que en algún momento dejan de valer lo inicial, o que ya nacen con algo: t = [0] * n + a
   const n = ctx.nombre;
   if (tocadas.has(n)) return tocadas.get(n);
   let primero = null, ultimo = null;
@@ -38,6 +38,7 @@ function uso(ctx) {                           // casillas que en algún momento 
     ultimo = v; primero = primero || v;
     v.forEach((x, i) => { if (i >= primero.length || !igual(x, primero[i])) t.add(i); });
   }
+  if (primero && !primero.every(x => igual(x, primero[0]))) primero.forEach((x, i) => { if (ctx.info.base === 0 || i && !igual(x, primero[0])) t.add(i); });      // con la raíz en 1, lo que hay en la 0 es el relleno
   const r = {t, tope: Math.max(1, ...t)};
   tocadas.set(n, r);
   return r;

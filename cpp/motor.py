@@ -14,7 +14,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 import clang.cindex as ci
 
@@ -512,8 +512,38 @@ def a_traza(codigo: str, entrada: str, crudos: List[Dict[str, Any]], salida: str
         fin["salta"] = salta
     pasos.append(fin)
     _rellena_colas(pasos, info)
+    _char_de_numeros(pasos, info)
     return {"formato": 1, "lenguaje": "cpp", "codigo": lineas, "entrada": entrada, "salida": salida, "variables": info,
             "pasos": pasos, "error": error, "truncada": truncada, "ms": round(ms), "alias": alias}
+
+
+def _char_de_numeros(pasos: List[Dict[str, Any]], info: Dict[str, Dict[str, Any]]) -> None:
+    """char vis[N] o vector<char> con ceros y unos: no son letras, son números de un byte, y así se escriben."""
+    def letras(v: Any) -> Set[str]:
+        return set(v) if isinstance(v, str) else set().union(*map(letras, v)) if isinstance(v, list) else {"?"}
+
+    def numeros(v: Any, largo: int) -> Any:               # `largo`: lo que mide un texto entero; 0 si van letra a letra
+        if isinstance(v, list):
+            return [numeros(x, largo) for x in v]
+        return [*map(ord, v)] + [0] * (largo - len(v)) if largo else ord(v) if v else 0
+    for n, d in info.items():
+        vs = [p["cambia"][n] for p in pasos if p.get("cambia", {}).get(n)] if d.get("tipo") in ("str", "list") else []
+        una = vs[0] if vs else 0
+        while isinstance(una, list) and una:
+            una = una[0]
+        hay = letras(vs) if isinstance(una, str) else set()
+        if not any("\0" < c < "\t" for c in hay) or any(c >= " " or c in "\t\n\r" for c in hay):
+            continue
+        textos = vs if d["tipo"] == "str" else [x for v in vs for x in v]      # en char vis[N][M], una fila de texto por cada una
+        largo = max(map(len, textos)) if all(isinstance(x, str) for x in textos) else 0
+        largo = largo if d["tipo"] == "str" or largo > 1 else 0
+        d["tipo"] = "list"
+        d.pop("ancho", None)
+        for p in pasos:
+            if n in p.get("cambia", {}):
+                p["cambia"][n] = numeros(p["cambia"][n], largo)
+        if "cola" in d:
+            d["cola"] = numeros(d["cola"], largo)
 
 
 def _rellena_colas(pasos: List[Dict[str, Any]], info: Dict[str, Dict[str, Any]]) -> None:

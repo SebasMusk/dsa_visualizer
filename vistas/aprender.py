@@ -19,8 +19,8 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
-from .hechos import Uso, rectas_de, sin_fallar
-from .juntas import junta
+from .hechos import Uso, nombres, rectas_de, sin_fallar
+from .juntas import junta, visible
 from .reglas import muestras, por_forma, regla, senales
 
 MINIMO = 200          # variables etiquetadas que hacen falta para fiarse del modelo
@@ -167,7 +167,7 @@ def _suelta(info: Dict[str, Any], m: Dict[str, Any], uso: Optional[Uso]) -> bool
     """Lo que se lee mejor como una variable más que como un dibujo."""
     tipo = info.get("tipo", "")
     if m["forma"] == "texto":                 # una cadena solo se despieza si el código mira sus letras
-        return tipo != "str" or not (uso and (uso.indices or uso.recorre))
+        return tipo != "str" or not (uso and (uso.indices or uso.recorre or uso.hechos.keys() & {"ordena", "revuelve"}))
     return m["forma"] != "mapa" and (tipo == "" or tipo == "tuple" and m["largo"] <= 4)           # pair, tupla corta
 
 
@@ -186,8 +186,9 @@ def _senala(u: Uso, quietas: Set[str]) -> Dict[str, Any]:
     """Qué nombres señalan casillas de una estructura, cuáles toca cada línea y qué bucles la recorren."""
     q = u.senala(quietas)
     d: Dict[str, Any] = {"indices": {k: _junta(r) for k, r in sorted(q["indices"].items())}}
-    if u.recorre:
-        d["recorre"] = {k: _junta(u.indices.get(k, set()) | u.recorre.get(k, set())) for k in sorted({*u.indices, *u.recorre} - quietas)}
+    if u.recorre:                             # en X[u][i], si la fila es una lista, la i es un puesto en ella: no va de fila en fila
+        eligen = {n for es in u.casillas for n in nombres(es[0])} if "fila_crece" in u.hechos else set(u.indices)
+        d["recorre"] = {k: _junta(u.indices.get(k, set()) | u.recorre.get(k, set())) for k in sorted((eligen & u.indices.keys() | u.recorre.keys()) - quietas)}
     if q["pares"]:
         d["pares"] = [[a, b, _junta(r)] for (a, b), r in q["pares"].items()]
     if q["accesos"]:
@@ -222,9 +223,40 @@ def _aparta_lo_que_sobra(traza: Dict[str, Any], ms: Dict[str, Dict[str, Any]]) -
         traza["variables"][n].update(vista="oculta", por="sin usar")
 
 
+def _como_se_ve(datos: Dict[str, Any], cerca: str, variables: Dict[str, Any]) -> Dict[str, Any]:
+    """Los nombres de otras estructuras, como están en la traza: en el código de una clase la lista es Dinic.level, y lo que se ve es d.level, el de este d."""
+    ve = lambda q: visible(q, cerca, variables) or q      # noqa: E731
+    res = {k: ve(v) if k in ("grupo", "aristas_en", "pareja") else v for k, v in datos.items()}
+    if "visto" in res:
+        res["visto"] = {**res["visto"], "lista": ve(res["visto"]["lista"])}
+    if "vistos" in res:
+        res["vistos"] = [{**x, "lista": ve(x["lista"])} for x in res["vistos"]]
+    if "esperan" in res:
+        res["esperan"] = {ve(q): v for q, v in res["esperan"].items()}
+    return res
+
+
+def _filas_de_mapas(traza: Dict[str, Any], usos: Dict[str, Uso]) -> None:
+    """map<int, int> g[N], o {a: {b: peso}} en Python: cada fila es un mapa, y llega como si fuera un vector de parejas, [[vecino, peso], …].
+    En un trie no: ahí lo que hay en {letra: nodo} es a dónde se baja."""
+    filas = lambda v: v if isinstance(v, list) else list(v.values())      # noqa: E731
+    for n, d in traza["variables"].items():
+        vs = [v for p in traza["pasos"] for v in [p.get("cambia", {}).get(n)] if isinstance(v, (list, dict)) and v and "@" not in v]
+        if d.get("tipo") not in ("weighted_adj", "list", "map") or not vs or not all(isinstance(f, dict) and "@" not in f for v in vs for f in filas(v)):
+            continue
+        hechos = {h for k, u in usos.items() if k.split(".")[-1] == n.split(".")[-1].removesuffix("[]") for h in u.hechos}
+        if {"salta2", "crea_nodo"} <= hechos or d["tipo"] != "weighted_adj" and "vecinos" not in hechos:
+            continue
+        d["tipo"], d["mapas"] = "weighted_adj", True
+        for v in vs:
+            for k, f in enumerate(v) if isinstance(v, list) else v.items():
+                v[k] = [[int(a) if re.fullmatch(r"-?\d{1,15}", a) else a, b] for a, b in f.items()]
+
+
 def completa(traza: Dict[str, Any], usos: Dict[str, Uso], consejero: Optional[Consejero] = None) -> None:
     """Añade a traza['variables'] qué dibujo le toca a cada una, por qué, y qué nombres la señalan."""
     variables = traza["variables"]
+    _filas_de_mapas(traza, usos)
     ms = muestras(traza["pasos"])
     for n in ms:
         variables.setdefault(n, {})
@@ -266,7 +298,7 @@ def completa(traza: Dict[str, Any], usos: Dict[str, Uso], consejero: Optional[Co
             d.update(_senala(u, quietas))
             if "lowbit0" in u.hechos or "hijos0" in u.hechos:
                 d["base"] = 0
-            d.update(u.datos)
+            d.update(_como_se_ve(u.datos, n, variables))
     # por(r, base) y luego por(base, base): lo que la función llama `a` unas veces es una y otras otra. Se cuenta por separado, y cada llamada dice cuál es (`son`).
     veces = Counter(otro for n, otro in {(n, otro) for n, otro in alias if n in ms})
     for n in {n for n, otro in alias if n in ms and (veces[otro] > 1 or len(variables[n].get("alias", ())) > 1)}:

@@ -585,6 +585,26 @@ class Navegador(unittest.TestCase):
             self.assertEqual(p.evaluate(se_ve), [True, True], i)
         self.assertEqual(self.errores, [])
 
+    @unittest.skipIf(falta(), falta() or "")
+    def test_grafos_con_peso(self):
+        """Se guarden como se guarden las aristas, se ve el mismo grafo: con el peso delante o detrás, en filas que son mapas, y aunque del último vértice no salga nada."""
+        self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])
+        p = self.pagina(self.sirve(app.servidor(18880)))
+        dibujado = "() => [...document.querySelectorAll(\"[data-panel='g'] svg text\")].map(t => t.textContent)"
+        cpp = "#include <bits/stdc++.h>\nusing namespace std;\nTIPO g[100005];\nint d[100005];\nint main() {\n    memset(d, 63, sizeof d);\n    for (auto [a, b, c] : vector<array<int, 3>>{{1, 2, 70}, {1, 3, 20}, {3, 2, 30}, {2, 4, 90}}) METE;\n    queue<int> q;\n    q.push(1);\n    d[1] = 0;\n" \
+              "    while (q.size()) {\n        int u = q.front(); q.pop();\n        for (auto [X, Y] : g[u])\n            if (d[u] + c < d[v]) { d[v] = d[u] + c; q.push(v); }\n    }\n    cout << d[4];\n}\n"
+        py = "from collections import deque\ng = [[] for _ in range(5)]\nfor a, b, c in [(1, 2, 70), (1, 3, 20), (3, 2, 30), (2, 4, 90)]:\n    g[a].append([c, b])\nd = [10 ** 9] * 5\nd[1] = 0\nq = deque([1])\nwhile q:\n    u = q.popleft()\n    for e in g[u]:\n        if d[u] + e[0] < d[e[1]]:\n" \
+             "            d[e[1]] = d[u] + e[0]\n            q.append(e[1])\nprint(d[4])\n"
+        for i, (len_, codigo, vecino) in enumerate((("cpp", cpp.replace("TIPO", "vector<pair<int, int>>").replace("METE", "g[a].push_back({c, b})").replace("X, Y", "c, v"), "v"), ("cpp", cpp.replace("TIPO", "map<int, int>").replace("METE", "g[a][b] = c").replace("X, Y", "v, c"), "v"), ("python", py, ""))):
+            with self.subTest(codigo=codigo):
+                p.click("#l-" + len_)
+                self.escribe(p, codigo.replace("90", str(90 + i)))          # el último peso dice de qué programa es lo que se ve
+                p.wait_for_function("d => { const P = Visor.pasos(), v = P.length ? P[P.length - 1].vars : {}; return v.d && v.d[4] === d; }", arg=140 + i)
+                p.evaluate("d => Visor.ir(Visor.pasos().findIndex(q => q.vars.d && q.vars.d[4] === d))", 140 + i)      # la última arista
+                self.assertEqual(p.input_value("[data-panel='g'] .vcomo"), "grafo")
+                self.assertEqual(sorted(p.evaluate(dibujado)), sorted(["1", "2", "3", "4", "70", "20", "30", str(90 + i), "u", *vecino]))
+        self.assertEqual(self.errores, [])
+
     def test_un_dibujo_que_falla(self):
         """Se escribe su valor, y el resto sigue: el programa se tiene que poder leer igual."""
         self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])

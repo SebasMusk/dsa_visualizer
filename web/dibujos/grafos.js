@@ -12,11 +12,18 @@ const CAPACIDAD = /^(c|cap|capacity|capacidad|ca)$/i, FLUJO = /^(f|flow|flujo|fl
 const buscaCampo = (nombres, suyo, re) => nombres.includes(suyo) ? suyo : nombres.find(q => re.test(q));      // el que dice el código o, si no, por su nombre
 const campoDe = (x, inf) => inf.campo in x ? inf.campo : esEntero(inf.campo) ? Object.keys(x)[inf.campo] : DESTINO.find(d => esEntero(x[d]));
 /** Lo que hay en una fila de la lista de adyacencia: a quién lleva, con qué peso, si por ahí ya no se puede pasar y, en un flujo, el coste. */
-function vecino(x, inf) {
+function vecino(x, inf, origen) {
   if (esSimple(x)) return [x, ''];
-  if (Array.isArray(x)) { const k = esEntero(inf.campo) ? inf.campo : 0; return [x[k], x.filter((_, i) => i !== k).map(texto).join(',')]; }
-  const k = campoDe(x, inf), otros = Object.keys(x).filter(q => q !== k && !APARTE.test(q)), c = buscaCampo(otros, inf.capacidad, CAPACIDAD), f = buscaCampo(otros, inf.flujo, FLUJO);
+  if (Array.isArray(x)) { const k = esEntero(inf.campo) ? inf.campo : 0; return [x[k], x.filter((_, i) => i !== k && String(i) !== origen).map(texto).join(',')]; }
+  const k = campoDe(x, inf), otros = Object.keys(x).filter(q => q !== k && q !== origen && !APARTE.test(q)), c = buscaCampo(otros, inf.capacidad, CAPACIDAD), f = buscaCampo(otros, inf.flujo, FLUJO);
   return c ? [x[k], f ? texto(x[f]) + '/' + texto(x[c]) : texto(x[c]), !x[c], otros.filter(q => q !== c && q !== f).map(q => texto(x[q])).join(',')] : [x[k], otros.map(q => texto(x[q])).join(',')];
+}
+/** Si cada arista guarda también de dónde sale, en qué campo: en g[u], el que siempre vale u. Eso ya lo dice el dibujo. */
+function origenDe(v, inf) {
+  const filas = Object.entries(v).filter(([, f]) => f.length), una = filas.length > 1 && filas[0][1][0];
+  if (!una || typeof una !== 'object') return undefined;
+  const suyo = Array.isArray(una) ? String(esEntero(inf.campo) ? inf.campo : 0) : campoDe(una, inf);
+  return Object.keys(una).find(q => q !== suyo && filas.every(([u, f]) => f.every(x => x && String(x[q]) === u)));
 }
 /** Si las filas guardan números de arista, en su lugar, las aristas: los que dicen a dónde van son esos. */
 function resuelve(v, inf, vars) {
@@ -34,7 +41,7 @@ const extremos = inf => inf.aristas ? inf.aristas.campos : [[0], [1]];
 const cuantos = (v, inf) => Math.max(v.length, inf.n || 0);      // de vector<int> g[100] solo llegan las filas que se usan, pero puede haber vértices más allá
 const hayArista = x => x === true || typeof x === 'number' && x !== 0 && Math.abs(x) < 1e8;      // ni 0 ni «infinito»
 const FORMAS = {
-  grafo: (v, inf) => Object.entries(v).flatMap(([u, vs]) => vs.map(x => { const [b, ...mas] = vecino(x, inf); return [u, String(b), ...mas]; })),
+  grafo(v, inf) { const de = origenDe(v, inf); return Object.entries(v).flatMap(([u, vs]) => vs.map(x => { const [b, ...mas] = vecino(x, inf, de); return [u, String(b), ...mas]; })); },
   aristas(v, inf) {
     const [a, b] = extremos(inf), c = v[0] && !Array.isArray(v[0]) && Object.keys(v[0]).indexOf(buscaCampo(Object.keys(v[0]), inf.capacidad, CAPACIDAD)), hayCap = esEntero(c) && c >= 0;
     const de = x => { const cap = hayCap && Object.values(x)[c]; return hayCap ? [texto(cap), !cap, resto(x, [a, b, esEntero(b[0]) ? [c] : [Object.keys(x)[c]]]).join(',')] : [resto(x, [a, b]).join(',')]; };

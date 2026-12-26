@@ -279,6 +279,29 @@ cout << resta({5, 1}, {2, 3}).y << k({{1, 2}, 4}, 1) << mide(crea(3)) << suma({1
         self.assertEqual((v["s"], v["t"], v["op"], v["u"]), ("\0hola", "\0que", "\0x\0z", "a"))
         self.assertEqual((v["g"][:3], t["variables"]["g"]["vista"]), (["\0" * 4, "\0#..", "\0.#."], "rejilla"))
 
+    def test_bytes_que_no_son_letras(self):
+        """char vis[N] y vector<char> con ceros y unos son números. Los que tienen letras, aunque alguna casilla esté a cero, siguen siendo texto."""
+        t = trazar("cpp", H + "char vis[50], g[10][10], tablero[10][10];\nint main(){\nvector<char> m(4);\nm[2] = true;\nvis[1] = vis[3] = 1;\ng[1][2] = 1;\ntablero[1][1] = '#';\nint n = 4;\nstring s = \"ab\";\ns[0] = 'c';\n}")
+        v = self.ultimos(t)
+        self.assertEqual((v["m"], v["vis"][:4], v["g"][1][:3], v["tablero"][1][1], v["s"]), ([0, 0, 1, 0], [0, 1, 0, 1], [0, 0, 1], "#", "cb"))
+        self.assertEqual([t["variables"][n]["tipo"] for n in ("m", "vis", "g")], ["list"] * 3)
+
+    def test_filas_que_son_mapas(self):
+        """map<int, int> g[N]: si es un grafo, cada fila llega como parejas; en un trie sigue siendo {letra: nodo}."""
+        t = trazar("cpp", H + "map<int,int> g[100005];\nint d[100005];\nvoid dfs(int u){\nfor (auto [v, c] : g[u]) if (!d[v]) {\nd[v] = d[u] + c;\ndfs(v);\n}\n}\nint main(){\ng[1][2] = 5;\ng[2][3] = 1;\ng[1][3] = 9;\ndfs(1);\n"
+                              "vector<map<char,int>> trie(1);\nint p = 0;\nfor (char c : string(\"ab\")) {\nif (!trie[p].count(c)) {\ntrie[p][c] = trie.size();\ntrie.push_back({});\n}\np = trie[p][c];\n}\n}")
+        v = self.ultimos(t)
+        self.assertEqual((v["g"][1:3], t["variables"]["g"]["mapas"], t["variables"]["g"]["vista"]), ([[[2, 5], [3, 9]], [[3, 1]]], True, "grafo"))
+        self.assertEqual((v["trie"], t["variables"]["trie"]["vista"]), ([{"a": 1}, {"b": 2}, {}], "trie"))
+
+    def test_mientras_la_libreria_compara(self):
+        """La cola tiene un hueco mientras push llama a cmp, y no lo ha hecho el programa: se ve como estaba. Lo que cambia una función suya, en cambio, se ve siempre."""
+        t = trazar("cpp", H + "int main(){\nauto cmp = [](const string& a, const string& b) {\nreturn a.size() < b.size();\n};\npriority_queue<string, vector<string>, decltype(cmp)> q(cmp);\nfor (string s : {\"a\", \"bbb\", \"cc\"}) q.push(s);\n}")
+        self.assertEqual([p["cambia"]["q"] for p in t["pasos"] if "q" in p.get("cambia", {})], [[], ["a"], ["bbb", "a"], ["bbb", "cc", "a"]])
+        self.assertIn('cmp(a="a", b="bbb") → true', [p["llamada"]["texto"] for p in t["pasos"] if "llamada" in p])
+        t = trazar("cpp", H + "template<class T>\nvoid ordena(vector<T>& a) {\nfor (int i = 1; i < (int)a.size(); i++)\nfor (int j = i; j > 0 && a[j - 1] > a[j]; j--)\nswap(a[j - 1], a[j]);\n}\nint main(){\nvector<int> v{3, 1, 2};\nordena<int>(v);\nvoid (*f)(vector<int>&) = ordena;\nv = {2, 1};\nf(v);\n}")
+        self.assertEqual([p["cambia"]["v"] for p in t["pasos"] if "v" in p.get("cambia", {})], [[3, 1, 2], [1, 3, 2], [1, 2, 3], [2, 1], [1, 2]])
+
     def test_tablas_declaradas_grandes(self):
         """bool visto[20][20] para un tablero de 3 × 4: se ve lo que se usa, y todas las filas miden lo mismo. Si se usa entera, entera."""
         t = trazar("cpp", H + "bool visto[20][20];\nlong long dp[3][1000];\nint todo[17][17], a[40];\nint main(){\nvisto[2][3] = true;\ndp[2][3] = 7;\ndp[0][5] = 1;\n"

@@ -18,7 +18,7 @@ NADA = "¿?"
 MAXIMO = 200                                              # vértices o nodos: más no se podrían leer
 
 
-def _visible(clave: str, cerca: str, variables: Dict[str, Any]) -> Optional[str]:
+def visible(clave: str, cerca: str, variables: Dict[str, Any]) -> Optional[str]:
     """«Grafo.nxt» → «g.nxt», si la que se conoce es «g.head»."""
     corto, mia = clave.split(".")[-1], cerca.removesuffix("[]")
     pref = mia[:len(mia) - len(mia.split(".")[-1])]
@@ -59,7 +59,7 @@ def junta(traza: Dict[str, Any], nombre: str, como: Dict[str, Any]) -> bool:
     """`nombre`: la lista donde se han visto los hechos. True si se ha podido montar."""
     variables, pasos = traza["variables"], traza["pasos"]
     def ve(pieza):
-        n = _visible(pieza[0], nombre, variables)
+        n = visible(pieza[0], nombre, variables)
         return [n, pieza[1], variables[n].get("cola")] if n else None
 
     piezas = {k: ve(como[k]) for k in ("sigue", "destino") if k in como}
@@ -74,7 +74,7 @@ def junta(traza: Dict[str, Any], nombre: str, como: Dict[str, Any]) -> bool:
     if como["que"] == "arbol" and _doble(pasos, *piezas.values()):      # izq[der[u]] == u: no es un árbol, es una lista que se recorre en los dos sentidos
         como = {**como, "que": "lista"}
         vuelve, piezas = [piezas["hijo0"]], {"sigue": piezas["hijo1"]}
-    cabeza = _visible(como["cabeza"], nombre, dict.fromkeys(n for p in pasos for n in p.get("cambia", ()))) if "cabeza" in como else None
+    cabeza = visible(como["cabeza"], nombre, dict.fromkeys(n for p in pasos for n in p.get("cambia", ()))) if "cabeza" in como else None
     return _nodos(traza, como, list(piezas.values()), valores, vuelve, cabeza, como.get("primero"))
 
 
@@ -101,7 +101,8 @@ def _grafo(traza: Dict[str, Any], cabezas: str, sigue: List[Any], destino: List[
     pasos, variables = traza["pasos"], traza["variables"]
     todas = list(dict.fromkeys([cabezas, sigue[0], destino[0], *(v[0] for v in valores)]))
     miran, nombre = set(todas), ", ".join(todas)
-    nadie, empieza, antes = _sin_nadie(pasos, {cabezas}, [[cabezas, [], None]]), False, None
+    nadie, empieza, antes, montados = _sin_nadie(pasos, {cabezas}, [[cabezas, [], None]]), False, None, []
+    total = min(variables[cabezas].get("n") or MAXIMO, MAXIMO)      # de int head[100010] solo ha viajado lo que cambia: el último vértice, si de él no sale nada, no está en H
     for p, vars_, toca in _estados(pasos, miran):
         H = vars_.get(cabezas)
         if not toca and antes is not None or not isinstance(H, list) or len(H) > MAXIMO:
@@ -113,7 +114,7 @@ def _grafo(traza: Dict[str, Any], cabezas: str, sigue: List[Any], destino: List[
             pasadas = set()
             while _entero(i) and i != nadie and i >= 0 and i not in pasadas and len(fila) < MAXIMO:
                 v = _lee(vars_, destino, i)
-                if not _entero(v) or not 0 <= v < len(H):
+                if not _entero(v) or not 0 <= v < max(len(H), total):
                     break
                 pasadas.add(i)
                 if residuo:                                   # una red de flujo: por donde ya no cabe nada no se pasa
@@ -124,11 +125,15 @@ def _grafo(traza: Dict[str, Any], cabezas: str, sigue: List[Any], destino: List[
             ady.append(fila)
         if any(ady) and ady != antes:
             p.setdefault("cambia", {})[nombre] = antes = ady
+            montados.append(ady)
     if antes is None:
         return False
+    cuantos = max(1 + (e[0] if isinstance(e, list) else e["to"] if isinstance(e, dict) else e) for ady in montados for fila in ady for e in fila)
+    for ady in montados:                                      # con los mismos vértices de principio a fin
+        ady += [[] for _ in range(cuantos - len(ady))]
     d = variables[cabezas]
     variables[nombre] = {"tipo": "weighted_adj" if valores else "list", "vista": "grafo", "por": "regla", "motivo": "el código lo recorre como un grafo", "deriva": todas,
-                         **{k: d[k] for k in ("visto", "grupo", "esperan", "recorre") if k in d}}
+                         **{k: d[k] for k in ("visto", "vistos", "grupo", "esperan", "recorre") if k in d}}
     _guarda(variables, todas)
     return True
 
@@ -151,6 +156,8 @@ def _nodos(traza: Dict[str, Any], como: Dict[str, Any], enlaces: List[List[Any]]
     antes: Dict[int, Any] = {}
     nacidos: set = set()
     nuevos: List[Any] = []
+    recien: Optional[Dict[int, Any]] = None               # los enlaces de un array global de C++ del que aún no se ha usado nada: todo ceros, y «ninguno» es -1
+    cogidos: set = set()                                  # los nodos a los que se ha llegado alguna vez
     for p, vars_, toca in _estados(pasos, miran):
         if not toca:
             continue
@@ -162,15 +169,21 @@ def _nodos(traza: Dict[str, Any], como: Dict[str, Any], enlaces: List[List[Any]]
         # Un nodo existe cuando alguien lo enlaza, o cuando se escribe algo en su sitio
         if len(claves) == 2 and any(vale(hs[0]) and hs[0] == hs[1] for hs in hijos.values()):      # los dos lados llevan al mismo sitio: no eran los hijos
             return False
-        nacidos |= {x for hs in hijos.values() for x in hs if vale(x)} if nadie == 0 or any(nadie in hs for hs in hijos.values()) else set()
-        nacidos |= {i for i in hijos if i != nadie and any(vale(x) for x in hijos[i])}
+        if recien is None:
+            recien = hijos if nadie and hijos and not any(nadie in hs for hs in hijos.values()) else {}
+        hechos = {i: hs for i, hs in hijos.items() if hs != recien.get(i)}
+        nacidos |= {x for hs in hechos.values() for x in hs if vale(x)} if nadie == 0 or any(nadie in hs for hs in hechos.values()) else set()
+        nacidos |= {i for i in hechos if i != nadie and any(vale(x) for x in hechos[i])}
         for q in valores:
             v = vars_.get(q[0])
             if isinstance(v, (list, str)):
                 nacidos |= {i for i in range(len(v)) if i != nadie and _lee(vars_, q, i) not in (0, None, NADA, "", "\0", False)}
         empieza = vars_.get(cabeza) if cabeza else _lee(vars_, enlaces[0], primero) if primero is not None else None
-        if vale(empieza):
-            nacidos.add(empieza)
+        cabezas = [empieza] if not isinstance(empieza, list) else empieza if nadie == 0 or nadie in empieza else []      # una, o una tabla de cabezas
+        nacidos |= {x for x in cabezas if vale(x)}
+        if recien:                                        # y hasta que no se enlaza, el 0 de un nodo nuevo no lleva a ningún sitio
+            cogidos |= {x for hs in [*hechos.values(), cabezas] for x in hs if vale(x)}
+            hijos = {i: [None] * len(hs) if i not in hechos and i not in cogidos else hs for i, hs in hijos.items()}
         ahora = {}
         for i in sorted(nacidos):
             if i not in hijos:
@@ -201,7 +214,7 @@ def _nodos(traza: Dict[str, Any], como: Dict[str, Any], enlaces: List[List[Any]]
         p["nodos"] = {**p.get("nodos", {}), **dif}
     hay = dict.fromkeys(n for p in pasos for n in p.get("cambia", ()))
     for n, lineas in como["nombres"].items():             # la p de izq[p] señala el nodo p
-        v = _visible(n, enlaces[0][0], hay)
+        v = visible(n, enlaces[0][0], hay)
         if v:
             variables.setdefault(v, {})["nodo"] = lineas
     _guarda(variables, sorted({q[0] for q in enlaces + valores + vuelve} | ({cabeza} if cabeza in variables and como["que"] == "lista" and variables[cabeza].get("tipo") == "list" else set())))

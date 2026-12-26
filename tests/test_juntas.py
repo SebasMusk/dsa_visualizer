@@ -157,6 +157,36 @@ void mete(int x) { int k = x % 7; e[idx] = x; ne[idx] = h[k]; h[k] = idx++; }
 bool esta(int x) { for (int i = h[x % 7]; i != -1; i = ne[i]) if (e[i] == x) return true; return false; }
 int main() { memset(h, -1, sizeof h); for (int x : {3, 10, 5}) mete(x); cout << esta(3); }
 """
+GRANDE = H + """
+const int N = 100003;
+int h[N], e[N], ne[N], idx;
+void mete(int x) { int k = (x % N + N) % N; e[idx] = x; ne[idx] = h[k]; h[k] = idx++; }
+bool esta(int x) { for (int i = h[(x % N + N) % N]; i != -1; i = ne[i]) if (e[i] == x) return true; return false; }
+int main() { memset(h, -1, sizeof h); for (int x : {5, 100008, -3}) mete(x); cout << esta(5) << esta(100000); }
+"""
+PAREJAS = H + """
+typedef pair<int, int> PII;
+int h[100010], e[100010], ne[100010], w[100010], idx, dist[100010];
+bool listo[100010];
+void add(int a, int b, int c) { e[idx] = b; w[idx] = c; ne[idx] = h[a]; h[a] = idx++; }
+int main() {
+    memset(h, -1, sizeof h); memset(dist, 0x3f, sizeof dist);
+    add(1, 2, 2); add(1, 3, 9); add(2, 3, 1);
+    priority_queue<PII, vector<PII>, greater<PII>> monton;
+    monton.push({0, 1}); dist[1] = 0;
+    while (monton.size()) {
+        auto t = monton.top(); monton.pop();
+        int ver = t.second;
+        if (listo[ver]) continue;
+        listo[ver] = true;
+        for (int i = h[ver]; i != -1; i = ne[i]) {
+            int j = e[i];
+            if (dist[j] > dist[ver] + w[i]) { dist[j] = dist[ver] + w[i]; monton.push({dist[j], j}); }
+        }
+    }
+    cout << dist[3];
+}
+"""
 ARBOL_PY = """
 izq, der, valor = [1, -1, -1], [2, -1, -1], [5, 2, 8]
 res = []
@@ -212,6 +242,8 @@ class Juntas(unittest.TestCase):
         self.assertEqual((v["cab, e"], t["variables"]["cab, e"]["visto"]["lista"]), ([[], [2], [3], []], "visto"))
         t, v, _ = self.acaba("cpp", FLUJO)
         self.assertEqual(v["h, ne, e, f"][1:4], [[{"to": 2, "cap": 1}], [{"to": 3, "cap": 0}, {"to": 1, "cap": 4}], [{"to": 2, "cap": 4}]])
+        t, v, _ = self.acaba("cpp", PAREJAS)                     # el vértice sale de una pareja que sale de la cola
+        self.assertEqual((t["salida"], v["h, ne, e, w"][1:3], t["variables"]["h, ne, e, w"]["vista"]), ("3", [[[3, 9], [2, 2]], [[3, 1]]], "grafo"))
 
     @unittest.skipIf(falta(), falta() or "")
     def test_arboles(self):
@@ -246,6 +278,11 @@ class Juntas(unittest.TestCase):
         t, _, n = self.acaba("cpp", HASH)
         self.assertEqual({i: (c["e"], c["sig"]) for i, c in n.items()}, {0: (3, None), 1: (10, {"@": 0}), 2: (5, None)})
         self.assertEqual((t["variables"]["h"]["nodo"], t["variables"]["h"]["vista"]), ([[0, 10**9]], "oculta"))
+        t, v, n = self.acaba("cpp", GRANDE)
+        self.assertEqual((t["salida"], {i: (c["e"], c["sig"]) for i, c in n.items()}), ("10", {0: (5, None), 1: (100008, {"@": 0}), 2: (-3, None)}))
+        self.assertEqual({i: x for i, x in zip(t["variables"]["h"]["casillas"], v["h"]) if x != -1}, {5: 1, 100000: 2}, "de una tabla de 100003 se ven también las casillas del final que se usan")
+        primeros = [{int(k): (x["c"]["e"], x["c"]["sig"]) for k, x in p["nodos"].items()} for p in t["pasos"] if p.get("nodos")][:2]
+        self.assertEqual(primeros, [{0: (5, None)}, {1: (100008, None)}], "un nodo no está hasta que se hace, y mientras no se enlaza no lleva a ninguno")
 
     def test_python(self):
         _, _, n = self.acaba("python", ARBOL_PY)

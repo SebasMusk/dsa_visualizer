@@ -206,7 +206,7 @@ def _elige(d: Dict[str, Any], tocan: Dict[int, int], van: int, valores: List[lis
         nodos = _con_padres(tocan, d.get("base", 1))
         if len(nodos) <= NODOS and max(Counter(_nivel(k, d.get("base", 1)) for k in nodos).values()) <= HOJAS:
             return sorted(nodos)
-    if d.get("vista") not in SUELTAS or any(isinstance(x, list) for v in valores for x in v[:3]) and d.get("tipo") != "tuple_list":
+    if d.get("vista") not in SUELTAS and d.get("por") != "junta" or any(isinstance(x, list) for v in valores for x in v[:3]) and d.get("tipo") != "tuple_list":
         hasta = max(tocan)
         if d.get("vista") in POR_VALOR:
             for _ in range(20):

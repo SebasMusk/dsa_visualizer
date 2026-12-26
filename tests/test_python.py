@@ -72,7 +72,19 @@ class Python(unittest.TestCase):
         self.assertTrue(any(p.get("nodos") for p in t["pasos"]))
         t = trazar("python", "g = {1: {2: 5}, 2: {1: 5}}\ng[1][2] = 7\n")
         self.assertEqual(final(t)["g"], {"1": [[2, 7]], "2": [[1, 5]]})        # u → [(v, peso)]
-        self.assertEqual(t["variables"]["g"]["tipo"], "weighted_adj")
+        self.assertEqual((t["variables"]["g"]["tipo"], t["variables"]["g"]["mapas"]), ("weighted_adj", True))
+
+    def test_mientras_se_ordena(self):
+        """Python vacía la lista mientras sort llama a la función. Eso no lo ha hecho el programa, así que no se ve; lo que apunta la función, sí."""
+        for codigo, espera in (("def clave(p):\n    return p[1]\nv = [('a', 3), ('b', 1)]\nv.sort(key=clave)\n", [[["a", 3], ["b", 1]], [["b", 1], ["a", 3]]]),
+                               ("v = [1, 3, 2]\nv.sort(key=lambda x: -x)\n", [[1, 3, 2], [3, 2, 1]]),
+                               ("v = []\ndef f(x):\n    v.append(x * x)\n    return x\nw = list(map(f, [3, 1]))\n", [[], [9], [9, 1]]),
+                               ("v = []\nw = list(map(lambda x: v.append(x) or x, [3, 1]))\n", [[], [3], [3, 1]]),
+                               ("def ordena(a):\n    for i in range(len(a) - 1):\n        if a[i] > a[i + 1]:\n            a[i], a[i + 1] = a[i + 1], a[i]\nv = [3, 1, 2]\nf = ordena\nf(v)\n", [[3, 1, 2], [1, 3, 2], [1, 2, 3]])):
+            with self.subTest(codigo):
+                t = trazar("python", codigo)
+                self.assertIsNone(t["error"])
+                self.assertEqual([p["cambia"]["v"] for p in t["pasos"] if "v" in p.get("cambia", {})], espera)
 
     def test_listas_enormes(self):
         t = trazar("python", "n = 3\na = [0] * 200005\nfor i in range(n):\n    a[i] = i + 1\n")

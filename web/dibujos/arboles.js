@@ -64,31 +64,39 @@ function modo(ctx) {                          // se decide una vez, mirando la t
   return m;
 }
 const esRaiz = (v, i, m) => v[i] === i || !esEntero(v[i]) || v[i] < 0 || v[i] >= v.length || m.nadie0 && v[i] === 0;
-function coloca(v, W, m, N) {
-  const hijos = v.map(() => []), bloques = [], visto = new Set();
+/** Con nombres en vez de números, {ana: luis, luis: luis}: la misma lista de padres, y cómo se llama cada uno. */
+function numerados(v) {
+  if (Array.isArray(v)) return {padres: v, claves: null};
+  const claves = [...new Set([...Object.keys(v), ...Object.values(v).filter(x => typeof x === 'string' || esEntero(x) && x >= 0).map(String)])], puesto = new Map(claves.map((k, i) => [k, i]));
+  return {claves, padres: claves.map((k, i) => { const x = k in v ? v[k] : k; return puesto.has(String(x)) ? puesto.get(String(x)) : esEntero(x) ? x : i; })};
+}
+function coloca(v, claves, W, m, N) {
+  const hijos = v.map(() => []), bloques = [], visto = new Set(), letras = claves ? Math.max(...claves.map(k => Math.min(k.length, 12))) : 0, w = letras > 3 ? 14 + 7.6 * letras : 0;
   v.forEach((_, i) => { if (!(m.oculta0 && i === 0) && !esRaiz(v, i, m)) hijos[v[i]].push(i); });
-  const ids = v.map((_, i) => i).filter(i => !(m.oculta0 && i === 0) && !(N && i > N && esRaiz(v, i, m) && !hijos[i].length) && !(m.juntas && !m.juntas.has(i)));      // int p[100]: lo que sobra no se dibuja
+  const ids = v.map((_, i) => i).filter(i => !(m.oculta0 && i === 0) && !(N && !claves && i > N && esRaiz(v, i, m) && !hijos[i].length) && !(m.juntas && !m.juntas.has(i)));      // int p[100]: lo que sobra no se dibuja
   const pon = i => { const b = Colocar.arbol(i, k => hijos[k]); for (const k of b.pos.keys()) visto.add(k); if (b.h) b.nota = 48; bloques.push(b); };
   for (const i of ids) if (esRaiz(v, i, m)) pon(i);
   for (const i of ids) if (!visto.has(i)) pon(i);                                  // ciclos (listas "siguiente")
-  return {ids, ...Colocar.encajar(bloques, W, {dx: 40, dy: 54, r: 16, maxH: 400, abajo: 8, hueco: 14})};
+  return {ids, w, ...Colocar.encajar(bloques, W, w ? {dx: w + 12, dy: 54, r: w / 2, fijo: true, maxH: 400, arriba: 30 - w / 2, abajo: 18 - w / 2, hueco: 14} : {dx: 40, dy: 54, r: 16, maxH: 400, abajo: 8, hueco: 14})};
 }
 const HERMANAS = {sz: 'tam', size: 'tam', tam: 'tam', cnt: 'tam', rank: 'rango', rk: 'rango', rnk: 'rango'};
 Visor.dibujo({id: 'bosque', nombre: 'Bosque (padres, DSU)', entero: true, indices: true,
   alCargar() { modos = new Map(); },
-  vale: v => Array.isArray(v) && v.length > 0 && v.every(x => esEntero(x) || x === null),
-  alto(v, W, inf, ctx) { return v.length > 150 ? 90 : Math.max(96, coloca(v, W, modo(ctx), ctx.N).alto); },
-  pinta(L, v, ctx) {
+  vale: (v, inf) => Array.isArray(v) ? v.length > 0 && v.every(x => esEntero(x) || x === null) : !!v && typeof v === 'object' && !('@' in v) && (inf.senales || []).includes('busca_raiz') && Object.values(v).every(x => esEntero(x) || typeof x === 'string'),
+  alto(v, W, inf, ctx) { const {padres, claves} = numerados(v); return padres.length > 150 ? 90 : Math.max(96, coloca(padres, claves, W, modo(ctx), ctx.N).alto); },
+  pinta(L, valor, ctx) {
+    const {padres: v, claves} = numerados(valor);
     if (v.length > 150) return L.aviso('Son ' + v.length + ' nodos: demasiados para dibujarlos.');
-    const {hl, vars, nombre} = ctx, m = modo(ctx), {ids, pos, r} = coloca(v, L.W, m, ctx.N), pref = nombre.slice(0, nombre.lastIndexOf('.') + 1), aristas = [];
-    const llama = rotulador(ctx.info, null, 0);
+    if (!v.length) return L.aviso('[ vacío ]');
+    const {hl, vars, nombre} = ctx, m = modo(ctx), {ids, pos, r, w} = coloca(v, claves, L.W, m, ctx.N), pref = nombre.slice(0, nombre.lastIndexOf('.') + 1), aristas = [], es = claves ? i => claves[i] : i => i;
+    const llama = claves ? i => corta(claves[i], 12) : rotulador(ctx.info, null, 0);
     let hermana = null, rotulo = '';
-    for (const [k, t] of Object.entries(HERMANAS)) if (Array.isArray(vars[pref + k]) && vars[pref + k].length === v.length) { hermana = vars[pref + k]; rotulo = t; break; }
-    for (const i of ids) if (!esRaiz(v, i, m) && pos.has(v[i])) aristas.push({id: i, a: i, b: v[i], flecha: true, color: tienePapel(hl, i, 'updated') ? RC.updated : ARISTA, grosor: tienePapel(hl, i, 'updated') ? 2.8 : 1.6});
+    for (const [k, t] of Object.entries(HERMANAS)) { const x = vars[pref + k]; if (x && typeof x === 'object' && Array.isArray(x) === !claves && (claves || x.length === v.length)) { hermana = x; rotulo = t; break; } }
+    for (const i of ids) if (!esRaiz(v, i, m) && pos.has(v[i])) aristas.push({id: es(i), a: es(i), b: es(v[i]), flecha: true, color: tienePapel(hl, es(i), 'updated') ? RC.updated : ARISTA, grosor: tienePapel(hl, es(i), 'updated') ? 2.8 : 1.6});
     const conHijos = new Set(aristas.map(e => e.b));
     L.red(ids.map(i => {
-      const raiz = esRaiz(v, i, m), p = papel(hl, i), t = !raiz ? '' : hermana ? conHijos.has(i) && hermana[i] ? rotulo + ' ' + hermana[i] : '' : v[i] < -1 ? 'tam ' + -v[i] : '';
-      return {id: i, ...pos.get(i), r, texto: llama(i), relleno: p ? RC[p] : raiz && conHijos.has(i) ? '#1f6f5c' : BASE, borde: tienePapel(hl, i, 'current') ? '#fff' : raiz ? '#00ff88' : undefined, etiqueta: etiqueta(hl, i), nota: t};
+      const k = es(i), raiz = esRaiz(v, i, m), p = papel(hl, k), t = !raiz ? '' : hermana ? conHijos.has(k) && hermana[k] ? rotulo + ' ' + hermana[k] : '' : v[i] < -1 ? 'tam ' + -v[i] : '';
+      return {id: k, ...pos.get(i), ...w ? {w, h: 28} : {r}, texto: llama(i), relleno: p ? RC[p] : raiz && conHijos.has(k) ? '#1f6f5c' : BASE, borde: tienePapel(hl, k, 'current') ? '#fff' : raiz ? '#00ff88' : undefined, etiqueta: etiqueta(hl, k), nota: t};
     }), aristas);
   }});
 }

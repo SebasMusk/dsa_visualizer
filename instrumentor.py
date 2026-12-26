@@ -1120,8 +1120,6 @@ class CodeInstrumentor:
         if isinstance(v, dict):
             if depth and self._is_node(v):
                 return self._node_ref(v)
-            if depth == 0 and _is_dict_graph(v):
-                return {k: [(u, w) for u, w in x.items()] for k, x in v.items()}
             return {k: self._copy(x, d) for k, x in _itertools.islice(v.items(), L)}
         if _is_user_object(v):
             return self._node_ref(v) if self._is_node(v) else {k: self._copy(x, d) for k, x in _fields(v)}

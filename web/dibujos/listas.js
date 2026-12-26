@@ -17,14 +17,20 @@ function medidas(v, W, inf, extra) {
 }
 const FILA = 76;
 /** De una pila, una cola o un montículo hechos a mano en un array, qué tramo tiene algo de verdad: [desde, hasta). null si no lo es.
- * `lineas`: dónde se sabe hasta dónde llega. Fuera de ahí vale lo último que se supo. */
+ * `lineas`: dónde se sabe hasta dónde llega. Fuera de ahí vale lo último que se supo. `bucle`: el for que los va cogiendo de uno en uno. */
 function tramoVivo(v, info, paso, pasos, casillas) {
   if (!info.vivo) return null;
-  const {desde, hasta, incluido, lineas} = info.vivo;
+  const {desde, hasta, incluido, lineas, bucle} = info.vivo;
+  if (bucle) {
+    let ya = 0;
+    for (let q = paso; q && pasos; q = q.i ? pasos[q.i - 1] : null) { const w = q.vueltas.find(x => x[0] === bucle); if (w) { ya = w[1]; break; } }
+    return casillas ? i => i >= ya : [Math.min(ya, v.length), v.length];
+  }
   for (; lineas && pasos && !(paso.aqui >= lineas[0] && paso.aqui <= lineas[1]); paso = pasos[paso.i - 1]) if (!paso.i) return null;
   const cuanto = n => { const x = evalua(n, paso); return x === undefined && n.includes('.') ? evalua(n.split('.').pop(), paso) : x; };      // s.tope, que en main es pila.tope
-  while (cuanto(hasta) === undefined && pasos && paso.i) paso = pasos[paso.i - 1];
-  const a = desde ? cuanto(desde) : 0, b = cuanto(hasta);
+  while (hasta && cuanto(hasta) === undefined && pasos && paso.i) paso = pasos[paso.i - 1];
+  const a = desde ? cuanto(desde) : 0, b = hasta ? cuanto(hasta) : v.length;
+  if (!hasta && a === undefined) return null;
   if (info.vivo.vuelta) {                    // circular: de la 5 se pasa a la 0
     const N = v.length, c = info.vivo.cuantos ? cuanto(info.vivo.cuantos) : a < 0 || b < 0 ? 0 : ((b - a + N) % N) + (incluido ? 1 : 0);
     return casillas && typeof c === 'number' && typeof a === 'number' ? i => a >= 0 && ((i - a) % N + N) % N < c : null;
@@ -96,9 +102,10 @@ const HP = 26;
 Visor.dibujo({id: 'pila', nombre: 'Pila', indices: true, vale: plana,
   alto(v, W, inf, ctx) { const n = (tramoVivo(v, inf, ctx.paso, ctx.pasos) || [0, v.length])[1]; return 16 + HP * Math.max(3, Math.min(8, n)) + (n > 8 ? 18 : 0); },
   pinta(L, v, {hl, info, paso, pasos}) {
-    v = v.slice(0, (tramoVivo(v, info, paso, pasos) || [0, v.length])[1]);
-    if (!v.length) return L.aviso('[ pila vacía ]');
-    const n = v.length, ven = Math.min(n, 8), w = Math.min(150, L.W * 0.5), x = (L.W - w) / 2;
+    const [de, a] = tramoVivo(v, info, paso, pasos) || [0, v.length];
+    v = v.slice(0, a);
+    if (v.length <= de) return L.aviso('[ pila vacía ]');
+    const n = v.length, hay = n - de, ven = Math.min(hay, 8), w = Math.min(150, L.W * 0.5), x = (L.W - w) / 2;
     for (let f = 0; f < ven; f++) {
       const i = n - 1 - f, y = 8 + f * HP, r = papel(hl, i), fondo = r && r !== 'current' ? RC[r] : CELDA;
       L.rect('r' + i, x, y, w, HP - 4, fondo, tienePapel(hl, i, 'current') ? {stroke: RC.frontier, 'stroke-width': 3} : {});
@@ -107,7 +114,7 @@ Visor.dibujo({id: 'pila', nombre: 'Pila', indices: true, vale: plana,
       const lado = [f ? '' : '← tope', etiqueta(hl, i)].filter(Boolean).join(' ');
       if (lado) L.texto('e' + i, x + w + 8, y + 16, lado, RC.frontier, {'text-anchor': 'start', 'font-weight': 700});
     }
-    if (n > ven) L.texto('mas', L.W / 2, 8 + ven * HP + 13, 'y ' + (n - ven) + ' más abajo', GRIS, {'font-size': 11});
+    if (hay > ven) L.texto('mas', L.W / 2, 8 + ven * HP + 13, 'y ' + (hay - ven) + ' más abajo', GRIS, {'font-size': 11});
   }});
 
 // Alturas: histogramas, ordenaciones, ventanas.
