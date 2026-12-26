@@ -1,6 +1,6 @@
 /* Estructuras escondidas en una lista: Fenwick, árbol de segmentos y montículo. */
 {
-const {RC, BASE, CELDA, ARISTA, GRIS, tinta, texto, corta, igual, papel, tienePapel, etiqueta, esSimple} = Visor.util;
+const {RC, BASE, CELDA, ARISTA, GRIS, tinta, texto, corta, igual, papel, tienePapel, etiqueta, esSimple, esTupla} = Visor.util;
 const fondo = (hl, i, normal) => { const r = papel(hl, i); return r && r !== 'current' ? RC[r] : normal; };
 const marco = (hl, i) => tienePapel(hl, i, 'current') ? {stroke: RC.frontier, 'stroke-width': 3} : {};
 
@@ -103,7 +103,7 @@ Visor.dibujo({id: 'segmentos', nombre: 'Árbol de segmentos', entero: true, indi
 
 // ── Un montículo, o un árbol binario escrito por niveles: el mismo truco, dibujado como árbol ──
 Visor.dibujo({id: 'monticulo', nombre: 'Montículo, por niveles', entero: true, indices: true, arbol: true,
-  vale: v => Array.isArray(v) && v.length <= 63 && v.every(x => esSimple(x) || Array.isArray(x) && x.every(esSimple)),
+  vale: v => Array.isArray(v) && v.length <= 63 && v.every(x => esSimple(x) || esTupla(x)),
   // La raíz está en 0 (heapq, 2i + 1 y 2i + 2) o en 1 (2i y 2i + 1, con la casilla 0 sin usar).
   base: inf => (inf.senales || []).includes('hijos1') ? 1 : 0,
   alto(v, W, inf) { return Math.max(96, (Math.floor(Math.log2(Math.max(1, v.length - this.base(inf)))) + 1) * 54 + 24); },

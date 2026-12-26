@@ -43,10 +43,10 @@ function sitio(v, k, py) {
   return v.casillas ? v.casillas.indexOf(k) : k >= 0 && k < v.length ? k : -1;
 }
 /** La clave de un mapa, como está en la traza. La de una pareja es un texto: «(1, 2)» en Python y «[1,2]» en C++. */
-function clave(v, k) {
-  if (!Array.isArray(k)) return k;
-  return ['(' + k.map(x => typeof x === 'string' ? "'" + x + "'" : String(x)).join(', ') + ')', JSON.stringify(k)].find(x => x in v);
-}
+const deParejas = k => ['(' + k.map(x => typeof x === 'string' ? "'" + x + "'" : String(x)).join(', ') + ')', JSON.stringify(k)];
+const clave = (v, k) => Array.isArray(k) ? deParejas(k).find(x => x in v) : k;
+/** Qué vértice es `x`, de los que hay en `claves`: un número, un nombre o, si son casillas, la suya. undefined si no es ninguno. */
+const vertice = (claves, x) => (Array.isArray(x) ? deParejas(x) : [String(x)]).find(k => claves.has(k));
 /** Y cómo se escribe en el programa: «{1,2}». La del trazador de Python ya va como en Python. */
 const escribeClave = k => /^\[.*\]$/.test(k) ? '{' + k.slice(1, -1).replace(/"/g, '') + '}' : k;
 const esIterador = v => esObjeto(v) && Array.isArray(v['@']);
@@ -166,5 +166,5 @@ function valor(texto, p, py) {
   const f = LEIDAS.get(texto), v = f ? f(p, py) : undefined;
   return typeof v === 'number' && isNaN(v) ? undefined : v;
 }
-return {valor, busca, enLlamada, esIterador, apuntado, sitio, clave, escribeClave, conFijas: x => { FIJAS = new Map(Object.entries(x || {})); }, esFija: n => FIJAS.has(n)};
+return {valor, busca, enLlamada, esIterador, apuntado, sitio, clave, vertice, deParejas, escribeClave, conFijas: x => { FIJAS = new Map(Object.entries(x || {})); }, esFija: n => FIJAS.has(n)};
 })();

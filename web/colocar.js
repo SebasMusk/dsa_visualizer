@@ -129,6 +129,17 @@ function grafo(ids, aristas, dirigido) {
   return bloques;
 }
 
+/** Si cada vértice es una casilla, «(2, 3)», y las aristas van a las de al lado, cada una en su fila y su columna. Si no, null. */
+function casillas(ids, aristas) {
+  const pos = new Map();
+  for (const k of ids) { const m = /^[([](-?\d+), ?(-?\d+)[)\]]$/.exec(k); if (!m) return null; pos.set(k, {x: +m[2], y: +m[1]}); }
+  if (!aristas.length || !aristas.every(([a, b]) => Math.abs(pos.get(a).x - pos.get(b).x) < 3 && Math.abs(pos.get(a).y - pos.get(b).y) < 3)) return null;
+  const xs = [...pos.values()].map(p => p.x), ys = [...pos.values()].map(p => p.y), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0;
+  if (w > 14 || h > 9 || 4 * ids.length < (w + 1) * (h + 1)) return null;      // ni tan grande que no quepa, ni casi todo huecos
+  for (const p of pos.values()) { p.x -= x0; p.y -= y0; }
+  return [{pos, w, h}];
+}
+
 /** Reparte los bloques en filas de ancho W. Devuelve posiciones en píxeles, radio y alto total. `fijo`: lo que se dibuja no encoge. */
 function encajar(bloques, W, {dx, dy, r, maxH = 440, arriba = 18, abajo = 8, hueco = 16, minimo = .32, fijo = false}) {
   let mejor = null;
@@ -157,6 +168,6 @@ function encajar(bloques, W, {dx, dy, r, maxH = 440, arriba = 18, abajo = 8, hue
   }
 }
 
-return {arbol, binario, capas, tension, grafo, encajar};
+return {arbol, binario, capas, tension, grafo, casillas, encajar};
 })();
 if (typeof module !== 'undefined') module.exports = Colocar;

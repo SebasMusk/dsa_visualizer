@@ -456,6 +456,66 @@ int main() { Dinic d(4); d.une(1, 2, 3); d.une(2, 3, 2); d.une(1, 3, 5); cout <<
         self.assertEqual((r["mal"], r["vistas"]["d.ady"]), ([], "grafo"))
         self.assertEqual({e for e in r["redes"]["d.ady"] if "/0" not in e}, {"1>2 1/3", "2>3 1/2", "1>3 0/5"})
 
+    def test_los_vertices_son_casillas(self):
+        """ady[(0, 1)] = [(0, 0), (1, 1)]: (0, 0) es un vecino, y no el vértice 0 con peso 0. Y en padre[(0, 1)] = (0, 0), de quién cuelga. Los de al lado, uno al lado del otro."""
+        trazas = {"python": trazar("python", """
+from collections import deque
+casillas = [(0, 0), (0, 1), (1, 1), (2, 1), (2, 0)]
+ady, padre = {}, {c: c for c in casillas}
+for i, j in casillas:
+    ady[(i, j)] = [v for v in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)) if v in padre]
+def raiz(x):
+    while padre[x] != x:
+        x = padre[x]
+    return x
+padre[raiz((0, 1))] = raiz((0, 0))
+padre[raiz((1, 1))] = raiz((0, 1))
+visto, cola = {(0, 0)}, deque([(0, 0)])
+while cola:
+    u = cola.popleft()
+    for v in ady[u]:
+        if v not in visto:
+            visto.add(v)
+            cola.append(v)
+            break
+print(len(visto))
+""")}
+        if not falta():
+            trazas["cpp"] = trazar("cpp", H + """
+typedef pair<int, int> pii;
+map<pii, vector<pair<pii, int>>> ady;
+map<pii, pii> padre;
+pii raiz(pii x) { return padre[x] == x ? x : raiz(padre[x]); }
+int main() {
+    for (pii c : vector<pii>{{0, 0}, {0, 1}, {1, 1}, {2, 1}, {2, 0}}) padre[c] = c;
+    for (auto& [c, x] : padre) for (pii d : vector<pii>{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) if (padre.count({c.first + d.first, c.second + d.second})) ady[c].push_back({{c.first + d.first, c.second + d.second}, 7});
+    padre[raiz({0, 1})] = raiz({0, 0});
+    padre[raiz({1, 1})] = raiz({0, 1});
+    priority_queue<pair<int, pii>> q;
+    set<pii> visto;
+    q.push({0, {0, 0}});
+    while (visto.size() < 5) {
+        auto [d, u] = q.top(); q.pop();
+        visto.insert(u);
+        for (auto [v, w] : ady[u]) if (!visto.count(v)) q.push({d - w, v});
+        q.push({-99, {9, 9}});
+    }
+    cout << visto.size();
+}""")
+        for t in trazas.values():
+            t["marcas"] = True
+        for k, r in dibuja(trazas).items():
+            with self.subTest(k):
+                nombra = lambda i, j: f"({i}, {j})" if k == "python" else f"[{i},{j}]"      # cómo está la clave en la traza
+                camino, peso = [nombra(*c) for c in ((0, 0), (0, 1), (1, 1), (2, 1), (2, 0))], "" if k == "python" else " 7"
+                self.assertEqual((r["mal"], r["choques"], r["vistas"]["ady"], r["vistas"]["padre"]), ([], 0, "grafo", "bosque"))
+                self.assertEqual(set(r["redes"]["ady"]), {">".join(sorted(x)) + peso for x in zip(camino, camino[1:])})
+                self.assertEqual(set(r["redes"]["padre"]), {camino[1] + ">" + camino[0], camino[2] + ">" + camino[0]})
+                self.assertEqual(set(r["marcas"][-1]["ady"]["visited"]), set(camino))
+                self.assertIn(camino[2], [m["ady"].get("current", [""])[0] for m in r["marcas"] if "ady" in m], "por dónde va u")
+        if "cpp" in trazas:
+            self.assertEqual((r["vistas"]["q"], r["textos"]["q"][-1]), ("prioridad", "-99,(9,9)"))
+
     def test_hojas_desde_el_principio(self):
         """t = [0] * n + a: las hojas ya están antes de construir nada, y se dibujan aunque nadie las cambie."""
         r = dibuja({"t": trazar("python", "a = [3, 1, 4, 1, 5]\nn = len(a)\nt = [0] * n + a\nfor i in range(n - 1, 0, -1):\n    t[i] = t[2 * i] + t[2 * i + 1]\nprint(t[1])\n")})["t"]

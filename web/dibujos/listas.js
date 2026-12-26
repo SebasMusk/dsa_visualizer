@@ -1,6 +1,6 @@
 /* Celdas en fila: lista, texto, cola, pila, mapa y barras. */
 {
-const {RC, CELDA, GRIS, tinta, texto, corta, papel, tienePapel, etiqueta, esSimple, rotulador, sitioRotulo, evalua} = Visor.util;
+const {RC, CELDA, GRIS, tinta, texto, corta, papel, tienePapel, etiqueta, esSimple, esTupla, rotulador, sitioRotulo, evalua} = Visor.util;
 const MAX = 120;
 const celda = v => corta(texto(v), 9);
 
@@ -87,9 +87,9 @@ function pintaCeldas(L, v, ctx, o = {}) {
 }
 const alto = (v, W, inf) => Math.max(1, medidas(v, W, inf).filas) * FILA + (v.length > MAX && !(inf && inf.casillas) ? 16 : 0);
 Object.assign(Visor.util, {celdas: {pinta: pintaCeldas, alto}, tramoVivo, deTrozo});            // para los dibujos que llevan una lista debajo
-const plana = v => Array.isArray(v) && v.every(x => !Array.isArray(x) || x.every(esSimple));
+const plana = v => Array.isArray(v) && v.every(x => !Array.isArray(x) || esTupla(x));
 
-Visor.dibujo({id: 'lista', nombre: 'Lista', indices: true, vale: plana, alto, pinta: (L, v, ctx) => pintaCeldas(L, v, ctx)});
+Visor.dibujo({id: 'lista', nombre: 'Lista', indices: true, vale: v => plana(v) && v.every(x => !Array.isArray(x) || !x.length || x.some(esSimple)), alto, pinta: (L, v, ctx) => pintaCeldas(L, v, ctx)});
 
 Visor.dibujo({id: 'texto', nombre: 'Letras', indices: true, vale: v => typeof v === 'string' && v.length > 0 && v.length <= MAX,
   alto: (v, W, inf) => alto(Array.from(v), W, inf), pinta: (L, v, ctx) => pintaCeldas(L, Array.from(v), ctx)});

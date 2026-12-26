@@ -64,11 +64,13 @@ function modo(ctx) {                          // se decide una vez, mirando la t
   return m;
 }
 const esRaiz = (v, i, m) => v[i] === i || !esEntero(v[i]) || v[i] < 0 || v[i] >= v.length || m.nadie0 && v[i] === 0;
-/** Con nombres en vez de números, {ana: luis, luis: luis}: la misma lista de padres, y cómo se llama cada uno. */
+const esPareja = x => Array.isArray(x) && x.length > 1 && x.every(y => esEntero(y) || typeof y === 'string');
+/** Con nombres en vez de números, {ana: luis, luis: luis}, o con casillas, {(0, 1): (0, 0)}: la misma lista de padres, y cómo se llama cada uno. */
 function numerados(v) {
   if (Array.isArray(v)) return {padres: v, claves: null};
-  const claves = [...new Set([...Object.keys(v), ...Object.values(v).filter(x => typeof x === 'string' || esEntero(x) && x >= 0).map(String)])], puesto = new Map(claves.map((k, i) => [k, i]));
-  return {claves, padres: claves.map((k, i) => { const x = k in v ? v[k] : k; return puesto.has(String(x)) ? puesto.get(String(x)) : esEntero(x) ? x : i; })};
+  const como = x => Array.isArray(x) ? Cuentas.clave(v, x) || texto(x) : String(x);
+  const claves = [...new Set([...Object.keys(v), ...Object.values(v).filter(x => typeof x === 'string' || esEntero(x) && x >= 0 || esPareja(x)).map(como)])], puesto = new Map(claves.map((k, i) => [k, i]));
+  return {claves, padres: claves.map((k, i) => { const x = k in v ? v[k] : k; return puesto.has(como(x)) ? puesto.get(como(x)) : esEntero(x) ? x : i; })};
 }
 function coloca(v, claves, W, m, N) {
   const hijos = v.map(() => []), bloques = [], visto = new Set(), letras = claves ? Math.max(...claves.map(k => Math.min(k.length, 12))) : 0, w = letras > 3 ? 14 + 7.6 * letras : 0;
@@ -82,14 +84,14 @@ function coloca(v, claves, W, m, N) {
 const HERMANAS = {sz: 'tam', size: 'tam', tam: 'tam', cnt: 'tam', rank: 'rango', rk: 'rango', rnk: 'rango'};
 Visor.dibujo({id: 'bosque', nombre: 'Bosque (padres, DSU)', entero: true, indices: true,
   alCargar() { modos = new Map(); },
-  vale: (v, inf) => Array.isArray(v) ? v.length > 0 && v.every(x => esEntero(x) || x === null) : !!v && typeof v === 'object' && !('@' in v) && (inf.senales || []).includes('busca_raiz') && Object.values(v).every(x => esEntero(x) || typeof x === 'string'),
+  vale: (v, inf) => Array.isArray(v) ? v.length > 0 && v.every(x => esEntero(x) || x === null) : !!v && typeof v === 'object' && !('@' in v) && (inf.senales || []).includes('busca_raiz') && Object.values(v).every(x => esEntero(x) || typeof x === 'string' || esPareja(x)),
   alto(v, W, inf, ctx) { const {padres, claves} = numerados(v); return padres.length > 150 ? 90 : Math.max(96, coloca(padres, claves, W, modo(ctx), ctx.N).alto); },
   pinta(L, valor, ctx) {
     const {padres: v, claves} = numerados(valor);
     if (v.length > 150) return L.aviso('Son ' + v.length + ' nodos: demasiados para dibujarlos.');
     if (!v.length) return L.aviso('[ vacío ]');
     const {hl, vars, nombre} = ctx, m = modo(ctx), {ids, pos, r, w} = coloca(v, claves, L.W, m, ctx.N), pref = nombre.slice(0, nombre.lastIndexOf('.') + 1), aristas = [], es = claves ? i => claves[i] : i => i;
-    const llama = claves ? i => corta(claves[i], 12) : rotulador(ctx.info, null, 0);
+    const llama = claves ? i => corta(Cuentas.escribeClave(claves[i]), 12) : rotulador(ctx.info, null, 0);
     let hermana = null, rotulo = '';
     for (const [k, t] of Object.entries(HERMANAS)) { const x = vars[pref + k]; if (x && typeof x === 'object' && Array.isArray(x) === !claves && (claves || x.length === v.length)) { hermana = x; rotulo = t; break; } }
     for (const i of ids) if (!esRaiz(v, i, m) && pos.has(v[i])) aristas.push({id: es(i), a: es(i), b: es(v[i]), flecha: true, color: tienePapel(hl, es(i), 'updated') ? RC.updated : ARISTA, grosor: tienePapel(hl, es(i), 'updated') ? 2.8 : 1.6});

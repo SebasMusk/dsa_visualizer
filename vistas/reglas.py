@@ -125,7 +125,7 @@ def regla(nombre: str, senal: Set[str]) -> Tuple[Optional[str], str]:
         return "oculta", "desplaza"
     if "heapq" in s and s & {"1d", "tuple_list", "parejas"}:
         return "monticulo", "heapq"
-    if "mapa" in s and "busca_raiz" in s:                 # un DSU con nombres: {ana: luis, luis: luis}
+    if "busca_raiz" in s and ("mapa" in s or "mapa_listas" in s and not s & {"fila_crece", "recorre_fila"}):      # un DSU con nombres, {ana: luis, luis: luis}, o de casillas
         return "bosque", "busca_raiz"
     if lista and "no_enteros" not in s:
         for h in ("lowbit1", "lowbit0"):

@@ -12,6 +12,15 @@ const DESTINO = ['to', 'v', 'dest', 'destino', 'hasta', 'hacia', 'node', 'nodo',
 const CAPACIDAD = /^(c|cap|capacity|capacidad|ca)$/i, FLUJO = /^(f|flow|flujo|fl)$/i;
 const buscaCampo = (nombres, suyo, re) => nombres.includes(suyo) ? suyo : nombres.find(q => re.test(q));      // el que dice el código o, si no, por su nombre
 const campoDe = (x, inf) => inf.campo in x ? inf.campo : esEntero(inf.campo) ? Object.keys(x)[inf.campo] : DESTINO.find(d => esEntero(x[d]));
+/** Si los vértices son casillas o estados, {(0, 1): [(0, 0), (1, 1)]}, de cuántas partes es cada uno: entonces (0, 0) es un vecino, y no el 0 con peso 0. */
+function partesDe(v) {
+  const n = Array.isArray(v) ? [] : Object.keys(v).map(k => /^\(.*,.*\)$|^\[.*,.*\]$/.test(k) ? k.split(',').length : 0);
+  return n.length && n.every(x => x === n[0]) ? n[0] : 0;
+}
+function casillaVecina(x, inf, n, clase) {
+  const nombra = y => Cuentas.deParejas(y)[clase], suyo = Array.isArray(x) ? x : Object.values(x), k = esEntero(inf.campo) && Array.isArray(suyo[inf.campo]) ? inf.campo : suyo.findIndex(Array.isArray);
+  return k < 0 ? [nombra(suyo.slice(0, n)), suyo.slice(n).map(texto).join(',')] : [nombra(suyo[k]), suyo.filter((_, i) => i !== k).map(texto).join(',')];      // {{a, b}, w}
+}
 /** Lo que hay en una fila de la lista de adyacencia: a quién lleva, con qué peso, si por ahí ya no se puede pasar y, en un flujo, el coste. */
 function vecino(x, inf, origen) {
   if (esSimple(x)) return [x, ''];
@@ -42,7 +51,10 @@ const extremos = inf => inf.aristas ? inf.aristas.campos : [[0], [1]];
 const cuantos = (v, inf) => Math.max(v.length, inf.n || 0);      // de vector<int> g[100] solo llegan las filas que se usan, pero puede haber vértices más allá
 const hayArista = x => x === true || typeof x === 'number' && x !== 0 && Math.abs(x) < 1e8;      // ni 0 ni «infinito»
 const FORMAS = {
-  grafo(v, inf) { const de = origenDe(v, inf); return Object.entries(v).flatMap(([u, vs]) => vs.map(x => { const [b, ...mas] = vecino(x, inf, de); return [u, String(b), ...mas]; })); },
+  grafo(v, inf) {
+    const n = partesDe(v), clase = n && Object.keys(v)[0][0] === '[' ? 1 : 0, de = n ? undefined : origenDe(v, inf);
+    return Object.entries(v).flatMap(([u, vs]) => vs.map(x => { const [b, ...mas] = n && !esSimple(x) ? casillaVecina(x, inf, n, clase) : vecino(x, inf, de); return [u, String(b), ...mas]; }));
+  },
   aristas(v, inf) {
     const [a, b] = extremos(inf), c = v[0] && !Array.isArray(v[0]) && Object.keys(v[0]).indexOf(buscaCampo(Object.keys(v[0]), inf.capacidad, CAPACIDAD)), hayCap = esEntero(c) && c >= 0;
     const de = x => { const cap = hayCap && Object.values(x)[c]; return hayCap ? [texto(cap), !cap, resto(x, [a, b, esEntero(b[0]) ? [c] : [Object.keys(x)[c]]]).join(',')] : [resto(x, [a, b]).join(',')]; };
@@ -93,7 +105,7 @@ function plano(ctx, forma) {
   const simetrica = v => v.every((f, i) => f.every((x, j) => i === j || !v[j] || hayArista(x) === hayArista(v[j][i])));
   const dirigido = forma === 'funcional' || (forma === 'aristas' ? !!(inf.aristas && inf.aristas.dirigida) : forma === 'matriz' ? !inf.simetrica && !!ultimo && !simetrica(ultimo)
     : forma !== 'bipartito' && [...pares].some(([k, [a, b]]) => !residuo.has(k) && (!pares.has(b + '>' + a) || residuo.has(b + '>' + a))));
-  const r = {ids, dirigido, residuo, inicial, idas, largo: residuo.size ? 2 * largo : largo, bloques: ids.length > TOPE ? null : forma === 'bipartito' ? [lados(ids)] : Colocar.grafo(ids, [...pares.values()], dirigido)};
+  const r = {ids, dirigido, residuo, inicial, idas, largo: residuo.size ? 2 * largo : largo, bloques: ids.length > TOPE ? null : forma === 'bipartito' ? [lados(ids)] : Colocar.casillas(ids, [...pares.values()]) || Colocar.grafo(ids, [...pares.values()], dirigido)};
   cache.set(n, r);
   return r;
 }
@@ -150,7 +162,7 @@ function pinta(L, v, ctx, forma, H, elegidas = new Set()) {
     const viva = a !== b && actual.has(a) && actual.has(b);
     aristas.push({id: k, a, b, texto: '', flecha: P.dirigido, tenue: !viva, curva: a !== b && esquiva(a, b) || (P.dirigido && (hay.has(b + '>' + a) || P.idas.some(x => x.k === b + '>' + a)) ? 18 : 0), color: viva ? RC.frontier : '#2f8f63', grosor: viva ? 3.4 : 2});
   }
-  const llama = rotulador(inf, null, 0, forma === 'funcional' ? 1 : 0), nombre = id => isNaN(id) ? id : llama(id);      // si cada vértice es una letra, se ve la letra
+  const llama = rotulador(inf, null, 0, forma === 'funcional' ? 1 : 0), nombre = id => isNaN(id) ? Cuentas.escribeClave(id) : llama(id);      // si cada vértice es una letra, se ve la letra
   L.red(P.ids.map(id => ({id, ...pos.get(id), y: pos.get(id).y + dy, r, sitio: forma === 'bipartito' ? id[0] : '', texto: forma === 'bipartito' ? id.slice(1) : nombre(id), relleno: relleno(hl, id),
     borde: tienePapel(hl, id, 'current') ? '#fff' : quitado(hl, id) ? '#4a4a56' : undefined, etiqueta: etiqueta(hl, id)})), aristas);
 }
@@ -163,6 +175,7 @@ const DIBUJO = {
     const filas = Object.values(v), arr = Array.isArray(v);
     if (filas.length === 0) return !arr;
     if (!filas.every(Array.isArray)) return false;
+    if (partesDe(v)) return filas.every(f => f.every(x => x !== null && typeof x === 'object'));
     if (inf.aristas_en) return arr && filas.every(f => f.every(esEntero));
     if (filas.some(f => f.length) && filas.every(f => f.every(x => x && typeof x === 'object' && !Array.isArray(x) && !('@' in x) && campoDe(x, inf) !== undefined))) return true;       // structs: {to, w}
     return esPonderada(v, inf) || filas.every(f => f.every(x => arr ? Number.isInteger(x) && x >= -1 && x <= cuantos(v, inf) : typeof x !== 'object'));
