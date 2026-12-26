@@ -1312,7 +1312,7 @@ class CodeInstrumentor:
                 del self._selfs[id(obj)]
         first = now                             # a, b = F(2), F(3): each one ends where the next begins
         for name, was in sorted(named, key=lambda q: -q[1][2]):
-            if was[2] >= first - 1:
+            if was[1] < now and was[2] >= first - 1:       # b = self, r @ b: it may not have been «self» in any step that is kept
                 self.renames += [(now, k.rstrip(_MARK), name + k.rstrip(_MARK)[4:], was[1], was[2]) for k in was[3]]
                 first = was[1]
 

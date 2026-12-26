@@ -140,6 +140,14 @@ class Python(unittest.TestCase):
         self.assertEqual((t["salida"], t["variables"]["h"]["vista"]), ("12 3\n", "monticulo"))
         self.assertEqual({p["llamada"]["texto"].split("(")[0].split(".")[-1] for p in t["pasos"] if "llamada" in p}, {"E", "__mul__"})
 
+    def test_otro_nombre_para_si_mismo(self):
+        """b = self, al elevar una matriz: el objeto que se crea en r @ b puede tener nombre antes de que se haya visto ningún paso en el que solo era «self»."""
+        c = "class M:\n    def __init__(self, f):\n        self.f = f\n    def __matmul__(self, o):\n        n = len(self.f)\n        r = [[0] * n for _ in range(n)]\n        for i in range(n):\n            for j in range(n):\n                for k in range(n):\n                    r[i][j] += self.f[i][k] * o.f[k][j]\n        return M(r)\n" \
+            "    def __pow__(self, e):\n        r = M([[1, 0], [0, 1]])\n        b = self\n        while e:\n            if e & 1:\n                r = r @ b\n            b = b @ b\n            e >>= 1\n        return r\nprint((M([[1, 1], [1, 0]]) ** 10).f[0][1])\n"
+        t = trazar("python", c)
+        self.assertEqual((t["error"], t["salida"]), (None, "55\n"))
+        self.assertEqual({n: t["variables"][n].get("vista") or t["variables"][n]["tipo"] for n in ("r.f", "b.f")}, {"r.f": "rejilla", "b.f": "rejilla"})
+
     def test_un_objeto_como_clave(self):
         """d[Casilla(0, 1)] se guarda como d[(0, 1)]: es una pareja con nombre."""
         for clase in ("from typing import NamedTuple\nclass C(NamedTuple):\n    f: int\n    c: int\n", "from dataclasses import dataclass\n@dataclass(frozen=True)\nclass C:\n    f: int\n    c: int\n"):
