@@ -1,7 +1,9 @@
-"""Que baste con «python3 app.py»: usa el .venv del proyecto y, si no lo hay, pregunta antes de instalar nada."""
+"""Que baste con «python3 app.py»: usa el .venv del proyecto y, si no lo hay, pregunta antes de instalar nada. Y que valga el Python que trae macOS."""
+import ast
 import io
 import sys
 import tempfile
+import tokenize
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -53,6 +55,35 @@ class Arranque(unittest.TestCase):
 
     def test_si_no_puede_no_deja_nada_a_medias(self):
         self.assertEqual(self.prepara("s\n", falla=True), (None, 1, False))
+
+
+class PythonDeMacOS(unittest.TestCase):
+    """Es el 3.9. Casi todo el mundo escribe con uno más nuevo, y ahí lo que no entiende el 3.9 no falla."""
+    @staticmethod
+    def entre_llaves(codigo):
+        """Las líneas en las que, entre las llaves de un f"…", hay una barra, las mismas comillas o un salto de línea: hasta el 3.12 no se podía."""
+        abiertas, mal = [], []
+        for t in tokenize.generate_tokens(io.StringIO(codigo).readline):
+            tipo, comillas = tokenize.tok_name[t.type], t.string.lstrip("rRfFbBuU")
+            if tipo == "FSTRING_END":
+                abiertas.pop()
+            elif tipo == "FSTRING_START":
+                mal += [t.start[0]] * (comillas in abiertas)
+                abiertas.append(comillas)
+            elif abiertas and (tipo != "FSTRING_MIDDLE" or len(abiertas) > 1):
+                suyas = tipo == "STRING" and (comillas[:3] if comillas[:3] in ('"""', "\'\'\'") else comillas[0])
+                if "\\" in t.string or suyas in abiertas or tipo == "NL" and len(abiertas[-1]) == 1:
+                    mal.append(t.start[0])
+        return mal
+
+    @unittest.skipIf(sys.version_info < (3, 12), "con este, si algo no se entiende, ni arranca")
+    def test_todo_se_entiende_con_el_3_9(self):
+        self.assertEqual(self.entre_llaves("a = f'{x}\\n'\nb = f'{\"\\\\n\"}'\nc = f\"{x['a']}\"\nd = f'{x['a']}'\ne = f\"{f'{x}'}\"\n"), [2, 4])
+        for f in sorted(p for p in arranque.AQUI.glob("**/*.py") if ".venv" not in p.parts):
+            with self.subTest(str(f.relative_to(arranque.AQUI))):
+                codigo = f.read_text(encoding="utf-8")
+                ast.parse(codigo, feature_version=(3, 9))
+                self.assertEqual(self.entre_llaves(codigo), [])
 
 
 if __name__ == "__main__":

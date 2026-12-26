@@ -1560,7 +1560,8 @@ def _vistos(p: _Programa) -> None:
         base = clave.split("[].")[0] if "[]." in clave else None          # if (!red[v].vista): está en otro campo de lo mismo
         if base:
             de_v = [n for n, ss in p.asigna.items() if any(s.op == "=" and re.fullmatch(rf"[&*]?{re.escape(base)}\[{v}\]", s.texto) for s in ss)]      # x = red[v]
-            suyo = rf"(?:(?<![\w.]){re.escape(base)}\[{v}\]{''.join(rf'|(?<![\w.]){x}\b' for x in de_v)})\."
+            otros = "".join(rf"|(?<![\w.]){x}\b" for x in de_v)
+            suyo = rf"(?:(?<![\w.]){re.escape(base)}\[{v}\]{otros})\."
             for q in sorted({m.group(1) for li in p.lineas for m in re.finditer(rf"{suyo}(\w+)", li)} - {clave.split("[].")[1]}):
                 miradas[f"{base}[].{q}"] = r"(?!)", rf"{suyo}{q}\b"
         for f in dentro:                                                  # if v in otro: un parámetro del que no se usa nada más
