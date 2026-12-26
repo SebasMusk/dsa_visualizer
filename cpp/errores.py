@@ -70,6 +70,7 @@ _AL_COMPILAR = [
     (r"expected namespace name", "falta el nombre del espacio: std"),
     (r"expected member name or ';' after declaration specifiers", "falta el nombre, o un «;»"),
     (r"(?:assigning to|cannot initialize).*'(?:char|const char)'.*'const char\[2\]'|comparison between pointer and integer.*", "una letra va entre comillas simples: 'a'"),
+    (r"value of type '(.+?)' is not contextually convertible to 'bool'", "un «{0}» no se puede usar como condición"),
     (r"no viable conversion from '(.+?)' to '(.+?)'", "no se puede convertir «{0}» en «{1}»"),
     (r"non-const lvalue reference to type '(.+?)' cannot bind to a value of unrelated type '(.+?)'", "aquí hace falta un «{0}», y esto es un «{1}»"),
     (r"non-const lvalue reference to type '(.+?)' cannot bind to .*", "aquí hace falta una variable «{0}», porque es una referencia: con const, vale cualquier valor"),
@@ -310,6 +311,8 @@ def _por_el_codigo(e, codigo: str) -> _Pista:
     f = re.search(r"\bfor\s*\(([^;]*),([^;,]*(?:<=?|>=?|!=)[^;,]*)[;,][^;]*\)", l)
     if f and l.count(";", f.start(), f.end()) < 2:
         return e.linea, f"en un for, las partes se separan con «;», no con comas: for (…;{f[2]}; …)"
+    if m_.endswith("to 'bool'") and re.search(r"\b(?:if|while)\s*\([^=!<>]*[^=!<>+*/%&|^-]=(?!=)", l):
+        return e.linea, "un solo = guarda en lugar de comparar: ¿era ==?"
     m = re.match(r"(?:use of undeclared identifier|unknown type name|no template named) '(\w+)'", m_)
     if m:
         return _sin_declarar(e, c, m[1])

@@ -10,6 +10,7 @@ H = "#include <bits/stdc++.h>\nusing namespace std;\n"
 CPP = {
     # Los que ve el analizador
     "= en un if": ("int main(){\n int x=3;\n if(x=5) cout<<x;\n}", 5, "¿era ==?"),
+    "= en un if con más cosas": ("bool f(int x){ return x>2; }\nint main(){\n int a=1,b=2;\n if(a=0||f(b)) cout<<a;\n}", 6, "¿era ==?"),
     "= en un if de una macro": ("#define rep(i,a,b) for(int i=a;i<b;i++)\nint main(){\n int x=1;\n rep(i,0,3) if(x=i) cout<<x;\n}", 6, "¿era ==?"),
     "= adrede": ("int f(){ static int n=3; return n--; }\nint main(){\n int x;\n while(x=f()) cout<<x;\n if(x=f()) cout<<x;\n if((x=f())) cout<<x;\n}", 0, ""),
     "== suelto": ("int main(){\n int x=3;\n x==5;\n cout<<x;\n}", 5, "¿era un solo =?"),
@@ -70,6 +71,9 @@ CPP = {
     "la n de main tapa a la de fuera": ("int n;\nvoid f(){ for(int i=0;i<n;i++) cout<<i; }\nint main(){\n int n; cin>>n;\n f();\n}", 6, "que es la que usa f()"),
     "dos n que están bien": ("int n; int m=3;\nvoid f(){ for(int i=0;i<n;i++) cout<<i; }\nvoid h(int n){ cout<<n<<m; }\nint main(){\n cin>>n; int m=2;\n f(); h(m);\n}", 0, ""),
     "dos for con la misma i": ("int main(){\n int i,j,s=0;\n for(i=0;i<3;i++)\n  for(i=0;i<2;i++) s++;\n for(j=0;j<3;j++){ s++; }\n for(j=0;j<3;j++) s++;\n cout<<s;\n}", 6, "usa la misma i"),
+    "for hacia el otro lado": ("int main(){\n int s=0;\n for(int i=0;i<5;i--) if(++s>9) break;\n cout<<s;\n}", 5, "¿i++?"),
+    "for sin i++": ("int n=3;\nint main(){\n int s=0;\n for(int i=0;i<n;){ s+=i; if(s>100) s=0; }\n cout<<s;\n}", 6, "le falta el i++"),
+    "for que van bien": ("int main(){\n vector<int> v{1,2,3}; int s=0;\n for(size_t i=v.size()-1;i<v.size();i--) s+=v[i];\n for(int i=5;i>0;i--) s++;\n for(int i=0;i<3;){ s++; i++; }\n for(int i=0,j=5;i<j;i++,j--) s++;\n for(auto it=v.begin();it!=v.end();) it++;\n cout<<s;\n}", 0, ""),
     "l + r / 2": ("int main(){\n int l=0,r=100;\n while(l<r){\n  int m=l+r/2;\n  if(m*m>=50) r=m; else l=m+1;\n }\n cout<<l;\n}", 6, "(l + r) / 2"),
     "l + (r - l) / 2": ("int main(){\n int l=0,r=100;\n while(l<r){\n  int m=l+(r-l)/2;\n  if(m*m>=50) r=m; else l=m+1;\n }\n int k=l+r/2;\n cout<<l<<k;\n}", 0, ""),
     "cout y printf sin sincronizar": ('int main(){\n ios::sync_with_stdio(false);\n int x=3;\n cout<<x;\n printf("%d",x);\n}', 7, "desordenadas"),

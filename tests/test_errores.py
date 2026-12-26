@@ -67,6 +67,8 @@ CASOS = {
     "otro tipo de argumento": ("int f(vector<int> a, int b) { return a[b]; }\nint main() {\n    cout << f(3, 4);\n}\n", 5, "el primer argumento de «f» tiene que ser «vector<int>», y es «int»"),
     "una referencia": ("void f(int& a) { a++; }\nint main() {\n    f(3);\n}\n", 5, "tiene que ser una variable"),
     "dos veces la misma": (BUCLE.replace("int s = 0;", "int n = 0; int s = 0;"), 11, "ya está en la línea 4"),
+    "= con textos en un if": ("int main() {\n    string s = \"a\";\n    if (s = \"b\") cout << 1;\n}\n", 5, "¿era ==?"),
+    "= con iteradores en un if": ("int main() {\n    set<int> s;\n    auto it = s.begin();\n    if (it = s.end()) cout << 1;\n}\n", 6, "¿era ==?"),
     "una constante sin valor": ("int main() {\n    const int n;\n    cin >> n;\n}\n", 4, "hay que darle su valor"),
     "el tipo de verdad": ("int main() {\n    vector<vector<int>> a(3);\n    for (int& x : a) x = 1;\n}\n", 5, "aquí hace falta un «int», y esto es un «vector<int>»"),
     "recorrer un número": ("int main() {\n    int n = 3;\n    for (int x : n) cout << x;\n}\n", 5, "no se puede recorrer con un for"),

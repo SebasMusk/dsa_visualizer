@@ -47,7 +47,7 @@ def _formato(m: "re.Match[str]", linea: str) -> Optional[str]:
 def _asigna(m: "re.Match[str]", linea: str) -> Optional[str]:
     """if (x = 5). Con una función al otro lado, while (f = bfs()), suele ser adrede."""
     c = re.search(r"\bif\s*\(([^=!<>]*?)(?<![=!<>+\-*/%&|^])=(?!=)([^=]*)", linea)
-    return "en este if, un solo = guarda en lugar de comparar: ¿era ==?" if c and "(" not in c[2].split(")")[0] else None
+    return "en este if, un solo = guarda en lugar de comparar: ¿era ==?" if c and not re.match(r"\s*[\w.:]+\s*\(", c[2]) else None
 
 
 def _nada(m: "re.Match[str]", linea: str) -> Optional[str]:
@@ -65,6 +65,14 @@ def _nada(m: "re.Match[str]", linea: str) -> Optional[str]:
 
 def _no_llega(m: "re.Match[str]", _: str) -> str:
     return f"un {m[2]} no llega a {m[1]}: esto es siempre {'verdad' if m[3] == 'true' else 'falso'}"
+
+
+def _no_cambia(m: "re.Match[str]", linea: str) -> str:
+    """variables 'i' and 'n' used in loop condition not modified in loop body"""
+    ellas = re.findall(r"'(\w+)'", m[1])
+    if re.search(r";\s*\)\s*(?:\{|$)", linea):
+        return f"a este for le falta el {ellas[0]}++: {ellas[0]} no cambia nunca"
+    return f"la condición de este for mira {' y '.join(ellas)}, y no {'cambian' if len(ellas) > 1 else 'cambia'}: ¿el ++ es de otra variable?"
 
 
 def _potencia(m: "re.Match[str]", _: str) -> str:
@@ -86,7 +94,7 @@ _VE: List[Tuple[str, str, _Dice]] = [
     ("empty-body", r"if statement", "el «;» de detrás del if lo acaba ahí: lo de debajo se hace siempre"),
     ("empty-body", r"else clause", "el «;» de detrás del else lo deja vacío: lo de debajo se hace siempre"),
     ("misleading-indentation", r"previous '(\w+)'", "por la sangría parece del {0} de arriba, pero no lo es: faltan las llaves"),
-    ("for-loop-analysis", r"variables? (.+?) used in loop condition not modified", "la condición de este for mira {0}, y no cambia: ¿el ++ es de otra variable?"),
+    ("for-loop-analysis", r"variables? (.+?) used in loop condition not modified", _no_cambia),
     ("unreachable-code-loop-increment", r"", "este bucle no da más de una vuelta: siempre se sale en la primera"),
     ("unreachable-code", r"", "aquí no se llega nunca: antes ya se ha salido"),
     ("implicit-fallthrough", r"", "al case de arriba le falta un break: después sigue con este"),
@@ -385,12 +393,31 @@ def _bucles(p: _Programa) -> Iterator[Aviso]:
         cierra = p.cierra(m.start(1))
         if cierra < 0:
             continue
+        yield from _cuenta_al_reves(p, m.end(), cierra)
         k = re.compile(r"\)\s*").match(p.limpio, cierra).end()
         fin = p.cierra(k) if p.limpio[k:k + 1] == "{" else k
         mira = set(re.findall(r"[A-Za-z_]\w*", p.limpio[m.end():cierra]))
         for x in re.finditer(r"\b\w+\s*=\s*([A-Za-z_]\w*)\s*\+\s*([A-Za-z_]\w*)\s*/\s*2\s*;", p.limpio[k:fin]):
             if x[1] != x[2] and {x[1], x[2]} <= mira:
                 yield p.linea(k + x.start()), f"primero hace {x[2]} / 2 y luego suma: ({x[1]} + {x[2]}) / 2", None
+
+
+def _cuenta_al_reves(p: _Programa, i: int, cierra: int) -> Iterator[Aviso]:
+    """for (int i = 0; i < n; i--), y for (int i = 0; i < n;) sin que i cambie dentro."""
+    partes = p.limpio[i:cierra].split(";")
+    if len(partes) != 3:
+        return
+    v = re.fullmatch(r"\s*(\w+)\s*(<=?|>=?)\s*[^&|]+", partes[1])
+    if v and (g := re.fullmatch(rf"\s*(?:{v[1]}\s*(\+\+|--)|(\+\+|--)\s*{v[1]})\s*", partes[2])) and (v[2][0] == "<") != ((g[1] or g[2]) == "++"):
+        if p.tipo(i + len(partes[0]) + 1 + v.start(1)).kind not in (TK.UINT, TK.ULONG, TK.ULONGLONG, TK.USHORT):      # sin signo, al bajar de 0 da la vuelta: hay quien lo usa
+            yield p.linea(i), f"{v[1]} va hacia {'abajo' if v[2][0] == '<' else 'arriba'}, y la condición es {re.sub(chr(92) + 's+', ' ', partes[1]).strip()}: ¿{v[1]}{'++' if v[2][0] == '<' else '--'}?", None
+    d = re.search(r"(?:^|\s)(\w+)\s*=[^=;]*$", partes[0])
+    if d and not partes[2].strip() and re.search(rf"\b{d[1]}\b", partes[1]):
+        k = re.compile(r"\)\s*").match(p.limpio, cierra).end()           # type: ignore[union-attr]
+        cuerpo = p.limpio[k:(p.cierra(k) if p.limpio[k:k + 1] == "{" else _fin_de_frase(p, k)) + 1]
+        x = d[1]
+        if not re.search(rf"\b{x}\s*(?:\+\+|--|(?:[-+*/%|&^]|<<|>>)?=(?!=))|(?:\+\+|--|>>|&)\s*{x}\b|[(,]\s*{x}\s*[,)]|\b(?:break|return|goto|throw|exit)\b", partes[1] + cuerpo):
+            yield p.linea(i), f"a este for le falta el {x}++: {x} no cambia nunca", None
 
 
 def _fin_de_frase(p: _Programa, i: int) -> int:

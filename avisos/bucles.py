@@ -258,6 +258,13 @@ def del_bucle(t: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     return {"linea": b.linea, "mensaje": dice} if dice else None
 
 
+def de_la_entrada(t: Dict[str, Any], dice: Dict[str, Any]) -> bool:
+    """Con la entrada acabada, while (n != 0) cin >> n no acaba por eso, y ya se dice. Si lo que mira la condición no se lee dentro, es otra cosa."""
+    c = condicion(t, dice["linea"])
+    dentro = "\n".join(t["codigo"][dice["linea"] - 1:dice["linea"] + 60])
+    return not c or any(re.search(rf">>\s*{n}\b|&\s*{n}\b|\b{n}\b[^=\n]*=[^=].*(?:input|readline)\b", dentro) for n in re.findall(r"[A-Za-z_]\w*", c))
+
+
 def de_la_recursion(t: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """Con la pila llena: una llamada que vuelve a hacer la misma, o una en la que algo no para de bajar."""
     pila: List[str] = []
@@ -309,8 +316,11 @@ def por_que_no_acaba(t: Dict[str, Any]) -> None:
     """Si se ha pasado de tiempo o ha llenado la pila y se ve por qué, lo dice en el error."""
     e = t["error"]
     que = (e or {}).get("tipo")
-    if que in ("timeout", "TimeoutError", "output") and "falta" not in t.get("lectura", {}):
-        dice = del_bucle(t) or de_la_recursion(t) or repite_cuentas(t)
+    if que in ("timeout", "TimeoutError", "output"):
+        dice = del_bucle(t)
+        if "falta" in t.get("lectura", {}) and (not dice or de_la_entrada(t, dice)):
+            return
+        dice = dice or de_la_recursion(t) or repite_cuentas(t)
     elif que in ("pila", "honda", "RecursionError"):
         dice = de_la_recursion(t)
     else:

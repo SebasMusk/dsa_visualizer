@@ -63,6 +63,9 @@ class Bucles(unittest.TestCase):
         t = trazar("cpp", H + "int main(){\n int n=1;\n while(n!=0){\n  cin>>n;\n }\n cout<<n;\n}", "5\n", limite=.5)
         self.assertEqual((t["error"]["tipo"], t["lectura"]["falta"]), ("timeout", 6))
         self.assertNotIn("bucle no acaba", t["error"]["mensaje"])
+        t = trazar("cpp", H + "int main(){\n int n,x; cin>>n;\n for(int i=0;i<n;)\n  cin>>x;\n cout<<x;\n}", "2\n5 6\n", limite=.5)      # y si no, es por el bucle
+        self.assertIn("Este bucle no acaba: cada vuelta lo deja todo como estaba, con i = 0 y n = 2", t["error"]["mensaje"])
+        self.assertIn("le falta el i++", t["avisos"][0]["mensaje"])
 
     def test_una_recursion_honda_de_verdad(self):
         """Si solo es que hay muchas, no se inventa nada."""
