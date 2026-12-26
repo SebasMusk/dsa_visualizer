@@ -45,17 +45,16 @@ jobs:
           .venv/bin/python -m pip install --quiet -r requirements.txt
           .venv/bin/python diagnostico.py
 
-  # Todas las soluciones, con sus casos. Los dos lenguajes a la vez: son más de mil.
+  # Todas las soluciones, con sus casos: son más de mil. Los dos lenguajes, a la vez.
   corpus:
     needs: diagnostico
     if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
         cuales: [cpp, py]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
@@ -66,6 +65,23 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - run: python3 contribuir.py corpus/*.${{ matrix.cuales }}
+
+  # En un Mac, solo las de C++ (en Python da igual dónde) y cuando acabe lo demás: a la vez, no hay Mac para todos y GitHub cancela al que espera.
+  corpus-mac:
+    needs: pruebas
+    if: ${{ !cancelled() }}
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python3 contribuir.py corpus/*.cpp
 
   pruebas:
     needs: diagnostico
