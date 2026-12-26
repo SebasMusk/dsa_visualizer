@@ -9,7 +9,7 @@ vistas:
   aristas: tabla  # crece parejas structs
   adj: grafo  # 2d_desigual dos_indices fila_crece list no_nodos recorre_fila vecinos
   nivel: lista  # 1d list
-  ptr: lista  # 1d list
+  ptr: lista  # 1d cuenta list
   q: cola  # 1d deque mengua
 entrada: |
   4 5
