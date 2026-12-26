@@ -8,7 +8,7 @@ autor: ejemplo
 vistas:
   padre: bosque  # 1d busca_raiz identidad list raiz_igual salta todos_saltan
   tam: lista  # 1d cuenta list
-  e: aristas  # aristas structs
+  e: aristas  # aristas ordena structs
 entrada: |
   6 8
   1 2 4

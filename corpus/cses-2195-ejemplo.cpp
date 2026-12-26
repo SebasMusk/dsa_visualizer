@@ -6,8 +6,8 @@ tema: geometria
 nivel: 2
 autor: ejemplo
 vistas:
-  p: puntos  # 2d geometria parejas tuple_list
-  casco: puntos  # 2d crece geometria mengua parejas tuple_list
+  p: puntos  # 2d geometria ordena parejas revuelve tuple_list
+  casco: puntos  # 2d crece geometria mengua ordena parejas tuple_list
 entrada: |
   8
   2 1

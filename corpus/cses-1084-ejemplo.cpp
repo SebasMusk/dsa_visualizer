@@ -6,8 +6,8 @@ tema: ordenar
 nivel: 1
 autor: ejemplo
 vistas:
-  quiere: lista  # 1d list
-  piso: lista  # 1d list
+  quiere: lista  # 1d list ordena
+  piso: lista  # 1d list ordena
 entrada: |
   5 4 5
   60 45 80 60 72

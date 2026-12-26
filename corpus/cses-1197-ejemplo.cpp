@@ -9,7 +9,7 @@ vistas:
   aristas: aristas  # 2d aristas list
   dist: lista  # 1d list
   padre: funcional  # 1d list salta todos_saltan
-  ciclo: lista  # 1d crece list
+  ciclo: lista  # 1d crece list revuelve
 entrada: |
   4 5
   1 2 1

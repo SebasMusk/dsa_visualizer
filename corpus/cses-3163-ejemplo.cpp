@@ -9,7 +9,7 @@ vistas:
   bit: fenwick  # 1d cuenta list lowbit1
   x: lista  # 1d list
   res: lista  # 1d cuenta list
-  orden: lista  # 1d list
+  orden: lista  # 1d list ordena
   en: cubetas  # 2d_desigual fila_crece filas_ajenas list recorre_fila
 entrada: |
   6 3

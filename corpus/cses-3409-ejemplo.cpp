@@ -7,8 +7,8 @@ nivel: 3
 autor: ejemplo
 vistas:
   entrada: aristas  # 2d aristas list
-  aristas: aristas  # 2d aristas list
-  padre: bosque  # 1d busca_raiz list raiz_igual salta todos_saltan
+  aristas: aristas  # 2d aristas list ordena
+  padre: bosque  # 1d busca_raiz identidad list raiz_igual salta todos_saltan
   tam: lista  # 1d cuenta list
   con: lista  # 1d list
 entrada: |

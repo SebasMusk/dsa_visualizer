@@ -7,7 +7,7 @@ nivel: 3
 autor: ejemplo
 vistas:
   ady: grafo  # 2d_desigual fila_crece list recorre_fila vecinos
-  orden: lista  # 1d crece list
+  orden: lista  # 1d cola_a_mano crece list
   padre: lista  # 1d list
   cerca: lista  # 1d list
   oficinas: lista  # 1d crece list

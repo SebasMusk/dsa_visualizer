@@ -6,7 +6,7 @@ tema: voraces
 nivel: 3
 autor: ejemplo
 vistas:
-  x: lista  # 1d list
+  x: lista  # 1d list ordena
   d: lista  # 1d list no_enteros
   izq: lista  # 1d list
   der: lista  # 1d list

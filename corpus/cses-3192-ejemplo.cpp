@@ -6,7 +6,7 @@ tema: bits
 nivel: 3
 autor: ejemplo
 vistas:
-  base: lista  # 1d crece list
+  base: lista  # 1d crece list ordena
 entrada: |
   4 9
   6 3 5 8

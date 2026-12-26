@@ -8,7 +8,7 @@ autor: ejemplo
 vistas:
   s: texto  # str texto
   st: trie  # crea_nodo crece salta2 structs
-  orden: lista  # 1d list
+  orden: lista  # 1d identidad list ordena
   hay: lista  # 1d cuenta list
 entrada: |
   abaa

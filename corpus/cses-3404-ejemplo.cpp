@@ -10,7 +10,7 @@ vistas:
   sitio: lista  # 1d list
   previo: lista  # 1d list salta
   fin: lista  # 1d crece list
-  res: lista  # 1d crece list
+  res: lista  # 1d crece list revuelve
 entrada: |
   7 5
   4 1 6 2 7 3 5

@@ -6,7 +6,7 @@ tema: dp
 nivel: 3
 autor: ejemplo
 vistas:
-  p: rejilla  # 2d list
+  p: rejilla  # 2d list ordena
   mejor: lista  # 1d list seguidos
 entrada: |
   5

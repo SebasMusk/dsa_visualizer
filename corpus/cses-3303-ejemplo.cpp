@@ -6,7 +6,7 @@ tema: grafos
 nivel: 2
 autor: ejemplo
 vistas:
-  llegan: cubetas  # 2d_desigual fila_crece filas_ajenas recorre_fila weighted_adj
+  llegan: cubetas  # 2d_desigual fila_crece recorre_fila vecinos weighted_adj
   q: cola  # 2d deque mengua parejas
   tiendas: lista  # 1d list
   ady: grafo  # 2d_desigual fila_crece list recorre_fila vecinos

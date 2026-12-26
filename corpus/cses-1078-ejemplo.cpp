@@ -8,7 +8,7 @@ autor: ejemplo
 vistas:
   fact: lista  # 1d list
   inv: lista  # 1d list
-  trampas: lista  # 2d crece parejas tuple_list
+  trampas: lista  # 2d crece ordena parejas tuple_list
   libres: lista  # 1d list
 entrada: |
   4 2

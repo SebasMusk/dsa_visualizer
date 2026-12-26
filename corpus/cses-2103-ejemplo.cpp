@@ -7,7 +7,7 @@ nivel: 3
 autor: ejemplo
 vistas:
   texto: texto  # str texto
-  hijo: trie  # crea_nodo crece dos_indices filas_ajenas recorre_fila salta2 structs weighted_adj
+  hijo: trie  # crea_nodo crece dos_indices recorre_fila salta2 structs vecinos weighted_adj
   acaba: lista  # 1d list
   p: texto  # str texto
   enlace: lista  # 1d list salta

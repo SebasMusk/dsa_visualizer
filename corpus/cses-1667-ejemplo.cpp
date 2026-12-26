@@ -10,7 +10,7 @@ vistas:
   dist: lista  # 1d list
   padre: lista  # 1d list salta
   q: cola  # 1d deque mengua
-  path: lista  # 1d crece list
+  path: lista  # 1d crece list revuelve
 entrada: |
   6 7
   1 2

@@ -7,7 +7,7 @@ nivel: 3
 autor: ejemplo
 vistas:
   a: lista  # 1d list
-  valores: lista  # 1d list
+  valores: lista  # 1d list ordena
   s: fenwick  # 1d list lowbit1
 entrada: |
   6

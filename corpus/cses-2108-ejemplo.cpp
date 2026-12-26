@@ -7,7 +7,7 @@ nivel: 3
 autor: ejemplo
 vistas:
   s: texto  # str texto
-  sa: lista  # 1d list
+  sa: lista  # 1d identidad list ordena
   clase: lista  # 1d list
   nueva: lista  # 1d list
   sitio: lista  # 1d list

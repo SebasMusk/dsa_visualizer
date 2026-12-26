@@ -6,7 +6,7 @@ tema: estructuras
 nivel: 3
 autor: ejemplo
 vistas:
-  x: lista  # 1d list seguidos
+  x: lista  # 1d list ordena seguidos
   pq: prioridad  # 2d heap mengua parejas
 entrada: |
   4 7

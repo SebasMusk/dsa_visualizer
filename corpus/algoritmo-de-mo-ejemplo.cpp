@@ -5,7 +5,7 @@ nivel: 3
 autor: ejemplo
 vistas:
   a: lista  # 1d list
-  consultas: rejilla  # 2d dos_indices list
+  consultas: rejilla  # 2d dos_indices list ordena
   veces: mapa  # cuenta map mapa
   respuesta: lista  # 1d list
 entrada: |

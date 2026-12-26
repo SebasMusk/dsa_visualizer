@@ -6,7 +6,7 @@ tema: conexion
 nivel: 3
 autor: ejemplo
 vistas:
-  padre: bosque  # 1d busca_raiz comprime list raiz_igual salta todos_saltan
+  padre: bosque  # 1d busca_raiz comprime identidad list raiz_igual salta todos_saltan
   tam: lista  # 1d cuenta list
   hay: lista  # 1d cuenta list
   puede: lista  # 1d list no_enteros

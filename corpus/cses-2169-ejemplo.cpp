@@ -7,8 +7,8 @@ nivel: 3
 autor: ejemplo
 vistas:
   bit: fenwick  # 1d cuenta list lowbit1
-  v: rejilla  # 2d dos_indices list
-  fines: lista  # 1d list
+  v: rejilla  # 2d dos_indices list ordena
+  fines: lista  # 1d list ordena
   contiene: lista  # 1d list
   dentro: lista  # 1d list
 entrada: |

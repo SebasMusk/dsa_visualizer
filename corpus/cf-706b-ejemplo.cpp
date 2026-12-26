@@ -6,7 +6,7 @@ tema: ordenar
 nivel: 1
 autor: ejemplo
 vistas:
-  precio: lista  # 1d list
+  precio: lista  # 1d list ordena
 entrada: |
   6
   7 3 10 6 11 3

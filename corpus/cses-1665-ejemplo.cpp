@@ -6,7 +6,7 @@ tema: dp
 nivel: 3
 autor: ejemplo
 vistas:
-  t: lista  # 1d list
+  t: lista  # 1d list ordena
   dp: rejilla  # 2d dos_indices list recorre_fila
   sig: rejilla  # 2d dos_indices list seguidos
 entrada: |

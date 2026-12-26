@@ -9,7 +9,7 @@ vistas:
   a: lista  # 1d list
   b: lista  # 1d list
   dp: rejilla  # 2d dos_indices list
-  comun: lista  # 1d crece list
+  comun: lista  # 1d crece list revuelve
 entrada: |
   6 5
   3 1 3 2 7 4

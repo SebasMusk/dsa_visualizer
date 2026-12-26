@@ -8,7 +8,7 @@ autor: ejemplo
 vistas:
   x[]: lista  # 1d list
   raiz: lista  # 1d list seguidos
-  orden: lista  # 1d list
+  orden: lista  # 1d list ordena
 entrada: |
   5 3
   2 9 1 2 7

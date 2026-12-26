@@ -6,7 +6,7 @@ tema: ordenar
 nivel: 2
 autor: ejemplo
 vistas:
-  sucesos: lista  # 2d crece parejas tuple_list
+  sucesos: lista  # 2d crece ordena parejas tuple_list
 entrada: |
   4
   5 8

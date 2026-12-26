@@ -6,7 +6,7 @@ tema: voraces
 nivel: 3
 autor: ejemplo
 vistas:
-  clientes: rejilla  # 2d dos_indices list
+  clientes: rejilla  # 2d dos_indices list ordena
   ocupadas: prioridad  # 2d heap mengua parejas
   habitacion: lista  # 1d list
 entrada: |

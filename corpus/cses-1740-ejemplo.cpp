@@ -7,8 +7,8 @@ nivel: 3
 autor: ejemplo
 vistas:
   bit: fenwick  # 1d cuenta list lowbit1
-  sucesos: rejilla  # 2d crece list
-  ys: lista  # 1d crece list
+  sucesos: rejilla  # 2d aristas crece list ordena
+  ys: lista  # 1d crece list ordena
 entrada: |
   4
   1 3 8 3

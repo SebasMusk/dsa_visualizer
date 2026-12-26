@@ -6,7 +6,7 @@ tema: geometria
 nivel: 3
 autor: ejemplo
 vistas:
-  v: rectas  # parejas rectas structs
+  v: rectas  # ordena parejas rectas structs
   pila: rectas  # crece mengua parejas rectas seguidos structs
 entrada: |
   4 5

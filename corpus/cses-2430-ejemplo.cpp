@@ -6,6 +6,7 @@ tema: numeros
 nivel: 3
 autor: ejemplo
 vistas:
+  s: texto  # revuelve str texto
 entrada: |
   11
 salida: |

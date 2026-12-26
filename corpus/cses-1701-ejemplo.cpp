@@ -12,7 +12,7 @@ vistas:
   grado: lista  # 1d list
   hojas: lista  # 1d crece list
   nuevas: lista  # 1d crece list
-  hijos: lista  # 1d crece list
+  hijos: lista  # 1d crece list ordena
   f: lista  # 1d crece set
 entrada: |
   1

@@ -7,7 +7,7 @@ nivel: 3
 autor: ejemplo
 vistas:
   s: texto  # str texto
-  sig: funcional  # 1d leida list salta todos_saltan
+  sig: funcional  # 1d identidad leida list ordena salta todos_saltan
 entrada: |
   anb#aa
 salida: |

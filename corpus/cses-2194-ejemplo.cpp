@@ -6,7 +6,7 @@ tema: geometria
 nivel: 3
 autor: ejemplo
 vistas:
-  p: puntos  # 2d geometria parejas tuple_list
+  p: puntos  # 2d geometria ordena parejas tuple_list
   cerca: lista  # 2d crece geometria parejas set
 entrada: |
   8

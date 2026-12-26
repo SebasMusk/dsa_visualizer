@@ -6,7 +6,7 @@ tema: geometria
 nivel: 3
 autor: ejemplo
 vistas:
-  p: rejilla  # 2d dos_indices list
+  p: rejilla  # 2d dos_indices list ordena
   res: lista  # 1d list
   mayor: fenwick  # 1d list lowbit1
 entrada: |

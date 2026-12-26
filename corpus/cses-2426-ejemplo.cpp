@@ -6,7 +6,7 @@ tema: voraces
 nivel: 3
 autor: ejemplo
 vistas:
-  p: lista  # 2d parejas tuple_list
+  p: lista  # 2d ordena parejas tuple_list
   programan: lista  # 1d crece list
   pintan: lista  # 1d crece list
   res: lista  # 1d list

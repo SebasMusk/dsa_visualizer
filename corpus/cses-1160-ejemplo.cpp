@@ -11,7 +11,7 @@ vistas:
   puesto: lista  # 1d list
   largo: lista  # 1d list
   cuando: lista  # 1d list
-  camino: lista  # 1d crece list
+  camino: lista  # 1d cola_a_mano crece list
 entrada: |
   6 4
   2 3 4 2 1 3

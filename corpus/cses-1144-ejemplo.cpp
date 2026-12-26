@@ -7,7 +7,7 @@ nivel: 3
 autor: ejemplo
 vistas:
   sueldo: lista  # 1d list
-  valores: lista  # 1d crece list
+  valores: lista  # 1d crece list ordena
   ordenes: lista  # 2d tuple_list
   gente.s: fenwick  # clase:Fenwick 1d cuenta list lowbit1
 entrada: |

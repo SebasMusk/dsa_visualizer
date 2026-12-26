@@ -10,7 +10,7 @@ vistas:
   dist: lista  # 1d list no_enteros
   padre: lista  # 1d list salta
   pq: prioridad  # 2d heap mengua parejas
-  camino: lista  # 1d crece list
+  camino: lista  # 1d crece list revuelve
 entrada: |
   6 8
   1 2 4

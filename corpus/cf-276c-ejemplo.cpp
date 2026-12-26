@@ -6,8 +6,8 @@ tema: voraces
 nivel: 2
 autor: ejemplo
 vistas:
-  a: lista  # 1d list
-  veces: lista  # 1d cuenta list mengua
+  a: lista  # 1d list ordena
+  veces: lista  # 1d cuenta list mengua ordena
 entrada: |
   5 3
   4 1 7 2 5

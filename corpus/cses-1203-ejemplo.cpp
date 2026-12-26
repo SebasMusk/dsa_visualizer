@@ -12,8 +12,8 @@ vistas:
   q: prioridad  # 2d heap mengua parejas
   desde: lista  # 1d fija list no_enteros
   hasta: lista  # 1d fija list no_enteros
-  utiles: lista  # 2d crece parejas seguidos tuple_list
-  res: lista  # 1d crece list
+  utiles: lista  # 2d crece ordena parejas seguidos tuple_list
+  res: lista  # 1d crece list ordena
 entrada: |
   5 6
   1 2 1

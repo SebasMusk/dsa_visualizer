@@ -6,7 +6,7 @@ tema: ordenar
 nivel: 2
 autor: ejemplo
 vistas:
-  v: tabla  # structs
+  v: tabla  # ordena structs
   contiene: lista  # 1d list
   dentro: lista  # 1d list
 entrada: |

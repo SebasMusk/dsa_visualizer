@@ -6,8 +6,8 @@ tema: conexion
 nivel: 2
 autor: ejemplo
 vistas:
-  aristas: aristas  # 2d aristas list
-  padre: bosque  # 1d busca_raiz comprime list raiz_igual
+  aristas: aristas  # 2d aristas list ordena
+  padre: bosque  # 1d busca_raiz comprime identidad list raiz_igual
   tam: lista  # 1d cuenta list
 entrada: |
   5

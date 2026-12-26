@@ -6,10 +6,10 @@ tema: geometria
 nivel: 3
 autor: ejemplo
 vistas:
-  ys: lista  # 1d crece list
+  ys: lista  # 1d crece list ordena
   veces: segmentos  # 1d cuenta hijos1 list
   cubre: segmentos  # 1d hijos1 list
-  bordes: rejilla  # 2d crece dos_indices list
+  bordes: rejilla  # 2d crece dos_indices list ordena
 entrada: |
   3
   1 1 4 4

@@ -9,7 +9,7 @@ vistas:
   numero: mapa  # map mapa
   res: lista  # 1d list
   ady: grafo  # 2d_desigual fila_crece list recorre_fila vecinos
-  hijos: lista  # 1d crece list
+  hijos: lista  # 1d crece list ordena
 entrada: |
   1
   5

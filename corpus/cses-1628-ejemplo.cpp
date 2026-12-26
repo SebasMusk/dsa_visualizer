@@ -10,7 +10,7 @@ vistas:
   der: lista  # 1d list
   s: lista  # 1d crece list
   a: lista  # 1d fija list
-  b: lista  # 1d list
+  b: lista  # 1d list ordena
 entrada: |
   6 8
   1 2 3 2 5 4

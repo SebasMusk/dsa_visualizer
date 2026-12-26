@@ -6,7 +6,7 @@ tema: ordenar
 nivel: 1
 autor: ejemplo
 vistas:
-  gente: lista  # 2d tuple_list
+  gente: lista  # 2d ordena tuple_list
   turno: mapa  # fija map mapa
 entrada: |
   6

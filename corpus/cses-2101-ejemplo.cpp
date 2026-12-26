@@ -6,7 +6,7 @@ tema: conexion
 nivel: 3
 autor: ejemplo
 vistas:
-  padre: bosque  # 1d busca_raiz list raiz_igual salta todos_saltan
+  padre: bosque  # 1d busca_raiz identidad list raiz_igual salta todos_saltan
   tam: lista  # 1d cuenta list
   dia: lista  # 1d list
 entrada: |

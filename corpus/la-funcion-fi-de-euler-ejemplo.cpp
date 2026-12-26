@@ -4,7 +4,7 @@ tema: numeros
 nivel: 2
 autor: ejemplo
 vistas:
-  fi: lista  # 1d list raiz_igual
+  fi: lista  # 1d identidad list raiz_igual
 entrada: |
   16
 salida: |

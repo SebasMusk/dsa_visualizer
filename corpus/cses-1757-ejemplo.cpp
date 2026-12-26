@@ -9,7 +9,7 @@ vistas:
   antes: grafo  # 2d_desigual fila_crece list recorre_fila vecinos
   faltan: lista  # 1d cuenta list
   q: prioridad  # 1d heap mengua
-  orden: lista  # 1d crece list
+  orden: lista  # 1d crece list revuelve
 entrada: |
   5 4
   4 1

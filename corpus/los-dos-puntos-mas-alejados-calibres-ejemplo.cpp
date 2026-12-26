@@ -4,7 +4,7 @@ tema: geometria
 nivel: 3
 autor: ejemplo
 vistas:
-  p: puntos  # 2d geometria parejas tuple_list
+  p: puntos  # 2d geometria ordena parejas revuelve tuple_list
   env: puntos  # 2d crece da_la_vuelta geometria mengua parejas seguidos tuple_list
 entrada: |
   7

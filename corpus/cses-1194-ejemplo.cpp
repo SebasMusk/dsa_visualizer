@@ -13,6 +13,7 @@ vistas:
   dist: rejilla  # 2d dos_indices list
   por: rejilla  # 2d dos_indices list
   q: cola  # 2d deque mengua parejas
+  camino: texto  # revuelve str texto
 entrada: |
   5 6
   ######

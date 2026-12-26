@@ -6,7 +6,7 @@ tema: ordenar
 nivel: 3
 autor: ejemplo
 vistas:
-  a: lista  # 1d crece list
+  a: lista  # 1d crece list revuelve
 juez: |
   n, *a = map(int, entrada.split())
   print(n)

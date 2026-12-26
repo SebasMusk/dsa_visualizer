@@ -11,8 +11,8 @@ vistas:
   visto: lista  # 1d list no_enteros
   padre: lista  # 1d list salta
   q: cola  # 1d deque mengua
-  camino: lista  # 1d crece list
-  res: lista  # 1d crece list
+  camino: lista  # 1d crece list revuelve
+  res: lista  # 1d crece list ordena
 entrada: |
   6 7
   1 3

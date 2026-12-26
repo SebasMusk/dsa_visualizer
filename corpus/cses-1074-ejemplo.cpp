@@ -6,7 +6,7 @@ tema: ordenar
 nivel: 1
 autor: ejemplo
 vistas:
-  p: lista  # 1d list
+  p: lista  # 1d list ordena
 entrada: |
   5
   2 3 1 5 2

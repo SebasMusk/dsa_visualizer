@@ -12,7 +12,7 @@ vistas:
   q: cola  # deque mengua textos
   u: texto  # seguidos str texto
   v: texto  # intercambia seguidos str texto
-  camino: lista  # crece list textos
+  camino: lista  # crece list revuelve textos
 entrada: |
   3
   BA..AB

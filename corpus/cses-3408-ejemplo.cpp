@@ -12,7 +12,7 @@ vistas:
   porPeso: cubetas  # fila_crece grupos map mapa_listas
   aristas: rejilla  # 2d list
   bien: lista  # 1d list no_enteros
-  lista: aristas  # 2d aristas list
+  lista: aristas  # 2d aristas list ordena
 entrada: |
   4 5 2
   1 2 1

@@ -6,6 +6,7 @@ tema: completa
 nivel: 1
 autor: ejemplo
 vistas:
+  s: texto  # ordena revuelve str texto
   palabras: lista  # crece list textos
 entrada: |
   casa

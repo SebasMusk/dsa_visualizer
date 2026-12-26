@@ -10,7 +10,7 @@ vistas:
   t: trie  # crea_nodo crece salta2 structs
   acaba: lista  # 1d list
   p: texto  # str texto
-  orden: lista  # 1d crece list
+  orden: lista  # 1d cola_a_mano crece list
 entrada: |
   abaca
   3

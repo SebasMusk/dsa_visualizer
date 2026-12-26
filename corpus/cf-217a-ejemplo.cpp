@@ -6,7 +6,7 @@ tema: conexion
 nivel: 2
 autor: ejemplo
 vistas:
-  padre: bosque  # 1d busca_raiz comprime list raiz_igual salta
+  padre: bosque  # 1d busca_raiz comprime identidad list raiz_igual salta
   p: lista  # 2d parejas tuple_list
 entrada: |
   5

@@ -6,7 +6,7 @@ tema: voraces
 nivel: 2
 autor: ejemplo
 vistas:
-  peli: lista  # 2d parejas tuple_list
+  peli: lista  # 2d ordena parejas tuple_list
   libre: lista  # 1d crece set
 entrada: |
   6 2

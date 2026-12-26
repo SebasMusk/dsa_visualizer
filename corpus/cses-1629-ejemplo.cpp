@@ -6,7 +6,7 @@ tema: voraces
 nivel: 1
 autor: ejemplo
 vistas:
-  pelis: intervalos  # 2d intervalos parejas tuple_list
+  pelis: intervalos  # 2d intervalos ordena parejas tuple_list
 entrada: |
   7
   3 5

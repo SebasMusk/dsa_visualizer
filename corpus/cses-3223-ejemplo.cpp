@@ -8,7 +8,7 @@ autor: ejemplo
 vistas:
   t: fenwick  # 1d cuenta list lowbit1
   v: lista  # 1d list
-  orden: lista  # 1d list
+  orden: lista  # 1d list ordena
 entrada: |
   6 4
   5 2 8 3 9 1

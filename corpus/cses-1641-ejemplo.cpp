@@ -6,7 +6,7 @@ tema: ordenar
 nivel: 2
 autor: ejemplo
 vistas:
-  a: lista  # 2d parejas tuple_list
+  a: lista  # 2d ordena parejas tuple_list
 entrada: |
   6 15
   2 7 5 1 8 4

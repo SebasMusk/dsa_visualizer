@@ -7,7 +7,7 @@ nivel: 2
 autor: ejemplo
 vistas:
   bit: fenwick  # 1d cuenta list lowbit1
-  x: lista  # 2d parejas tuple_list
+  x: lista  # 2d ordena parejas tuple_list
 entrada: |
   6
   5 2 9 1 7 4

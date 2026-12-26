@@ -9,7 +9,7 @@ vistas:
   t: tabla  # crece structs
   esquina: lista  # 2d crece parejas tuple_list
   andado: lista  # 1d crece list
-  ev: intervalos  # 2d crece intervalos list
+  ev: intervalos  # 2d crece intervalos list ordena
   alturas: lista  # 1d crece set
 entrada: |
   6

@@ -11,7 +11,7 @@ vistas:
   dp: lista  # 1d list
   anterior: lista  # 1d list salta
   q: cola  # 1d deque mengua
-  ruta: lista  # 1d crece list
+  ruta: lista  # 1d crece list revuelve
 entrada: |
   6 7
   1 2
