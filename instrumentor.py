@@ -1388,6 +1388,11 @@ class CodeInstrumentor:
                 current[k] = m.table
         said = {} if call and call['kind'] == 'call' else self._said.get(fid, {})
         same = {k: v for k, v in self._same_as.items() if said.get(k) != v}
+        me = names.get('self') if call and call['kind'] == 'call' and 'self' not in same else None
+        if _is_user_object(me) and not self._is_node(me):         # d[1].join(a, b): it has no name, but it is in a list that does
+            where = next((f"{k.rstrip(_MARK)}[{i}]" for k, v in self.tracker.watched.items() if isinstance(v, (list, tuple)) and len(v) <= 500 for i, x in enumerate(v) if x is me), None)
+            if where:
+                same['self'] = where
         if frame.f_back is not None and '.sort(' in self._src(frame.f_back.f_lineno):      # while it is being sorted, Python shows the list empty
             current.update({k: self._prev[k] for k, v in current.items() if isinstance(v, list) and not v and self._prev.get(k)})
         back, fresh = [], []

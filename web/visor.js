@@ -43,10 +43,12 @@ function texto(v) {                         // un valor dentro de una celda
   if (v === null || v === undefined) return '∅';
   if (v === true) return '✓';
   if (v === false) return '·';
-  if (Array.isArray(v)) return v.map(texto).join(',');
+  if (Array.isArray(v)) return v.map(x => Array.isArray(x) && x.length > 1 ? '(' + texto(x) + ')' : texto(x)).join(',');      // 5,(0,1)
   if (typeof v === 'object') return '@' in v ? '•' : Object.values(v).map(texto).join(',');
   return String(v);
 }
+/** Una tupla que puede llevar otras dentro: {d, {i, j}}. */
+const esTupla = x => Array.isArray(x) && (x.every(esSimple) || x.length < 6 && x.every(y => esSimple(y) || Array.isArray(y) && y.length < 5 && y.every(esSimple)));
 function papel(hl, clave) {                 // papel que manda en una celda o nodo
   for (const r of RP) for (const k of hl[r] || []) if (String(k) === String(clave)) return r;
   return null;
@@ -440,7 +442,7 @@ function paneles(p) {
     const tipo = vistaDe(nombre, v, p);
     if (!tipo || tipo === 'oculta') continue;
     const n = info(nombre).n, visto = Array.isArray(v) ? v.length : typeof v === 'object' ? Object.keys(v).length : 0;
-    res.push({nombre, titulo: info(nombre).recuerda ? 'Lo que recuerda ' + info(nombre).recuerda : nombre, tam: n && n > visto && CELDAS.has(tipo) ? info(nombre).casillas ? visto + ' de sus ' + n + ' casillas' : 'los ' + visto + ' primeros de ' + n : '', tipo, valor: loQuePinta(tipo, nombre, v, p) || v, crudo: v, ancho: !!info(nombre).recuerda});
+    res.push({nombre, titulo: info(nombre).recuerda ? 'Lo que recuerda ' + info(nombre).recuerda : /^(this|self)\./.test(nombre) ? deQuien(nombre, p) : nombre, tam: n && n > visto && CELDAS.has(tipo) ? info(nombre).casillas ? visto + ' de sus ' + n + ' casillas' : 'los ' + visto + ' primeros de ' + n : '', tipo, valor: loQuePinta(tipo, nombre, v, p) || v, crudo: v, ancho: !!info(nombre).recuerda});
   }
   if (Object.keys(p.nodos).length) res.push({nombre: '__nodos', titulo: tituloNodos(p.nodos), tipo: 'nodos', valor: p.nodos, fijo: true});
   const plano = T.giros && !Object.values(INFO).some(d => d.vista === 'puntos') && DIBUJOS.get('puntos').sueltos(p, PASOS, T.giros);
@@ -465,6 +467,8 @@ function estrena(p, expresiones) {
 }
 /** De una tabla {nombre: [[desde, hasta], …]}, los nombres que valen en este paso. */
 const activos = (tabla, p) => Object.keys(tabla || {}).filter(n => dentro(tabla[n], p.aqui) || dentro(tabla[n], p.linea) && !estrena(p, [n]));
+/** this.p, si se sabe de qué objeto es: d[1].p */
+function deQuien(n, p) { for (let q = p; q; q = PASOS[q.quien]) { const x = Cuentas.enLlamada(q.son, n); if (x) return x; } return n; }
 const tituloNodos = nodos => [...new Set(Object.values(nodos).map(n => n.t === 'dict' ? 'diccionarios' : n.t))].join(', ');
 
 // ── Variables sueltas ─────────────────────────────────────────────────────────
@@ -795,7 +799,7 @@ function contexto(p, q, W) {
 function intenta(f, siFalla) { try { return f(); } catch (e) { console.error(e + '\n' + (e && e.stack || '')); return siFalla && siFalla(); } }      // en Firefox, la pila no dice qué ha pasado
 
 function pintaPaneles(p, prev, lista) {
-  const der = $('right'), clave = lista.map(q => q.nombre + ':' + q.tipo).join('|');
+  const der = $('right'), clave = lista.map(q => q.nombre + ':' + q.tipo + ':' + q.titulo).join('|');
   if (clave !== claveAnterior) {
     claveAnterior = clave;
     der.replaceChildren(); lienzos.clear();
@@ -950,7 +954,8 @@ function todos(i, W) {
   if (TABLA && (!lista.length || HAY_PANELES)) lista.push({nombre: '__vueltas', titulo: 'Vuelta a vuelta', tipo: 'vueltas', valor: {...TABLA, cur: i, ahora: vueltaEnCurso(i)}, ancho: TABLA.nombres.length > 4, ...propio});
   if (HAY_LLAMADAS) {
     const tipo = ARBOL && ELEGIDAS.__llamadas !== 'llamadas' && DIBUJOS.get('recursion').cabe(ARBOL, W) ? 'recursion' : 'llamadas';
-    const tras = lista.findIndex(q => DIBUJOS.get(q.tipo).entero || q.tipo === 'vueltas' || info(q.nombre).recuerda) + 1;            // detrás del grafo, el árbol o el tablero que recorren
+    const entero = q => DIBUJOS.get(q.tipo).entero || q.tipo === 'vueltas' || info(q.nombre).recuerda, suyo = lista.findIndex(q => entero(q) && (info(q.nombre).llaman || []).length);
+    const tras = (suyo < 0 ? lista.findIndex(entero) : suyo) + 1;               // detrás del grafo, el árbol o el tablero que recorren
     lista.splice(tras, 0, {nombre: '__llamadas', titulo: 'Llamadas', tam: tipo === 'recursion' ? ARBOL.dice : '', tipo, valor: tipo === 'recursion' ? {nodos: ARBOL, cur: i} : estadoLlamadas(i), opciones: ARBOL ? [['llamadas', 'Lista'], ['recursion', 'Árbol']] : null, ...propio});
   }
   if (r) lista.unshift({nombre: '__rango', titulo: 'Rango de búsqueda: ' + (r.cfg.salto ? [r.cfg.lo, r.cfg.salto] : [r.cfg.lo, r.cfg.hi, ...r.cfg.mid]).join(', '), tipo: 'rango', valor: r, ...propio});
@@ -1164,5 +1169,5 @@ function miniatura(traza, svg, W) {
 return {dibujo, montar, prepara, mira, cargar, ir, vistas, opciones, pista, miniatura, parar: para, colorea, examina, valores, modoValores, pasoEn,
         examen, lupa: p => { const l = lupa(p); return l && [Lupa.escribe(l.trozos, 0, String, String), l.fin]; }, decision,
         elegidas: () => ({...ELEGIDAS}), cargarElegidas: e => { ELEGIDAS = {...e}; ir(cur); }, paso: () => cur, pasos: () => PASOS, dibujos: () => [...DIBUJOS.values()],
-        util: {RC, BASE, CELDA, GRIS, ARISTA, esEntero, esSimple, igual, esc, corta, listaDeEnteros, tinta, texto, papel, tienePapel, etiqueta, esPonderada, evalua, activos, estrena, justoAntes, rotulador, sitioRotulo, seLee}};
+        util: {RC, BASE, CELDA, GRIS, ARISTA, esEntero, esSimple, esTupla, igual, esc, corta, listaDeEnteros, tinta, texto, papel, tienePapel, etiqueta, esPonderada, evalua, activos, estrena, justoAntes, rotulador, sitioRotulo, seLee}};
 })();

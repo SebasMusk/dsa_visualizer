@@ -61,7 +61,7 @@ esos cambios y `linea`, la siguiente que va a correr. Se cuentan desde 1. Si una
 | `quita` | variables que dejan de existir |
 | `nivel` | profundidad de la llamada. No está si es 0 |
 | `llamada` | `{"tipo": "entra", "texto": "find(x=3)", "args": ["x"]}` o `{"tipo": "sale", "texto": "find(x=3) → 1", "valor": "1"}`. Si devuelve un booleano, además `"ret": true` o `false`; si devuelve un nodo, `valor` es su referencia |
-| `son` | al entrar en una función, cuáles de las que ya se ven son las que recibe: en `por(r, base)`, `{"a": "r", "b": "base"}`. Si es un objeto, el objeto entero: `{"this": "rojo"}` (o `"self"`) quiere decir que `this.p` es `rojo.p`. Vale para toda la llamada, y se vuelve a decir si cambia: `auto& f = x > 0 ? suben : bajan;` |
+| `son` | al entrar en una función, cuáles de las que ya se ven son las que recibe: en `por(r, base)`, `{"a": "r", "b": "base"}`. Si es un objeto, el objeto entero: `{"this": "rojo"}` (o `"self"`) quiere decir que `this.p` es `rojo.p`; si está en una lista, su casilla: `{"this": "d[1]"}`. Vale para toda la llamada, y se vuelve a decir si cambia: `auto& f = x > 0 ? suben : bajan;` |
 | `nodos` | nodos con punteros que cambian: `{id: {"t": "Node", "c": {campo: valor}}}`. `null` si el nodo se ha borrado |
 | `salta` | `[línea, cuántas]`: aquí han pasado de golpe tantas vueltas del bucle que empieza en esa línea, y lo que cambia lo han hecho entre todas. No lleva `tras` |
 | `resalta` | resaltados puestos a mano con `StateTracker`: `{variable: {"current": […], "visited": […]}}` |

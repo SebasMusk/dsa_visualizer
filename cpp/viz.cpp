@@ -132,7 +132,7 @@ static std::vector<Viva>& vivas() { static auto& v = *new std::vector<Viva>; ret
 // Y, si es un método, `yo` es su objeto, y `campos` o `nodo`, cómo se enseña. `son`: cómo se llama lo que ella conoce con otro nombre, {a: base, this: bit}.
 struct Marco {
   const char* nombre; bool sale = false, roto = false; std::string texto{}; int linea = 0, duda = 0; std::vector<std::pair<int, int>> vueltas{};
-  const void* yo = nullptr; void (*campos)(const std::string&, const void*) = nullptr; Escribe nodo = nullptr; std::map<std::string, std::string> son{};
+  const void* yo = nullptr; void (*campos)(const std::string&, const void*) = nullptr; Escribe nodo = nullptr; const std::type_info* tipo = nullptr; std::map<std::string, std::string> son{};
 };
 static std::vector<Marco>& marcos() { static auto& v = *new std::vector<Marco>; return v; }
 static bool es_suelta(const char* t) { return !*t || !strcmp(t, "str") || !strcmp(t, "ptr") || !strcmp(t, "iter"); }
@@ -653,6 +653,10 @@ void paso(int linea, const char* llamada, bool detras) {
     }
     cual[e.clave] = i;                   // si varias llamadas tienen una lista con el mismo nombre, la de la última
   }
+  if (llamada && arriba && marcos().back().yo && marcos().back().campos && !marcos().back().son.count("this")) {      // d[1].une(a, b): el objeto no tiene nombre, pero está en una lista que sí
+    std::string k;
+    for (const Viva& v : V) if (v.donde && !v.suelta && v.donde(k, v.p, marcos().back().yo, *marcos().back().tipo, POS)) { es("this", v.nombre + "[" + k + "]"); break; }
+  }
   static std::vector<const void*> ya_tienen; ya_tienen.clear();
   static std::vector<size_t> nacen; nacen.clear();             // las que se acaban de declarar y aún no valen nada
   bool algo = false;                     // ¿ha cambiado algo más?
@@ -828,7 +832,7 @@ void vz_frame::vz_entra(int linea) {
   const std::string s = llamada("entra", x + ')', -1, nombres.empty() ? "" : ",\"args\":[" + nombres + "]");
   paso(linea, s.c_str());
 }
-void vz_frame::es_de(const void* yo, void (*campos)(const std::string&, const void*), Escribe nodo) { if (ligera) return; Marco& m = marcos().back(); m.yo = yo; m.campos = campos; m.nodo = nodo; }
+void vz_frame::es_de(const void* yo, void (*campos)(const std::string&, const void*), Escribe nodo, const std::type_info& tipo) { if (ligera) return; Marco& m = marcos().back(); m.yo = yo; m.campos = campos; m.nodo = nodo; m.tipo = &tipo; }
 void vz_frame::vz_sale() {
   if (ligera) return;
   Marco& m = marcos().back();

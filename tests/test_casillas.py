@@ -139,6 +139,17 @@ class Casillas(unittest.TestCase):
                 self.assertEqual([x for i, x in enumerate(hay) if x != ("", "") and x != hay[i - 1]], [("0", ""), ("2", ""), ("", "1"), ("2", ""), ("", "1")])
                 self.assertEqual([x for x in r["llamadas"] if "→" in x], ["rojo.busca(x=1) → 2", "azul.busca(x=2) → 1", "rojo.busca(x=0) → 2", "azul.busca(x=0) → 1"])
 
+    def test_objetos_en_una_lista(self):
+        """d[1].une(a, b): el objeto no tiene nombre, pero está en una lista que sí, y se dice cuál es."""
+        python = "class DSU:\n    def __init__(self):\n        self.p = [0, 0, 1]\n    def busca(self, x):\n        while self.p[x] != x:\n            x = self.p[x]\n        return x\nd = [DSU(), DSU()]\nd[1].busca(2)\nd[0].busca(1)\n"
+        cpp = H + "struct DSU {\nvector<int> p{0, 0, 1};\nint busca(int x) {\nwhile (p[x] != x) {\nx = p[x];\n}\nreturn x;\n}\n};\nint main() {\nDSU d[2];\nd[1].busca(2);\nd[0].busca(1);\n}"
+        for lenguaje, codigo in (("python", python), ("cpp", cpp)):
+            if lenguaje == "cpp" and falta():
+                continue
+            with self.subTest(lenguaje):
+                r = dibuja({"t": trazar(lenguaje, codigo)})["t"]
+                self.assertEqual([x for x in r["llamadas"] if "→" in x], ["d[1].busca(x=2) → 0", "d[0].busca(x=1) → 0"])
+
     def test_otro_nombre_para_lo_mismo(self):
         """auto& f = x > 0 ? suben : bajan;  y en Python  f = suben if x > 0 else bajan: la f no es otra lista. Con «antes = ahora», y luego una nueva, sí."""
         python = "suben, bajan = [1, 1], [1, 1]\nfor x in 1, -1, 1:\n    f = suben if x > 0 else bajan\n    f[1] += x\n"
