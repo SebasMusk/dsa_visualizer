@@ -47,6 +47,7 @@ jobs:
 
   pruebas:
     needs: diagnostico
+    if: ${{ !cancelled() }}      # aunque el diagnóstico de uno no salga (a veces no hay un Mac libre), el otro se prueba
     strategy:
       fail-fast: false
       matrix:
