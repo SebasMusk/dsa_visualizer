@@ -516,6 +516,55 @@ int main() {
         if "cpp" in trazas:
             self.assertEqual((r["vistas"]["q"], r["textos"]["q"][-1]), ("prioridad", "-99,(9,9)"))
 
+    AMIGOS = "0 1, 1 2, 2 3, 0 3, 3 4".split(", ")
+
+    def test_objetos_que_guardan_a_sus_vecinos(self):
+        """self.vecinos.append(otro): lo que forman es un grafo, y no un árbol ni una lista de structs. Con pesos, en parejas o como claves de un diccionario."""
+        lee = "red = [Nodo(i) for i in range(5)]\nfor linea in " + repr(self.AMIGOS) + ":\n    a, b = map(int, linea.split())\n    %s\n    %s\n"
+        clase = "class Nodo:\n    def __init__(self, i):\n        self.i = i\n        self.vecinos = %s\n        self.visto = False\n"
+        recorre = "def dfs(u):\n    u.visto = True\n    for v in %s:\n        if not v.visto:\n            dfs(v)\ndfs(red[0])\n"
+        cola = "red[0].visto = True\ncola = [red[0]]\nwhile cola:\n    u = cola.pop(0)\n    for v in u.vecinos:\n        if not v.visto:\n            v.visto = True\n            cola.append(v)\n"
+        trazas = {"lista": clase % "[]" + lee % ("red[a].vecinos.append(red[b])", "red[b].vecinos.append(red[a])") + recorre % "u.vecinos",
+                  "cola": clase % "[]" + lee % ("red[a].vecinos.append(red[b])", "red[b].vecinos.append(red[a])") + cola,
+                  "parejas": clase % "[]" + lee % ("red[a].vecinos.append((red[b], 7))", "red[b].vecinos.append((red[a], 7))") + recorre.replace("for v in %s", "for v, w in u.vecinos"),
+                  "diccionario": clase % "{}" + lee % ("red[a].vecinos[red[b]] = 7", "red[b].vecinos[red[a]] = 7") + recorre % "u.vecinos"}
+        trazas = {k: {**trazar("python", c), "colores": True} for k, c in trazas.items()}
+        if not falta():
+            trazas["cpp"] = {**trazar("cpp", H + "struct Nodo { int i; vector<Nodo*> vecinos; bool visto = false; };\nvoid dfs(Nodo* u) {\nu->visto = true;\nfor (Nodo* v : u->vecinos) if (!v->visto) dfs(v);\n}\nint main() {\nvector<Nodo*> red;\nfor (int i = 0; i < 5; i++) red.push_back(new Nodo{i});\n"
+                                      "for (auto [a, b] : vector<pair<int, int>>{{0, 1}, {1, 2}, {2, 3}, {0, 3}, {3, 4}}) {\nred[a]->vecinos.push_back(red[b]);\nred[b]->vecinos.push_back(red[a]);\n}\ndfs(red[0]);\n}"), "colores": True}
+        for k, r in dibuja(trazas).items():
+            with self.subTest(k):
+                self.assertEqual((trazas[k]["error"], r["mal"], r["choques"]), (None, [], 0))
+                peso = " 7" if k in ("parejas", "diccionario") else ""
+                self.assertEqual({tuple(sorted(x.replace(peso, "").split(">"))) for x in r["redes"]["__nodos"]}, {tuple(str(int(q) + 1) for q in x.split()) for x in self.AMIGOS})
+                self.assertEqual(all(x.endswith(peso) for x in r["redes"]["__nodos"]), True)
+                verde = r["colores"]["__nodos"][-1]
+                self.assertEqual((sorted(verde), len(set(verde.values()))), (["0", "1", "2", "3", "4"], 1), "todos visitados")
+                self.assertNotEqual(set(verde.values()), set(r["colores"]["__nodos"][0].values()))
+
+    def test_un_arbol_de_objetos_sigue_siendo_un_arbol(self):
+        """Cada persona guarda la lista de los que tiene a cargo y quién es su jefe: el jefe es la vuelta, y no otro hijo."""
+        r = dibuja({"t": trazar("python", "class Persona:\n    def __init__(self, n):\n        self.n = n\n        self.a_cargo = []\n        self.manda = None\ngente = {x: Persona(x) for x in 'abcd'}\nfor a, b in 'ab', 'ac', 'cd':\n    gente[a].a_cargo.append(gente[b])\n    gente[b].manda = gente[a]\nprint(len(gente))\n")})["t"]
+        self.assertEqual((r["mal"], set(r["redes"]["__nodos"])), ([], {"1>2", "1>3", "3>4"}))
+
+    def test_el_grafo_esta_en_un_campo(self):
+        """struct Nodo { vector<int> ady; bool visto; } red[N]: además de la tabla, el grafo; y lo visitado, en otro campo. También con nombre: x = red[u]."""
+        clase = "class Nodo:\n    def __init__(self):\n        self.ady = []\n        self.d = -1\nred = [Nodo() for _ in range(5)]\nfor linea in " + repr(self.AMIGOS) + ":\n    a, b = map(int, linea.split())\n    red[a].ady.append(b)\n    red[b].ady.append(a)\n"
+        trazas = {"python": trazar("python", clase + "red[0].d = 0\ncola = [0]\nwhile cola:\n    u = cola.pop(0)\n    x = red[u]\n    for v in x.ady:\n        if red[v].d == -1:\n            red[v].d = x.d + 1\n            cola.append(v)\n")}
+        if not falta():
+            trazas["cpp"] = trazar("cpp", H + "struct Nodo { vector<int> ady; bool visto = false; } red[5];\nvoid dfs(int u) {\nred[u].visto = true;\nfor (int v : red[u].ady) if (!red[v].visto) dfs(v);\n}\nint main() {\nfor (auto [a, b] : vector<pair<int, int>>{{0, 1}, {1, 2}, {2, 3}, {0, 3}, {3, 4}}) {\nred[a].ady.push_back(b);\nred[b].ady.push_back(a);\n}\ndfs(0);\n}")
+        for t in trazas.values():
+            t["marcas"] = True
+        for k, r in dibuja(trazas).items():
+            with self.subTest(k):
+                self.assertEqual((r["mal"], r["vistas"]["red[].ady"], r["vistas"]["red"]), ([], "grafo", "tabla"))
+                self.assertEqual({tuple(sorted(x.split(">"))) for x in r["redes"]["red[].ady"]}, {tuple(x.split()) for x in self.AMIGOS})
+                hl = [m["red[].ady"] for m in r["marcas"] if "red[].ady" in m]
+                self.assertEqual(sorted(map(str, hl[-1]["visited"])), ["0", "1", "2", "3", "4"])
+                self.assertTrue(any(m.get("frontier") for m in hl))
+        notas = trazar("python", "class Clase:\n    def __init__(self):\n        self.notas = []\nc = [Clase() for _ in range(3)]\nfor i in range(3):\n    c[i].notas.append(i)\nt = 0\nfor i in range(3):\n    for x in c[i].notas:\n        t += x\n")
+        self.assertNotIn("c[].notas", notas["variables"], "unas notas no son vecinos")
+
     def test_hojas_desde_el_principio(self):
         """t = [0] * n + a: las hojas ya están antes de construir nada, y se dibujan aunque nadie las cambie."""
         r = dibuja({"t": trazar("python", "a = [3, 1, 4, 1, 5]\nn = len(a)\nt = [0] * n + a\nfor i in range(n - 1, 0, -1):\n    t[i] = t[2 * i] + t[2 * i + 1]\nprint(t[1])\n")})["t"]
