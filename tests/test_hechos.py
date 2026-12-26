@@ -330,6 +330,8 @@ python("un grafo cualquiera no es un flujo", "g = [[] for _ in range(9)]\ng[1].a
 ENLAZADA = "valor, antes, sig = [0], [0], [0]\ndef pon(k, x):\n    i = len(valor)\n    valor.append(x)\n    antes.append(k)\n    sig.append(sig[k])\n    antes[sig[k]] = i\n    sig[k] = i\ndef quita(k):\n    sig[antes[k]] = sig[k]\n    antes[sig[k]] = antes[k]\npon(0, 5)\npon(1, 7)\ni = sig[0]\nwhile i:\n    print(valor[i])\n    i = sig[i]\n"
 python("una lista enlazada en listas que crecen", ENLAZADA, sig=[{"junta": {"que": "lista", "primero": 0, "sigue": ["sig", []], "vuelve": [["antes", []]], "valores": [["valor", []]]}}])
 
+cpp("los estados de un autómata, por largos, no son un grafo", "struct N{ int largo, enlace; long long veces; }; vector<N> st; int main(){ vector<vector<int>> por(9); for(int i=0;i<9;i++) por[st[i].largo].push_back(i); for(int l=8;l>0;l--) for(int u:por[l]) st[st[u].enlace].veces+=st[u].veces; }", por=["-vecinos", "filas_ajenas"])
+
 
 class Hechos(unittest.TestCase):
     def mira(self, usos, espera):

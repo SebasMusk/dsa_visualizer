@@ -881,8 +881,8 @@ def _grafos(p: _Programa) -> None:
                         if k is not None and _parece_vertice(p, clave, v, u.recorre[e]):
                             u.recorre.setdefault(v, set()).update(u.recorre[e])
                             campo = k
-                for t in [t for x in p.accesos.values() for a in x for t in a.indices] + [s.texto for ss in p.asigna.values() for s in ss if s.que == "llama"]:
-                    m = re.fullmatch(suyo + r"\.(\w+)", t)               # nivel[aristas[i].v];  dfs(aristas[i].v)
+                for t in [t for k, x in p.accesos.items() if k != lista for a in x for t in a.indices] + [s.texto for ss in p.asigna.values() for s in ss if s.que == "llama"]:
+                    m = re.fullmatch(suyo + r"\.(\w+)", t)               # nivel[aristas[i].v];  dfs(aristas[i].v). Pero no nodo[nodo[u].enlace]: eso va de un nodo a otro
                     if m and campo is None:
                         campo = m.group(1)
                         u.recorre.setdefault(t, set()).update(u.recorre[e])

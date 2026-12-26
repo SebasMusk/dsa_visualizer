@@ -22,6 +22,7 @@ import os
 import random
 import sys
 import traceback
+import warnings
 
 
 def main(lenguaje: str) -> None:
@@ -32,6 +33,7 @@ def main(lenguaje: str) -> None:
         resource.setrlimit(resource.RLIMIT_AS, (3 << 30, 3 << 30))
     except (ImportError, ValueError, OSError):               # macOS no lo admite: queda el límite de tiempo
         pass
+    warnings.simplefilter("ignore")                          # «invalid escape sequence…»: son del programa que se dibuja, y en la terminal solo asustan
     from charla import JuezMal
     from contribuir import CORPUS, consejero
     from leetcode import FaltaEntrada

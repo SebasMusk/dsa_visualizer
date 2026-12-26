@@ -6,7 +6,7 @@ tema: geometria
 nivel: 3
 autor: ejemplo
 vistas:
-  bordes: aristas  # 2d aristas crece dos_indices ordena tuple_list
+  bordes: lista  # 2d aristas crece dos_indices ordena tuple_list
   ys: lista  # 1d fija list
   sitio: mapa  # fija map mapa
   veces: segmentos  # 1d cuenta hijos1 list
