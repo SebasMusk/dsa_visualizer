@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Optional, Sequence, Set
 
 import lectura
 from avisos import elige
+from avisos.bucles import por_que_no_acaba
 from avisos.python import de_python as mira_despistes
 from charla import Charla
 from errores_python import explica
@@ -397,6 +398,7 @@ def trazar(lenguaje: str, codigo: str, entrada: str = "", a_medias: bool = False
         d.pop("cola", None)
     if charla:
         charla.apunta(t, lenguaje)
+    sin_fallar(por_que_no_acaba, t)
     despistes = t.pop("avisos") if lenguaje == "cpp" else sin_fallar(mira_despistes, codigo, t, a_medias, sin_fallar, si_falla=[])
     despistes = sin_fallar(elige, despistes, t, si_falla=[])
     if despistes:

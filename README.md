@@ -24,7 +24,8 @@ de Sevilla (CAUS).
   de golpe». De un `cnt[1000001]`, solo las casillas que tocas, y de un árbol de segmentos con `4 * N`, los nodos por
   los que pasas.
 - **Los errores, explicados.** «v[i+1]: i+1 vale 5, y v tiene 5». Índices, desbordamientos,
-  punteros nulos o variables sin inicializar, en su línea y en castellano.
+  punteros nulos o variables sin inicializar, en su línea y en castellano. Y si un bucle no acaba, por qué: «la
+  condición mira `i`, y dentro no cambia», «`q` crece más deprisa de lo que se vacía», «repite cuentas: `f(3)` se ha calculado ya 87 veces».
 - **Los despistes, también.** Lo que compila y no falla, pero no hace lo que parece: `if (x = 5)`, el `;` detrás del `for`,
   un `scanf("%d")` para un `long long`, `getline` justo después de `cin >>`, `1/2 * b * h`, `[[0] * m] * n` o un `n = input()` sin
   `int`. Marca la línea y dice qué pasa.

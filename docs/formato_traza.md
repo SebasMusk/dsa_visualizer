@@ -220,6 +220,9 @@ Las listas de las que salen quedan con la vista `oculta`: en el visor se pueden 
 paso enseña cómo estaba todo al fallar, con las variables de la función que ha fallado. `truncada` es `true` si el programa dio más
 pasos de los que caben (1500): el resto se ejecuta, pero no se dibuja.
 
+Si el programa se ha pasado de tiempo en un bucle, o ha llenado la pila, el mensaje dice por qué si se sabe, y `linea` es la del bucle o la
+de la llamada (`avisos/bucles.py`).
+
 `avisos`, si está, son despistes que no dan error pero suelen ser un fallo, como `if (x = 5)`: `[{"linea": 5, "mensaje": "en este if, un solo =
 guarda en lugar de comparar: ¿era ==?"}]`. Van por líneas, uno en cada una y cinco como mucho. Los pone `avisos/`.
 

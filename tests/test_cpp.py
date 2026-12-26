@@ -75,8 +75,8 @@ FALLAN['stoi'] = (H + 'int main(){\n string s="hola";\n cout<<stoi(s); }',5,'inv
 FALLAN['assert'] = (H + 'int main(){\n int x=2;\n assert(x==3); }',5,'assert')
 FALLAN['at()'] = (H + 'int main(){\n vector<int> v(2);\n cout<<v.at(5); }',5,'rango')
 FALLAN['división'] = (H + 'int main(){\n int a=5,b=0;\n cout<<a%b; }',5,'cero')
-FALLAN['imprime sin fin'] = (H + 'int main(){\n while(true)\n  cout<<"x"; }',5,None)
-FALLAN['bucle en sort'] = (H + 'int main(){\n vector<int> v(50);\n for(int i=0;;) { i=0; } }',5,'tiempo')
+FALLAN['imprime sin fin'] = (H + 'int main(){\n while(true)\n  cout<<"x"; }',(4,5),None)      # el bucle, o si no se sabe cuál es, donde escribe
+FALLAN['bucle en sort'] = (H + 'int main(){\n vector<int> v(50);\n for(int i=0;;) { i=0; } }',5,'no acaba')
 FALLAN['recursión sin fin'] = (H + 'int f(int x){\n return f(x+1)+1; }\nint main(){\n cout<<f(0); }',4,'recursión sin fin')
 FALLAN['sin inicializar'] = (H + 'int main(){\n int x;\n int y=3;\n if(y>2) y++;\n cout<<y; }',None,None)
 
@@ -102,7 +102,7 @@ class Cpp(unittest.TestCase):
                     continue
                 self.assertIsNotNone(e)
                 if linea:
-                    self.assertEqual(e["linea"], linea)
+                    self.assertIn(e["linea"], linea if isinstance(linea, tuple) else (linea,))
                 if mensaje and ("clang" in motor().cxx or not e["mensaje"].startswith("El programa se ha parado en esta línea")):      # g++ no dice el motivo
                     self.assertIn(mensaje, e["mensaje"])
 
