@@ -84,6 +84,11 @@ vez vale una cosa, es una variable como las demás.
 `giros` dice en qué líneas se hace un producto vectorial y con qué puntos: `{"7": [[["a", "b"], ["a", "c"]]]}` si se mira a qué lado de la
 recta que va de `a` a `b` queda `c`. En una línea puede haber varios. Si las coordenadas van sueltas, cada punto es `"(x1,y1)"`.
 
+`busquedas` dice qué búsquedas binarias hay en las que no se mira en ninguna lista, sino que se pregunta si vale la respuesta: entre qué dos se
+busca, con cuál se prueba (con dos, si es ternaria) y en qué líneas, `[{"lo": "lo", "hi": "hi", "mid": ["m"], "lineas": [3, 9]}]`. Con
+`"guarda": "mejor"`, dónde se va dejando la mejor. Si se busca a saltos, `while (vale(x + b)) x += b`, son cuentas: `"lo": "x"`,
+`"hi": "x+2*b"`, `"mid": ["x+b"]` y `"salto": "b"`; y `"repite"`, si con el mismo salto se prueba más de una vez.
+
 La traza lleva además `letras` si en algún campo de los nodos cada posición es una letra: con `u->hijo[c - 'a']`,
 `{"hijo": "a"}`.
 

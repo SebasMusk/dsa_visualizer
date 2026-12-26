@@ -107,9 +107,12 @@ class _Lector:
         return res
 
     def asigna(self, destino, op: str, valor, linea: int) -> None:
-        k = dict(op=op, texto=self.texto(valor) if valor is not None else "", dentro=self.dentro(valor) if valor is not None else [], linea=linea)
+        k = dict(op=op, texto=self.texto(valor) if valor is not None else "", dentro=self.dentro(valor) if valor is not None else [], linea=linea, funcion=self.funcion)
         d = self.pela(destino)
-        if d.kind == K.DECL_REF_EXPR:
+        if d.kind == K.CONDITIONAL_OPERATOR:                               # (vale(m) ? lo : hi) = m;
+            for h in list(d.get_children())[1:]:
+                self.asigna(h, op, valor, linea)
+        elif d.kind == K.DECL_REF_EXPR:
             self.sucesos.append(Suceso("asigna", nombre=d.spelling, **k))
         else:
             a, de = self.acceso(d), list(d.get_children())
@@ -161,12 +164,12 @@ class _Lector:
             v = next((x for x in c.walk_preorder() if x.kind.is_expression() and m and x.extent.start.offset >= c.extent.start.offset + m.end()), None)
             todos = m.group(1).decode(errors="replace").replace(" ", "").split(",") if v is not None else []
             for n in todos:
-                self.sucesos.append(Suceso("asigna", nombre=n, op="=", texto=self.texto(v), dentro=self.dentro(v), linea=linea, nombres=todos))
+                self.sucesos.append(Suceso("asigna", nombre=n, op="=", texto=self.texto(v), dentro=self.dentro(v), linea=linea, nombres=todos, funcion=self.funcion))
         elif k == K.VAR_DECL:
             h = [x for x in c.get_children() if x.kind.is_expression()]
             if h and c.spelling:
                 self.se_llama(c, h[-1])
-                self.sucesos.append(Suceso("asigna", nombre=c.spelling, op="=", texto=self.texto(h[-1]), dentro=self.dentro(h[-1]), linea=linea))
+                self.sucesos.append(Suceso("asigna", nombre=c.spelling, op="=", texto=self.texto(h[-1]), dentro=self.dentro(h[-1]), linea=linea, funcion=self.funcion))
         elif k == K.FOR_STMT and (it := re.match(r"for\([^;]*?(\w+)=((?:[^;{}]|\{[^;{}]*\})+?)\.c?begin\(\);\1!=\2\.c?end\(\)", self.texto(c)[:400])):
             x = next((y for y in c.walk_preorder() if y.kind == K.MEMBER_REF_EXPR and y.spelling in ("begin", "cbegin")), None)
             de = next(iter(x.get_children()), None) if x is not None else None
@@ -182,7 +185,7 @@ class _Lector:
                 de = [y for y in x.walk_preorder() if y.kind == K.INIT_LIST_EXPR][-1:]      # for (int h : {2 * i + 1, 2 * i + 2})
                 if de and len(quien) == 1:
                     for y in de[0].get_children():
-                        self.sucesos.append(Suceso("asigna", nombre=quien[0], op="=", texto=self.texto(y), dentro=self.dentro(y), linea=linea))
+                        self.sucesos.append(Suceso("asigna", nombre=quien[0], op="=", texto=self.texto(y), dentro=self.dentro(y), linea=linea, funcion=self.funcion))
                     break
                 a = self.acceso(x) or self.en(x, [])
                 if a:

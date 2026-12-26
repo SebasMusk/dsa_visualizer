@@ -98,7 +98,7 @@ class _Lector(ast.NodeVisitor):
                     if isinstance(d, ast.Name):
                         self._asigna(d, op, valor, [x.id if isinstance(x, ast.Name) else "_" for x in destino.elts])
             return
-        k = dict(op=op, texto=texto(valor), dentro=self.dentro(valor), linea=getattr(destino, "lineno", 0))
+        k = dict(op=op, texto=texto(valor), dentro=self.dentro(valor), linea=getattr(destino, "lineno", 0), funcion=self.funcion)
         if isinstance(destino, ast.Name):
             self.anota("asigna", nombre=destino.id, nombres=list(juntos), **k)
         elif isinstance(destino, ast.Subscript):

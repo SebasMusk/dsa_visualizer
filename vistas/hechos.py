@@ -85,7 +85,7 @@ class Suceso:
     nombres: List[str] = field(default_factory=list)       # en un recorrido, todos los que reciben algo: for (auto [a, b, w] : X)
     destino: str = ""                            # en una asignación, el lado izquierdo entero: X[v].next[c]
     desde: int = 0                               # en una llamada, la línea que llama
-    funcion: Rango = (0, 10**9)                  # y la función desde la que se llama
+    funcion: Rango = (0, 10**9)                  # y la función desde la que se llama, o en la que se asigna
     hasta: int = 0                               # en un «for x in X», la última línea del bucle, si va elemento a elemento y en orden
     orden: Tuple[str, int] = ("0", 1)            # y en qué posición empieza (negativa, desde el final) y cuánto avanza: ("1", 1) en X[1:]
 
@@ -1582,9 +1582,9 @@ def _esperan(p: _Programa) -> None:
     salen: Dict[str, Set[str]] = {}                       # en qué nombres se deja lo que se saca: u = q.front()
     for q, sobre in p.sobre.items():
         metodos, corto = [s for s in sobre if s.que == "metodo"], rf"(?<![\w.]){re.escape(q.split('.')[-1])}"
-        # Se saca hasta vaciarla: while (!q.empty()). Una lista de la que se quita el último al volver atrás es un camino.
+        # Se saca hasta vaciarla: while (!q.empty()), en la misma función. Una lista de la que se quita el último al volver atrás es un camino.
         vacia = re.compile(rf"\bwhile\b.*(?:{corto}\.(?:empty|size|qsize)\(|\b(?:len|size|empty)\({corto}\)|(?<=while |..and |...or ){corto}(?::| and| or|$))|\bfor\([^;]*;[^;]*{corto}\.(?:empty|size)\(")
-        saca = any(s.nombre in _SACA or s.texto.startswith("heappop") for s in metodos) and any(map(vacia.search, p.lineas))
+        saca = any((s.nombre in _SACA or s.texto.startswith("heappop")) and any(map(vacia.search, p.lineas[max(0, s.acceso.funcion[0] - 1):s.acceso.funcion[1]])) for s in metodos)
         if not saca and next((s.nombre in ("remove", "discard", "erase") for s in metodos if s.nombre in ("add", "insert", "emplace", "remove", "discard", "erase")), False):
             continue                                                   # lo primero que se hace es quitar: son los que quedan libres, no los vistos
         mete += [(q, saca, _partes(s.texto.removeprefix("heappush,")), s) for s in metodos if not s.acceso.indices and (s.nombre in _METE or s.texto.startswith("heappush,"))]
@@ -1820,6 +1820,79 @@ def _trozos(p: _Programa) -> None:
             p.usos[clave].datos["trozos"] = qs
 
 
+_DOS = r"(?://?2(?:\.0*)?|>>1|\*0?\.5)"
+_TERCIO = re.compile(rf"\(*{_N}\+\(*{_N}-\1\)*//?3(?:\.0*)?\)*")
+
+
+def _busquedas(p: _Programa) -> List[Dict[str, Any]]:
+    """Las búsquedas binarias (o ternarias) en las que no se mira en ninguna lista, sino que se pregunta si vale la respuesta: entre qué dos se busca, con
+    cuál o con cuáles se prueba, en qué líneas y dónde se guarda la mejor. {"lo": "lo", "hi": "hi", "mid": ["m"], "lineas": [3, 9]}"""
+    res: List[Dict[str, Any]] = []
+
+    def da(n: str, F: Rango) -> List[Suceso]:             # lo que recibe n en esa función, o al llamarse ella a sí misma
+        return [s for s in p.asigna.get(n, []) if s.que == "asigna" and s.funcion == F or s.que == "llama" and s.linea == F[0] == s.funcion[0]]
+
+    def busca(lo: str, hi: str, mid: List[str], F: Rango, hacen: List[Suceso], sueltos: Set[str], salto: str = "") -> None:
+        a, b = min(s.desde or s.linea for s in hacen), max(s.desde or s.linea for s in hacen)
+        fin = min(len(p.lineas), F[1])
+        if any(a.linea and a0 <= a.linea <= b and sueltos & {n for i in a.indices for n in nombres(i)} for a0 in [a] for w in p.accesos.values() for a in w):
+            return                                        # se busca en una lista: ya se ve en ella
+        if any(x.que == "asigna" and x.op == "=" and x.funcion == F and a <= x.linea <= b and ((_doble(x.texto) or ("",))[0] == n or re.match(rf"{n}\.\w|\w+\[{n}\]\S", x.texto)) for n, xs in p.asigna.items() for x in xs):
+            return                                        # p = 2 * p, o t = t->izq: se baja por un árbol, y se ve en él
+        van = [k for k in range(max(1, F[0]), fin + 1) if sueltos & nombres(p.lineas[k - 1])]
+        lineas = [min([a, *van]), max([b, *van])]
+        if any(q["lineas"][0] <= lineas[1] and lineas[0] <= q["lineas"][1] and q["lo"] == lo for q in res):
+            return
+        guarda = next((n for n, ss in p.asigna.items() for s in ss if s.que == "asigna" and s.op == "=" and s.funcion == F and a <= s.linea <= b and s.texto in mid and n not in sueltos), None)
+        res.append({"lo": lo, "hi": hi, "mid": mid, "lineas": lineas, **({"guarda": guarda} if guarda else {}), **({"salto": salto} if salto else {})})
+
+    for m, ss in p.asigna.items():
+        for s in ss:
+            if s.que != "asigna":
+                continue
+            F, t = s.funcion, re.sub(rf"{_DOS}(?=\)*$)", "/2", s.texto)
+            q = _medio(t) if s.op == "=" else None
+            tercio = _TERCIO.fullmatch(s.texto) if s.op == "=" else None
+            if q:
+                lo, hi = q
+                sube, baja = ([x for x in da(n, F) if x.op == "=" and m in nombres(x.texto)] for n in q)
+                if any(x.texto == f"{m}-1" for x in sube) or any(x.texto == f"{m}+1" for x in baja):      # (hi + lo) / 2
+                    lo, hi, sube, baja = hi, lo, baja, sube
+                if not sube or not baja or any(x.texto == f"{m}-1" for x in sube) or any(x.texto == f"{m}+1" for x in baja):
+                    continue
+                llamadas = {x.nombre: x.texto for x in p.sucesos if x.que == "llama" and x.linea == F[0] == x.funcion[0]}
+                if any(n not in (lo, hi) and v != n for n, v in llamadas.items()):       # suma(2*v, l, m): se baja por un árbol, y se ve en él
+                    continue
+                if llamadas:                              # ordena(a, l, m); ordena(a, m, r): va por los dos lados, no por uno
+                    quien = re.search(r"([A-Za-z_]\w*)\(", p.lineas[F[0] - 1])
+                    cuerpo = "\n".join(p.lineas[F[0]:F[1]]) or p.lineas[F[0] - 1]
+                    entre = re.split(rf"(?<!\w){re.escape(quien[1])}\(", cuerpo) if quien else []
+                    if len(entre) < 3 or not all(re.search(r"\belse\b|:|\breturn\b|\bif\b", x) for x in entre[1:-1]):
+                        continue
+                busca(lo, hi, [m], F, [s, *sube, *baja], {lo, hi, m})
+            elif tercio and tercio[1] != tercio[2]:
+                lo, hi = tercio[1], tercio[2]
+                otro = next((n for n, xs in p.asigna.items() for x in xs if n != m and x.que == "asigna" and x.op == "=" and x.funcion == F and "/3" in x.texto and nombres(x.texto) <= {lo, hi, m}), None)
+                sube, baja = [x for x in da(lo, F) if m in nombres(x.texto)], [x for x in da(hi, F) if otro and otro in nombres(x.texto)]
+                if sube and baja:
+                    busca(lo, hi, [m, otro], F, [s, *sube, *baja], {lo, hi, m, otro})
+            elif s.op in ("+=", "|=") and (salto := re.fullmatch(r"\(?1(?:ll|LL|L|ll?u|ULL)?<<([A-Za-z_]\w*)\)?|([A-Za-z_]\w*)", s.texto)):
+                # for (b = n; b; b /= 2) while (vale(x + b)) x += b;   o con las potencias de dos
+                b, i = salto[2], salto[1]
+                parte = [x for x in p.asigna.get(b or i, []) if x.que == "asigna" and x.funcion == F]
+                if b and not any(x.op in ("/=", "//=") and x.texto == "2" or x.op == ">>=" and x.texto == "1" or x.op == "=" and _mitad(b, x.op, x.texto) for x in parte):
+                    continue
+                paso = b or f"(1<<{i})"
+                prueba = re.compile(rf"(?<![\w.]){re.escape(m)}[+|]\(?{re.escape(b) if b else rf'1(?:ll|LL|L|ll?u|ULL)?<<{i}'}\)?(?!\w)")
+                antes = p.lineas[max(0, s.linea - 3):s.linea]
+                if not b and not any(re.search(rf"--{i}\b|\b{i}--|range\([^)]*-1\)", li) for li in antes) or not any(re.search(r"\b(?:if|while)\b|\?", li) and prueba.search(li) for li in antes):
+                    continue
+                busca(m, f"{m}+2*{paso}", [f"{m}+{paso}"], F, [s, *(x for x in parte if x.op != "=" or x.linea >= s.linea - 3)], {m, b or i}, b or i)
+                if res and res[-1]["lo"] == m and any(re.search(r"\bwhile\b", li) and prueba.search(li) for li in antes):
+                    res[-1]["repite"] = True              # con el mismo salto se prueba más de una vez
+    return res
+
+
 def _cubetas(p: _Programa) -> None:
     """X[x % M].push_back(x), o con la cuenta hecha antes o en una función."""
     resto = {n for n, ss in p.asigna.items() for s in ss if s.op == "=" and "%" in s.texto}
@@ -1919,7 +1992,7 @@ def reunir(sucesos: List[Suceso], codigo: str = "") -> Dict[str, Uso]:
     for u in p.usos.values() if m else ():
         u.hechos.setdefault("geometria", m.group()[:40])
     # Lo que no es de ninguna estructura, sino del programa
-    datos = {"ramas": {str(s.desde): s.nombres for s in sucesos if s.que == "rama"}, "giros": sin_fallar(giros, codigo, si_falla={})}
+    datos = {"ramas": {str(s.desde): s.nombres for s in sucesos if s.que == "rama"}, "giros": sin_fallar(giros, codigo, si_falla={}), "busquedas": sin_fallar(_busquedas, p, si_falla=[])}
     if any(datos.values()):
         p.usos[""] = Uso(datos={k: v for k, v in datos.items() if v})
     return p.usos

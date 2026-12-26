@@ -83,6 +83,37 @@ class Visor(unittest.TestCase):
         self.assertEqual((r["mal"], r["vistas"]), ([], {"graph": "grafo", "dist": "lista", "grid": "rejilla", "queue": "cola", "w": "mapa"}))
 
 
+@unittest.skipUnless(shutil.which("node"), "hace falta node")
+class Rango(unittest.TestCase):
+    def test_busqueda_en_la_respuesta(self):
+        """Se ve entre qué dos se busca, se llamen como se llamen y se escriba como se escriba. Si se busca en una lista ya se ve en ella, y bajar por un árbol o partir en dos no es buscar."""
+        mitad = "n = 50\n%s\nwhile %s:\n    m = (%s) // 2\n    if m * m <= n:\n        %s\n    else:\n        %s\nprint(%s)\n"
+        H = "#include <bits/stdc++.h>\nusing namespace std;\nbool vale(long long x) { return x * x <= 50; }\n"
+        filas = [[0, 51, 25, "b=m"], [0, 25, 12, "b=m"], [0, 12, 6, "a=m"], [6, 12, 9, "b=m"], [6, 9, 7, "a=m"], [7, 9, 8, "b=m"]]
+        saltos = [[0, 64, 32, "no"], [0, 32, 16, "no"], [0, 16, 8, "no"], [0, 8, 4, "x=4"], [4, 8, 6, "x=6"], [6, 8, 7, "x=7"]]
+        casos = {
+            "abierta": ("python", mitad % ("a, b = 0, n + 1", "b - a > 1", "a + b", "a = m", "b = m", "a"), filas, [7, 8]),
+            "al revés": ("python", mitad % ("a, b = 0, n + 1", "b - a > 1", "b + a", "a = m", "b = m", "a"), filas, [7, 8]),
+            "cerrada": ("python", mitad % ("bajo, alto = 0, 20", "bajo <= alto", "bajo + alto", "bajo = m + 1", "alto = m - 1", "alto"), [[0, 20, 10, "alto=m-1"], [0, 9, 4, "bajo=m+1"], [5, 9, 7, "bajo=m+1"], [8, 9, 8, "alto=m-1"]], [8, 7]),
+            "con ? :": ("cpp", H + "int main() {\nlong long a = 0, b = 51;\nwhile (b - a > 1) {\nlong long m = (a + b) >> 1;\n(vale(m) ? a : b) = m;\n}\ncout << a;\n}", filas, [7, 8]),
+            "a saltos": ("cpp", H + "int main() {\nlong long x = 0;\nfor (long long paso = 32; paso; paso /= 2)\nif (vale(x + paso)) x += paso;\ncout << x;\n}", saltos, [7, 8]),
+            "bit a bit": ("cpp", H + "int main() {\nlong long x = 0;\nfor (int i = 5; i >= 0; i--)\nif (vale(x | 1LL << i)) x |= 1LL << i;\ncout << x;\n}", saltos, [7, 8]),
+            "recursiva": ("cpp", H + "long long busca(long long a, long long b) {\nif (b - a == 1) return a;\nlong long m = a + (b - a) / 2;\nreturn vale(m) ? busca(m, b) : busca(a, m);\n}\nint main() { cout << busca(0, 51); }", filas, [7, 8]),
+            "la segunda vez": ("python", "def raiz(n):\n" + "".join("    " + li + "\n" for li in (mitad % ("a, b = 0, 51", "b - a > 1", "a + b", "a = m", "b = m", "a")).replace("print(a)", "return a").split("\n")[1:-1]) + "raiz(9)\nraiz(50)\n", filas, [7, 8]),
+            "ternaria": ("python", "def f(x): return (x - 7) ** 2\na, b = 0, 18\nwhile b - a > 2:\n    p = a + (b - a) // 3\n    q = b - (b - a) // 3\n    if f(p) < f(q):\n        b = q\n    else:\n        a = p\n", [[0, 18, 6, 12, "b=q"], [0, 12, 4, 8, "a=p"], [4, 12, 6, 10, "b=q"], [4, 10, 6, 8, "a=p"], [6, 10, 7, 9, "b=q"], [6, 9, 7, 8, "b=q"]], [6, 8]),
+        }
+        no = {
+            "en una lista": ("python", "v = [1, 3, 5, 7]\nlo, hi = 0, 4\nwhile lo < hi:\n    m = (lo + hi) // 2\n    if v[m] < 5:\n        lo = m + 1\n    else:\n        hi = m\n"),
+            "por un árbol": ("python", "t = [0] * 16\np, l, r = 1, 0, 7\nwhile l < r:\n    m = (l + r) // 2\n    if 5 <= m:\n        p, r = 2 * p, m\n    else:\n        p, l = 2 * p + 1, m + 1\nt[p] = 1\n"),
+            "por los dos lados": ("python", "def f(l, r):\n    if r - l < 2:\n        return 1\n    m = (l + r) // 2\n    return f(l, m) + f(m, r)\nf(0, 5)\n"),
+        }
+        hay = dibuja({k: trazar(q[0], q[1]) for k, q in {**casos, **no}.items() if q[0] == "python" or not falta()})
+        for k, r in hay.items():
+            with self.subTest(k):
+                self.assertEqual(r["mal"], [])
+                self.assertEqual((r["rango"]["filas"], r["rango"]["acaba"]) if "rango" in r else None, casos[k][2:] if k in casos else None)
+
+
 class Pagina(unittest.TestCase):
     def test_html_seguro(self):
         """El código de alguien puede contener </script>: no debe salirse del suyo."""

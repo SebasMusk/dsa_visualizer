@@ -74,6 +74,8 @@ for (const [nombre, traza] of process.argv[2] === '--dibujos' ? [] : Object.entr
     const dentro = Visor.util.deTrozo(q.ctx.info, p, pasos);
     return dentro ? [[q.nombre, q.valor.map((_, k) => k).filter(dentro)]] : [];
   }))}));
+  const rr = Visor.examina(pasos.length - 1, 760).find(q => q.tipo === 'rango');      // una búsqueda binaria en la respuesta: por dónde ha ido
+  if (rr) r.rango = {...rr.valor.cfg, filas: rr.valor.filas.map(f => [f.lo, f.hi, ...f.mids || [], f.sale]), acaba: [rr.valor.act.lo, rr.valor.act.hi], ans: rr.valor.ans};
   const vv = Visor.examina(pasos.length - 1, 760).find(q => q.tipo === 'vueltas');      // la tabla de un bucle, cuando solo hay números
   if (vv) r.tabla = [vv.valor.nombres, ...vv.valor.filas.map(p => vv.valor.nombres.map(n => p.vars[n]))];
   r.llamadas = pasos.filter(p => p.llamada).map(p => Visor.util.seLee(p.llamada));

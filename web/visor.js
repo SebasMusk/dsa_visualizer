@@ -33,8 +33,8 @@ function tinta(fondo) {
 const FAMOSOS = {'2147483647': 'INT_MAX', '-2147483648': 'INT_MIN', '1061109567': '0x3f…', '9223372036854775807': 'LL_MAX', '-9223372036854775808': 'LL_MIN', '4557430888798830399': '0x3f…'};
 function numero(s) {
   if (s.length < 6) return s;
-  const m = /^(-?)(\d{1,2}?)(0{5,}?)([1-9]\d?|)$/.exec(s);                  // 1000000006 → 1e9+6: lo que sale tanto al trabajar módulo un primo
-  return FAMOSOS[s] || (m ? m[1] + m[2] + 'e' + (m[3] + m[4]).length + (m[4] && (m[1] || '+') + m[4]) : s);
+  const m = /^(-?)(?:(1)(0{5,}?)([1-9]\d?)|(\d{1,2}?)(0{5,}))$/.exec(s);      // 1000000006 → 1e9+6, y 68000000 → 68e6. Pero 500000004, que es 1/2 módulo 1e9+7, se conoce así
+  return FAMOSOS[s] || (!m ? s : m[2] ? m[1] + '1e' + (m[3] + m[4]).length + (m[1] || '+') + m[4] : m[1] + m[5] + 'e' + m[6].length);
 }
 const legible = t => t.replace(/"(-?\d{16,})"/g, (_, x) => numero(x));             // f(3) → ["4000000000000000000",0]: un long long enorme, dentro de una lista
 function texto(v) {                         // un valor dentro de una celda
@@ -224,7 +224,7 @@ const DIBUJOS = new Map();
 const dibujo = d => { DIBUJOS.set(d.id, d); };
 
 // ── Estado ────────────────────────────────────────────────────────────────────
-let T = null, PASOS = [], cur = 0, INFO = {}, ELEGIDAS = {}, RANGO = null, HAY_LLAMADAS = false, HAY_PANELES = false;
+let T = null, PASOS = [], cur = 0, INFO = {}, ELEGIDAS = {}, RANGO = [], HAY_LLAMADAS = false, HAY_PANELES = false;
 let N = 0, FILAS_LLAMADAS = 0, AVISOS = {}, tocando = false, reloj = null, velocidad = 1, SEGUIA = false, LEIDO = 0;
 
 /** «por(a, b)» → «por(a=r, b=base)», si es lo que se le ha dado. También en lugar de «a=list[2]», «a=Mat» o «a={2,…}», que dicen menos. */
@@ -295,7 +295,7 @@ function enEstaLlamada(n, inf, p) {
   const nombres = Object.keys(inf.segun).filter(Boolean), llama = (q, k) => Cuentas.enLlamada(q.son, k), es = (q, k) => (llama(q, k) || '').replace(/\[\]$/, '') === n;
   const suyo = !(p.son && n in p.son) && inf.segun[''], van = nombres.filter(k => es(p, k)), enTraza = (q, l) => llama(q, l) ?? l;
   // `ajena`: aquí se está trabajando con otra como ella
-  const junta = {...inf, indices: {}, recorre: {}, pares: [], accesos: [], vueltas: [], llaman: [], trozos: [], ajena: !van.length && nombres.some(k => llama(p, k) !== undefined)};
+  const junta = {...inf, indices: {}, recorre: {}, pares: [], accesos: [], vueltas: [], llaman: [], trozos: [], ajena: !van.length && (nombres.some(k => llama(p, k) !== undefined) || !suyo)};
   for (const c of DE_LA_CASA) Object.defineProperty(junta, c, {get: () => inf[c], set: x => { inf[c] = x; }});
   for (const c of ['visto', 'vistos', 'esperan', 'grupo']) delete junta[c];
   for (const d of [suyo || {}, ...van.map(k => inf.segun[k])]) {
@@ -575,15 +575,20 @@ function pintaValores(p) {
 function modoValores(m) { MODO = ['todas', 'linea', 'no'].includes(m) ? m : 'todas'; if (PASOS.length) pintaValores(PASOS[cur]); }
 
 // ── Panel de rango: búsqueda binaria sobre la respuesta ───────────────────────
-// Solo si lo/hi no indexan ninguna estructura: si la indexan, ya salen como punteros.
+// Entre qué dos se busca y con cuál se prueba lo dice el código (`busquedas`). Si la traza no trae nada del código, por el nombre, y solo si no indexan ninguna estructura.
 const RANGOS = [['lo', 'hi'], ['low', 'high'], ['l', 'r'], ['left', 'right']], MEDIOS = ['mid', 'm', 'medio'], RESP = ['ans', 'res', 'result', 'best'];
 function configuraRango() {
+  if (T.busquedas) return T.busquedas.map(c => {           // en m = (r + l) / 2, con l = m y r = m, el código no dice cuál es la de abajo: lo dicen los valores
+    const pares = PASOS.filter(p => !c.salto && p.linea >= c.lineas[0] && p.linea <= c.lineas[1]).map(p => p.vars[c.hi] - p.vars[c.lo]);
+    return pares.filter(x => x < 0).length > pares.filter(x => x > 0).length ? {...c, lo: c.hi, hi: c.lo} : c;
+  });
+  if (Object.values(INFO).some(x => x.senales)) return [];      // se ha leído, y no hay ninguna
   const idx = new Set(Object.values(INFO).flatMap(x => nombresDe([...Object.keys(x.indices || {}), ...(x.pares || []).flatMap(q => [q[0], q[1]]), ...(x.accesos || []).flatMap(q => q[0])])));
   for (const [lo, hi] of RANGOS) {
     if (!PASOS.some(s => esEntero(s.vars[lo]) && esEntero(s.vars[hi]))) continue;
     const mid = MEDIOS.find(m => PASOS.some(s => esEntero(s.vars[m]) && esEntero(s.vars[lo]))) || null;
-    if (idx.has(lo) || idx.has(hi) || mid && idx.has(mid)) return null;
-    if (T.lenguaje === 'cpp' && !mid) return null;         // l, r sueltos en C++ casi nunca son una búsqueda
+    if (idx.has(lo) || idx.has(hi) || mid && idx.has(mid)) return [];
+    if (T.lenguaje === 'cpp' && !mid) return [];           // l, r sueltos en C++ casi nunca son una búsqueda
     let dentro = 0, cambios = 0, a = null;                 // en una búsqueda el rango se va cerrando; al ordenar por mezcla salta de un lado a otro
     for (const p of PASOS) {
       const b = [p.vars[lo], p.vars[hi]];
@@ -591,31 +596,35 @@ function configuraRango() {
       if (a) { cambios++; if (b[0] >= a[0] && b[1] <= a[1]) dentro++; }
       a = b;
     }
-    if (dentro < .6 * cambios) return null;
-    return {lo, hi, mid};
+    return dentro < .6 * cambios ? [] : [{lo, hi, mid: mid ? [mid] : [], guarda: RESP.find(n => PASOS.some(s => n in s.vars))}];
   }
-  return null;
+  return [];
 }
-function estadoRango(hasta) {                              // solo mira los pasos 0..hasta: nunca enseña el futuro
-  const c = RANGO;
-  if (!c) return null;
-  let L0 = null, H0 = null, pl, ph, pm = null, act = null, ans = null;
-  const filas = [], sale = (n, v, mid, s) => v === mid + s ? n + '=' + c.mid + (s > 0 ? '+1' : '-1') : v === mid ? n + '=' + c.mid : n + '=' + v;
-  for (let i = 0; i <= hasta; i++) {
-    const v = PASOS[i].vars;
-    for (const a of RESP) if (a in v) { const x = v[a]; ans = typeof x === 'number' && x !== -1 ? x : null; break; }
-    const lo = v[c.lo], hi = v[c.hi];
-    if (!esEntero(lo) || !esEntero(hi)) continue;
-    const mid = c.mid && esEntero(v[c.mid]) ? v[c.mid] : null;
-    if (L0 === null) { L0 = lo; H0 = hi; }
-    const mueve = pl !== undefined && (lo !== pl || hi !== ph), ult = filas[filas.length - 1];
-    if (c.mid) {
-      if (mueve && ult && ult.out === null && ult.mid !== null) ult.out = lo !== pl ? sale(c.lo, lo, ult.mid, 1) : sale(c.hi, hi, ult.mid, -1);
-      if (mid !== null && mid !== pm) filas.push({lo, hi, mid, out: null});
-    } else if (pl === undefined || mueve) filas.push({lo, hi, mid: null, out: null});
-    pl = lo; ph = hi; pm = mid; act = {lo, hi, mid};
+/** La búsqueda que se está haciendo o, si ya ha acabado, la última. Solo mira los pasos 0..hasta: nunca enseña el futuro. */
+function estadoRango(hasta) {
+  const num = x => typeof x === 'number' && isFinite(x);
+  let e = null;
+  for (let i = 0; i <= hasta; i++) for (const c of RANGO) {
+    const p = PASOS[i], dentro = l => l >= c.lineas[0] && l <= c.lineas[1];
+    if (c.lineas && !dentro(p.aqui) && !dentro(p.linea)) continue;             // está preguntando si vale: cabe(m)
+    const lo = evalua(c.lo, p);
+    let hi = evalua(c.hi, p);
+    if (!num(lo) || !num(hi) || e && e.cfg === c && p.nivel < e.nivel && !(p.llamada && p.llamada.tipo === 'entra')) continue;      // si es recursiva, al volver ya se sabe
+    if (!e || e.cfg !== c || lo < e.act.lo || hi > e.act.hi && !c.salto) e = {cfg: c, L0: lo, H0: hi, act: {lo, hi, mids: null}, ans: null, filas: []};      // otra búsqueda, o la misma otra vez
+    e.nivel = p.nivel;
+    if (c.salto) hi = Math.min(hi, e.act.hi);
+    const a = e.act, ult = e.filas[e.filas.length - 1], van = c.mid.map(m => evalua(m, p)), mids = van.length && van.every(num) ? van : null;
+    if (ult && ult.sale === null && (lo !== a.lo || hi !== a.hi)) {            // qué ha pasado con el que se ha probado
+      const [n, v] = lo !== a.lo ? [c.lo, lo] : [c.hi, hi], k = !ult.mids ? -1 : ult.mids.includes(v) ? ult.mids.indexOf(v) : ult.mids.findIndex(m => esEntero(v) && Math.abs(v - m) === 1);
+      ult.sale = c.salto ? lo !== a.lo ? c.lo + '=' + texto(lo) : 'no' : n + '=' + (k < 0 ? texto(v) : c.mid[k] + (v === ult.mids[k] ? '' : v > ult.mids[k] ? '+1' : '-1'));
+    }
+    if (mids && mids.length > 1 && ult && ult.sale === null && ult.lo === lo && ult.hi === hi) ult.mids = mids;      // en una ternaria, primero se calcula uno y luego el otro
+    else if (mids ? !igual(mids, a.mids) && mids.every(m => m >= lo && (m < hi || m === hi && (!c.salto || c.repite))) : !c.mid.length && (!ult || lo !== a.lo || hi !== a.hi)) e.filas.push({lo, hi, mids, sale: null});
+    const g = c.guarda && p.vars[c.guarda];
+    e.ans = num(g) && g !== -1 ? g : null;
+    e.act = {lo, hi, mids};
   }
-  return L0 === null ? null : {cfg: c, L0, H0, act, ans, filas};
+  return e;
 }
 
 // ── Llamadas a funciones ──────────────────────────────────────────────────────
@@ -708,7 +717,7 @@ function argumentos(t) {
 }
 
 // ── Vuelta a vuelta ───────────────────────────────────────────────────────────
-// Si el programa solo tiene números sueltos, su dibujo es la tabla que se haría a mano: una fila por vuelta del bucle.
+// Si el programa solo tiene números sueltos, o casi, su dibujo es la tabla que se haría a mano: una fila por vuelta del bucle.
 let TABLA = null;
 function tablaDeVueltas() {                  // si hay funciones, la del bucle que mueve más variables: el de main o el de dentro de una
   const niveles = [...new Set(PASOS.map(p => p.nivel))].sort((a, b) => a - b).slice(0, 12), tablas = niveles.map(tablaDelNivel).filter(Boolean);
@@ -938,13 +947,13 @@ function pista() {
 /** Los paneles de un paso: los de las variables y, delante, los que no salen de ninguna. */
 function todos(i, W) {
   const lista = paneles(PASOS[i]), r = estadoRango(i), propio = {fijo: true, interno: true};
-  if (!lista.length && TABLA) lista.push({nombre: '__vueltas', titulo: 'Vuelta a vuelta', tipo: 'vueltas', valor: {...TABLA, cur: i, ahora: vueltaEnCurso(i)}, ancho: TABLA.nombres.length > 4, ...propio});
+  if (TABLA && (!lista.length || HAY_PANELES)) lista.push({nombre: '__vueltas', titulo: 'Vuelta a vuelta', tipo: 'vueltas', valor: {...TABLA, cur: i, ahora: vueltaEnCurso(i)}, ancho: TABLA.nombres.length > 4, ...propio});
   if (HAY_LLAMADAS) {
     const tipo = ARBOL && ELEGIDAS.__llamadas !== 'llamadas' && DIBUJOS.get('recursion').cabe(ARBOL, W) ? 'recursion' : 'llamadas';
     const tras = lista.findIndex(q => DIBUJOS.get(q.tipo).entero || q.tipo === 'vueltas' || info(q.nombre).recuerda) + 1;            // detrás del grafo, el árbol o el tablero que recorren
     lista.splice(tras, 0, {nombre: '__llamadas', titulo: 'Llamadas', tam: tipo === 'recursion' ? ARBOL.dice : '', tipo, valor: tipo === 'recursion' ? {nodos: ARBOL, cur: i} : estadoLlamadas(i), opciones: ARBOL ? [['llamadas', 'Lista'], ['recursion', 'Árbol']] : null, ...propio});
   }
-  if (r) lista.unshift({nombre: '__rango', titulo: 'Rango de búsqueda: ' + [r.cfg.lo, r.cfg.hi, r.cfg.mid].filter(Boolean).join(', '), tipo: 'rango', valor: r, ...propio});
+  if (r) lista.unshift({nombre: '__rango', titulo: 'Rango de búsqueda: ' + (r.cfg.salto ? [r.cfg.lo, r.cfg.salto] : [r.cfg.lo, r.cfg.hi, ...r.cfg.mid]).join(', '), tipo: 'rango', valor: r, ...propio});
   return lista;
 }
 function ir(i, animado) {
@@ -1071,8 +1080,9 @@ function mira() {
   HAY_LLAMADAS = PASOS.some(p => p.llamada);
   if (HAY_LLAMADAS) intenta(nombraNodos, nada);
   LEIDO = lectura();
-  RANGO = intenta(configuraRango, nada); ARBOL = HAY_LLAMADAS ? intenta(arbolDeLlamadas, nada) : null;
-  HAY_PANELES = PASOS.some(p => paneles(p).length); TABLA = HAY_PANELES || ARBOL ? null : intenta(tablaDeVueltas, nada);
+  RANGO = intenta(configuraRango, () => []); ARBOL = HAY_LLAMADAS ? intenta(arbolDeLlamadas, nada) : null;
+  const sin = PASOS.filter(p => !paneles(p).length).length;      // en cuántos pasos no hay ninguna estructura
+  HAY_PANELES = sin < PASOS.length; TABLA = ARBOL || sin < .4 * PASOS.length ? null : intenta(tablaDeVueltas, nada);
   const hondo = Math.max(0, ...PASOS.map(p => p.nivel));
   FILAS_LLAMADAS = Math.min(4, PASOS.filter(p => p.llamada && p.llamada.tipo === 'sale').length) + Math.min(4, hondo) + (hondo > 4 ? 1 : 0);
 }
