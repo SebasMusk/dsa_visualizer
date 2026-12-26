@@ -204,10 +204,12 @@ Visor.dibujo({id: 'rectas', nombre: 'Rectas', entero: true, indices: true,
     if (aqui) {
       L.linea('x', X(x), arr - 6, X(x), ALTOR - aba, RC.frontier, {'stroke-width': 1.5, 'stroke-dasharray': '5 4'});
       L.texto('tx', X(x), ALTOR - 8, corta(info.rectas.x, 8) + ' = ' + x, RC.frontier, {'font-size': 12, 'font-weight': 700, class: 'halo'});
-      for (const n of nombres) {
-        const y = n.r[0] * x + n.r[1];
+      let encima = -Infinity;                            // lo que valen ahí, de arriba abajo y sin pisarse
+      for (const n of nombres.map(n => ({...n, aqui: n.r[0] * x + n.r[1]})).sort((a, b) => b.aqui - a.aqui)) {
+        const y = n.aqui, pone = Math.max(Y(y) + (Y(y) < 40 ? 16 : -8), encima + 15);
+        if (n.act) encima = pone;
         L.pon('circle', 'c' + n.i, {cx: X(x), cy: Y(y), r: n.act ? 6 : 4, fill: n.act ? RC.current : COLOR[n.i % COLOR.length], stroke: n.act ? '#fff' : 'none', 'stroke-width': 1.5, class: 'suave'});
-        if (n.act) L.texto('v' + n.i, X(x) + (X(x) > L.W - 130 ? -10 : 10), Y(y) + (Y(y) < 40 ? 16 : -8), texto(y), '#fff', {'font-size': 13, 'font-weight': 700, 'text-anchor': X(x) > L.W - 130 ? 'end' : 'start', class: 'halo'});
+        if (n.act) L.texto('v' + n.i, X(x) + (X(x) > L.W - 130 ? -10 : 10), pone, texto(y), '#fff', {'font-size': 13, 'font-weight': 700, 'text-anchor': X(x) > L.W - 130 ? 'end' : 'start', class: 'halo'});
       }
     }
   }});

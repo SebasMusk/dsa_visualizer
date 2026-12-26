@@ -270,12 +270,14 @@ def _por_separado(traza: Dict[str, Any], ms: Dict[str, Dict[str, Any]], usos: Di
     def de(n: str, u: Optional[Uso], vale: Callable[[str, Any], bool] = lambda k, x: True) -> Dict[str, Any]:
         if u is None:
             return {}
-        return {**_senala(u, quietas, bool(propios[n].recorre)), **_como_se_ve({k: u.datos[k] for k in _DE_LA_LLAMADA if k in u.datos and vale(k, u.datos[k])}, n, variables)}
+        return {**_senala(u, quietas, n in propios and bool(propios[n].recorre)), **_como_se_ve({k: u.datos[k] for k in _DE_LA_LLAMADA if k in u.datos and vale(k, u.datos[k])}, n, variables)}
 
     veces = Counter(otro for n, otro in {(n, otro) for n, otro in alias if n in ms})
     for n in {n for n, otro in alias if n in ms and (veces[otro] > 1 or len(variables[n].get("alias", ())) > 1)}:
         solo = une_usos(usos, {n: variables[n]}, ()).get(n)
         variables[n]["segun"] = {"": de(n, solo), **{otro: de(n, propios.get(otro) or usos[otro]) for m, otro in alias if m == n and (otro in propios or otro in usos)}}
+    for n in [n for n in ms if n.removesuffix("[]") in veces and "segun" not in variables[n]]:       # con fft(a) y fft(b), la a de fft es la de main solo en la primera
+        variables[n]["segun"] = {"": de(n, propios.get(n))}
     # Los campos: en cada función, de qué objetos son
     campo = lambda n: (variables[n].get("clase"), n.split(".")[-1])      # noqa: E731
     cuantas = Counter(campo(n) for n in ms if "." in n)

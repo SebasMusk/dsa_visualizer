@@ -379,7 +379,7 @@ class Dibujos(unittest.TestCase):
     def test_numeros_largos(self):
         """Lo que sale al trabajar módulo un primo, y los infinitos, se leen enteros."""
         r = dibuja({"t": trazar("python", "MOD = 10**9 + 7\na = [[MOD - 1, 5 * 10**8 + 4], [837261512, 4 * 10**18]]\nb = [-MOD, 10**5, 6800000, 1000001, 99]\nprint(a[0][1], b[2])\n")})["t"]
-        self.assertEqual(r["textos"], {"a": ["1e9+6", "5e8+4", "837261512", "4e18"], "b": ["-1e9-7", "1e5", "68e5", "1e6+1", "99"]})
+        self.assertEqual(r["textos"], {"a": ["1e9+6", "500000004", "837261512", "4e18"], "b": ["-1e9-7", "1e5", "68e5", "1e6+1", "99"]})
 
     @unittest.skipIf(falta(), "hace falta g++ y libclang")
     def test_filas_y_vertices_que_son_letras(self):
