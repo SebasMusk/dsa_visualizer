@@ -25,7 +25,8 @@ python3 -m vistas.aprender                   # cuánto aciertan las reglas y el 
   pocas (`empieza` en `cpp/viz.cpp`, `_tighten` en `instrumentor.py`) y de un array de 200005, lo que
   se usa (`vistas/recorte.py`).
 - **Una estructura hecha con varias listas** (`head`/`nxt`/`to`, `izq`/`der`) se reconoce en
-  `hechos._repartidas` y se monta en `vistas/juntas.py`: el visor no sabe que no eran punteros.
+  `hechos._repartidas` y se monta en `vistas/juntas.py`: el visor no sabe que no eran punteros. Y al
+  revés: un puntero a algo que no es un nodo, como `Edge*`, se cambia por lo que lleva dentro en `vistas/plegar.py`.
 - **El visor solo conoce la traza.** Nada de Python ni de C++ en `web/`. Lo que falte se añade al
   formato y se documenta.
 - **Un dibujo, un registro** en `web/dibujos/` con `Visor.dibujo({...})`. La geometría va en

@@ -991,20 +991,25 @@ def _aristas(p: _Programa) -> None:
 
 
 def _flujos(p: _Programa) -> None:
-    """Una red de flujo: qué campo de la arista dice cuánto cabe aún. e[i].queda -= x y e[i^1].queda += x, o g[e.to][e.rev].cap += x."""
+    """Una red de flujo: qué campo de la arista dice cuánto cabe aún. e[i].queda -= x y e[i^1].queda += x, g[e.to][e.rev].cap += x o e.rev.cap += x."""
     todo = "\n".join(p.lineas)
+    otra = {"+": "-", "-": "+"}
+    con_puntero = next((m for m in re.finditer(r"(?<![\w.])(\w+)\.(\w+)\.(\w+) ?(\+=|-=|\+\+|--)", todo) if re.search(rf"(?<![\w.]){m.group(1)}\.{m.group(3)} ?\{otra[m.group(4)[0]]}[+=-]", todo)), None)
     for clave, u in p.usos.items():
         corto = re.escape(clave.split(".")[-1])
-        m = re.search(rf"(?<!\w){corto}\[\(?[\w.\[\]]+\)?\^1\]\.(\w+)(\+=|-=|\+\+|--)|(?<!\w){corto}\[(\w+)\.\w+\]\[\3\.\w+\]\.(\w+)(\+=|-=|\+\+|--)", todo)
+        m = con_puntero if con_puntero and "vecinos" in u.hechos and any(re.search(rf"(?<![\w.]){re.escape(x)}\.{con_puntero.group(3)}(?!\w)", todo) for x in u.recorre) else re.search(rf"(?<!\w){corto}\[\(?[\w.\[\]]+\)?\^1\]\.(\w+)(\+=|-=|\+\+|--)|(?<!\w){corto}\[(\w+)\.\w+\]\[\3\.\w+\]\.(\w+)(\+=|-=|\+\+|--)", todo)
         if not m:
             continue
-        campo, sube = m.group(1) or m.group(4), (m.group(2) or m.group(5))[0] == "+"
+        campo, sube = (m.group(3), m.group(4)[0] == "+") if m is con_puntero else (m.group(1) or m.group(4), (m.group(2) or m.group(5))[0] == "+")
         datos = {"capacidad": campo}
         if not sube:                                                       # la vuelta baja: lo que se guarda es el flujo que pasa, y lo que cabe es otro campo
             otro = re.search(rf"\.(\w+)(?:-|>=?|==|!=)[\w.\[\]]*\.{campo}(?!\w)|\.{campo}(?:<=?|==|!=)[\w.\[\]]*\.(\w+)", todo)
             if not otro:
                 continue
             datos = {"capacidad": otro.group(1) or otro.group(2), "flujo": campo}
+        vuelta = re.search(rf"(?<!\w){corto}\[(\w+)\.\w+\]\[\1\.(\w+)\]\.{campo}(?!\w)", todo)
+        if vuelta:                                                         # g[e.to][e.inversa]: dónde está la otra, que no es ni un peso ni un coste
+            datos["vuelta"] = vuelta.group(2)
         for w in p.usos.values():
             if w is u or w.datos.get("aristas_en") == clave:
                 w.datos.update(datos)

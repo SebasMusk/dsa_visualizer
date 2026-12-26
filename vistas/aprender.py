@@ -21,6 +21,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set,
 
 from .hechos import NOMBRE, Uso, nombres, pareja, rectas_de, sin_fallar
 from .juntas import junta, visible
+from .plegar import pliega
 from .reglas import muestras, por_forma, regla, senales
 
 MINIMO = 200          # variables etiquetadas que hacen falta para fiarse del modelo
@@ -393,6 +394,7 @@ def _de_un_campo(traza: Dict[str, Any], usos: Dict[str, Uso]) -> None:
 def completa(traza: Dict[str, Any], usos: Dict[str, Uso], consejero: Optional[Consejero] = None) -> None:
     """Añade a traza['variables'] qué dibujo le toca a cada una, por qué, y qué nombres la señalan."""
     variables = traza["variables"]
+    sin_fallar(pliega, traza)
     sin_fallar(_de_un_campo, traza, usos)
     _filas_de_mapas(traza, usos)
     ms = muestras(traza["pasos"])
