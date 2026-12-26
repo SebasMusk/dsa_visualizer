@@ -27,8 +27,10 @@ function veredicto(i) {
   const d = compara(r.salida, c.esperada), dato = x => '«' + corta(x, 24) + '»';
   return !d ? {bien: true, texto: 'Coincide'} : {bien: false, texto: d.da === undefined ? 'Falta ' + dato(d.espera) : d.espera === undefined ? 'Sobra ' + dato(d.da) : 'Sale ' + dato(d.da) + ' y se espera ' + dato(d.espera)};
 }
+const comoEs = l => l.pone ? 'pone «' + corta(l.pone, 24) + '»' : 'está en blanco';
 /** Si el programa no ha podido leer algo, dónde: una frase para seguir a otra, en minúscula. '' si ha podido con todo. (Ver lectura.py.) */
 function noLee(l) {
+  if (l && 'mal' in l) return 'la línea ' + l.mal + ' de la entrada ' + comoEs(l) + ', y el programa espera otra cosa';
   if (!l || !('falta' in l)) return '';
   const quien = l.falta ? 'la línea ' + l.falta : 'el programa', dato = '«' + corta(l.pone || l.grande || '', 24) + '»';
   if (l.pone) return quien + ' espera un número y en la entrada pone ' + dato;
@@ -37,6 +39,7 @@ function noLee(l) {
 }
 function leida(l) {
   if (!l) return ['', ''];
+  if ('mal' in l) return ['La línea ' + l.mal + ' ' + comoEs(l), 'ojo'];
   if ('falta' in l) return [l.pone || l.grande ? 'Se para en «' + corta(l.pone || l.grande, 16) + '»' : l.falta ? 'Falta para la línea ' + l.falta : 'Falta algo', 'ojo'];
   return l.sobra ? ['Sin leer: «' + corta(l.sobra.split('\n')[0], 16) + '»' + (l.lineas > 1 ? ' y más' : ''), 'ojo'] : ['Leída entera', ''];
 }

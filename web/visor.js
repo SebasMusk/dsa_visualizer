@@ -248,6 +248,7 @@ function expandir(t) {
   return t.pasos.map((p, i) => {
     for (const [n, d] of p.cambia ? enormes : []) if (Array.isArray(p.cambia[n])) Object.defineProperties(p.cambia[n], {largo: {value: d.n, configurable: true}, casillas: {value: d.casillas, configurable: true}});
     for (const n of p.cambia ? conMapas : []) for (const f of Object.values(p.cambia[n] || {})) if (Array.isArray(f)) Object.defineProperty(f, 'mapa', {value: true, configurable: true});
+    for (const [n, claves] of Object.entries(p.orden || {})) if (p.cambia[n]) Object.defineProperty(p.cambia[n], 'orden', {value: claves, configurable: true});      // JavaScript pondría los números de menor a mayor
     if (p.cambia || p.quita) {
       vars = {...vars, ...p.cambia};
       for (const q of p.quita || []) delete vars[q];

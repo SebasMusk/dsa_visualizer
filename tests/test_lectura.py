@@ -45,6 +45,11 @@ PYTHON = {
     "de golpe": ("import sys\nit = iter(sys.stdin.read().split())\nn = int(next(it))\na = []\nfor _ in range(n):\n    a.append(int(next(it)))\nprint(a)\n", "3\n1 2\n", {"falta": 6}),
     "hasta el final": ("import sys\ns = 0\nwhile True:\n    x = sys.stdin.readline()\n    if not x:\n        break\n    s += int(x)\nprint(s)\n", "3\n4\n", {}),
     "línea a línea": ("import sys\ns = 0\nfor x in sys.stdin:\n    s += int(x)\nprint(s)\n", "3\n4\n", {}),
+    "una línea en blanco delante": ("n = int(input())\nprint(n)\n", "\n3\n", {"mal": 1, "pone": ""}),
+    "todo en la misma línea": ("import sys\ninput = sys.stdin.buffer.readline\nn = int(input())\nprint(n)\n", "3 1 2 3\n", {"mal": 1, "pone": "3 1 2 3"}),
+    "con comas": ("n = int(input())\na = list(map(int, input().split()))\nprint(a)\n", "3\n1, 2, 3\n", {"mal": 2, "pone": "1, 2, 3"}),
+    "faltan en su línea": ("n, m = map(int, input().split())\nprint(n + m)\n", "3\n4\n", {"mal": 1, "pone": "3"}),
+    "falla por otra cosa": ("n = int(input())\nprint(int('a') + n)\n", "3\n", None),
     "con try": ("s = 0\nwhile True:\n    try:\n        s += int(input())\n    except EOFError:\n        break\nprint(s)\n", "3\n4\n", {}),
 }
 
@@ -67,9 +72,21 @@ class Lectura(unittest.TestCase):
             codigo, entrada, _ = PYTHON[nombre]
             self.assertIn("se ha acabado la entrada", trazar("python", codigo, entrada)["error"]["mensaje"], nombre)
 
+    def test_el_error_de_lo_que_no_es_un_numero(self):
+        lee = "import sys\ninput = sys.stdin.%s.readline\nn = int(input())\n"
+        for codigo, entrada, dice in (("n = int(input())\n", "\n3\n", "ahí no hay ningún número: es un texto vacío"), (lee.replace("%s.", ""), "\n3\n", "ahí no hay ningún número: es un texto vacío"),
+                                      (lee % "buffer", "\n3\n", "ahí no hay ningún número: es un texto vacío"), ("n = float(input())\n", "\n3\n", "ahí no hay ningún número: es un texto vacío"),
+                                      (lee % "buffer", "3 4\n", "int() no puede con '3 4': son varios datos, ¿split()?"), ("n = int(input())\n", "x\n", "int() no puede convertir 'x' en un entero")):
+            with self.subTest(codigo, entrada=entrada):
+                self.assertEqual(trazar("python", codigo, entrada)["error"]["mensaje"], dice)
+
     def test_lo_que_se_copia_de_una_web(self):
         self.assertEqual(limpia("3\u00a04\r\n\u22125 a\u2013b\u200b"), "3 4\n-5 a\u2013b\n")
         self.assertEqual((limpia(""), limpia("7\n"), limpia("7")), ("", "7\n", "7\n"))
+        self.assertEqual(limpia("3 4 \nab\t \n  c d\n   \n"), "3 4\nab\n  c d\n   \n")          # al final de una línea; lo demás puede ser un dibujo
+        self.assertEqual(limpia("    2 3\n    #.#\n      .\n"), "2 3\n#.#\n  .\n")
+        self.assertEqual(limpia("  \n"), "  \n")
+        self.assertEqual(trazar("python", "print(input() + '.')", "hola   \n")["salida"], "hola.\n")
         suma = {"cpp": H + "int main() {\n int a, b;\n cin >> a >> b;\n cout << a + b;\n}", "python": "a, b = map(int, input().split())\nprint(a + b)\n"}
         for lenguaje, codigo in suma.items():
             t = trazar(lenguaje, codigo, "3\u00a0\u22124\ufeff")

@@ -54,6 +54,7 @@ esos cambios y `linea`, la siguiente que va a correr. Se cuentan desde 1. Si una
 | `linea` | la línea que va a correr ahora. 0 si no se sabe. En una llamada, la de la función |
 | `salida` | cuántos caracteres de `salida` se han escrito ya |
 | `cambia` | `{variable: valor nuevo}` |
+| `orden` | de los mapas de `cambia` que guardan el orden (un `OrderedDict`), sus claves tal como están: `{variable: [clave, …]}`. Un objeto de JSON no lo conserva en todas partes |
 | `tras` | la línea que ha hecho esos cambios. Es la que ha corrido antes *en esa misma función*: al volver de una llamada, la línea que llamó |
 | `vuelven` | de las que hay en `cambia`, las que en realidad no han cambiado: se vuelven a ver al terminar una función que tenía otra con el mismo nombre |
 | `si` | qué han decidido los `if` y los `while` desde el paso anterior: `[[línea, true o false], …]` |
@@ -230,6 +231,7 @@ macro o porque con las sondas dejaban de compilar. Se ve lo que hacen, pero no s
 | `{"sobra": "4 5\n6", "lineas": 2}` | ha quedado eso sin leer: el principio, y cuántas líneas |
 | `{"falta": 16}` | en la línea 16 quería leer más y ya no quedaba nada. 0 si no se sabe en cuál |
 | `{"falta": 5, "pone": "x"}` | esperaba un número y pone eso; de ahí en adelante no lee nada |
+| `{"mal": 1, "pone": "3 1 2"}` | en Python: ha fallado al leer la línea 1 de la entrada, que pone eso. Vacío si está en blanco |
 | `{"falta": 5, "grande": "99999999999"}` | ese número no cabe en la variable; de ahí en adelante no lee nada |
 
 Leer hasta que no quede nada, como en `while (cin >> x)`, no es que falte: ver `lectura.py`.

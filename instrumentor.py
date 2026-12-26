@@ -135,7 +135,7 @@ class _CappedStringIO(io.StringIO):
 
 class _FakeStdin(io.StringIO):
     """stdin backed by the test input; .buffer gives the same data as bytes."""
-    short = 0
+    short, last = 0, None
 
     def __init__(self, text: str) -> None:
         super().__init__(text)
@@ -151,15 +151,19 @@ class _FakeStdin(io.StringIO):
 
 
 class _WatchedStdin(_FakeStdin):
-    """The same for the traced run, and `short` is the first line of the program in which readline() had nothing left to give."""
+    """The same for the traced run. `short` is the first line of the program in which readline() had nothing left to give, and `last`, which line
+    of the input was read last, what it says and in which line of the program."""
 
     def __init__(self, text: str) -> None:
         super().__init__(text)
-        self.buffer = _WatchedBytes(text.encode())
+        self.buffer, self.seen = _WatchedBytes(text.encode()), 0
         self.buffer.owner = self
 
     def readline(self, *a: Any) -> str:
-        return super().readline(*a) or _nothing_left(self, '')
+        line = super().readline(*a)
+        if line:
+            _note(self, line)
+        return line or _nothing_left(self, '')
 
     def __next__(self) -> str:                  # for line in sys.stdin: the end is the end
         line = super().readline()
@@ -172,13 +176,23 @@ class _WatchedBytes(io.BytesIO):
     owner: Any = None
 
     def readline(self, *a: Any) -> bytes:
-        return super().readline(*a) or _nothing_left(self.owner, b'')
+        line = super().readline(*a)
+        if line:
+            _note(self.owner, line)
+        return line or _nothing_left(self.owner, b'')
 
     def __next__(self) -> bytes:
         line = super().readline()
         if not line:
             raise StopIteration
         return line
+
+
+def _note(stdin: _WatchedStdin, line: Any) -> None:
+    stdin.seen += 1
+    f = sys._getframe(2)
+    f = f if f.f_code.co_filename == CodeInstrumentor._FILENAME else f.f_back      # input() is ours, and it is its caller that matters
+    stdin.last = stdin.seen, line, f.f_lineno if f else 0
 
 
 def _nothing_left(stdin: _WatchedStdin, empty: Any) -> Any:
@@ -455,6 +469,18 @@ def _big_size(value: Any) -> Optional[int]:
     if isinstance(value, (list, tuple, dict, set, frozenset, deque)) and len(value) > _SNAP_MAX_ITEMS:
         return len(value)
     return None
+
+
+class InOrder(dict):
+    """Copy of an OrderedDict: two with the same things in another order are not the same."""
+
+    def __eq__(self, other: Any) -> bool:
+        return isinstance(other, dict) and list(self.items()) == list(other.items())
+
+    def __ne__(self, other: Any) -> bool:
+        return not self == other
+
+    __hash__ = None  # type: ignore[assignment]
 
 
 def tipo_de(value: Any) -> Optional[str]:
@@ -1413,7 +1439,7 @@ class CodeInstrumentor:
                 if depth:
                     return [[self._copy(k, d), self._copy(x, d)] for k, x in _itertools.islice(v.items(), L)]
                 return dict(zip(self._tags(_itertools.islice(v, L)), (self._copy(x, d) for x in v.values())))
-            return {k: self._copy(x, d) for k, x in _itertools.islice(v.items(), L)}
+            return (InOrder if isinstance(v, _collections.OrderedDict) else dict)((k, self._copy(x, d)) for k, x in _itertools.islice(v.items(), L))
         if _is_user_object(v):
             return self._node_ref(v) if self._is_node(v) else {k: self._copy(x, d) for k, x in _fields(v)}
         return _comes_next(v) or type(v).__name__
@@ -1440,6 +1466,8 @@ class CodeInstrumentor:
                 return self._copy(v) == prev
             if isinstance(v, dict):
                 k, x = next(iter(v.items()), (None, None))
+                if isinstance(v, _collections.OrderedDict):
+                    return self._copy(v) == prev
                 if x is not None and (_is_user_object(x) or isinstance(x, (set, deque, dict))) or _is_user_object(k):
                     return self._copy(v) == prev
                 return _view(v) == prev
@@ -1771,7 +1799,7 @@ class CodeInstrumentor:
             result['elapsed'] = None
         result['stdout'], result['overflowed'] = fake_sys.stdout.getvalue(), fake_sys.stdout.overflowed
         if isinstance(fake_sys.stdin, _FakeStdin):
-            result['unread'], result['short'] = fake_sys.stdin.unread(), fake_sys.stdin.short
+            result['unread'], result['short'], result['last'] = fake_sys.stdin.unread(), fake_sys.stdin.short, fake_sys.stdin.last
         result['stderr'] = fake_sys.stderr.getvalue()
         return result
 
@@ -1864,7 +1892,7 @@ class CodeInstrumentor:
         # 1) Traced run → snapshots + program output (consistent with the trace).
         traced = self._exec_once(compiled, stdin_text, traced=True, streams=streams)
         self.output = traced['stdout']
-        self.unread, self.short = traced.get('unread', ''), traced.get('short', 0)      # what it has not read, and the line where there was nothing left
+        self.unread, self.short, self.last = traced.get('unread', ''), traced.get('short', 0), traced.get('last')      # what it has not read, the line where there was nothing left, and the last it has read
         self.stderr_output = traced['stderr']
         self._final_snapshot(self.output, traced['error'])
         self._globals = None

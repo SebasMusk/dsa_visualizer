@@ -18,7 +18,7 @@ from typing import Any, Dict, List, Optional, Sequence, Set
 import lectura
 from charla import Charla
 from errores_python import explica
-from instrumentor import CodeInstrumentor, big_int, is_big, tipo_de
+from instrumentor import CodeInstrumentor, InOrder, big_int, is_big, tipo_de
 from jueces import pega
 from leetcode import FaltaEntrada, de_cpp, de_python, juez_python, sin_clase
 from tracker import Snapshot, StateTracker
@@ -48,7 +48,8 @@ def seguro(v: Any) -> Any:
     if isinstance(v, float):
         return "∞" if v == float("inf") else "-∞" if v == float("-inf") else "NaN" if v != v else float(f"{v:.6g}")
     if isinstance(v, dict):
-        return {big_int(k) if is_big(k) else str(k): seguro(x) for k, x in v.items()}
+        res = {big_int(k) if is_big(k) else str(k): seguro(x) for k, x in v.items()}
+        return InOrder(res) if isinstance(v, InOrder) else res
     if isinstance(v, (list, tuple, deque)):
         return [seguro(x) for x in v]
     if isinstance(v, (set, frozenset)):
@@ -325,7 +326,7 @@ def trazar_python(codigo: str, entrada: str = "", max_pasos: int = 1500, limite:
     if e and e["type"] == "SyntaxError":
         raise NoCompila(e["line"] or 0, explica("SyntaxError", e["msg"]), e["msg"])
     t = desde_snapshots(tracker.snapshots, codigo.split("\n"), ins.output, entrada, sorted(ins.alias), consejero, ins.renames, ins._far)
-    lee = None if charla or juez else sin_fallar(lectura.de_python, codigo, ins.short, e, ins.unread)
+    lee = None if charla or juez else sin_fallar(lectura.de_python, codigo, ins.short, e, ins.unread, ins.last)
     if e:
         dice = explica(e["type"], e["msg"], _nombres(codigo))
         if lee and lee.get("falta") == e["line"] and e["type"] != "EOFError" and not (e["type"] == "StopIteration" and "stdin" not in codigo):
@@ -393,6 +394,10 @@ def trazar(lenguaje: str, codigo: str, entrada: str = "", a_medias: bool = False
         d.pop("cola", None)
     if charla:
         charla.apunta(t, lenguaje)
+    for p in t["pasos"]:                                      # al final, cuando cada una tiene ya el nombre con el que se ve
+        en_orden = {n: list(v) for n, v in p.get("cambia", {}).items() if isinstance(v, InOrder)}
+        if en_orden:
+            p["orden"] = en_orden
     for n in mascaras(codigo) & {n for p in t["pasos"] for n, v in p.get("cambia", {}).items() if isinstance(v, int)}:
         t["variables"].setdefault(n, {})["bits"] = True
     return t

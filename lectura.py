@@ -19,9 +19,13 @@ _ESPACIOS = str.maketrans({**dict.fromkeys("\u00a0\u1680\u2000\u2001\u2002\u2003
 
 
 def limpia(entrada: str) -> str:
-    """Como la daría un juez: lo que se copia de una web o de un PDF trae espacios que no lo son y guiones en lugar de menos, y C++ se para ahí.
-    Y la última línea acaba, como todas."""
-    e = entrada.replace("\r\n", "\n")
+    """Como la daría un juez: lo que se copia de una web o de un PDF trae espacios que no lo son y guiones en lugar de menos, y C++ se para ahí;
+    y espacios al final de las líneas, o todas con sangría, que en Python se quedan pegados a lo que da input(). Y la última línea acaba, como todas."""
+    e = re.sub(r"(?<=\S)[ \t]+(?=\n|$)", "", entrada.replace("\r\n", "\n"))
+    if e[:1] in (" ", "\t"):
+        lineas = e.split("\n")
+        sobran = min((len(x) - len(x.lstrip(" \t")) for x in lineas if x.strip()), default=0)
+        e = "\n".join(x[sobran:] for x in lineas)
     if not e.isascii():
         e = re.sub(r"[\u2212\u2010-\u2014](?=\d)", "-", e.translate(_ESPACIOS))
     return e if e.endswith("\n") or not e.strip() else e + "\n"
@@ -99,11 +103,15 @@ def _cuenta_con_que_acabe(codigo: str) -> bool:
     return False
 
 
-def de_python(codigo: str, falta: int, error: Optional[Dict[str, Any]], sin_leer: str) -> Optional[Dict[str, Any]]:
-    """`falta`: la línea en la que readline() no tenía ya nada, o 0. `error`: con el que ha acabado, si no ha acabado bien."""
+def de_python(codigo: str, falta: int, error: Optional[Dict[str, Any]], sin_leer: str, ultima: Any = None) -> Optional[Dict[str, Any]]:
+    """`falta`: la línea en la que readline() no tenía ya nada, o 0. `error`: con el que ha acabado, si no ha acabado bien. `ultima`: de lo
+    último que ha leído, qué línea de la entrada era, qué ponía y en qué línea del programa."""
     tipo = error["type"] if error else ""
     if tipo == "EOFError" or (tipo == "StopIteration" or tipo == "RuntimeError" and "StopIteration" in error["msg"]) and re.search(r"\bstdin\b", codigo):      # it = iter(sys.stdin.read().split())
         return {"falta": error["line"] or 0}
     if falta and not _cuenta_con_que_acabe(codigo):
         return {"falta": falta}
+    if tipo in ("ValueError", "IndexError") and ultima and ultima[2] == error["line"]:      # n = int(input()), y ahí no hay un número
+        pone = ultima[1].decode(errors="replace") if isinstance(ultima[1], bytes) else ultima[1]
+        return {"mal": ultima[0], "pone": " ".join(pone.split())[:60]}
     return None if error else _lo_que_sobra(sin_leer)

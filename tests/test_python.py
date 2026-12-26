@@ -225,5 +225,14 @@ class Python(unittest.TestCase):
         self.assertEqual([x for p in t["pasos"] for x in p.get("si", ())], [[3, True], [5, False]])
 
 
+    def test_el_orden_de_un_ordereddict(self):
+        """En una caché LRU, lo que importa es el orden. Un objeto de JavaScript pone los números de menor a mayor: va aparte. Mover una clave de sitio también es un cambio."""
+        t = trazar("python", "from collections import OrderedDict\nd = OrderedDict()\nd[5] = 1\nd[3] = 2\nd.move_to_end(5)\nd.popitem(last=False)\nnormal = {9: 1}\n")
+        self.assertEqual([p["orden"]["d"] for p in t["pasos"] if "orden" in p], [[], ["5"], ["5", "3"], ["3", "5"], ["5"]])
+        self.assertFalse(any("normal" in p.get("orden", {}) for p in t["pasos"]))
+        t = trazar("python", "from collections import OrderedDict\nclass LRU:\n    def __init__(self):\n        self.d = OrderedDict()\n    def usa(self, k):\n        self.d[k] = k\n        self.d.move_to_end(k)\nc = LRU()\nc.usa(7)\nc.usa(2)\nc.usa(7)\n")
+        self.assertEqual([p["orden"] for p in t["pasos"] if "orden" in p][-1], {"c.d": ["2", "7"]})
+
+
 if __name__ == "__main__":
     unittest.main()
