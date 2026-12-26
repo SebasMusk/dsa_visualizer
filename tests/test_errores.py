@@ -1,8 +1,9 @@
-"""Por qué no compila un programa de C++: que lo diga en castellano, en la línea en la que está el fallo y no donde se da cuenta el compilador.
-Cada caso es (programa, línea, algo de lo que dice)."""
+"""Por qué no compila un programa de C++, o por qué falla uno de Python: que lo diga en castellano, en la línea en la que está el fallo y no donde
+se da cuenta el compilador. Cada caso es (programa, línea, algo de lo que dice)."""
 import unittest
 
 from cpp import ErrorDeCompilacion, explica, falta
+from traza import NoCompila, trazar
 
 H = "#include <bits/stdc++.h>\nusing namespace std;\n"
 BUCLE = """int main() {
@@ -70,6 +71,57 @@ CASOS = {
     "el tipo de verdad": ("int main() {\n    vector<vector<int>> a(3);\n    for (int& x : a) x = 1;\n}\n", 5, "aquí hace falta un «int», y esto es un «vector<int>»"),
     "recorrer un número": ("int main() {\n    int n = 3;\n    for (int x : n) cout << x;\n}\n", 5, "no se puede recorrer con un for"),
 }
+
+
+# Los que no dejan ni empezar, casi todos por escribir C++ en Python
+PYTHON = {
+    "llaves": ("x = 3\nif x > 2 {\n    print(x)\n}\n", 2, "no hay llaves"),
+    "&&": ("x = 3\nif x > 2 && x < 5:\n    print(x)\n", 2, "&& es and"),
+    "||": ("x = 3\nif x > 2 || x < 5:\n    print(x)\n", 2, "|| es or"),
+    "!": ("x = 3\nif !x:\n    print(x)\n", 2, "! es not"),
+    "i++": ("i = 0\ni++\n", 2, "i += 1"),
+    "else if": ("x = 3\nif x > 5:\n    print(1)\nelse if x > 2:\n    print(2)\n", 4, "elif"),
+    "el tipo": ("int n = 5\nprint(n)\n", 1, "no se pone el tipo"),
+    "for de C++": ("for (int i = 0; i < 3; i++)\n    print(i)\n", 1, "for i in range(n)"),
+    "? :": ("x = 3\ny = x > 2 ? 1 : 0\nprint(y)\n", 2, "a if x > 0 else b"),
+    "// comentario": ("// hola\nprint(1)\n", 1, "empiezan por #"),
+    "=<": ("x = 3\nif x =< 2:\n    print(x)\n", 2, "al revés"),
+    "whil": ("x = 3\nwhil x > 2:\n    x -= 1\n", 2, "¿es «while»?"),
+    "retur": ("def f():\n    retur 3\nprint(f())\n", 2, "¿es «return»?"),
+    "un texto con llaves y admiraciones": ("print('&& || ! {')\nprint(1))\n", 2, "sobra"),
+}
+# Los que fallan al ejecutarse: (programa, entrada, línea, algo de lo que dice)
+PYTHON_AL_EJECUTAR = {
+    "a(i) en lugar de a[i]": ("a = [1, 2]\nprint(a(0))\n", "", 2, "a[…] lleva corchetes"),
+    "una variable que tapa a max": ("max = 3\nprint(max(1, 2))\n", "", 2, ""),
+    "una lista que se llama list": ("list = [1]\nprint(list((1, 2)))\n", "", 2, "tapa a la función"),
+    "map sin split": ("a = list(map(int, input()))\n", "1 2\n", 1, "map(int, input().split())"),
+    "input sin paréntesis": ("n = int(input)\n", "1\n", 1, "a input le faltan los paréntesis"),
+    "input.split()": ("a = input.split()\n", "1\n", 1, "input().split"),
+    "split sin paréntesis": ("a, b = map(int, input().split)\n", "1 2\n", 1, "a split le faltan los paréntesis"),
+    "max de un número": ("a = 3\nprint(max(a))\n", "", 2, "necesita dos números, o una lista"),
+    "deque sin crear": ("from collections import deque\nq = deque\nq.append((1, 2))\n", "", 3, "deque()"),
+    "comparar con un map": ("n = map(int, input().split())\nif n > 2:\n    print(n)\n", "3\n", 2, "int(input())"),
+    "lista por un texto": ("n = input()\na = [0] * n\n", "3\n", 2, "¿falta un int()?"),
+    "lista por un decimal": ("n = 5 / 2\na = [0] * n\n", "", 2, "¿/ en lugar de //?"),
+}
+
+
+class ErroresDePython(unittest.TestCase):
+    def test_al_escribir(self):
+        for n, (codigo, linea, dice) in PYTHON.items():
+            with self.subTest(n):
+                with self.assertRaises(NoCompila) as c:
+                    trazar("python", codigo)
+                self.assertEqual(c.exception.linea, linea)
+                self.assertIn(dice, c.exception.mensaje)
+
+    def test_al_ejecutar(self):
+        for n, (codigo, entrada, linea, dice) in PYTHON_AL_EJECUTAR.items():
+            with self.subTest(n):
+                e = trazar("python", codigo, entrada)["error"]
+                self.assertEqual(e["linea"], linea)
+                self.assertIn(dice, e["mensaje"])
 
 
 @unittest.skipIf(falta(), "hacen falta libclang y un compilador de C++")

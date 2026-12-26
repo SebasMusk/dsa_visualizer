@@ -146,6 +146,12 @@ PYTHON = {
     "a[0] > a[1] con textos": ("a = input().split()\nif a[0] > a[1]:\n    print('mayor')\n", "10 9\n", 2, "list(map(int, …))"),
     "textos que son textos": ("a, b = input().split()\ns = input()\nprint(min(a, b), a + b, sum(int(c) for c in s), s * 2)\n", "casa sol\n123\n", 0, ""),
     "cifras sueltas": ("a = input().split('+')\na.sort()\nprint('+'.join(a))\n", "3+1+2\n", 0, ""),
+    "la cuenta que falla más abajo": ("n, m = input().split()\nk = 3\nif k < n:\n    print(m)\n", "3 4\n", 1, "map(int, input().split())"),
+    "un map, dos veces": ("a = map(int, input().split())\nprint(max(a))\nprint(sum(a))\n", "3 4\n", 1, "solo se puede recorrer una vez"),
+    "un map, dentro de un bucle": ("a = map(int, input().split())\nfor i in range(2):\n    for x in a:\n        print(i, x)\n", "3 4\n", 1, "solo se puede recorrer una vez"),
+    "un map que está bien": ("a = map(int, input().split())\nprint(max(a))\nit = map(int, input().split())\nprint(next(it), next(it))\nfor _ in range(2):\n    b = map(int, '1 2'.split())\n    print(sum(b))\n", "3 4\n5 6\n", 0, ""),
+    "s = input": ("s = input\nprint(len(str(s)) > 0)\n", "hola\n", 1, "le faltan los paréntesis"),
+    "leer = input": ("leer = input\nprint(leer())\n", "hola\n", 0, ""),
     "readline deja el salto": ("import sys\ninput = sys.stdin.readline\ns = input()\nprint(s == s[::-1])\n", "ana\n", 3, "input().strip()"),
     "readline que está bien": ("import sys\ninput = sys.stdin.readline\nn = int(input())\ns = input().strip()\nl = input()\nprint(s == s[::-1], l.split(), n)\n", "3\nana\n1 2\n", 0, ""),
 }

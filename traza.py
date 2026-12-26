@@ -327,11 +327,11 @@ def trazar_python(codigo: str, entrada: str = "", max_pasos: int = 1500, limite:
         nodos |= ins.late_nodes
     e = ins.error_info
     if e and e["type"] == "SyntaxError":
-        raise NoCompila(e["line"] or 0, explica("SyntaxError", e["msg"]), e["msg"])
+        raise NoCompila(e["line"] or 0, explica("SyntaxError", e["msg"], (), _linea(codigo, e["line"])), e["msg"])
     t = desde_snapshots(tracker.snapshots, codigo.split("\n"), ins.output, entrada, sorted(ins.alias), consejero, ins.renames, ins._far)
     lee = None if charla or juez else sin_fallar(lectura.de_python, codigo, ins.short, e, ins.unread, ins.last)
     if e:
-        dice = explica(e["type"], e["msg"], _nombres(codigo))
+        dice = explica(e["type"], e["msg"], _nombres(codigo), _linea(codigo, e["line"]))
         if lee and lee.get("falta") == e["line"] and e["type"] != "EOFError" and not (e["type"] == "StopIteration" and "stdin" not in codigo):
             dice = explica("EOFError", "EOF when reading a line")
         t["error"] = {"tipo": "entrada", "mensaje": dice, "linea": 0} if e["type"] == "FaltaEntrada" else {"tipo": e["type"], "mensaje": dice, "linea": e["line"] or 0, **({"original": f"{e['type']}: {e['msg']}"} if dice != e["msg"] else {})}
@@ -350,11 +350,12 @@ def trazar_python(codigo: str, entrada: str = "", max_pasos: int = 1500, limite:
 def trazar_cpp(codigo: str, entrada: str = "", max_pasos: int = 1500, limite: float = 3.0, consejero: Optional[Consejero] = None,
                a_medias: bool = False, charla: Optional[Charla] = None, casillas: Optional[Dict[str, List[int]]] = None) -> Dict[str, Any]:
     """`casillas`: el mismo programa otra vez, y de esas listas también lo que hay en esas posiciones."""
-    from cpp import ErrorDeCompilacion, explica, motor
+    from cpp import ErrorDeCompilacion, motor
+    from cpp import explica as por_que
     try:
         t, usos = motor().trazar(codigo, entrada, max_pasos, limite, a_medias, charla) if casillas is None else motor().con_casillas(codigo, entrada, casillas, max_pasos, limite, charla)
     except ErrorDeCompilacion as e:
-        raise NoCompila(*explica(e, codigo), e.mensaje) from None
+        raise NoCompila(*por_que(e, codigo), e.mensaje) from None
     if motor().a_ciegas:
         t["a_ciegas"] = motor().a_ciegas
     t["avisos"] = motor().avisos
@@ -429,10 +430,15 @@ def prueba(lenguaje: str, codigo: str, entradas: Sequence[str], limite: float = 
                 res.append({"salida": "", "error": {"tipo": "entrada", "mensaje": str(falta), "linea": 0}})
                 continue
             err = ins.error_info
-            res.append({"salida": ins.output, "error": {"tipo": err["type"], "mensaje": explica(err["type"], err["msg"], _nombres(codigo)), "linea": err["line"] or 0} if err else None})
+            res.append({"salida": ins.output, "error": {"tipo": err["type"], "mensaje": explica(err["type"], err["msg"], _nombres(codigo), _linea(codigo, err["line"])), "linea": err["line"] or 0} if err else None})
         if charla:
             charla.apunta(res[-1], lenguaje)
     return res
+
+
+def _linea(codigo: str, n: Optional[int]) -> str:
+    ls = codigo.split("\n")
+    return ls[n - 1] if n and n <= len(ls) else ""
 
 
 def _nombres(codigo: str) -> set:
@@ -471,9 +477,9 @@ def corre(codigo: str, entrada: str = "", limite: float = 2.0) -> Dict[str, Any]
     try:
         r = CodeInstrumentor(StateTracker(), timeout_seconds=limite).run_plain(codigo, entrada, ENTRADA_GRANDE, juez_python(codigo, entrada) if de_python(codigo) else None)
     except SyntaxError as e:
-        raise NoCompila(e.lineno or 0, explica("SyntaxError", e.msg), e.msg) from None
+        raise NoCompila(e.lineno or 0, explica("SyntaxError", e.msg, (), _linea(codigo, e.lineno)), e.msg) from None
     e = r["error"] or r["overflowed"] and {"type": "grande", "msg": f"Escribe más de {ENTRADA_GRANDE // 10 ** 6} MB.", "line": 0}
-    return {"salida": r["stdout"], "ms": r["elapsed"], "error": {"tipo": e["type"], "mensaje": explica(e["type"], e["msg"], _nombres(codigo)), "linea": e["line"] or 0} if e else None}
+    return {"salida": r["stdout"], "ms": r["elapsed"], "error": {"tipo": e["type"], "mensaje": explica(e["type"], e["msg"], _nombres(codigo), _linea(codigo, e["line"])), "linea": e["line"] or 0} if e else None}
 
 
 def mide(lenguaje: str, codigo: str, entrada: str, limite: float = 2.0) -> Dict[str, Any]:
@@ -485,11 +491,12 @@ def mide(lenguaje: str, codigo: str, entrada: str, limite: float = 2.0) -> Dict[
             r["error"].update(mensaje=f"Tarda más de {limite:g} segundos.", linea=0)
         e = r["error"] if r["error"] and r["error"]["tipo"] != "grande" else None      # que escriba mucho no es un fallo
         return {"ms": None if e else r["ms"], "error": e}
-    from cpp import ErrorDeCompilacion, explica, motor
+    from cpp import ErrorDeCompilacion, motor
+    from cpp import explica as por_que
     try:
         r = motor().mide(codigo.replace("\r\n", "\n"), entrada, limite)
     except ErrorDeCompilacion as e:
-        raise NoCompila(*explica(e, codigo), e.mensaje) from None
+        raise NoCompila(*por_que(e, codigo), e.mensaje) from None
     if r["error"] and r["error"]["tipo"] == "roto":                 # con las sondas se sabe en qué línea, si le da tiempo a llegar
         f = primer_fallo(lenguaje, codigo, [(entrada, None)], limite)
         if f and f["error"] and f["error"]["tipo"] != "timeout":

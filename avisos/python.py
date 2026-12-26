@@ -37,7 +37,7 @@ def _llama_a(n: ast.AST, *cuales: str) -> bool:
 
 class _Programa:
     def __init__(self, codigo: str, t: Dict[str, Any]) -> None:
-        self.codigo, self.lineas, self.arbol = codigo, codigo.split("\n"), ast.parse(codigo)
+        self.codigo, self.lineas, self.arbol, self.error = codigo, codigo.split("\n"), ast.parse(codigo), t.get("error") or {}
         self.nodos = list(ast.walk(self.arbol))
         self.padre: Dict[ast.AST, ast.AST] = {h: n for n in self.nodos for h in ast.iter_child_nodes(n)}
         self.funciones = {n.name: n for n in self.arbol.body if isinstance(n, ast.FunctionDef)}
@@ -396,6 +396,38 @@ def _sin_convertir(p: _Programa) -> Iterator[Aviso]:
                 yield n.lineno, f"en {quien.id} hay textos, no números, y como textos «10» va antes que «9»: list(map(int, …))", None
 
 
+def _de_donde_sale(p: _Programa) -> Iterator[Aviso]:
+    """Falla en la línea 17 porque se resta un texto, pero lo que hay que arreglar está en la 2: n = input()."""
+    if p.error.get("tipo") != "TypeError":
+        return
+    linea = p.error["linea"]
+    usa = {n.id for n in p.nodos if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.lineno == linea}
+    for n in p.nodos:
+        if isinstance(n, ast.Assign) and n.lineno < linea and (es := _es_entrada(n.value)):
+            nombres = [x.id for t in n.targets for x in (t.elts if isinstance(t, ast.Tuple) else [t]) if isinstance(x, ast.Name)]
+            suyos = [x for x in nombres if x in usa and all(m.lineno == n.lineno for m in p.pone(p.arbol, x))]
+            if suyos:
+                yield n.lineno, f"input() da {'un texto' if es == 'texto' else 'textos'}, y {' y '.join(suyos[:2])} no {'es un número' if len(suyos) == 1 else 'son números'}: " + ("int(input())" if es == "texto" else "map(int, input().split())"), None
+
+
+def _solo_una_vez(p: _Programa) -> Iterator[Aviso]:
+    """a = map(int, …): al recorrerlo por segunda vez ya no queda nada. Y s = input, sin los paréntesis, no lee."""
+    for n in p.nodos:
+        if not (isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name)):
+            continue
+        x, f, v = n.targets[0].id, p.funcion(n), n.value
+        usos = p.lee(f, x)
+        if _texto(v) in ("input", "sys.stdin.readline") and usos and not any(isinstance(p.padre[u], ast.Call) and p.padre[u].func is u for u in p.lee(p.arbol, x)):      # type: ignore[attr-defined]
+            yield n.lineno, f"así no lee nada: a {_texto(v)} le faltan los paréntesis", None
+        if not (_llama_a(v, "map", "filter", "zip") or isinstance(v, ast.GeneratorExp)) or v is not None and _llama_a(v) and v.func.id in p.suyos or len(p.pone(f, x)) != 1:      # type: ignore[attr-defined]
+            continue
+        if any(_llama_a(p.padre[u], "next", "iter") or not isinstance(p.padre[u], (ast.For, ast.comprehension, ast.Call, ast.Starred)) for u in usos):
+            continue
+        repite = next((u for u in usos if any(isinstance(b, _BUCLES) and not any(q is n for q in ast.walk(b)) and not (isinstance(b, ast.For) and (u is b.iter or p.padre.get(u) is b.iter)) for b in p.encima(u, f))), None)
+        if len(usos) > 1 or repite is not None:
+            yield n.lineno, f"{x} solo se puede recorrer una vez, y luego está vacío: list({_texto(v.func) if isinstance(v, ast.Call) else ''}(…))", None
+
+
 def _con_salto(p: _Programa) -> Iterator[Aviso]:
     """input = sys.stdin.readline: lo que lee acaba en \\n, y s == s[::-1] ya no es verdad."""
     for n in p.nodos:
@@ -414,7 +446,7 @@ def _con_salto(p: _Programa) -> Iterator[Aviso]:
                 break
 
 
-_MIRA: Sequence[Callable[[_Programa], Iterator[Aviso]]] = (_sueltas, _de_nada, _repetidas, _la_misma, _por_defecto, _sin_copiar, _mientras_se_recorre, _condiciones, _cuentas, _bucles, _solo_de_la_funcion, _sin_convertir, _con_salto)
+_MIRA: Sequence[Callable[[_Programa], Iterator[Aviso]]] = (_sueltas, _de_nada, _repetidas, _la_misma, _por_defecto, _sin_copiar, _mientras_se_recorre, _condiciones, _cuentas, _bucles, _solo_de_la_funcion, _sin_convertir, _de_donde_sale, _solo_una_vez, _con_salto)
 
 
 def de_python(codigo: str, t: Dict[str, Any], a_medias: bool = False, sin_fallar: Callable[..., Any] = lambda f, *a, **k: f(*a)) -> List[Aviso]:

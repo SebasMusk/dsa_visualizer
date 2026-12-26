@@ -87,6 +87,10 @@ _ERRORES: List[Tuple[str, str]] = [
     (r"cannot convert float NaN to integer", "NaN no es un entero"),
     (r"int too large to convert to float|\(34, .*\)|math range error", "el número es demasiado grande para un float"),
     (r"Exceeds the limit \((\d+)(?: digits)?\) for integer string conversion.*", "Python no escribe enteros de más de {0} cifras. En tu ordenador se le quita el límite con sys.set_int_max_str_digits(0); aquí, de momento, no"),
+    (r"can't multiply sequence by non-int of type 'float'", "un texto o una lista solo se repiten un número entero de veces: ¿/ en lugar de //?"),
+    (r"can't multiply sequence by non-int of type '(\w+)'", "un texto o una lista se repiten un número de veces, y esto es {t0}: ¿falta un int()?"),
+    (r"can only join an iterable", "join() une los textos de una lista"),
+    (r"'(\w+)' object is not reversible", "{t0} no se puede recorrer del revés"),
     (r"negative shift count", "no se puede desplazar un número negativo de bits"),
     (r"sequence item (\d+): expected str instance, (\w+) found", "join() solo une textos, y el elemento {0} es {t1}: ¿map(str, …)?"),
     (r"generator already executing", "el generador se llama a sí mismo"),
@@ -129,6 +133,14 @@ def _rellena(frase: str, grupos: Iterable[str]) -> str:
     return frase.format(*g, **{f"t{i}": _tipo(x) for i, x in enumerate(g)})
 
 
+def _de_la_tabla(mensaje: str) -> str:
+    for patron, frase in _ERRORES:
+        m = re.search(patron, mensaje)
+        if m:
+            return _rellena(frase, m.groups())
+    return mensaje
+
+
 def _parecido(n: str, nombres: Iterable[str]) -> str:
     """Si es otro mal escrito, cuál."""
     p = difflib.get_close_matches(n, sorted(x for x in nombres if x != n and not x.startswith("__")), 1, .75)
@@ -140,8 +152,85 @@ def _de_un_modulo(m: str, k: str) -> str:
     return f"{m}.{k} no se puede usar aquí" if k in tiene else f"{m} no tiene «{k}»" + _parecido(k, tiene)
 
 
-def explica(tipo: str, mensaje: str, nombres: Iterable[str] = ()) -> str:
-    """`nombres`: los que existen en el programa, por si uno está mal escrito."""
+_PALABRAS = "while for if elif else return def import from class break continue global nonlocal lambda yield try except pass and not in is None True False print".split()
+_COSTUMBRES = [                                                            # lo que se escribe pensando en C++, y no es Python
+    (r"^\s*else\s+if\b", "en Python, else if es elif"),
+    (r"^\s*(?:if|while|for|else|elif|def|class)\b.*\{\s*$|^\s*\}", "en Python no hay llaves: la línea acaba en «:», y lo de dentro va con sangría"),
+    (r"^\s*for\s*\(.*;.*;", "en Python, for i in range(n):"),
+    (r"^\s*(?:int|long|float|double|string|str|char|bool|auto|var|let|const|vector\s*<.*>)\s+\w+\s*(?:[=;,(]|$)", "en Python no se pone el tipo: n = 5"),
+    (r"&&", "en Python, && es and"),
+    (r"\|\|", "en Python, || es or"),
+    (r"!(?!=)", "en Python, ! es not"),
+    (r"\w\s*(?:\+\+|--)\s*(?:$|[;)\]])", "en Python no hay ++ ni --: i += 1"),
+    (r"\bcout\s*<<|\bcin\s*>>", "eso es de C++. En Python, print(x), y x = int(input())"),
+    (r"^\s*(?://|/\*)", "en Python, los comentarios empiezan por #"),
+    (r"=<|=>|=!", "se escribe al revés: <=, >=, !="),
+    (r"\?.*:", "en Python, a if x > 0 else b"),
+]
+
+
+def _sin_textos(linea: str) -> str:
+    return re.sub(r"#.*", "", re.sub(r"\"[^\"\n]*\"|'[^'\n]*'", lambda m: m[0][0] + "_" * (len(m[0]) - 2) + m[0][0], linea)).rstrip()
+
+
+def _mal_escrito(mensaje: str, linea: str) -> str:
+    """Python solo dice que no está bien: por la línea se suele ver qué se quería escribir."""
+    l = _sin_textos(linea)
+    if not l or re.search(r"indent|sangr|string literal|outside|global|nonlocal|leading zeros", mensaje):
+        return ""
+    for patron, frase in _COSTUMBRES:
+        if re.search(patron, l) and not (patron.startswith(r"\?") and "invalid" not in mensaje):
+            return frase
+    if "expected 'else' after 'if' expression" in mensaje:
+        return "a «a if x else b» le falta el else"
+    if mensaje in ("invalid syntax", "expected ':'") or mensaje.startswith("invalid syntax. Perhaps"):
+        w = re.match(r"\s*([A-Za-z]+)\s+\S", l)
+        p = difflib.get_close_matches(w[1], _PALABRAS, 1, .75) if w and w[1] not in _PALABRAS else []
+        if p:
+            return f"no se entiende «{w[1]}»: ¿es «{p[0]}»?"               # type: ignore[index]
+    if mensaje == "invalid syntax":
+        abren, cierran = len(re.findall(r"[(\[]", l)), len(re.findall(r"[)\]]", l))
+        if abren != cierran:
+            return "falta cerrar un paréntesis" if abren > cierran else "sobra un paréntesis, o falta el que lo abre"
+    return ""
+
+
+def _por_la_linea(tipo: str, mensaje: str, linea: str) -> str:
+    """Un TypeError dice los tipos, pero no qué se ha escrito mal: la línea sí."""
+    l = _sin_textos(linea)
+    m = re.match(r"'(\w+)' object is not callable", mensaje)
+    if m and m[1] in _DE or m and m[1] == "deque":
+        quien = [x for x in re.findall(r"(?<![\w.])([A-Za-z_]\w*)\s*\(", l) if x not in _PALABRAS]
+        if len(set(quien) & FUNCIONES) == 1 and len(set(quien) - FUNCIONES) == 0:
+            return f"hay una variable que se llama {quien[0]}, y tapa a la función {quien[0]}(): cámbiale el nombre"
+        suyas = [x for x in quien if x not in FUNCIONES]
+        if len(set(suyas)) == 1:
+            return f"«{suyas[0]}» es {_tipo(m[1])}, y no una función: {suyas[0]}[…] lleva corchetes" if m[1] in ("list", "dict", "tuple", "str", "deque", "defaultdict", "Counter") else ""
+    m = re.match(r"'(?:builtin_function_or_method|function|method|type)' object has no attribute '(\w+)'", mensaje) or re.match(r"type object '\w+' has no attribute '(\w+)'", mensaje) if tipo == "AttributeError" else None
+    q = re.search(rf"\b(\w+)\.{m[1]}\b", l) if m else None
+    if q and not q[1][:1].isupper():
+        return f"a {q[1]} le faltan los paréntesis: {q[1]}().{m[1]}"        # type: ignore[index]
+    if re.search(r"'(?:builtin_function_or_method|function|method)' object is not (?:iterable|subscriptable)|not '(?:builtin_function_or_method|function|method)'", mensaje):
+        q = re.search(r"\.(\w+)\b(?!\s*[(.\w])", l) or re.search(r"\b(input)\b(?!\s*\()", l)
+        return f"a {q[1]} le faltan los paréntesis: {q[1]}()" if q else ""
+    m = re.match(r"descriptor '\w+' (?:for|requires a) '(?:\w+\.)*(\w+)' ", mensaje)
+    if m:
+        return f"es {_tipo(m[1])} sin crear: le faltan los paréntesis, {m[1]}()"
+    m = re.search(r"\b(max|min)\(", l)
+    if m and re.match(r"'(?:int|float)' object is not iterable", mensaje):
+        return f"{m[1]}() necesita dos números, o una lista"
+    if re.match(r"invalid literal for int\(\) with base 10: '\s'", mensaje) and re.search(r"map\(int,\s*(?:input\(\)|[\w.]*readline\(\))\s*\)", l):
+        return "sin split(), map va letra a letra: map(int, input().split())"
+    if re.search(r"'map'|\bmap\b", mensaje) and tipo == "TypeError":
+        return re.sub(r"\.$", "", _de_la_tabla(mensaje)) + ". Un map no es una lista ni un número: list(map(…)), o int(input()) si es uno solo"
+    return ""
+
+
+def explica(tipo: str, mensaje: str, nombres: Iterable[str] = (), linea: str = "") -> str:
+    """`nombres`: los que existen en el programa, por si uno está mal escrito. `linea`: lo que pone en la línea que falla."""
+    dice = _mal_escrito(mensaje, linea) if tipo == "SyntaxError" else _por_la_linea(tipo, mensaje, linea) if linea else ""
+    if dice:
+        return dice
     if tipo == "SyntaxError":
         for patron, frase in _SINTAXIS:
             m = re.search(patron, mensaje)
@@ -187,8 +276,4 @@ def explica(tipo: str, mensaje: str, nombres: Iterable[str] = ()) -> str:
         if m:
             parecido = "" if m[1] in getattr(sys, "stdlib_module_names", ()) else _parecido(m[1], m[2].split(", "))
             return f"no hay ningún módulo «{m[1]}»" + parecido if parecido else f"«{m[1]}» no se puede importar aquí. Se puede: {m[2]}"
-    for patron, frase in _ERRORES:
-        m = re.search(patron, mensaje)
-        if m:
-            return _rellena(frase, m.groups())
-    return mensaje
+    return _de_la_tabla(mensaje)
