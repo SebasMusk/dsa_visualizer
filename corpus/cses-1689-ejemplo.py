@@ -6,7 +6,7 @@ tema: completa
 nivel: 3
 autor: ejemplo
 vistas:
-  SALTOS: lista  # 2d fija parejas tuple_list
+  SALTOS: oculta  # 2d desplaza fija parejas tuple_list
   tablero: rejilla  # 2d dos_indices list
   libres: lista  # 2d crece parejas set
   sigue: lista  # 2d ordena parejas tuple_list

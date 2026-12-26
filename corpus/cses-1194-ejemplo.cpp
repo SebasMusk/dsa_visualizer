@@ -7,8 +7,9 @@ nivel: 3
 autor: ejemplo
 vistas:
   mapa: rejilla  # dos_indices list textos
-  DF: lista  # 1d fija list
-  DC: oculta  # 1d fija list
+  LETRA: oculta  # desplaza fija str texto
+  DF: oculta  # 1d desplaza fija list
+  DC: oculta  # 1d desplaza fija list
   monstruo: rejilla  # 2d dos_indices list
   dist: rejilla  # 2d dos_indices list
   por: rejilla  # 2d dos_indices list

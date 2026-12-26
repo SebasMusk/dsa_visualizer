@@ -6,7 +6,7 @@ tema: grafos
 nivel: 1
 autor: ejemplo
 vistas:
-  SALTOS: lista  # 2d fija parejas tuple_list
+  SALTOS: oculta  # 2d desplaza fija parejas tuple_list
   dist: rejilla  # 2d dos_indices list
   cola: cola  # 2d crece deque mengua parejas
 entrada: |

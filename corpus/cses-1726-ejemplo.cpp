@@ -9,8 +9,8 @@ vistas:
   p: rejilla  # 2d dos_indices list
   sig: rejilla  # 2d cuenta dos_indices list
   vacia: rejilla  # 2d dos_indices list
-  DF: lista  # 1d fija list
-  DC: oculta  # 1d fija list
+  DF: oculta  # 1d desplaza fija list
+  DC: oculta  # 1d desplaza fija list
   va: lista  # 2d crece parejas tuple_list
 entrada: |
   1

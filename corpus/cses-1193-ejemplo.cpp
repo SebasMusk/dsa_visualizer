@@ -7,9 +7,9 @@ nivel: 1
 autor: ejemplo
 vistas:
   g: rejilla  # dos_indices list textos
-  dx: oculta  # 1d fija list
-  dy: oculta  # 1d fija list
-  letra: texto  # fija str texto
+  dx: oculta  # 1d desplaza fija list
+  dy: oculta  # 1d desplaza fija list
+  letra: texto  # desplaza fija str texto
   dist: rejilla  # 2d dos_indices list
   por: rejilla  # 2d dos_indices list
   q: cola  # 2d deque mengua parejas

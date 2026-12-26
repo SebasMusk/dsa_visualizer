@@ -6,6 +6,7 @@ tema: dp
 nivel: 3
 autor: ejemplo
 vistas:
+  gasta(): mapa  # grupos map mapa_listas
 entrada: |
   123
 salida: |

@@ -6,7 +6,7 @@ tema: caminos
 nivel: 2
 autor: ejemplo
 vistas:
-  dist: mapa  # map mapa
+  dist: rejilla  # malla map mapa
   previo: mapa  # grupos map mapa_listas
   pq: monticulo  # 2d heapq tuple_list
   pasos: lista  # crece list textos
