@@ -192,17 +192,33 @@ function apunta() {
   }
   guarda(lenguaje + '.doc', JSON.stringify({...doc, codigo, casos}));
 }
-for (const l of ['cpp', 'python']) $('l-' + l).onclick = () => {
+/** El otro lenguaje. Con un ejercicio abierto, ese mismo en el otro: la solución, o la de uno por donde la dejara. Si no, lo último que se tuvo abierto. */
+for (const l of ['cpp', 'python']) $('l-' + l).onclick = async () => {
   if (l === lenguaje) return;
-  const e = doc.ejercicio, igual = e && e.intento && !doc.id && cm.getValue() === doc.base;      // sin empezar: el mismo ejercicio, en el otro lenguaje
-  abre(igual ? {lenguaje: l, codigo: VACIO[l], casos: Casos.todos(), ejercicio: e, juez: doc.juez} : ultimo(l)); empieza();
+  const e = doc.ejercicio, d = ultimo(l), casos = Casos.todos();
+  if (e && e.archivo && !fichas.length) await traeFichas().catch(() => {});
+  if (!e || d.ejercicio && !!d.ejercicio.intento === !!e.intento && cual(d.ejercicio) === cual(e)) { abre(d); return empieza(); }
+  const f = ficha(e), otra = f && en(f, l), juez = doc.juez;
+  if (!e.intento) {
+    if (otra && otra.lenguaje === l) return abreFicha(otra, casos);
+    abre(d); return empieza();
+  }
+  const mia = intentado(e, l);
+  if (mia) { abre(mia); return empieza(); }
+  apunta(); lenguaje = l;
+  if (otra) return intenta(otra, casos);
+  abre({lenguaje: l, codigo: VACIO[l], casos, ejercicio: e, juez}); empieza();
 };
 
 // ── El ejercicio que se tiene abierto ─────────────────────────────────────────
 // {archivo del corpus, titulo, problema: su enlace, idea: lo que explica el principio de la solución, intento: ¿lo está resolviendo él?}
 const deEjemplo = f => [{entrada: f.entrada, esperada: f.juez ? '' : f.salida}];      // si es interactivo no se espera una salida: vale cualquier conversación que le guste al juez
 const deFicha = f => ({archivo: f.archivo, titulo: f.titulo, problema: f.problema, original: f.original, tema: f.tema, nivel: f.nivel, idea: f.idea, vistas: f.elegidas});      // vistas: las que se eligieron a mano al escribirlo
-const intentado = e => Mios.todos().find(m => m.ejercicio && m.ejercicio.intento && m.ejercicio.archivo && m.ejercicio.archivo === e.archivo && m.id !== doc.id);
+/** El que uno ha escrito para resolverlo: en el lenguaje `l` o, si da igual, mejor en el que se está usando. */
+function intentado(e, l) {
+  const suyos = Mios.todos().filter(m => m.ejercicio && m.ejercicio.intento && cual(m.ejercicio) === cual(e) && m.id !== doc.id);
+  return suyos.find(m => m.lenguaje === (l || lenguaje)) || (l ? undefined : suyos[0]);
+}
 function pintaEjercicio() {
   const e = doc.ejercicio;
   $('ejercicio').hidden = !e; $('e-prueba').hidden = true;
@@ -220,7 +236,7 @@ $('e-pista').onclick = () => { const ver = $('e-idea').hidden; $('e-idea').hidde
 $('e-cambia').onclick = async () => {
   const e = doc.ejercicio;
   if (!fichas.length) await traeFichas();
-  const f = fichas.find(x => x.archivo === e.archivo);
+  const f = en(ficha(e));
   if (!f) return di('Ese ejercicio ya no está', 'ojo');
   if (e.intento) abreFicha(f); else intenta(f);
 };
@@ -230,9 +246,9 @@ function enBlanco(f) {
   return !m ? VACIO[lenguaje] : m[0] + (lenguaje === 'cpp' ? '\n        \n    }\n};\n' : '        ');
 }
 /** Para resolverlo uno: por donde lo dejó o, si no lo ha empezado, en blanco y con sus casos. */
-function intenta(f) {
-  const mia = intentado(f), codigo = enBlanco(f);
-  abre(mia || {lenguaje, codigo, casos: deEjemplo(f), juez: f.juez, ejercicio: {...deFicha(f), intento: true}});
+function intenta(f, casos) {                 // `casos`: viene del otro lenguaje, con los que tenía, y en este no lo ha empezado
+  const mia = casos ? null : intentado(f), codigo = enBlanco(f);
+  abre(mia || {lenguaje, codigo, casos: casos || deEjemplo(f), juez: f.juez, ejercicio: {...deFicha(f), intento: true}});
   if (mia || codigo === VACIO[lenguaje]) empieza();
   else {                                       // un método sin hacer no devuelve nada: todavía no hay qué ejecutar
     Visor.cargar({formato: 1, lenguaje, codigo: codigo.split('\n'), entrada: '', salida: '', variables: {}, pasos: [{linea: 0, salida: 0, fin: true}], error: null});
@@ -256,7 +272,7 @@ $('e-prueba').onclick = async () => {
 const conLoAbierto = {
   pide,
   actual() {
-    const e = doc.ejercicio, f = e && e.archivo && fichas.find(x => x.archivo === e.archivo);
+    const e = doc.ejercicio, f = e && en(ficha(e));
     return {lenguaje, codigo: cm.getValue(), entrada: Casos.entrada(), ejercicio: e && {titulo: e.titulo, problema: e.problema}, conSolucion: f && f.autor === 'ejemplo' ? f.archivo : null, busca: doc.busca, juez: doc.juez, mal: Casos.falla()};
   },
   guarda(busca) { doc.busca = busca; apunta(); },
@@ -299,7 +315,7 @@ $('e-calcula').onclick = async ev => {
   $('e-calcula').disabled = true;
   try {
     if (!fichas.length) await traeFichas();
-    const f = fichas.find(x => x.archivo === doc.ejercicio.archivo);
+    const f = en(ficha(doc.ejercicio));
     if (!f || f.autor !== 'ejemplo') return di('La solución es de otra persona: ábrela y ejecútala tú', 'ojo');
     const {traza: t} = await pide('/api/trazar', {lenguaje: f.lenguaje, codigo: f.codigo, entrada, vivo: false});
     if (!t || t.error) return di('La solución falla con esa entrada: ¿tiene la forma que pide el enunciado?', 'ojo');
@@ -310,16 +326,26 @@ $('e-calcula').onclick = async ev => {
 // Los ejercicios, por temas. Al buscar se mira en todos.
 const NOMBRE = Object.fromEntries(Visor.dibujos().map(d => [d.id, d.nombre]));
 const sinTildes = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), PUNTOS = {1: 'Para empezar', 2: 'Intermedio', 3: 'Avanzado'};
-let fichas = [], temas = [], ruta = {}, tema = recuerda('tema', 'pasos');
-async function traeFichas() { ({fichas = [], temas = [], ruta = {}} = await pide('/api/corpus')); }
-/** Los de un tema, en orden: primero los de docs/ruta.md y luego los demás. `enseña`: qué se aprende con cada uno de los primeros. */
+let fichas = [], grupos = new Map(), temas = [], ruta = {}, tema = recuerda('tema', 'pasos');
+async function traeFichas() {
+  ({fichas = [], temas = [], ruta = {}} = await pide('/api/corpus'));
+  grupos = new Map();
+  for (const f of fichas) grupos.set(f.grupo, {...grupos.get(f.grupo), [f.lenguaje]: f});
+}
+// Un ejercicio puede tener dos fichas, una por lenguaje: es uno solo, y se enseña en el que se está usando.
+const ficha = e => e && e.archivo ? fichas.find(f => f.archivo === e.archivo) : undefined;
+const en = (f, l = lenguaje) => f && ((grupos.get(f.grupo) || {})[l] || f);
+/** Qué ejercicio es, dé igual el lenguaje: el del corpus o, si llegó de fuera, su enlace. */
+const cual = e => (ficha(e) || {}).grupo || e.archivo || e.problema || e.titulo;
+const ejercicios = () => fichas.filter(f => en(f) === f), lenguajes = f => ['cpp', 'python'].filter(l => (grupos.get(f.grupo) || {})[l]);
+/** Los de un tema, en orden: primero los de docs/ruta.md y luego los demás. `nota`: qué se aprende con cada uno de los primeros. */
 function deTema(t) {
-  const nota = new Map((ruta[t] || {}).ejercicios), suyos = fichas.filter(f => f.tema === t), camino = [...nota.keys()].map(a => suyos.find(f => f.archivo === a)).filter(Boolean);
-  return {camino, resto: suyos.filter(f => !nota.has(f.archivo)), nota};
+  const nota = new Map(((ruta[t] || {}).ejercicios || []).map(([archivo, dice]) => [cual({archivo}), dice])), suyos = ejercicios().filter(f => f.tema === t);
+  return {camino: [...nota.keys()].map(g => suyos.find(f => f.grupo === g)).filter(Boolean), resto: suyos.filter(f => !nota.has(f.grupo)), nota};
 }
 /** El que toca después: el siguiente del camino, aunque sea ya de otro tema o, si no es de los del camino, el siguiente de los demás. */
 function siguiente(e) {
-  const {resto} = deTema(e.tema), camino = temas.flatMap(([t]) => deTema(t).camino), i = camino.findIndex(f => f.archivo === e.archivo), j = resto.findIndex(f => f.archivo === e.archivo);
+  const {resto} = deTema(e.tema), camino = temas.flatMap(([t]) => deTema(t).camino), i = camino.findIndex(f => f.grupo === cual(e)), j = resto.findIndex(f => f.grupo === cual(e));
   return i >= 0 ? camino[i + 1] : j >= 0 ? resto[j + 1] : undefined;
 }
 async function pintaSigue() {
@@ -328,13 +354,15 @@ async function pintaSigue() {
   if (!e || !e.archivo) return;
   if (!fichas.length) await traeFichas().catch(() => {});
   if (doc.ejercicio !== e) return;
-  const f = siguiente(e), suya = fichas.find(x => x.archivo === e.archivo);
+  const f = siguiente(e), suya = ficha(e);
+  if (!e.intento) $('e-cambia').textContent = intentado(e) ? 'Seguir con la mía' : 'Resolverlo yo';      // ya se sabe cuáles son el mismo ejercicio
   if (f) { $('e-sigue').hidden = false; $('e-sigue').title = f.titulo; }
   $('e-prueba').hidden = !(e.intento && suya && suya.casos);
 }
 $('e-sigue').onclick = () => { const e = doc.ejercicio, f = e && siguiente(e); if (f) e.intento ? intenta(f) : abreFicha(f); };
 
 // Los que ya le han salido, para que vea por dónde va.
+const hecho = (f, r) => lenguajes(f).some(l => r.has(en(f, l).archivo));
 const resueltos = () => { try { return new Set(JSON.parse(recuerda('resueltos', '[]'))); } catch (e) { return new Set(); } };
 function haSalido(e) { const r = resueltos(); if (!r.has(e.archivo)) guarda('resueltos', JSON.stringify([...r, e.archivo])); }
 
@@ -343,20 +371,20 @@ const borrados = new Map();
 function pintaLista() {
   const palabras = sinTildes($('busca').value).split(/\s+/).filter(Boolean), nombreTema = Object.fromEntries(temas), hechos = resueltos(), mios = Mios.todos(), cumple = t => palabras.every(p => sinTildes(t).includes(p)), len = l => l === 'cpp' ? 'C++' : 'Python';
   if (!borrados.size && (tema === 'mios' ? !mios.length : !fichas.some(f => f.tema === tema))) tema = (fichas[0] || {}).tema;
-  const texto = f => [f.titulo, f.original, f.autor, f.archivo, nombreTema[f.tema] || '', len(f.lenguaje), f.lenguaje, ...Object.values(f.vistas).map(v => NOMBRE[v] || '')].join(' ');
+  const texto = f => [f.titulo, f.original, f.autor, f.archivo, nombreTema[f.tema] || '', ...lenguajes(f).flatMap(l => [len(l), l]), ...Object.values(f.vistas).map(v => NOMBRE[v] || '')].join(' ');
   const boton = (id, nombre, n, van) => '<button type="button" data-t="' + id + '" aria-pressed="' + (!palabras.length && id === tema) + '">' + esc(nombre) + '<i>' + (van ? van + ' de ' : '') + n + '</i></button>';
   $('temas').innerHTML = (mios.length || borrados.size ? boton('mios', 'Mis programas', mios.length) : '') +
-    temas.map(([id, nombre]) => { const suyas = fichas.filter(f => f.tema === id); return suyas.length ? boton(id, nombre, suyas.length, suyas.filter(f => hechos.has(f.archivo)).length) : ''; }).join('');
+    temas.map(([id, nombre]) => { const suyas = ejercicios().filter(f => f.tema === id); return suyas.length ? boton(id, nombre, suyas.length, suyas.filter(f => hecho(f, hechos)).length) : ''; }).join('');
   const suyos = (palabras.length ? mios.filter(m => cumple('mis programas ' + Mios.titulo(m) + ' ' + len(m.lenguaje))) : tema === 'mios' ? mios : []).map(m =>
     '<li class="mio"><button type="button" data-m="' + esc(m.id) + '"><b>' + esc(Mios.titulo(m) || 'Sin título') + '</b><span class="len">' + len(m.lenguaje) + '</span><small>' + cuando(m.cuando) + (Mios.titulo(m) ? '' : ' <code>' + esc(Mios.muestra(m)) + '</code>') + '</small></button><button type="button" class="quita" data-q="' + esc(m.id) + '" title="Borrar" aria-label="Borrar ' + esc(Mios.titulo(m) || 'este programa') + '">✕</button></li>');
   const idos = palabras.length || tema !== 'mios' ? [] : [...borrados.values()].map(m => '<li class="ido">Borrado: ' + esc(Mios.titulo(m) || 'un programa sin título') + '<button type="button" class="b" data-v="' + esc(m.id) + '">Deshacer</button></li>');
   const frase = palabras.join(' '), entera = f => sinTildes(f.titulo + '\n' + f.original).includes(frase);      // el que se llama justo así, delante
-  const encontrados = () => { const v = fichas.filter(f => cumple(texto(f))); return [...v.filter(entera), ...v.filter(f => !entera(f))]; };
+  const encontrados = () => { const v = ejercicios().filter(f => cumple(texto(f))); return [...v.filter(entera), ...v.filter(f => !entera(f))]; };
   const {camino, resto, nota} = palabras.length ? {camino: [], resto: encontrados(), nota: new Map()} : deTema(tema), r = ruta[tema];
-  const ficha = f => '<li><button type="button" data-a="' + esc(f.archivo) + '"><b>' + esc(f.titulo) + (hechos.has(f.archivo) ? '<i class="hecho" title="Ya te ha salido"> ✓</i>' : '') + (f.original ? ' <span class="orig" lang="en">' + esc(f.original) + '</span>' : '') + '</b><span class="len">' + len(f.lenguaje) + '</span><small>' +
-    (palabras.length ? esc(nombreTema[f.tema] || '') + '. ' : '') + '<i class="nivel n' + f.nivel + '" title="' + PUNTOS[f.nivel] + '">' + (nota.has(f.archivo) ? '' : PUNTOS[f.nivel]) + '</i>' + (nota.has(f.archivo) ? conCodigo(nota.get(f.archivo)) : '') + (f.autor === 'ejemplo' ? '' : ', de ' + esc(f.autor)) + '</small></button></li>';
+  const fila = f => '<li><button type="button" data-a="' + esc(f.archivo) + '"><b>' + esc(f.titulo) + (hecho(f, hechos) ? '<i class="hecho" title="Ya te ha salido"> ✓</i>' : '') + (f.original ? ' <span class="orig" lang="en">' + esc(f.original) + '</span>' : '') + '</b><span class="len">' + lenguajes(f).map(len).join(', ') + '</span><small>' +
+    (palabras.length ? esc(nombreTema[f.tema] || '') + '. ' : '') + '<i class="nivel n' + f.nivel + '" title="' + PUNTOS[f.nivel] + '">' + (nota.has(f.grupo) ? '' : PUNTOS[f.nivel]) + '</i>' + (nota.has(f.grupo) ? conCodigo(nota.get(f.grupo)) : '') + (f.autor === 'ejemplo' ? '' : ', de ' + esc(f.autor)) + '</small></button></li>';
   $('lista').innerHTML = [...(camino.length ? ['<li class="saber">' + r.texto.map(p => '<p>' + conCodigo(p) + '</p>').join('') + '<p>Para leer más, ' + esc(r.libro) + ' del <a href="https://cses.fi/book/" target="_blank" rel="noopener">libro de CSES</a>.</p></li>', '<li class="grupo">Para aprenderlo, en este orden</li>'] : []),
-    ...camino.map(ficha), ...(camino.length && resto.length ? ['<li class="grupo">Para practicar</li>'] : []), ...idos, ...suyos, ...resto.map(ficha)].join('') || '<p>Nada con ese nombre.</p>';
+    ...camino.map(fila), ...(camino.length && resto.length ? ['<li class="grupo">Para practicar</li>'] : []), ...idos, ...suyos, ...resto.map(fila)].join('') || '<p>Nada con ese nombre.</p>';
 }
 const conCodigo = t => esc(t).replace(/`([^`]+)`/g, '<code>$1</code>');
 $('b-ejemplos').onclick = async () => {
@@ -378,8 +406,8 @@ $('lista').onclick = e => {
   if (v) { Mios.guarda(borrados.get(v)); borrados.delete(v); }
   pintaLista();
 };
-function abreFicha(f) {
-  abre({lenguaje: f.lenguaje, codigo: f.codigo, casos: deEjemplo(f), juez: f.juez, ejercicio: deFicha(f)});
+function abreFicha(f, casos) {
+  abre({lenguaje: f.lenguaje, codigo: f.codigo, casos: casos || deEjemplo(f), juez: f.juez, ejercicio: deFicha(f)});
   ajeno = f.autor === 'ejemplo' ? null : f.autor;                              // el código de otra persona no se ejecuta solo
   if (!ajeno) return lanza(false);
   di('Sin ejecutar');
@@ -411,7 +439,7 @@ function acepta(deCero) {
   const p = llegado;
   $('llega').hidden = true;
   if (!p) return;
-  const f = p.url && fichas.find(x => x.problema === p.url), ejercicio = {...(f ? deFicha(f) : {}), titulo: p.titulo, problema: p.url, intento: true};
+  const f = p.url && en(fichas.find(x => x.problema === p.url)), ejercicio = {...(f ? deFicha(f) : {}), titulo: p.titulo, problema: p.url, intento: true};
   const juez = !p.interactivo ? '' : (f && f.juez) || JUEZ, casos = juez && f && f.juez ? deEjemplo(f) : p.casos;
   if (deCero) { abre({lenguaje, codigo: VACIO[lenguaje], casos, juez, ejercicio}); cm.focus(); }
   else { doc.ejercicio = ejercicio; doc.juez = juez; Casos.pon(casos); pintaJuez(); pintaEjercicio(); }

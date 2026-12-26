@@ -39,13 +39,15 @@ def etiquetas(t: Dict[str, Any], f: contribuir.Ficha) -> List[str]:
 
 
 def construye(destino: Path = SITIO, artefacto: bool = False) -> int:
-    """Crea la web y devuelve cuántas soluciones tiene. Las que fallan se saltan y se avisa."""
+    """Crea la web y devuelve cuántos ejercicios tiene: uno por tarjeta, aunque esté en los dos lenguajes. Los que fallan se saltan y se avisa."""
     if destino.exists():
         shutil.rmtree(destino)
     (destino / "datos").mkdir(parents=True)
     indice, trazas, consejero, ruta = [], {}, contribuir.consejero(), contribuir.ruta()
-    primeros = {archivo: i for i, archivo in enumerate(a for t in ruta.values() for a, _ in t["ejercicios"])}
-    for f in sorted(contribuir.todas(), key=lambda f: (f.orden[0], primeros.get(f.archivo, len(primeros)), f.orden)):       # los de docs/ruta.md, delante
+    fichas = contribuir.todas()
+    grupo = {f.archivo: f.grupo for f in fichas}
+    primeros = {grupo.get(archivo): i for i, archivo in enumerate(a for t in ruta.values() for a, _ in t["ejercicios"])}
+    for f in sorted(fichas, key=lambda f: (f.orden[0], primeros.get(f.grupo, len(primeros)), f.orden, f.lenguaje)):       # los de docs/ruta.md, delante
         try:
             t = contribuir.ejecuta(f, consejero)
         except (NoCompila, FaltaEntrada, JuezMal) as e:
@@ -54,12 +56,12 @@ def construye(destino: Path = SITIO, artefacto: bool = False) -> int:
         for n, v in f.vistas.items():                        # en la galería manda lo que dijo quien la envió
             t["variables"].setdefault(n, {})["vista"] = v.dibujo
         clave = f.archivo.replace(".", "-")
-        trazas.setdefault(f.tema, {})[clave] = t
-        indice.append({"id": clave, "archivo": f.archivo, "titulo": f.titulo, "original": f.original, "autor": f.autor, "problema": f.problema, "tema": f.tema, "nivel": f.nivel, "lenguaje": f.lenguaje, "idea": f.idea,
+        trazas.setdefault(f"{f.tema}-{f.lenguaje}", {})[clave] = t
+        indice.append({"id": clave, "archivo": f.archivo, "grupo": f.grupo, "titulo": f.titulo, "original": f.original, "autor": f.autor, "problema": f.problema, "tema": f.tema, "nivel": f.nivel, "lenguaje": f.lenguaje, "idea": f.idea,
                        "pasos": len(t["pasos"]), "etiquetas": etiquetas(t, f)})
     datos = {"repo": contribuir.REPO, "nombres": NOMBRES, "temas": list(contribuir.TEMAS.items()), "niveles": contribuir.NIVELES, "saber": {t: r["texto"] for t, r in ruta.items()}, "soluciones": indice}
-    for tema, suyas in trazas.items():                       # un archivo por tema: al ir bajando por la página no hace falta pedir cada miniatura
-        (destino / "datos" / f"{tema}.json").write_text(json.dumps(suyas, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    for cual, suyas in trazas.items():                       # un archivo por tema y lenguaje: al ir bajando por la página no hace falta pedir cada miniatura
+        (destino / "datos" / f"{cual}.json").write_text(json.dumps(suyas, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     (destino / "datos" / "indice.json").write_text(json.dumps(datos, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     for f in (*archivos_js(), WEB / "visor.css", WEB / "galeria.css", WEB / "galeria.js", WEB / "logo.svg"):
         shutil.copy(f, destino / f.name)
@@ -70,9 +72,9 @@ def construye(destino: Path = SITIO, artefacto: bool = False) -> int:
         pagina = cabeza + cuerpo
     (destino / "index.html").write_text(pagina, encoding="utf-8")
     (destino / ".nojekyll").write_text("")
-    return len(indice)
+    return len({s["grupo"] for s in indice})
 
 
 if __name__ == "__main__":
     arranque.prepara()
-    print(f"{construye(artefacto='--artefacto' in sys.argv)} soluciones en {SITIO}")
+    print(f"{construye(artefacto='--artefacto' in sys.argv)} ejercicios en {SITIO}")

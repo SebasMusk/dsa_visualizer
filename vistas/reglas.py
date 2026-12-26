@@ -178,7 +178,7 @@ def regla(nombre: str, senal: Set[str]) -> Tuple[Optional[str], str]:
                 return "cubetas" if "2d_desigual" in s and ("dos_indices" not in s or s & {"fila_crece", "recorre_fila"}) else "rejilla", h
         if "fila_crece" in s and "dos_indices" not in s:
             return None, ""
-        if "dos_indices" in s:
+        if "dos_indices" in s and "tuple_list" not in s:      # a[i][0], si a es una lista de tuplas de Python, es un campo, no una columna
             return "rejilla", "dos_indices"
     if "textos" in s and "dos_indices" in s:
         return "rejilla", "dos_indices"

@@ -7,7 +7,7 @@ nivel: 3
 autor: ejemplo
 vistas:
   x: lista  # 1d fija list
-  pila: rejilla  # 2d crece dos_indices mengua parejas tuple_list
+  pila: pila  # 2d crece dos_indices mengua parejas tuple_list
   res: lista  # 1d crece list
 entrada: |
   7

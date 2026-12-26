@@ -8,12 +8,15 @@ const lenguaje = s => s.lenguaje === 'cpp' ? 'C++' : 'Python';
 const llano = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const segura = u => /^https:\/\//.test(u) ? esc(u) : '';
 
-/** Las trazas de un tema van juntas en un archivo. */
+/** Las trazas de un tema van juntas en un archivo por lenguaje. */
 async function traza(id) {
-  const {tema} = I.soluciones.find(s => s.id === id);
-  if (!trazas.has(tema)) trazas.set(tema, fetch('datos/' + encodeURIComponent(tema) + '.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }));
-  return (await trazas.get(tema))[id];
+  const {tema, lenguaje: l} = I.soluciones.find(s => s.id === id), donde = tema + '-' + l;
+  if (!trazas.has(donde)) trazas.set(donde, fetch('datos/' + encodeURIComponent(donde) + '.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }));
+  return (await trazas.get(donde))[id];
 }
+/** Un ejercicio está en uno o en los dos lenguajes: de cada uno, la primera de estas soluciones. */
+const unaDeCada = v => [...new Map([...v].reverse().map(s => [s.grupo, s])).values()].reverse();
+const enLosDos = s => I.soluciones.filter(x => x.grupo === s.grupo);
 // Las miniaturas se dibujan cuando están a punto de verse, con el mismo código que la animación.
 const vigia = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { vigia.unobserve(e.target); mini(e.target); } }, {rootMargin: '300px'});
 async function mini(caja) {
@@ -26,10 +29,10 @@ async function mini(caja) {
 
 function pinta() {
   const q = llano($('busca').value.trim()), nombreTema = Object.fromEntries(I.temas);
-  const v = I.soluciones.filter(s => (!filtro || s.etiquetas.includes(filtro) || s.lenguaje === filtro) &&
-    llano([s.titulo, s.original, s.autor, s.archivo, lenguaje(s), nombreTema[s.tema], ...s.etiquetas.map(e => I.nombres[e])].join(' ')).includes(q));
+  const v = unaDeCada(I.soluciones.filter(s => (!filtro || s.etiquetas.includes(filtro) || s.lenguaje === filtro) &&
+    llano([s.titulo, s.original, s.autor, s.archivo, lenguaje(s), nombreTema[s.tema], ...s.etiquetas.map(e => I.nombres[e])].join(' ')).includes(q)));
   const tarjeta = s => '<li><a href="#' + esc(s.id) + '"><div class="mini" data-id="' + esc(s.id) + '"></div><h3>' + esc(s.titulo) + '</h3><p><i class="nivel n' + s.nivel + '">' + esc(I.niveles[s.nivel] || '') + '</i><br>' +
-    esc([lenguaje(s), s.etiquetas.map(e => I.nombres[e] || e).join(', ')].filter(Boolean).join(': ')) + (s.autor === 'ejemplo' ? '' : '<br>de ' + esc(s.autor)) + '</p></a></li>';
+    esc([enLosDos(s).map(lenguaje).join(' y '), s.etiquetas.map(e => I.nombres[e] || e).join(', ')].filter(Boolean).join(': ')) + (s.autor === 'ejemplo' ? '' : '<br>de ' + esc(s.autor)) + '</p></a></li>';
   const grupos = I.temas.map(([id, nombre]) => [id, nombre, v.filter(s => s.tema === id)]).filter(g => g[2].length);
   $('tarjetas').innerHTML = grupos.map(([id, nombre, suyas]) => '<section data-t="' + esc(id) + '"><h2>' + esc(nombre) + '</h2>' + (q || filtro ? '' : (I.saber[id] || []).map(p => '<p class="saber">' + esc(p).replace(/`([^`]+)`/g, '<code>$1</code>') + '</p>').join('')) + '<ul>' + suyas.map(tarjeta).join('') + '</ul></section>').join('');
   $('temas').innerHTML = grupos.map(([id, nombre, suyas]) => '<button type="button" data-t="' + esc(id) + '">' + esc(nombre) + '<i>' + suyas.length + '</i></button>').join('');
@@ -37,8 +40,9 @@ function pinta() {
   document.querySelectorAll('.mini').forEach(m => vigia.observe(m));
 }
 function chips() {
-  const n = {};
-  for (const s of I.soluciones) for (const e of [...s.etiquetas, s.lenguaje]) n[e] = (n[e] || 0) + 1;
+  const n = {}, de = {};
+  for (const s of I.soluciones) for (const e of [...s.etiquetas, s.lenguaje]) (de[e] = de[e] || new Set()).add(s.grupo);
+  for (const e in de) n[e] = de[e].size;
   const orden = [...Object.keys(n).filter(e => e !== 'cpp' && e !== 'python').sort((a, b) => n[b] - n[a]), 'cpp', 'python'].filter(e => n[e]);
   $('chips').innerHTML = orden.map(e => '<button type="button" data-e="' + esc(e) + '" aria-pressed="' + (e === filtro) + '">' + esc(e === 'cpp' ? 'C++' : e === 'python' ? 'Python' : I.nombres[e] || e) + '<i>' + n[e] + '</i></button>').join('');
 }
@@ -53,7 +57,8 @@ async function abre() {
   $('indice').hidden = !!s; $('detalle').hidden = !s;
   if (!s) { document.title = 'Galería del visualizador'; document.querySelectorAll('.mini:empty').forEach(m => vigia.observe(m)); return; }
   $('d-titulo').textContent = s.titulo;
-  const sigue = I.soluciones[I.soluciones.indexOf(s) + 1];
+  const van = unaDeCada(I.soluciones), queViene = van[van.findIndex(x => x.grupo === s.grupo) + 1], sigue = queViene && (enLosDos(queViene).find(x => x.lenguaje === s.lenguaje) || queViene);
+  $('d-lenguajes').innerHTML = enLosDos(s).map(x => '<a href="#' + esc(x.id) + '"' + (x === s ? ' aria-current="true"' : '') + '>' + lenguaje(x) + '</a>').join('');
   $('d-sigue').hidden = !sigue;
   if (sigue) { $('d-sigue').href = '#' + encodeURIComponent(sigue.id); $('d-sigue').title = sigue.titulo; }
   $('d-datos').innerHTML = [s.autor === 'ejemplo' ? 'Ejemplo del proyecto' : 'De <a href="https://github.com/' + encodeURIComponent(s.autor) + '">' + esc(s.autor) + '</a>',

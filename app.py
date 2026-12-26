@@ -290,7 +290,7 @@ def corpus() -> Dict[str, Any]:
     fichas = contribuir.todas()
     casos = contribuir.casos(fichas)
     return {"temas": list(contribuir.TEMAS.items()), "ruta": contribuir.ruta(),
-            "fichas": [{"archivo": f.archivo, "titulo": f.titulo, "original": f.original, "autor": f.autor, "problema": f.problema, "tema": f.tema, "nivel": f.nivel, "lenguaje": f.lenguaje,
+            "fichas": [{"archivo": f.archivo, "grupo": f.grupo, "titulo": f.titulo, "original": f.original, "autor": f.autor, "problema": f.problema, "tema": f.tema, "nivel": f.nivel, "lenguaje": f.lenguaje,
                         "codigo": f.codigo, "idea": f.idea, "juez": f.juez, "entrada": f.entrada, "salida": f.salida, "casos": len(casos.get(f.archivo, ())), "vistas": {n: v.dibujo for n, v in f.vistas.items()},
                         "elegidas": {n: v.dibujo for n, v in f.vistas.items() if v.senales and con_reglas(n, v.senales) != v.dibujo}} for f in sorted(fichas, key=lambda f: f.orden)]}
 

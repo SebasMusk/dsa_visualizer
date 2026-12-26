@@ -105,6 +105,11 @@ class Ficha:
         return f"{self.base}-{_llano(self.autor) or 'anonimo'}{LENGUAJES[self.lenguaje]}"
 
     @property
+    def grupo(self) -> str:
+        """El ejercicio: el mismo problema, resuelto por la misma persona de la misma manera. Puede estar en los dos lenguajes."""
+        return "/".join((self.base, _llano(self.titulo), _llano(self.autor)))
+
+    @property
     def idea(self) -> str:
         """Cómo se resuelve: lo que dice el comentario con el que empieza el programa."""
         m = re.match(r"\s*(/\*.*?\*/|(?:[ \t]*//.*\n)+)" if self.lenguaje == "cpp" else r"\s*((?:[ \t]*#.*\n)+)", self.codigo, re.S if self.codigo.lstrip().startswith("/*") else 0)
@@ -299,7 +304,8 @@ def casos(fichas: Optional[Iterable[Ficha]] = None) -> Dict[str, List[List[str]]
         res.update(json.loads(p.read_text(encoding="utf-8")))
     fichas = list(todas() if fichas is None else fichas)
     res.update({f.problema: res[f.archivo] for f in fichas if f.problema and f.archivo in res})
-    res.update({f.archivo: res[f.problema] for f in fichas if f.problema in res and f.archivo not in res})
+    suyos = {f.problema or f.base: res.get(f.problema) or res[f.archivo] for f in fichas if f.problema in res or f.archivo in res}
+    res.update({f.archivo: suyos[f.problema or f.base] for f in fichas if f.archivo not in res and (f.problema or f.base) in suyos})
     return res
 
 
