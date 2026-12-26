@@ -94,7 +94,8 @@ La traza lleva además `letras` si en algún campo de los nodos cada posición e
 
 Las variables de una clase o un struct van campo a campo: `dsu.parent`, `dsu.size`. Dentro de sus métodos también,
 y si el objeto no tiene nombre a la vista, se llaman `this.parent` (en Python, `self.parent`). Si se ven a la vez una
-lista `v` y un número `v` (el parámetro de una función, por ejemplo), la lista se llama `v[]`. Y si varias
+lista `v` y un número `v` (el parámetro de una función, por ejemplo), la lista se llama `v[]`. Si un struct hereda de una
+estructura de la librería, `struct Rectas : multiset<Recta>`, lo que hay en ella se llama como el objeto; y dentro de otra cosa, `dentro`. Y si varias
 llamadas abiertas tienen una lista con el mismo nombre, se ve la de la última.
 
 ## Los valores

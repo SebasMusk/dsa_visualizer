@@ -383,7 +383,7 @@ class Instrumentador:
 
     def struct(self, c) -> None:
         nombre = "" if "(" in c.spelling else c.spelling
-        campos, bases = [], []
+        campos, bases, ajenas = [], [], []
         for k in c.get_children():
             if k.kind == K.FIELD_DECL and k.spelling and not k.is_bitfield():
                 campos.append(k.spelling)
@@ -391,8 +391,7 @@ class Instrumentador:
                     self.nodos = True
             elif k.kind == K.CXX_BASE_SPECIFIER:
                 d = k.type.get_declaration()
-                if d.location.file and d.location.file.name == self.ruta:
-                    bases.append(k.type.spelling)
+                (bases if d.location.file and d.location.file.name == self.ruta else ajenas).append(k.type.spelling)
             elif k.kind in FUNCIONES:
                 self.funcion(k)
             elif k.kind == K.FRIEND_DECL:                 # friend M operator*(const M& a, const M& b) {…}
@@ -407,7 +406,7 @@ class Instrumentador:
                 self.es_fija(k)
         if self.raw[c.extent.end.offset - 1:c.extent.end.offset] != b"}" or c.extent.end.line in self.sin:
             return                                       # el struct entero sale de una macro
-        cuerpo = "".join(f"this->{b}::__viz_fields(__w);" for b in bases)
+        cuerpo = "".join(f"this->{b}::__viz_fields(__w);" for b in bases) + "".join(f"__w.vz_base(static_cast<const {b}&>(*this));" for b in ajenas)
         cuerpo += "".join(f'__w.vz_field("{f}",{f},"{nombre}");' for f in campos)
         self.pon(c.extent.end.offset - 1, f' public: void __viz_fields(__viz::W& __w) const {{(void)__w;{cuerpo}}} static const char* __viz_nombre() {{return "{nombre}";}} '
                                              f'static constexpr bool __viz_nodo() {{return {str(nombre in self.enlazados).lower()};}} ')

@@ -238,6 +238,7 @@ template <class T> bool suelto(std::string& o, const T& x, int prof) {
 struct W {                                              // recibe los campos de un struct
   std::string pref; int prof; std::string* json; bool primero = true;
   template <class T> void vz_field(const char* n, const T& x, const char* clase);
+  template <class B> void vz_base(const B& x);
 };
 template <class T> void dump_struct(std::string& o, const T& x, int prof) { W w{"", prof, &o}; o += '{'; x.__viz_fields(w); o += '}'; }
 template <class T> bool nodo_de(std::string& o, const T* p) {
@@ -417,6 +418,14 @@ template <class T> void W::vz_field(const char* n, const T& x, const char* clase
   if (!primero) *json += ',';
   primero = false; esc(*json, n); *json += ':';
   if (!suelto(*json, x, prof + 1)) { json->resize(m); primero = era; }
+}
+// struct Rectas : multiset<Recta>. Lo que hereda de la librería es una estructura, y se llama como el objeto.
+template <class B> void W::vz_base(const B& x) {
+  if constexpr (es_struct<B>::value) x.__viz_fields(*this);
+  else if constexpr (es_rango<B>::value || adaptador<B>::value) {
+    if (json) vz_field("dentro", x, "");
+    else apunta(pref.substr(0, pref.size() - 1), x, prof, "");
+  }
 }
 struct vz_var {
   size_t marca = size_t(-1);
