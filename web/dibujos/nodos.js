@@ -5,14 +5,20 @@ const VUELTA = /^(p|pa|par|parent|padre|father|up|prev|ant|anterior|link|fail|su
 const IZQ = /^(l|lc|left|izq|izquierda|hi)$/i, DER = /^(r|rc|right|der|derecha|hd)$/i;
 const DATO = ['key', 'clave', 'val', 'value', 'valor', 'x', 'v', 'data', 'dato', 'info', 'ch', 'c', 'name', 'nombre', 'id', 'num'];
 const deDict = n => n.t === 'dict';                      // trie hecho con diccionarios: cada clave es una letra
-const esRef = x => x !== null && typeof x === 'object' && !Array.isArray(x) && '@' in x;
+const esRef = x => x !== null && typeof x === 'object' && !Array.isArray(x) && '@' in x, esSimple = x => x === null || typeof x !== 'object';
+const conPeso = x => Array.isArray(x) && x.length > 1 && x.filter(esRef).length === 1 && x.every(y => esRef(y) || esSimple(y));      // [vecino, peso]
+const PUNTERO = /^\{"@":(\d+)\}$/;                       // map<Nodo*, int>: la clave es un nodo
 
+let SABE = null;
 function campos(n, letras = {}) {             // separa los datos de los punteros de un nodo
-  const datos = [], hijos = [], vuelta = [];
-  for (const [k, v] of Object.entries(n.c)) {            // hijo: [rótulo, nodo, ¿es un campo suelto (l, r, next)?]
+  const datos = [], hijos = [], vuelta = [], S = SABE || {listas: new Set(), atras: new Set()}, atras = k => VUELTA.test(k) || S.atras.has(n.t + '.' + k);
+  for (const [k, v] of Object.entries(n.c)) {            // hijo: [rótulo, nodo, ¿es un campo suelto (l, r, next)?, ¿es uno más de una lista que crece?]
     if (esRef(v) && deDict(n)) hijos.push([k, String(v['@']), false]);
-    else if (esRef(v)) (VUELTA.test(k) ? vuelta : hijos).push([k, String(v['@']), true]);
-    else if (v === null) { if (!VUELTA.test(k)) hijos.push([k, null, true]); }
+    else if (esRef(v)) (atras(k) ? vuelta : hijos).push([k, String(v['@']), true]);
+    else if (v === null) { if (!atras(k)) hijos.push([k, null, true]); }
+    else if (Array.isArray(v) && S.listas.has(n.t + '.' + k)) for (const x of v) { const r = esRef(x) ? x : x.find(esRef); hijos.push([x === r ? '' : x.filter(y => y !== r).map(texto).join(','), String(r['@']), false, true]); }
+    else if (Array.isArray(v) && v.length && v.every(conPeso)) for (const x of v) hijos.push([x.filter(y => !esRef(y)).map(texto).join(','), String(x.find(esRef)['@']), false, true]);
+    else if (!Array.isArray(v) && typeof v === 'object' && Object.keys(v).length && Object.keys(v).every(q => PUNTERO.test(q))) for (const [q, x] of Object.entries(v)) hijos.push([esSimple(x) ? texto(x) : '', PUNTERO.exec(q)[1], false, true]);
     else if (Array.isArray(v) && v.some(x => esRef(x) || x === null) && v.every(x => esRef(x) || x === null)) v.forEach((x, i) => { if (x) hijos.push([letras[k] || v.length === 26 ? String.fromCharCode((letras[k] || 'a').charCodeAt(0) + i) : v.length === 2 ? String(i) : k + i, String(x['@'])]); });
     else if (typeof v === 'object' && !Array.isArray(v) && Object.values(v).length && Object.values(v).every(esRef)) for (const [i, x] of Object.entries(v)) hijos.push([i, String(x['@'])]);
     else if (typeof v !== 'object' || Array.isArray(v) && v.length && v.length <= 6 && v.every(x => typeof x !== 'object')) datos.push([k, v]);
@@ -20,6 +26,33 @@ function campos(n, letras = {}) {             // separa los datos de los puntero
   }
   datos.sort((a, b) => (DATO.indexOf(a[0]) + 1 || 99) - (DATO.indexOf(b[0]) + 1 || 99));
   return {datos, hijos, vuelta};
+}
+
+/** Lo que solo se sabe mirando la traza entera: qué campos son una lista que crece, y no unos huecos fijos; cuáles llevan de vuelta, como el jefe de cada uno de los que
+ * están a cargo de alguien; y, si lo que forman no es un árbol sino un grafo, dónde va cada nodo: así no se mueven mientras se lee. */
+function conoce(pasos) {
+  if (SABE) return SABE;
+  SABE = {listas: new Set(), atras: new Set(), red: null};
+  const de = new Map(), largos = new Map(), clases = new Set(), enlaces = new Map(), sueltos = new Map(), cuantos = p => Object.values(p.nodos).reduce((t, n) => t + campos(n).hijos.filter(h => h[3]).length, 0);
+  for (const p of pasos) for (const [i, n] of Object.entries(p.nodos)) if (!de.has(n)) {
+    de.set(n, i); clases.add(n.t);
+    for (const [k, v] of Object.entries(n.c)) if (Array.isArray(v)) {
+      const q = largos.get(n.t + '.' + k) || {largos: new Set(), si: false, no: false};
+      q.largos.add(v.length); q.si = q.si || v.some(x => esRef(x) || conPeso(x)); q.no = q.no || !v.every(x => esRef(x) || conPeso(x));
+      largos.set(n.t + '.' + k, q);
+    }
+  }
+  for (const [k, q] of largos) if (q.si && !q.no && q.largos.size > 1) SABE.listas.add(k);
+  for (const [n, i] of de) for (const [k, x, campo, lista] of campos(n).hijos) if (x !== null && x !== i) { if (lista) enlaces.set(i + '>' + x, [i, x]); else sueltos.set(n.t + '.' + k, [...sueltos.get(n.t + '.' + k) || [], [i, x]]); }
+  for (const [k, xs] of sueltos) if (xs.every(([a, b]) => enlaces.has(b + '>' + a))) { SABE.atras.add(k); sueltos.delete(k); }
+  if (!enlaces.size || clases.size > 1 || sueltos.size) return SABE;
+  let lleno = null, cuanto = 0, antes = null;
+  for (const p of pasos) if (p.nodos !== antes) { antes = p.nodos; const n = cuantos(p); if (n > cuanto) { lleno = p; cuanto = n; } }
+  const van = Object.entries(lleno.nodos).flatMap(([i, n]) => campos(n).hijos.filter(h => h[3] && h[1] !== i).map(h => i + '>' + h[1])), hay = new Set(van), ids = [...new Set(de.values())].sort((a, b) => a - b);
+  const deDos = [...hay].some(k => hay.has(k.split('>').reverse().join('>'))), llegan = new Set([...hay].map(k => k.split('>')[1])).size < hay.size;      // a alguno se llega desde dos sitios
+  const dirigido = ![...hay].every(k => hay.has(k.split('>').reverse().join('>')));
+  if ((deDos || llegan) && ids.length <= 60) SABE.red = {dirigido, bloques: Colocar.grafo(ids, [...enlaces.values()], dirigido)};
+  return SABE;
 }
 
 // Una lista de cabezas: cada casilla lleva a una lista enlazada, como en una tabla hash con cadenas o en los vecinos de
@@ -131,11 +164,46 @@ function medias({paso: p, pasos, infoDe}) {
   const abiertos = new Set(abiertas.map(en));
   return {abiertos, hechos: new Set(van.map(en).filter(x => !abiertos.has(x)))};
 }
-Visor.dibujo({id: 'nodos', nombre: 'Nodos', entero: true, interno: true, vale: () => false, alCargar() { BAJAN = new Map(); },
-  alto(v, W, inf, ctx) { return Object.keys(v).length > 90 ? 90 : Math.max(96, disposicion(v, apuntan(ctx, v), W, ctx.letras).E.alto); },
+// ── Un grafo de objetos: cada nodo guarda la lista de sus vecinos ─────────────
+const ESPERAN = ['deque', 'stack', 'heap'];
+function encajaRed(red, nodos) {
+  const C = Object.fromEntries(Object.entries(nodos).map(([i, n]) => [i, campos(n)])), unSolo = [...new Set(Object.values(C).flatMap(c => c.datos.filter(d => typeof d[1] === 'boolean').map(d => d[0])))];
+  const marca = unSolo.length === 1 ? unSolo[0] : null, cajas = {};             // self.visto = False: el color ya lo dice
+  let w = 34, filas = 1;
+  for (const i in C) {
+    const [p, ...o] = C[i].datos.filter(d => d[0] !== marca), L = [p ? corta(texto(p[1]), 8) : '·', ...o.slice(0, 2).map(([k, v]) => corta(k, 6) + ' ' + corta(texto(v), 6))];
+    cajas[i] = L; filas = Math.max(filas, L.length); w = Math.max(w, ...L.map((t, j) => 14 + t.length * (j ? 6.8 : 8)));
+  }
+  const h = 14 * filas + 14;
+  return {C, marca, cajas, w, h, en: W => Colocar.encajar(red.bloques, W, {dx: Math.max(86, w + 44), dy: Math.max(66, h + 34), r: w / 2, fijo: true, maxH: 460, arriba: 24, abajo: h / 2 - w / 2 + 14, hueco: 20, minimo: .5})};
+}
+function pintaRed(L, v, vars, ctx, red) {
+  const {prev, infoDe} = ctx, {C, marca, cajas, w, h, en} = encajaRed(red, v), E = en(L.W), ids = Object.keys(v), quien = {}, van = new Set(), estan = new Set(), {abiertos, hechos} = medias(ctx);
+  for (const [n, x] of Object.entries(vars)) {
+    const inf = infoDe ? infoDe(n) : {}, suyos = Array.isArray(x) ? x.map(y => esRef(y) ? y : conPeso(y) ? y.find(esRef) : null).filter(Boolean).map(y => String(y['@'])) : null;
+    if (esRef(x)) (quien[x['@']] = quien[x['@']] || []).push(n);
+    else if (suyos && inf.tipo === 'set') suyos.forEach(i => estan.add(i));
+    else if (suyos && (ESPERAN.includes(inf.tipo) || inf.deNodos && inf.deNodos.mengua)) suyos.forEach(i => van.add(i));
+    else if (suyos && suyos.length < ids.length / 2) x.forEach((y, k) => { if (esRef(y)) (quien[y['@']] = quien[y['@']] || []).push(n + '[' + k + ']'); });      // red[0], red[1]…: están todos, no dice nada
+  }
+  const aristas = [], hechas = new Set();
+  for (const i of ids) for (const [k, x] of C[i].hijos) if (x !== null && v[x]) {
+    const id = red.dirigido || +i < +x ? i + '>' + x : x + '>' + i, viva = quien[i] && quien[x] && i !== x;
+    if (hechas.has(id)) continue;
+    hechas.add(id);
+    aristas.push({id, a: i, b: x, texto: k, flecha: red.dirigido, curva: red.dirigido && C[x].hijos.some(q => q[1] === i) ? 18 : 0, color: viva ? RC.frontier : ARISTA, grosor: viva ? 3.4 : 1.6});
+  }
+  L.red(ids.map(i => {
+    const a = prev && prev.nodos[i], datos = n => JSON.stringify(campos(n).datos), cambia = a && a !== v[i] && datos(a) !== datos(v[i]), si = marca && C[i].datos.some(d => d[0] === marca && d[1]);
+    return {id: i, ...E.pos.get(i), w, h, lineas: cajas[i], relleno: abiertos.has(i) || van.has(i) ? RC.frontier : si || estan.has(i) || hechos.has(i) ? RC.visited : cambia ? RC.updated : BASE, borde: quien[i] ? '#fff' : undefined, etiqueta: (quien[i] || []).join(', '), lado: true};
+  }), aristas);
+}
+Visor.dibujo({id: 'nodos', nombre: 'Nodos', entero: true, interno: true, vale: () => false, alCargar() { BAJAN = new Map(); SABE = null; },
+  alto(v, W, inf, ctx) { const {red} = conoce(ctx.pasos); return Object.keys(v).length > 90 ? 90 : Math.max(96, red ? encajaRed(red, v).en(W).alto : disposicion(v, apuntan(ctx, v), W, ctx.letras).E.alto); },
   pinta(L, v, ctx) {
-    const {prev, paso, infoDe} = ctx, vars = apuntan(ctx, v);
+    const {prev, paso, infoDe} = ctx, vars = apuntan(ctx, v), {red} = conoce(ctx.pasos);
     if (Object.keys(v).length > 90) return L.aviso('Son ' + Object.keys(v).length + ' nodos: demasiados para dibujarlos.');
+    if (red) return pintaRed(L, v, vars, ctx, red);
     const {ids, C, ref, cajas, w, h, E, enlazada, binario, tabla, bloqueDe} = disposicion(v, vars, L.W, ctx.letras), aristas = [], ida = new Set(), celdas = [];
     if (tabla) {
       const indices = (infoDe && infoDe(tabla.nombre) || {}).indices, quien = {};

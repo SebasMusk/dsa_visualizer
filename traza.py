@@ -311,10 +311,15 @@ def _recorta_colas(traza: Dict[str, Any], minimo: int = 64) -> None:
 def trazar_python(codigo: str, entrada: str = "", max_pasos: int = 1500, limite: float = 8.0, consejero: Optional[Consejero] = None,
                   medir: bool = False, charla: Optional[Charla] = None) -> Dict[str, Any]:
     t0 = time.perf_counter()
-    tracker = StateTracker()
-    ins = CodeInstrumentor(tracker, max_snapshots=max_pasos, timeout_seconds=limite)
-    juez = juez_python(codigo, entrada) if de_python(codigo) else None
-    ins.run(codigo, entrada, measure=medir, judge=juez, streams=charla.con_python() if charla else None)
+    nodos: Optional[Set[str]] = None if charla else set()       # las clases cuyos objetos se enlazan entre sí: si alguna se descubre a medias, otra vez desde el principio
+    while True:
+        tracker = StateTracker()
+        ins = CodeInstrumentor(tracker, max_snapshots=max_pasos, timeout_seconds=limite)
+        juez = juez_python(codigo, entrada) if de_python(codigo) else None
+        ins.run(codigo, entrada, measure=medir, judge=juez, streams=charla.con_python() if charla else None, nodes=nodos)
+        if not ins.late_nodes:
+            break
+        nodos |= ins.late_nodes
     e = ins.error_info
     if e and e["type"] == "SyntaxError":
         raise NoCompila(e["line"] or 0, explica("SyntaxError", e["msg"]), e["msg"])

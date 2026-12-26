@@ -40,7 +40,7 @@ import types
 import typing as _typing
 import weakref
 from collections import deque
-from typing import Any, Callable, Dict, Iterator, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Set, Tuple
 
 import leetcode
 from tracker import StateTracker
@@ -223,6 +223,10 @@ def _make_safe_globals(fake_sys: FakeSys) -> Dict[str, Any]:
     return safe_dict
 
 
+class _Again(BaseException):
+    """The objects of a class turned out to be nodes: the whole program has to be drawn like that."""
+
+
 class _Timeout(BaseException):
     """Raised from the trace hook; BaseException so `except Exception` can't eat it."""
 
@@ -288,6 +292,16 @@ def _is_user_object(v: Any) -> bool:
     c = type(v)
     return c.__module__ == '__main__' and not isinstance(v, (type, types.FunctionType, BaseException, *_CONTAINER, *_ATOMIC)) \
         and (hasattr(v, '__dict__') or hasattr(c, '__slots__'))
+
+
+def _holds(x: Any, c: type) -> bool:
+    """Is x another object of that class, or a container with some in it? Also in pairs, neighbours.append((node, weight)), and as keys, {node: weight}."""
+    if type(x) is c:
+        return True
+    if not isinstance(x, _CONTAINER):
+        return False
+    some = list(_itertools.islice(x.items() if isinstance(x, dict) else x, 3))
+    return any(type(y) is c or isinstance(y, tuple) and any(type(z) is c for z in y) for y in some)
 
 
 def _fields(obj: Any) -> Iterator[Tuple[str, Any]]:
@@ -1143,8 +1157,11 @@ class CodeInstrumentor:
         c = type(obj)
         if c.__name__ in self._node_cls:
             return True
-        if any(type(x) is c for _, x in _fields(obj)):
+        if any(_holds(x, c) for _, x in _fields(obj)):
             self._node_cls.add(c.__name__)
+            if self.late_nodes is not None and sys.gettrace() is not None:      # up to here its objects were not nodes: again, from the start
+                self.late_nodes.add(c.__name__)
+                raise _Again()
             return True
         return False
 
@@ -1290,7 +1307,10 @@ class CodeInstrumentor:
             return self._node_ref(v.obj)
         if depth >= _SNAP_MAX_DEPTH:
             return '…'
+        mixed = isinstance(v, (set, frozenset))
         v = _normalise(v)
+        if mixed and v and _is_user_object(v[0]):      # a set of nodes comes in any order, a different one each time it runs
+            v = sorted(v, key=lambda x: self._nodes.get(id(x), (_MAX_NODES,))[0])
         L, d = _cap(v, depth), depth + 1
         if isinstance(v, list):
             return [x if isinstance(x, _ATOMIC) else self._copy(x, d) for x in v[:L]]
@@ -1299,10 +1319,23 @@ class CodeInstrumentor:
         if isinstance(v, dict):
             if depth and self._is_node(v):
                 return self._node_ref(v)
+            if _is_user_object(next(iter(v), None)):   # {neighbour: weight}: a list of pairs in a node, and "→ a" as the key anywhere else
+                if depth:
+                    return [[self._copy(k, d), self._copy(x, d)] for k, x in _itertools.islice(v.items(), L)]
+                return dict(zip(self._tags(_itertools.islice(v, L)), (self._copy(x, d) for x in v.values())))
             return {k: self._copy(x, d) for k, x in _itertools.islice(v.items(), L)}
         if _is_user_object(v):
             return self._node_ref(v) if self._is_node(v) else {k: self._copy(x, d) for k, x in _fields(v)}
         return _comes_next(v) or type(v).__name__
+
+    def _tags(self, objects: Iterable[Any]) -> List[str]:
+        """How to call each object where it cannot be drawn: '→ ' and the first thing it holds, or its number when two hold the same."""
+        res: List[str] = []
+        for x in objects:
+            what = next((str(y) for _, y in _fields(x) if isinstance(y, _ATOMIC) and y is not None), type(x).__name__) if _is_user_object(x) else str(x)
+            tag = '→ ' + _clip(what, 12) if _is_user_object(x) else what
+            res.append(tag if tag not in res else f"{tag} ({len(res)})")
+        return res
 
     def _same(self, v: Any, prev: Any) -> bool:
         """Is the live value `v` still what the last snapshot shows?"""
@@ -1314,8 +1347,8 @@ class CodeInstrumentor:
             if isinstance(v, (set, frozenset, deque, _Ref)):
                 return self._copy(v) == prev
             if isinstance(v, dict):
-                x = next(iter(v.values()), None)
-                if x is not None and (_is_user_object(x) or isinstance(x, (set, deque, dict))):
+                k, x = next(iter(v.items()), (None, None))
+                if x is not None and (_is_user_object(x) or isinstance(x, (set, deque, dict))) or _is_user_object(k):
                     return self._copy(v) == prev
                 return _view(v) == prev
             return v == prev and type(v) is type(prev)
@@ -1653,14 +1686,17 @@ class CodeInstrumentor:
         self._src_lines, self._last_line, self._judge = code.splitlines(), 0, judge
         return self._exec_once(compile(code, self._FILENAME, 'exec'), stdin_text, traced=False, cap=cap, **k)
 
-    def run(self, code: str, stdin_text: str = "", measure: bool = True, judge: Optional[Callable[[Dict[str, Any]], str]] = None, streams: Optional[Tuple[Any, Any]] = None) -> Optional[str]:
+    def run(self, code: str, stdin_text: str = "", measure: bool = True, judge: Optional[Callable[[Dict[str, Any]], str]] = None, streams: Optional[Tuple[Any, Any]] = None,
+            nodes: Optional[Set[str]] = None) -> Optional[str]:
         """
         Instrument and execute code string with `stdin_text` as standard input.
         Returns None on success, or an error message string on failure/timeout.
         measure=False skips the second, untraced run (exec_time_ms stays None).
         judge: a class without a program, as LeetCode takes it. It gets its names, calls it and says what to print.
+        nodes: classes already known to be nodes. If another one shows up, it stops and leaves it in `late_nodes`: run it again with it.
         """
         self._src_lines = code.splitlines()
+        self.late_nodes: Optional[Set[str]] = None if nodes is None else set()
         self._prev      = {}
         self._kinds     = {}
         self._sizes     = {}
@@ -1705,7 +1741,7 @@ class CodeInstrumentor:
         tree = ast.parse(code)
         self._judge = judge
         self._given = {}
-        self._node_cls = _node_classes(tree) | ({'ListNode', 'TreeNode'} if judge else set())
+        self._node_cls = _node_classes(tree) | (nodes or set()) | ({'ListNode', 'TreeNode'} if judge else set())
         self._ifs, self._if_starts = _tests_of(tree), {}
         self._loops = _loops_of(tree)
         self._spans, self._forever, self._comps = _spans_of(tree)

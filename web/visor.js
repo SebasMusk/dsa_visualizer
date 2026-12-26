@@ -283,6 +283,15 @@ function justoAntes(p) {
   return p.antes;
 }
 const info = n => INFO[n] || (INFO[n] = {});
+/** De las listas que guardan nodos, si se van quitando de ellas, como en una cola: lo que hay dentro ya lo dice el panel de los nodos. */
+function listasDeNodos(t) {
+  const largo = {}, lleva = x => esRef(x) || Array.isArray(x) && x.some(esRef);
+  for (const p of t.pasos) for (const [n, v] of Object.entries(p.cambia || {})) if (Array.isArray(v)) {
+    if (v.some(lleva)) info(n).deNodos = info(n).deNodos || {mengua: false};
+    if (info(n).deNodos && v.length < largo[n]) info(n).deNodos.mengua = true;
+    largo[n] = v.length;
+  }
+}
 /** Lo que se sabe de una estructura en ese paso. Si unas funciones la reciben con un nombre y otras con otro, o si es de uno de los objetos de una clase, solo cuenta lo que
  * se hace con ella en esta llamada: mientras un método trabaja con un árbol, en el otro no pasa nada. */
 function infoEn(n, p) {
@@ -355,7 +364,7 @@ function porForma(nombre, v, inf) {
   if (inf.suelta || v === null || v === undefined || typeof v === 'number' || typeof v === 'boolean') return null;
   if (typeof v === 'string') return inf.tipo === 'str' && v.length > 0 && v.length <= 120 ? 'texto' : null;
   if (Array.isArray(v)) {
-    if (v.some(esRef) && v.every(x => x === null || esRef(x))) return null;      // punteros: sus nombres van en el panel de nodos
+    if (v.some(esRef) && v.every(x => x === null || esRef(x)) || !v.length && inf.deNodos) return null;      // punteros: sus nombres van en el panel de nodos
     if (inf.tipo === 'structs') return soloPunteros(v) ? null : 'tabla';
     const mengua = !inf.indices || (inf.senales || []).includes('mengua');       // si se ha leído el código, llamarse «st» no basta
     if (inf.tipo === 'heap') return 'prioridad';
@@ -1067,7 +1076,7 @@ function montar(avisos) {
   addEventListener('resize', () => { clearTimeout(espera); espera = setTimeout(() => { LETRA = 0; ir(cur); }, 120); });
 }
 function prepara(traza, elegidas) {
-  T = traza; INFO = traza.variables || {}; ELEGIDAS = elegidas || {}; PASOS = expandir(traza);
+  T = traza; INFO = traza.variables || {}; ELEGIDAS = elegidas || {}; PASOS = expandir(traza); listasDeNodos(traza);
   Cuentas.conFijas(traza.constantes); MONTADAS = new Map();
   Marcas.alCargar(); claveAnterior = null; LINEAS = null;
   N = Math.max(0, ...PASOS.flatMap(p => [p.vars.n, p.vars.N]).filter(esEntero));      // int g[100]: cuánto se usa de verdad
