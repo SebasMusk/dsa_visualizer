@@ -12,6 +12,8 @@ de Sevilla (CAUS).
   `dp[3][6] = max(5, 0 + 8) → 8`; y junto a cada `if` y cada `while`, con qué valores ha decidido.
 - **Te pregunta.** Con «Pregúntame», la animación se para antes de las líneas que importan y dices tú
   cuánto va a valer `dp[i][j]`, si se cumple un `if` o qué sale de la cola. También con tu código.
+- **Dónde está mirando.** En una búsqueda binaria se apaga lo que ya está descartado, y en un mergesort o un
+  quicksort, lo que no es cosa de esa llamada.
 - **Lo que recuerda la recursión.** Con un `@cache` de Python, o con un `memo` en un mapa, se ve la tabla que
   se va llenando, casilla a casilla, junto al árbol de llamadas.
 - **Tu código, tal cual.** Con tu plantilla, tus macros y tus nombres. No hay que añadir nada.

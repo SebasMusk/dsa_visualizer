@@ -102,7 +102,10 @@ class Uso:
                    {(tuple(map(q, n)), r, tuple(map(q, e)), o) for n, r, e, o in self.vueltas}, {tuple(map(q, e)): r for e, r in self.casillas.items()}, self.datos)
 
     def une(self, otro: "Uso") -> None:
+        trozos = [t for u in (self, otro) for t in u.datos.get("trozos", [])]      # cada función, con los nombres que ella le da
         self.hechos, self.datos, self.vueltas = {**otro.hechos, **self.hechos}, {**otro.datos, **self.datos}, self.vueltas | otro.vueltas
+        if trozos:
+            self.datos["trozos"] = [t for k, t in enumerate(trozos) if t not in trozos[:k]]
         for mio, suyo in ((self.indices, otro.indices), (self.recorre, otro.recorre), (self.casillas, otro.casillas)):
             for k, r in suyo.items():
                 mio.setdefault(k, set()).update(r)
@@ -1538,6 +1541,77 @@ def _ventanas(p: _Programa) -> None:
                     p.usos[clave].datos.setdefault("ventana", {"desde": n, "hasta": r, "lineas": [f, g]})
 
 
+_N = r"([A-Za-z_]\w*)"
+_MEDIO = [re.compile(x) for x in (rf"\(*{_N}\+{_N}(?:\+1)?\)*(?://?2|>>1)\)?", rf"\(?{_N}\+\(*{_N}-\1(?:\+1)?\)*(?://?2|>>1)\)*", rf"(?:std::)?midpoint\({_N},{_N}\)")]
+
+
+def _medio(t: str) -> Optional[Tuple[str, str]]:
+    """'lo+(hi-lo)/2' → ('lo', 'hi')"""
+    m = next((m for patron in _MEDIO for m in [patron.fullmatch(t)] if m), None)
+    return (m[1], m[2]) if m and m[1] != m[2] else None
+
+
+def _trozos(p: _Programa) -> None:
+    """En qué trozo de X se está trabajando: lo que queda por mirar en una búsqueda binaria, o lo que le toca a cada llamada si se parte en dos."""
+    pone: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+
+    def apunta(clave: str, desde: str, hasta: str, nombres_: Tuple[str, str], lineas: Rango) -> None:
+        if not any(q["lineas"][0] <= lineas[1] and lineas[0] <= q["lineas"][1] for q in pone[clave]):
+            pone[clave].append({"desde": desde, "hasta": hasta, "nombres": list(nombres_), "lineas": list(lineas)})
+    for clave, accesos in p.accesos.items():
+        for a in accesos:
+            m = a.indices[0] if len(a.indices) == 1 else ""
+            for s in p.cambios(m, a.funcion) if NOMBRE.fullmatch(m) else ():
+                q = _medio(s.texto) if s.op == "=" and s.que == "asigna" else None
+                if not q:
+                    continue
+                (lo, hi), F = q, a.funcion
+                de = {n: [c for c in p.cambios(n, F) if c.op == "="] for n in q}
+                sube, baja = ({c.texto for c in de[n] if m in nombres(c.texto)} for n in q)
+                if not sube or not baja or sube & {f"{m}-1"} or baja & {f"{m}+1"}:
+                    continue
+                abre = m in sube and m in baja                            # while (hi - lo > 1): ninguno de los dos está dentro
+                nace = [c.texto for c in de[hi] if m not in nombres(c.texto)]
+                cierra = f"{m}-1" in baja or not abre and any(t.endswith("-1") for t in nace)
+                suya = [k for k in range(max(1, F[0]), min(len(p.lineas), F[1]) + 1) if {lo, hi} & nombres(p.lineas[k - 1])]
+                apunta(clave, f"{lo}+1" if abre else lo, hi if cierra else f"{hi}-1", q, (suya[0], suya[-1]) if suya else F)
+    # f(l, r) que llama a f(l, m) y a f(m + 1, r), y lo que hagan por el camino otras a las que les da la l y la r, como mezcla(l, m, r)
+    llama = [s for s in p.sucesos if s.que == "llama" and s.nombre]
+    tramos: Dict[int, Tuple[str, str, bool]] = {}
+    viene: Dict[int, Rango] = {}                          # de quién le llega el trozo a una de esas otras
+    for f in {s.linea for s in llama if s.linea == s.funcion[0]}:
+        van: Dict[str, List[str]] = defaultdict(list)
+        for s in llama:
+            if s.linea == f == s.funcion[0]:
+                van[s.nombre].append(s.texto)
+        for lo in van:
+            for hi in van:
+                pares = list(zip(van[lo], van[hi]))
+                izq, der = [y for x, y in pares if x == lo and y != hi], [x for x, y in pares if y == hi and x != lo]
+                corta = lambda t: bool(nombres(t) - van.keys()) or {lo, hi} <= nombres(t)      # noqa: E731 — por una m, no por otro parámetro, como en las torres de Hanoi
+                if lo != hi and izq and der and all(map(corta, (*izq, *der))) and f not in tramos and not any(x == hi or y == lo for x, y in pares):
+                    tramos[f] = (lo, hi, not set(izq) & set(der))
+    for s in llama:                                                       # parte(a, l, r), desde f: con otros nombres, el mismo trozo
+        t = tramos.get(s.funcion[0])
+        if t and s.linea != s.funcion[0] and s.linea not in tramos and s.texto == t[0]:
+            otro = next((q for q in llama if q.linea == s.linea and q.desde == s.desde and q.texto == t[1]), None)
+            if otro:
+                tramos[s.linea], viene[s.linea] = (s.nombre, otro.nombre, t[2]), s.funcion
+    for clave, accesos in p.accesos.items() if tramos else ():
+        for a in accesos:
+            t = tramos.get(a.funcion[0])
+            i = a.indices[0] if len(a.indices) == 1 else ""
+            if t and i and (nombres(i) & {t[0], t[1]} or any(nombres(c.texto) & {t[0], t[1]} for n in nombres(i) for c in p.cambios(n, a.funcion) if c.que == "asigna")):
+                apunta(clave, t[0], t[1] if t[2] else f"{t[1]}-1", t[:2], a.funcion)
+                de = viene.get(a.funcion[0])
+                if de:
+                    lo, hi, cierra = tramos[de[0]]
+                    apunta(clave, lo, hi if cierra else f"{hi}-1", (lo, hi), de)
+    for clave, qs in pone.items():
+        if not p.usos[clave].hechos.keys() & {"hijos0", "hijos1", "busca_raiz", "lowbit0", "lowbit1"}:
+            p.usos[clave].datos["trozos"] = qs
+
+
 def _cubetas(p: _Programa) -> None:
     """X[x % M].push_back(x), o con la cuenta hecha antes o en una función."""
     resto = {n for n, ss in p.asigna.items() for s in ss if s.op == "=" and "%" in s.texto}
@@ -1631,7 +1705,7 @@ def reunir(sucesos: List[Suceso], codigo: str = "") -> Dict[str, Uso]:
     """Sucesos (y el código, por si hay algo que solo se ve leyéndolo entero) → qué se sabe de cada estructura."""
     sin_fallar(_desenvuelve, sucesos, codigo)
     p = _Programa(sucesos, codigo)
-    for detector in (_indices, _seguidos, _letras, _dsu, _arbol_en_lista, _dos_dimensiones, _trie_de_structs, _otros, _ordena_a_mano, _grafos, _aristas, _flujos, _intervalos, _rectas, _matrices, _de_principio_a_fin, _cubetas, _mallas, _desplazan, _repartidas, _a_mano, _vistos, _esperan, _padres, _ventanas):
+    for detector in (_indices, _seguidos, _letras, _dsu, _arbol_en_lista, _dos_dimensiones, _trie_de_structs, _otros, _ordena_a_mano, _grafos, _aristas, _flujos, _intervalos, _rectas, _matrices, _de_principio_a_fin, _cubetas, _mallas, _desplazan, _repartidas, _a_mano, _vistos, _esperan, _padres, _ventanas, _trozos):
         sin_fallar(detector, p)
     m = _COORDENADAS.search(_junto(codigo))
     for u in p.usos.values() if m else ():

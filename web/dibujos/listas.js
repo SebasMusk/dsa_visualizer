@@ -49,10 +49,19 @@ function ventana(info, paso, pasos, n) {
   const a = evalua(q.desde, paso), b = evalua(q.hasta, paso);
   return Number.isInteger(a) && Number.isInteger(b) && a <= b && b >= 0 && b < n ? [Math.max(0, a), b] : null;
 }
+/** El trozo en el que se está trabajando: lo que queda en una búsqueda binaria, o lo que le toca a esta llamada si se parte en dos. ¿Está la casilla i en él? */
+function deTrozo(info, paso, pasos) {
+  const de = p => info.trozos.find(q => [p.aqui, p.linea].some(l => l >= q.lineas[0] && l <= q.lineas[1]));
+  if (!info.trozos || info.casillas || !paso) return null;
+  let q = de(paso);
+  while (!q && paso.nivel && paso.i) { paso = pasos[paso.i - 1]; q = de(paso); }       // dentro de otra función, como estaba al llamarla
+  const a = q && evalua(q.desde, paso), b = q && evalua(q.hasta, paso);
+  return Number.isInteger(a) && Number.isInteger(b) ? i => i >= a && i <= b : null;
+}
 function pintaCeldas(L, v, ctx, o = {}) {
   const {hl, info} = ctx, claves = o.claves, m = medidas(v, L.W, info, claves);
   if (!v.length) return L.aviso(o.vacio || '[ vacía ]');
-  const rotulo = rotulador(info, ctx.infoDe, v.length), vivo = tramoVivo(v, info, ctx.paso, ctx.pasos, true);
+  const rotulo = rotulador(info, ctx.infoDe, v.length), vivo = tramoVivo(v, info, ctx.paso, ctx.pasos, true) || (claves ? null : deTrozo(info, ctx.paso, ctx.pasos));
   const libres = m.filas === 1 ? Math.max(4, (L.W - m.n * m.cw) / 2) : 4, y0 = o.y0 || 0, van = !claves && info.casillas ? conHuecos(info.casillas) : null;
   for (let s = 0; s < m.n; s++) {
     const f = Math.floor(s / m.porFila), x = libres + (s % m.porFila) * m.cw, y = y0 + f * FILA, i = van ? van[s] : s, k = claves ? claves[i] : i;
@@ -77,7 +86,7 @@ function pintaCeldas(L, v, ctx, o = {}) {
   if (v.length > MAX && !van) L.texto('mas', L.W / 2, L.H - 4, 'y ' + (v.length - MAX) + ' más', GRIS, {'font-size': 11});
 }
 const alto = (v, W, inf) => Math.max(1, medidas(v, W, inf).filas) * FILA + (v.length > MAX && !(inf && inf.casillas) ? 16 : 0);
-Object.assign(Visor.util, {celdas: {pinta: pintaCeldas, alto}, tramoVivo});            // para los dibujos que llevan una lista debajo
+Object.assign(Visor.util, {celdas: {pinta: pintaCeldas, alto}, tramoVivo, deTrozo});            // para los dibujos que llevan una lista debajo
 const plana = v => Array.isArray(v) && v.every(x => !Array.isArray(x) || x.every(esSimple));
 
 Visor.dibujo({id: 'lista', nombre: 'Lista', indices: true, vale: plana, alto, pinta: (L, v, ctx) => pintaCeldas(L, v, ctx)});
@@ -121,12 +130,12 @@ Visor.dibujo({id: 'pila', nombre: 'Pila', indices: true, vale: plana,
 Visor.dibujo({id: 'barras', nombre: 'Barras', indices: true,
   vale: (v, inf) => Array.isArray(v) && v.length > 1 && v.length <= 80 && !(inf && inf.casillas) && v.every(x => typeof x === 'number' || x === '¿?'), alto: () => 170,
   pinta(L, v, ctx) {
-    const {hl, info} = ctx, crudo = v;
+    const {hl, info} = ctx, crudo = v, dentro = deTrozo(info, ctx.paso, ctx.pasos);
     v = v.map(x => typeof x === 'number' ? x : 0);
     info.tope = Math.max(info.tope || 1, ...v.map(Math.abs));
     const cw = Math.min(56, (L.W - 12) / v.length), x0 = (L.W - cw * v.length) / 2, H = 112;
     v.forEach((y, i) => {
-      const r = papel(hl, i), fondo = r && r !== 'current' ? RC[r] : CELDA, h = Math.max(2, Math.abs(y) / info.tope * H), x = x0 + i * cw;
+      const r = papel(hl, i), fondo = r && r !== 'current' ? RC[r] : dentro && !dentro(i) ? '#333350' : CELDA, h = Math.max(2, Math.abs(y) / info.tope * H), x = x0 + i * cw;
       L.rect('r' + i, x + 1, 18 + H - h, cw - 3, h, y < 0 ? '#c2517a' : fondo, {rx: 2, ...(tienePapel(hl, i, 'current') ? {stroke: RC.frontier, 'stroke-width': 3} : {})});
       if (cw >= 20) L.texto('v' + i, x + cw / 2 - 1, 13 + H - h, corta(texto(crudo[i]), Math.floor(cw / 7)), '#d4d4d4');
       if (cw >= 16) L.texto('i' + i, x + cw / 2 - 1, H + 33, i, GRIS, {'font-size': 11});

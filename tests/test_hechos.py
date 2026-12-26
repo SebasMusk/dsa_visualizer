@@ -18,6 +18,17 @@ def python(titulo, codigo, **espera):
     PYTHON.append((titulo, codigo, espera))
 
 
+# Qué trozo de la lista se está mirando, los dos cabos incluidos
+BB = "int main(){ vector<int> a(9); int x=3,p=-1; int lo=%s, hi=%s; while(%s){ int m=%s; %s } cout<<lo; }"
+cpp("búsqueda binaria", BB % ("0", "9", "lo<hi", "(lo+hi)/2", "if(a[m]<x) lo=m+1; else hi=m;"), a=[{"trozos": ["lo…hi-1"]}])
+cpp("búsqueda binaria con los dos dentro", BB % ("0", "8", "lo<=hi", "lo+(hi-lo)/2", "if(a[m]==x) p=m; if(a[m]<x) lo=m+1; else hi=m-1;"), a=[{"trozos": ["lo…hi"]}])
+cpp("búsqueda binaria hasta n - 1", BB % ("0", "a.size()-1", "lo<hi", "(lo+hi)>>1", "if(a[m]<x) lo=m+1; else hi=m;"), a=[{"trozos": ["lo…hi"]}])
+cpp("búsqueda binaria con los dos fuera", BB % ("-1", "9", "hi-lo>1", "lo+((hi-lo)>>1)", "if(a[m]<x) lo=m; else hi=m;"), a=[{"trozos": ["lo+1…hi-1"]}])
+cpp("buscar en la respuesta no es buscar en la lista", BB % ("0", "9", "lo<hi", "(lo+hi)/2", "int s=0; for(int y:a) s+=y/m; if(s<x) lo=m+1; else hi=m;"), a=[{"trozos": None}])
+cpp("ordenar por mezcla", "void mezcla(vector<int>& v,int l,int m,int r){ vector<int> t(v.begin()+l,v.begin()+r+1); for(int k=l;k<=r;k++) v[k]=t[k-l]; } void ordena(vector<int>& a,int i,int j){ if(i>=j) return; int m=(i+j)/2; ordena(a,i,m); ordena(a,m+1,j); mezcla(a,i,m,j); } int main(){ vector<int> a{3,1,2}; ordena(a,0,2); }", v=[{"trozos": ["l…r", "i…j"]}])
+cpp("ordenar por mezcla, sin el último", "int a[9]; void ordena(int l,int r){ if(r-l<2) return; ordena(l,(l+r)/2); ordena((l+r)/2,r); sort(a+l,a+r); a[l]=a[l]; } int main(){ ordena(0,9); }", a=[{"trozos": ["l…r-1"]}])
+cpp("torres de Hanoi", "int v[9]; void f(int n,int a,int b,int c){ if(!n) return; f(n-1,a,c,b); v[a]--; v[b]++; f(n-1,c,b,a); } int main(){ f(3,0,1,2); }", v=[{"trozos": None}])
+python("búsqueda binaria recursiva", "def b(v, l, r, x):\n    if l > r:\n        return -1\n    m = (l + r) // 2\n    if v[m] == x:\n        return m\n    return b(v, m + 1, r, x) if v[m] < x else b(v, l, m - 1, x)\nprint(b([1, 4, 6], 0, 2, 4))\n", v=[{"trozos": ["l…r"]}])
 # Una tabla en una lista, con la fila y la columna escritas de varias maneras
 cpp("malla", "int id(int i,int j,int m){ return i*m+j; } int main(){ int n=3,m=4; vector<int> g(n*m); for(int i=0;i<n;i++) for(int j=0;j<m;j++) g[id(i,j,m)]=i; }", g=["malla"])
 cpp("malla con el ancho delante y desde 1", "int main(){ int n=3,m=4; vector<int> g(n*m+1); for(int i=1;i<=n;i++) for(int j=1;j<=m;j++) g[m*(i-1)+j]=i; }", g=["malla"])
@@ -226,6 +237,8 @@ class Hechos(unittest.TestCase):
                     continue
                 if isinstance(h, dict):                                     # lo que el dibujo necesita saber
                     sabe = {k: usos[clave].datos.get(k) for k in h}
+                    if sabe.get("trozos"):
+                        sabe["trozos"] = [f"{t['desde']}…{t['hasta']}" for t in sabe["trozos"]]
                     self.assertEqual({k: {q: v.get(q) for q in h[k]} if isinstance(v, dict) and isinstance(h[k], dict) else v for k, v in sabe.items()}, h, clave)
                 elif h[0] == "-":
                     self.assertNotIn(h[1:], hay, clave)

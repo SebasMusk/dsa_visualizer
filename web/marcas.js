@@ -86,6 +86,7 @@ function enLista(hl, v, inf, p, cambio, pasos) {
     const k = inf.tipo === 'set' && w.solo ? v.findIndex(x => igual(x, w.valor)) : Cuentas.sitio(v, casillaDe(w, largo));      // un set de Python no se recorre en el orden en que se enseña
     if (k >= 0) { pon(hl, 'current', k); rotula(hl, k, w.n); }
   }
+  for (const {nombres, lineas: [a, b]} of inf.trozos || []) if (p.aqui >= a && p.aqui <= b || p.linea >= a && p.linea <= b) for (const n of nombres) { const k = Cuentas.sitio(v, posicion(n, p, largo)); if (k >= 0 && evalua(n, p) >= 0) rotula(hl, k, n); }      // los dos cabos de una búsqueda binaria
   if (inf.vivo && inf.vivo.desde) for (const n of [inf.vivo.desde, inf.vivo.hasta].filter(n => /^[A-Za-z_][\w.]*$/.test(n || ''))) { const k = Cuentas.sitio(v, posicion(n, p, largo)); if (k >= 0) rotula(hl, k, n); }      // los dos cabos de una cola a mano
 }
 function enMapa(hl, v, inf, p, cambio, pasos) {

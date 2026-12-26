@@ -216,6 +216,26 @@ class Casillas(unittest.TestCase):
         self.assertEqual(self.marcas("python", c, "def f", "f()", vez=0), ([[2, 2]], [], {"f2": "i", "c2": "j"}))
         self.assertEqual(self.marcas("python", c, "return f(", "f()"), ([[2, 2]], [[1, 2], [2, 1]], {"f2": "i", "c2": "j", "f1": "i-1", "c1": "j-1"}))
 
+    def trozos(self, lenguaje, codigo, linea, nombre):
+        """Qué casillas de `nombre` no están apagadas cada vez que acaba de correr esa línea, sin repetir."""
+        t = {**trazar(lenguaje, codigo), "trozos": True}
+        self.assertIsNone(t["error"])
+        r = dibuja({"t": t})["t"]
+        self.assertEqual(r["mal"], [])
+        hay = [m.get(nombre) for m in r["trozos"] if m["aqui"] == linea]
+        return [x for i, x in enumerate(hay) if not i or x != hay[i - 1]]
+
+    def test_que_trozo_queda_por_mirar(self):
+        """En una búsqueda binaria se apaga lo descartado; al partir en dos, lo que no es de esta llamada."""
+        busca = "a = [1, 3, 5, 8, 9, 12, 20]\nlo, hi = 0, len(a)\nwhile lo < hi:\n    m = (lo + hi) // 2\n    if a[m] < 9:\n        lo = m + 1\n    else:\n        hi = m\nprint(lo)\n"
+        self.assertEqual(self.trozos("python", busca, 4, "a"), [[0, 1, 2, 3, 4, 5, 6], [4, 5, 6], [4]])
+        self.assertEqual(self.marcas("python", busca, "m = (lo", "a", vez=1), ([5], [], {"4": "lo", "5": "m"}))
+        mezcla = "def f(v, l, r):\n    if l >= r:\n        return\n    m = (l + r) // 2\n    f(v, l, m)\n    f(v, m + 1, r)\n    v[l:r + 1] = sorted(v[l:r + 1])\n    v[l] += 0\na = [3, 1, 2]\nf(a, 0, 2)\n"
+        self.assertEqual(self.trozos("python", mezcla, 4, "a"), [[0, 1, 2], [0, 1]])
+        if not falta():                                   # y mientras cambia dos de sitio, el trozo es el de quien la llama
+            c = H + "int v[] = {3, 4, 2, 1};\nvoid cambia(int& x, int& y) {\nint t = x;\nx = y;\ny = t;\n}\nvoid qs(int l, int r) {\nif (l >= r) return;\nint i = l;\nfor (int j = l; j < r; j++) if (v[j] < v[r]) cambia(v[i++], v[j]);\ncambia(v[i], v[r]);\nqs(l, i - 1);\nqs(i + 1, r);\n}\nint main() { qs(0, 3); }"
+            self.assertEqual(self.trozos("cpp", c, 6, "v"), [[0, 1, 2, 3], [1, 2, 3]])
+
     def test_claves_de_un_mapa(self):
         self.en_los_dos("m = {'a': 1, 'b': 2}\ns = 0\nfor k, v in m.items():\n    s += v\n", "map<string, int> m = {{\"a\", 1}, {\"b\", 2}}; int s = 0;\nfor (auto [k, v] : m)\ns += v;",
                         ("s += v", "s += v;"), "m", ["b"], [], {"b": "k,v"})
