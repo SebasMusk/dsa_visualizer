@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
-from clang.cindex import CursorKind as K
+from clang.cindex import CursorKind as K, TypeKind
 
 from .hechos import Acceso, Suceso, Uso, corchetes, reunir
 
@@ -24,6 +24,7 @@ class _Lector:
         self.por: List[str] = []                                           # las variables de los «for» en los que se está, de fuera adentro
         self.funcion = (0, 10**9)
         self.lambdas: Dict[Tuple[int, int], Any] = {}                      # dónde se declara el nombre con el que se la llama → la lambda
+        self.refs: Dict[Tuple[int, int], Any] = {}                         # int& v = t[u][c]: dónde se declara v → t[u][c]
 
     def en(self, c, idx: List[str], linea: int = 0) -> Optional[Acceso]:
         """El acceso a la estructura que nombra `c`, o None si no es un nombre."""
@@ -56,14 +57,23 @@ class _Lector:
             c = h[0]
         return c
 
+    def nombre(self, c) -> str:
+        """Cómo se llama un miembro o una función. Dentro de una plantilla el compilador no lo dice, porque aún no sabe cuál va a ser: es lo que hay escrito."""
+        if c.spelling or c.kind not in (K.MEMBER_REF_EXPR, K.CALL_EXPR):
+            return c.spelling
+        if c.kind == K.CALL_EXPR:
+            return next((y.spelling for x in c.get_children() if x.kind == K.DECL_REF_EXPR for y in x.get_children() if y.kind == K.OVERLOADED_DECL_REF), "")
+        m = re.search(r"\w+$", self.texto(c))
+        return m.group() if m else ""
+
     def clave(self, c) -> Optional[str]:
         c = self.pela(c)
         if c.kind == K.DECL_REF_EXPR:
             return c.spelling or None
-        if c.kind == K.MEMBER_REF_EXPR and c.spelling:
+        if c.kind == K.MEMBER_REF_EXPR and self.nombre(c):
             d = c.referenced
             p = d.semantic_parent if d is not None else None
-            return f"{p.spelling if p is not None and p.kind in _STRUCTS and '(' not in p.spelling else ''}.{c.spelling}"
+            return f"{p.spelling if p is not None and p.kind in _STRUCTS and '(' not in p.spelling else ''}.{self.nombre(c)}"
         return None
 
     def de_quien(self, c) -> str:
@@ -73,9 +83,9 @@ class _Lector:
             return ""
         de = self.pela(next(iter(c.get_children()), c))
         if de == c or de.kind == K.CXX_THIS_EXPR:                          # t a secas no tiene nada delante
-            return f"this.{c.spelling}"
+            return f"this.{self.nombre(c)}"
         pref = de.spelling if de.kind == K.DECL_REF_EXPR else self.de_quien(de)
-        return f"{pref}.{c.spelling}" if pref and pref != "?" else "?"
+        return f"{pref}.{self.nombre(c)}" if pref and pref != "?" else "?"
 
     def indice(self, c) -> str:
         """d[Casilla(f, c)] es d[Casilla{f, c}], una pareja con nombre, y no lo que devuelve una función."""
@@ -112,7 +122,15 @@ class _Lector:
                     res.append(a)
         return res
 
+    def a_quien(self, c):
+        """La casilla de la que `c` es otro nombre, o None."""
+        c = self.pela(c)
+        d = c.referenced if self.refs and c.kind == K.DECL_REF_EXPR else None
+        return self.refs.get((d.location.line, d.location.column)) if d is not None else None
+
     def asigna(self, destino, op: str, valor, linea: int) -> None:
+        if valor is not None:                                              # int& v = t[u][c]; … u = v; es u = t[u][c]
+            valor = self.a_quien(valor) or valor
         k = dict(op=op, texto=self.texto(valor) if valor is not None else "", dentro=self.dentro(valor) if valor is not None else [], linea=linea, funcion=self.funcion)
         d = self.pela(destino)
         if d.kind == K.CONDITIONAL_OPERATOR:                               # (vale(m) ? lo : hi) = m;
@@ -120,6 +138,8 @@ class _Lector:
                 self.asigna(h, op, valor, linea)
         elif d.kind == K.DECL_REF_EXPR:
             self.sucesos.append(Suceso("asigna", nombre=d.spelling, **k))
+            if self.a_quien(d):
+                self.asigna(self.a_quien(d), op, valor, linea)
         else:
             a, de = self.acceso(d), list(d.get_children())
             if a:
@@ -175,9 +195,11 @@ class _Lector:
             h = [x for x in c.get_children() if x.kind.is_expression()]
             if h and c.spelling:
                 self.se_llama(c, h[-1])
+                if c.type.kind == TypeKind.LVALUEREFERENCE and self.acceso(h[-1]):
+                    self.refs[c.location.line, c.location.column] = h[-1]
                 self.sucesos.append(Suceso("asigna", nombre=c.spelling, op="=", texto=self.texto(h[-1]), dentro=self.dentro(h[-1]), linea=linea, funcion=self.funcion))
         elif k == K.FOR_STMT and (it := re.match(r"for\([^;]*?(\w+)=((?:[^;{}]|\{[^;{}]*\})+?)\.c?begin\(\);\1!=\2\.c?end\(\)", self.texto(c)[:400])):
-            x = next((y for y in c.walk_preorder() if y.kind == K.MEMBER_REF_EXPR and y.spelling in ("begin", "cbegin")), None)
+            x = next((y for y in c.walk_preorder() if y.kind == K.MEMBER_REF_EXPR and self.nombre(y) in ("begin", "cbegin")), None)
             de = next(iter(x.get_children()), None) if x is not None else None
             a = de is not None and (self.acceso(de) or self.en(de, []))
             if a:
@@ -208,16 +230,16 @@ class _Lector:
         self.funcion, self.bucle, self.por = antes
 
     def llamada(self, c) -> None:
-        nombre = c.spelling
         h = list(c.get_children())
         args = list(c.get_arguments())
+        nombre = self.nombre(c)
         if nombre == "operator=" and len(args) == 2:               # structs, strings, pares
             self.se_llama(args[0], args[1])
             self.asigna(args[0], "=", args[1], c.extent.start.line)
         if len(args) == 2 and nombre[8:] in _COMPARA and nombre.startswith("operator"):      # p[x] == x, con textos
             self.compara(args[0], nombre[8:], args[1])
         if h and h[0].kind == K.MEMBER_REF_EXPR:
-            metodo, dueno = nombre or h[0].spelling, list(h[0].get_children())
+            metodo, dueno = nombre or self.nombre(h[0]), list(h[0].get_children())
             if dueno and metodo in _CONTENEDOR:
                 a = self.acceso(dueno[0]) or self.en(dueno[0], [])
                 if a:
@@ -227,7 +249,7 @@ class _Lector:
                 self.sucesos.append(Suceso("metodo", acceso=a, nombre="swap", texto=self.texto(args[1])))
         if nombre in ("iota", "sort", "stable_sort", "make_heap", "push_heap", "pop_heap", *_REVUELVE) and args:
             for x in args[0].walk_preorder():                      # sort(v.begin(), v.end()), sort(a, a + n), sort(g[u].begin(), …)
-                a = None if x.kind == K.MEMBER_REF_EXPR and x.spelling.endswith("begin") else self.acceso(x) or self.en(x, [])
+                a = None if x.kind == K.MEMBER_REF_EXPR and self.nombre(x).endswith("begin") else self.acceso(x) or self.en(x, [])
                 if a:
                     self.sucesos.append(Suceso("metodo", acceso=a, nombre="heapq" if "heap" in nombre else "revuelve" if nombre in _REVUELVE else nombre.removeprefix("stable_"), texto=nombre if nombre in _REVUELVE else "", linea=c.extent.start.line))
                     break

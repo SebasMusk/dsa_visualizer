@@ -3,6 +3,7 @@ salió de leer soluciones de gente distinta. El signo menos delante significa «
 import unittest
 
 from cpp import falta
+from traza import trazar
 from vistas import usos_cpp, usos_python
 from vistas.hechos import giros, mascaras
 
@@ -244,6 +245,8 @@ cpp("el menor de cada lado", "int h[9],l[9],r[9]; int main(){ for(int i=1;i<8;i+
 cpp("volver por el padre", D + "int pa[9]; bool vis[9]; vector<int> cic; bool dfs(int u){ vis[u]=true; for(int v:ady[u]){ if(!vis[v]){ pa[v]=u; if(dfs(v)) return true; } else { int x=u; while(x!=v){ cic.push_back(x); x=pa[x]; } return true; } } return false; } int main(){ dfs(1); }", pa=[{"junta": None}])
 cpp("un árbol persistente, con los hijos en una variable", "struct N{int l,r,s;}; vector<N> t(1); int pon(int v,int a,int b,int x){ int p=t.size(); t.push_back(t[v]); t[p].s++; if(a==b) return p; int m=(a+b)/2; if(x<=m){ int h=pon(t[v].l,a,m,x); t[p].l=h; } else { int h=pon(t[v].r,m+1,b,x); t[p].r=h; } return p; } int main(){ int z=pon(0,1,8,3); z=pon(z,1,8,6); }", t=[{"aristas": None}])
 cpp("un trie que pide los nodos a una función", "vector<array<int,26>> to; int nodo(){ to.push_back({}); return to.size()-1; } void mete(string s){ int u=0; for(char c:s){ int i=c-'a'; if(!to[u][i]){ int v=nodo(); to[u][i]=v; } u=to[u][i]; } } int main(){ nodo(); mete(\"ab\"); }", to=["crea_nodo", "salta2", {"junta": None}])
+cpp("un trie con otro nombre para la casilla", "int to[99][26],n=1; void mete(string s){ int u=0; for(char c:s){ int& v=to[u][c-'a']; if(!v) v=n++; u=v; } } int main(){ mete(\"ab\"); }", to=["crea_nodo", "salta2"])
+cpp("lo mismo, con structs y dos iguales", "struct N{ int sig[26]; }; vector<N> t(1); void mete(string s){ int u=0; for(char c:s){ auto &v=t[u].sig[c-'a']; if(v==0){ u=v=t.size(); t.push_back({}); } else u=v; } } int main(){ mete(\"ab\"); }", t=["crea_nodo", "salta2"])
 cpp("autómata de sufijos en arrays", "int sig[99][26],en[99],la[99],tot=1,ul=1; void mete(int c){ int p=ul,np=ul=++tot; la[np]=la[p]+1; for(;p&&!sig[p][c];p=en[p]) sig[p][c]=np; if(!p){ en[np]=1; return; } int q=sig[p][c]; if(la[q]==la[p]+1){ en[np]=q; return; } int nq=++tot; la[nq]=la[p]+1; memcpy(sig[nq],sig[q],sizeof sig[q]); en[nq]=en[q]; en[q]=en[np]=nq; for(;p&&sig[p][c]==q;p=en[p]) sig[p][c]=nq; } int main(){ mete(0); mete(1); }", sig=["crea_nodo", "salta2", {"junta": None}])
 
 # Las mil maneras de escribir una arista con peso y de recorrer los vecinos. `campo`: qué parte es el vértice, si no es la primera
@@ -365,6 +368,22 @@ class Mascaras(unittest.TestCase):
                                  ("i += i & -i;\nint l = 1 << 20;\na >>= 1;", set())):
             with self.subTest(codigo):
                 self.assertEqual(mascaras(codigo), esperado)
+
+
+@unittest.skipIf(falta(), "hace falta un compilador de C++")
+class Plantillas(unittest.TestCase):
+    def test_dentro_de_una_plantilla(self):
+        """Dentro de un template<class T> el compilador aún no sabe qué < ni qué push_back es, y no dice cómo se llama. Se tiene que ver lo mismo que con T = int."""
+        for titulo, clase, principal in (
+                ("union-find con negativos", "struct D { vector<T> p; D(int n) : p(n, -1) {}\nT raiz(T x) { return p[x] < 0 ? x : p[x] = raiz(p[x]); }\nvoid une(T a, T b) {\na = raiz(a), b = raiz(b);\nif (a == b) return;\nif (p[a] > p[b]) swap(a, b);\np[a] += p[b];\np[b] = a;\n} };",
+                 "D<> d(6); d.une(1, 2); d.une(3, 4); d.une(2, 4); cout << d.raiz(1);"),
+                ("montículo a mano", "struct D { vector<T> h;\nvoid mete(T x) {\nh.push_back(x);\nint i = h.size() - 1;\nwhile (i && h[(i - 1) / 2] > h[i]) {\nswap(h[i], h[(i - 1) / 2]);\ni = (i - 1) / 2;\n}\n} };", "D<> d; for (int x : {5, 3, 4, 1, 2}) d.mete(x); cout << d.h[0];"),
+                ("Dijkstra", "struct D { vector<vector<pair<int, T>>> g; D(int n) : g(n) {}\nvoid une(int a, int b, T w) { g[a].push_back({b, w}); g[b].push_back({a, w}); }\nvector<T> dist(int s) {\nvector<T> d(g.size(), 1e9);\nd[s] = 0;\npriority_queue<pair<T, int>, vector<pair<T, int>>, greater<>> q;\n"
+                             "q.push({0, s});\nwhile (!q.empty()) {\nauto [x, u] = q.top(); q.pop();\nif (x > d[u]) continue;\nfor (auto [v, w] : g[u]) if (x + w < d[v]) {\nd[v] = x + w;\nq.push({d[v], v});\n}\n}\nreturn d;\n} };", "D<> d(4); d.une(0, 1, 4); d.une(0, 2, 1); d.une(2, 1, 2); d.une(1, 3, 5); cout << d.dist(0)[3];"),
+                ("burbuja", "void ordena(vector<T>& v) {\nint n = v.size();\nfor (int i = 0; i < n; i++)\nfor (int j = 0; j + 1 < n - i; j++)\nif (v[j] > v[j + 1]) swap(v[j], v[j + 1]);\nsort(v.begin(), v.end());\n}", "vector<int> v{5, 2, 4, 1}; ordena(v); cout << v[0];")):
+            con, sin = (trazar("cpp", H + (f"template <class T = int> {clase}" if si else f"typedef int T; {clase}") + "\nint main() { " + (principal if si else principal.replace("<>", "")) + " }") for si in (True, False))
+            with self.subTest(titulo):
+                self.assertEqual((con["error"], con["salida"], con["variables"]), (None, sin["salida"], sin["variables"]))
 
 
 if __name__ == "__main__":
