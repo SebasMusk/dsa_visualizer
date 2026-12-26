@@ -166,13 +166,14 @@ bool senala(std::string& o, const void* e, const std::type_info& t, bool dentro,
   const auto& v = vivas();
   destino = e; principio = nullptr;
   std::string cual;
-  for (const Que que : {dentro ? VALOR : POS, FIN})      // el final de una puede ser el principio de otra: primero, los elementos
-    for (size_t i = v.size(); i--;) if (v[i].donde && !(v[i].punt && v[i].suelta) && v[i].donde(cual, v[i].p, e, t, que)) {
-      if (dentro) { if (que == FIN) o += "\"→ end()\""; else flecha(o, cual); }
+  for (const Que que : {POS, FIN, VALOR, ACABA})         // el final de una puede ser el principio de otra: primero, los elementos
+    if (!dentro || que >= VALOR) for (size_t i = v.size(); i--;) if (v[i].donde && !(v[i].punt && v[i].suelta) && v[i].donde(cual, v[i].p, e, t, que)) {
+      if (que == VALOR) flecha(o, cual);
+      else if (que == ACABA) o += "\"→ end()\"";
       else { if (cual == "0") principio = &v[i]; o += "{\"@\":["; esc(o, v[i].clave); o += ','; o += cual; o += "]}"; }
       return true;
     }
-  if (!tam) return false;                // lo que hay en un iterador perdido no se mira
+  if (!tam) { if (dentro) o += "\"→\""; return dentro; }      // lo que hay en un iterador perdido no se mira, pero lo que lleva al lado sí se enseña
   if (!e) { o += "null"; return true; }
   if (liberada(e)) { o += dentro ? "\"liberada\"" : "\"memoria liberada\""; return true; }
   if (sin_iniciar(&e, sizeof e, 'p') || !legible(e, tam)) { o += VZ_NADA; return true; }

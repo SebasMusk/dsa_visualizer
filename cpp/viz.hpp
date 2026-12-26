@@ -85,7 +85,8 @@ bool legible(const void* p, size_t n);
 void cola_repetida(std::string& o, const std::vector<size_t>& marcas, size_t base, size_t n);
 bool nodo(std::string& o, const void* p, size_t tam, size_t alinea, void (*fn)(std::string&, const void*), const char* clase);
 // ¿Es `e` la dirección de un elemento de `c`? Escribe cuál: su posición o, en un mapa, su clave. `que`: POS, FIN (¿es el final?) o VALOR (lo que hay en él).
-enum Que { POS, FIN, VALOR };
+// ACABA es FIN, y también el final de una de sus filas: g[u].end().
+enum Que { POS, FIN, VALOR, ACABA };
 using Donde = bool (*)(std::string& o, const void* c, const void* e, const std::type_info& t, Que que);
 // Un iterador → {"@": ["v", 2]}; dentro de otra cosa, "→ 7": lo que hay ahí. De un puntero (`tam` y `lee`), también si no es de ninguna lista.
 bool senala(std::string& o, const void* e, const std::type_info& t, bool dentro, size_t tam = 0, Escribe lee = nullptr);
@@ -322,8 +323,13 @@ template <class T> bool dump(std::string& o, const T& x, int prof) {
 template <class T> bool donde(std::string& o, const void* c, const void* e, const std::type_info& t, Que que) {
   const T& x = *static_cast<const T*>(c);
   auto b = std::begin(x); const auto f = std::end(x);
-  if (t != typeid(limpio<decltype(*b)>)) return false;
-  if (que == FIN) { if (std::addressof(*f) != e) return false; o += "null"; return true; }
+  using F = limpio<decltype(*b)>;
+  if (t != typeid(F)) {
+    if constexpr (es_rango<F>::value && !es_struct<F>::value) if constexpr (std::is_lvalue_reference_v<decltype(*std::begin(std::declval<const F&>()))>)      // it = g[u].begin()
+      if (que == VALOR || que == ACABA) for (int k = 0; b != f && k < CAP; ++b, ++k) if (donde<F>(o, std::addressof(*b), e, t, que)) return true;
+    return false;
+  }
+  if (que == FIN || que == ACABA) { if (std::addressof(*f) != e) return false; o += "null"; return true; }
   for (int k = 0; b != f && k < CAP; ++b, ++k) if (std::addressof(*b) == e) {
     if (que == VALOR) return dump(o, *b, 1);
     if constexpr (es_mapa<T>::value) { std::string s; if (!dump(s, b->first, 1)) return false; if (s[0] == '"') o += s; else esc(o, s); }
@@ -336,9 +342,10 @@ template <class P> bool donde_tira(std::string& o, const void* c, const void* e,
   const P *x = *static_cast<P* const*>(c), *y = static_cast<const P*>(e);
   if (t != typeid(P) || y < x) return false;
   const size_t n = tira(x, sizeof(P), !std::is_trivially_destructible_v<P>), k = y - x;
-  if (!n || (que == FIN ? k != n : k >= n)) return false;
+  const bool fin = que == FIN || que == ACABA;
+  if (!n || (fin ? k != n : k >= n)) return false;
   if (que == VALOR) return dump(o, x[k], 1);
-  o += que == FIN ? "null" : std::to_string(k); return true;
+  o += fin ? "null" : std::to_string(k); return true;
 }
 template <class T> constexpr Donde donde_de() {
   if constexpr (std::is_pointer_v<T>) { using P = std::remove_cv_t<std::remove_pointer_t<T>>; if constexpr (es_objeto<P>) if constexpr (es_casilla<P>) return donde_tira<P>; }

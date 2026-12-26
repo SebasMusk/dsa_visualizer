@@ -421,6 +421,21 @@ def is_big(v: Any) -> bool:
     return isinstance(v, int) and v.bit_length() > 330          # more than 100 digits
 
 
+_WALKERS = tuple(type(iter(x)) for x in ([], (), {}, set()))
+
+
+def _comes_next(it: Any) -> Optional[str]:
+    """'→ 3': what iter(row) is about to give, found without moving it. '→ fin' when there is nothing left."""
+    if not isinstance(it, _WALKERS) or _operator.length_hint(it) > _SNAP_MAX_ITEMS:
+        return None
+    try:
+        what = it.__reduce__()                     # (iter, (row,), 2), or (iter, ([what is left],))
+        row, k = what[1][0], what[2] if len(what) > 2 else 0
+        return '→ ' + _short(row[k]) if k < len(row) else '→ fin'
+    except Exception:                              # the set changed while it was being walked
+        return None
+
+
 def _short(value: Any, room: int = 14) -> str:
     """Compact repr for call traces: '[2, 1]', and never a big structure ('list[30]')."""
     if is_big(value):
@@ -1287,7 +1302,7 @@ class CodeInstrumentor:
             return {k: self._copy(x, d) for k, x in _itertools.islice(v.items(), L)}
         if _is_user_object(v):
             return self._node_ref(v) if self._is_node(v) else {k: self._copy(x, d) for k, x in _fields(v)}
-        return type(v).__name__
+        return _comes_next(v) or type(v).__name__
 
     def _same(self, v: Any, prev: Any) -> bool:
         """Is the live value `v` still what the last snapshot shows?"""

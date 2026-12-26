@@ -34,6 +34,32 @@ cpp("orden topológico", "vector<int> g[9]; int gr[9]; int main(){ queue<int> q;
 cpp("orden topológico con la lista de cola", "vector<int> g[9]; int gr[9]; int main(){ vector<int> q{1}; for(int i=0;i<(int)q.size();i++){ int u=q[i]; for(int v:g[u]) if(--gr[v]==0) q.push_back(v); } }", g=[{"visto": None}])
 python("DFS que solo apunta el orden", "g = [[1, 2], [], []]\nres = []\ndef dfs(u, p):\n    res.append(u)\n    for v in g[u]:\n        if v != p:\n            dfs(v, u)\ndfs(0, -1)\n",
        g=[{"visto": None, "llaman": [{"lineas": [3, 7], "en": ["u"], "sola": True}]}], res=[{"llaman": None}])
+python("Prim: lo que está dentro, y no lo que tiene coste", "n = 3\npeso = [[9] * n for _ in range(n)]\nfor a, b, w in (0, 1, 4), (1, 2, 5):\n    peso[a][b] = peso[b][a] = w\ncoste, dentro = [9] * n, [False] * n\nfor _ in range(n):\n    u = min((i for i in range(n) if not dentro[i]), key=lambda i: coste[i])\n    dentro[u] = True\n"
+       "    for v in range(n):\n        if not dentro[v] and peso[u][v] < coste[v]:\n            coste[v] = peso[u][v]\n", peso=[{"visto": {"lista": "dentro", "vacio": 0}}])
+python("sin llegar es None", "g = [[1], [0]]\nd = [None] * 2\ndef dfs(u, k):\n    d[u] = k\n    for v in g[u]:\n        if d[v] is None:\n            dfs(v, k + 1)\ndfs(0, 0)\n", g=[{"visto": {"lista": "d", "vacio": 0}}])
+# Dos búsquedas en la misma función: cada una con su lista, desde que acaba la anterior. Si va una desde cada lado, lo visitado es lo de las dos
+DOS = "int main(){ vector<vector<int>> g(9); g[1].push_back(2); g[2].push_back(1); vector<int> a(9,-1), b(9,-1); queue<int> q;\nq.push(1); a[1]=0;\n%s\nq.push(8); b[8]=0;\n%s\n}"
+UNA = "while(!q.empty()){ int u=q.front(); q.pop(); for(int v:g[u]) if(%s[v]%s){ %s[v]=%s[u]+1; q.push(v); } }"
+for vacio, falta_ in ((-1, "==-1"), (None, "<0")):
+    cpp("dos BFS seguidos, con " + falta_, DOS % (UNA % ("a", falta_, "a", "a"), UNA % ("b", falta_, "b", "b")), g=[{"vistos": [{"lista": "a", "vacio": vacio, "lineas": [13, 20]}, {"lista": "b", "vacio": vacio, "lineas": [21, 32]}]}])
+python("BFS desde los dos lados", "g = [[1], [0]]\nd, e, q, r = {0: 0}, {1: 0}, [0], [1]\nwhile q and r:\n    u = q.pop()\n    for v in g[u]:\n        if v in e:\n            print(1)\n        if v not in d:\n            d[v] = 1\n            q.append(v)\n    u = r.pop()\n    for v in g[u]:\n"
+       "        if v in d:\n            print(1)\n        if v not in e:\n            e[v] = 1\n            r.append(v)\n",
+       g=[{"vistos": [{"lista": "d", "vacio": "fuera", "lineas": [5, 10], "tambien": ["e"]}, {"lista": "e", "vacio": "fuera", "lineas": [11, 17], "tambien": ["d"]}]}])
+# La fila que se queda a medias: por dónde va cada vértice lo dice un índice o un iterador, suelto o en la propia pila
+MEDIAS = "vector<vector<int>> g(9); for(int i=2;i<5;i++) g[1].push_back(i), g[i].push_back(1); vector<bool> marca(9);"
+for titulo, antes, sigue in (
+        ("un índice por vértice", "vector<int> sig(9); stack<int> s; s.push(1);", "int u=s.top(); if(sig[u]==(int)g[u].size()){ s.pop(); continue; } int w=g[u][sig[u]++]; if(!marca[w]){ marca[w]=true; s.push(w); }"),
+        ("un par {u, i}", "vector<pair<int,int>> s{{1,0}};", "auto& [u,i]=s.back(); if(i==(int)g[u].size()){ s.pop_back(); continue; } int w=g[u][i++]; if(!marca[w]){ marca[w]=true; s.push_back({w,0}); }"),
+        ("un iterador por vértice", "vector<vector<int>::iterator> it(9); for(int i=0;i<9;i++) it[i]=g[i].begin(); stack<int> s; s.push(1);",
+         "int u=s.top(); if(it[u]==g[u].end()){ s.pop(); continue; } int w=*it[u]++; if(!marca[w]){ marca[w]=true; s.push(w); }"),
+        ("un par {u, iterador}", "stack<pair<int,vector<int>::iterator>> s; s.push({1,g[1].begin()});", "auto& [u,it]=s.top(); if(it==g[u].end()){ s.pop(); continue; } int w=*it++; if(!marca[w]){ marca[w]=true; s.push({w,g[w].begin()}); }")):
+    cpp("DFS sin recursión, con " + titulo, f"int main(){{ {MEDIAS} {antes} while(!s.empty()){{ {sigue} }} }}", g=[{"visto": {"lista": "marca", "vacio": 0}}, "vecinos"])
+for titulo, antes, sigue in (
+        ("(u, iter)", "pila = [(1, iter(g[1]))]", "u, it = pila[-1]\n    for w in it:\n        if w not in marca:\n            marca.add(w)\n            pila.append((w, iter(g[w])))\n            break\n    else:\n        pila.pop()"),
+        ("next(it, None)", "pila = [(1, iter(g[1]))]", "u, it = pila[-1]\n    w = next(it, None)\n    if w is None:\n        pila.pop()\n    elif w not in marca:\n        marca.add(w)\n        pila.append((w, iter(g[w])))"),
+        ("[iter(x) for x in g]", "its = [iter(x) for x in g]\npila = [1]", "u = pila[-1]\n    for w in its[u]:\n        if w not in marca:\n            marca.add(w)\n            pila.append(w)\n            break\n    else:\n        pila.pop()"),
+        ("list(map(iter, g))", "its = list(map(iter, g))\npila = [1]", "u = pila[-1]\n    w = next(its[u], None)\n    if w is None:\n        pila.pop()\n    elif w not in marca:\n        marca.add(w)\n        pila.append(w)")):
+    python("DFS sin recursión, con " + titulo, f"g = [[] for _ in range(4)]\nfor a, b in (1, 2), (1, 3):\n    g[a].append(b)\n    g[b].append(a)\nmarca = {{1}}\n{antes}\nwhile pila:\n    {sigue}\n", g=[{"visto": {"lista": "marca", "vacio": "fuera"}}, "vecinos"])
 # De qué sitio es cada llamada de una función que se llama a sí misma
 cpp("DFS con lista de vistos", "vector<int> g[9]; bool vis[9]; void dfs(int u){ vis[u]=true; for(int v:g[u]) if(!vis[v]) dfs(v); } int main(){ dfs(1); }", g=[{"en": [["u"]], "sola": False}], vis=[{"en": [["u"]]}])
 cpp("mirar no es apuntar", "vector<int> g[9]; bool fuera[9]; int t[9]; int mide(int u,int p){ t[u]=1; for(int v:g[u]) if(v!=p&&!fuera[v]) t[u]+=mide(v,u); return t[u]; } int main(){ mide(1,0); fuera[1]=true; }", g=[{"en": [["u"]], "sola": True, "fuera": ["fuera"]}])
