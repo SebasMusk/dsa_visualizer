@@ -27,6 +27,8 @@ aquí se miran esos sucesos y se apuntan hechos de cada estructura, da igual có
     identidad       X[i] = i                    cuenta         X[i] += …
     estrella        for (i = X[u]; i; i = sig[i]) y a[i] es un vértice: las listas de vecinos, en arrays
     seguidos        X[i] y X[i+1] a la vez      da_la_vuelta   X[(i+1) % n]
+    malla           X[i*m + j]: una tabla en una lista, una fila detrás de otra
+    desplaza        lo de X solo se suma a algo: nx = x + X[d]. Con números pequeños, son las direcciones
     intercambia     swap(X[i], X[j])            ordena_a_mano  además, compara X[i] con X[j]
 
 Las reglas se afinaron leyendo unos 2000 programas de gente distinta: casi todo lo que parece
@@ -225,7 +227,7 @@ def atajos(codigo: str) -> Dict[str, Tuple[Optional[List[str]], str]]:
     hay = [(m.group(1), m.group(2), m.group(3), cual) for patron, cual in _ATAJOS for m in patron.finditer(_junto(codigo))]
     hay += [(m.group(1), m.group(2), _junto(m.group(3)), 0) for m in _MACRO.finditer(codigo)]
     for nombre, params, cuenta, cual in hay:
-        cuenta = re.sub(r"(?<!\w)\((\w+)\)", r"\1", _sin_parentesis(cuenta.strip().replace("->", ".")))      # (i)*2+1
+        cuenta = re.sub(r"(?<!\w)\((\w+)\)", r"\1", re.sub(r"\b(?:self|this)\.", "", _sin_parentesis(cuenta.strip().replace("->", "."))))      # (i)*2+1
         quienes = None if params is None else [NOMBRE.findall(q)[cual] for q in params.split(",") if NOMBRE.search(q)]
         usa = nombres(cuenta)
         vale = _SOLO_CUENTAS.fullmatch(cuenta) and re.search(r"[-+*/%&|^<>]", cuenta) and usa and (quienes is None or usa & set(quienes))
@@ -1546,6 +1548,75 @@ def _cubetas(p: _Programa) -> None:
                 p.apunta(clave, "cubetas", f"[{i}]")
 
 
+_PARTE = r"(?:[\w.]+|\([\w.+-]+\))"
+_EN_FILAS = (re.compile(rf"(?P<f>{_PARTE})\*(?P<a>{_PARTE})\+(?P<c>[\w.+-]+|\([\w.+-]+\))"), re.compile(rf"(?P<c>{_PARTE})\+(?P<f>{_PARTE})\*(?P<a>{_PARTE})"))
+
+
+_DOS = re.compile(r"(?:(?:make_)?pair(?:<[\w,]+>)?|p[il]{2}|ii|P|\w+(?=\{))?[({](.+)[)}]")      # minmax(a, b) no: eso es una arista
+
+
+def pareja(t: str) -> Optional[Tuple[str, str]]:
+    """'(i-1,f(a,b))' o 'make_pair(i-1,j)' → ('i-1', …), las dos partes de una clave. None si no son dos."""
+    m = _DOS.fullmatch(t)
+    prof, donde = 0, []
+    for k, ch in enumerate(m[1]) if m else ():
+        prof += (ch in "([{") - (ch in ")]}")
+        if ch == "," and not prof:
+            donde.append(k)
+    return (m[1][:donde[0]], m[1][donde[0] + 1:]) if m and len(donde) == 1 else None
+
+
+def _mallas(p: _Programa) -> None:
+    """X[i*m + j]: `columnas` es la m, y `partes` dice de cada índice qué fila y qué columna son: {"i*m+j-1": ("i", "j-1")}.
+    Y X[(i, j)], en un mapa, si la i y la j van de una en una: (u, v), con dos vértices, no es una casilla."""
+    def anda(x: str, a: Acceso) -> bool:
+        return bool(re.search(r"\w[+-]\w", x)) or any(s.op in ("++", "--", "+=", "-=") or re.search(r"\w[+-]\w", s.texto) for s in p.cambios(x, a.funcion)) or \
+            any(re.search(rf"\bfor\b[\w ,()]*\b{x}\b[\w ,()]* in ?(?:range\(|\(\(|\[\(.*\w[+-]\w)", c) for c in p.lineas if NOMBRE.fullmatch(x))
+
+    def ancho(x: str) -> bool:                            # lo que mide una fila: un número o una variable que no va cambiando en el bucle
+        return x.isdigit() or re.fullmatch(r"[\w.]+", x) is not None and not any(s.que == "asigna" and (s.op != "=" or x in nombres(s.texto)) for s in p.asigna.get(x, []))
+    for clave, accesos in p.accesos.items():
+        claves = [(q, a) for a in accesos if len(a.indices) == 1 for q in [pareja(a.indices[0])] if q]
+        if any(anda(x, a) for q, a in claves for x in q):
+            p.apunta(clave, "malla", f"[({','.join(claves[0][0])})]")
+            continue
+        partes: Dict[str, Dict[str, Tuple[str, str]]] = defaultdict(dict)
+        for a in (a for a in accesos if a.indices) if all(len(a.indices) < 2 for a in accesos) else ():
+            t = _sin_parentesis(a.indices[0])
+            m = next((m for patron in _EN_FILAS for m in [patron.fullmatch(t)] if m), None)
+            for f, w in ((m["f"], m["a"]), (m["a"], m["f"])) if m else ():
+                f, c = _sin_parentesis(f), _sin_parentesis(m["c"])
+                if ancho(w) and nombres(f) and nombres(c) and w not in (*nombres(f), *nombres(c)) and not (w.isdigit() and int(w) < 3):
+                    partes[w][a.indices[0]] = (f, c)
+                    break
+        if len(partes) == 1:                                              # siempre el mismo ancho
+            (w, van), = partes.items()
+            if any(all(re.fullmatch(r"[A-Za-z_]\w*([+-]\d)?", x) for x in q) for q in van.values()):
+                p.apunta(clave, "malla", f"[{next(iter(van))}]")
+                p.usos[clave].datos.update(columnas=w, partes=van)
+
+
+def _desplazan(p: _Programa) -> None:
+    """dx[d], o los (dx, dy) de «for (auto [dx, dy] : dirs)»: se le suman a una coordenada, y con lo que sale se va a otra casilla."""
+    codigo, sitios = "\n".join(p.lineas), {n for w in p.accesos.values() for a in w for i in a.indices for n in nombres(i)}
+
+    def mueve(x: str) -> bool:                            # nx = x + X[d], y luego m[nx][…]; o directamente m[x + X[d]][…]
+        otro = r"[\w.]+(?:\[\d\])?"
+        return any(m[1] != m[2] and m[1] in sitios for m in re.finditer(rf"(?<![\w.])(\w+)=(?:({otro})\+{x}|{x}\+({otro}))(?![\w.(*\[])", codigo)) or \
+            re.search(rf"\[(?:{otro}\+{x}|{x}\+{otro})\]|[({{]{otro}\+(?:{x},{otro}\+[^,(){{}}]+|[^,(){{}}]+,{otro}\+{x})[)}}]", codigo) is not None      # q.push({x + dx[d], y + dy[d]})
+    for clave, sobre in p.sobre.items():
+        x = re.escape(clave.split(".")[-1])
+        van = [s for s in sobre if s.que == "recorre" and not s.acceso.indices]
+        if any(s.que in ("asigna", "metodo", "campo", "compara") for s in sobre):
+            continue
+        if van and all(any(mueve(rf"(?<![\w.]){re.escape(n)}(?:\[\d\]|\.\w+)?") for n in s.nombres) for s in van) or not van and mueve(rf"(?<![\w.]){x}\[[^\[\]]*\](?:\[[^\[\]]*\]|\.\w+)?"):
+            p.apunta(clave, "desplaza", f"x + {clave.split('.')[-1]}[…]")
+    van_con = {(a.indices[0], a.funcion) for clave, u in p.usos.items() if "desplaza" in u.hechos for a in p.accesos[clave] if a.indices}
+    for clave, accesos in p.accesos.items() if van_con else ():           # camino += LETRA[d]: cómo se llama cada dirección
+        if all(s.que in ("accede", "compara") for s in p.sobre[clave]) and all(len(a.indices) == 1 and (a.indices[0], a.funcion) in van_con for a in accesos):
+            p.apunta(clave, "desplaza", f"{clave.split('.')[-1]}[{accesos[0].indices[0]}]")
+
+
 # (b.x - a.x) * (c.y - a.y): producto vectorial o distancia
 _COORDENADAS = re.compile(r"(?:\.x|\.first|\[0\])\*\(?[\w.\[\]()+%>-]*?(?:\.y|\.second|\[1\])-|\bx1\*y2-|\b(\w+)\*\1\+(\w+)\*\2\b|\bhypot\(|"
                            r"[-*]?\(?[\w.\[\]>-]*\.(?:x|first|real\(\))-[\w.\[\]>-]*\.(?:x|first|real\(\))\)?\*|\.(?:x|first)\*\(?[\w.\[\]]*\.(?:y|second)-[\w.\[\]]*\.(?:x|first)\*|\[0\]-[\w.\[\]]*\[0\]\)\*\([\w.\[\]]*\[1\]-|\bconj\(|"
@@ -1560,7 +1631,7 @@ def reunir(sucesos: List[Suceso], codigo: str = "") -> Dict[str, Uso]:
     """Sucesos (y el código, por si hay algo que solo se ve leyéndolo entero) → qué se sabe de cada estructura."""
     sin_fallar(_desenvuelve, sucesos, codigo)
     p = _Programa(sucesos, codigo)
-    for detector in (_indices, _seguidos, _letras, _dsu, _arbol_en_lista, _dos_dimensiones, _trie_de_structs, _otros, _ordena_a_mano, _grafos, _aristas, _flujos, _intervalos, _rectas, _matrices, _de_principio_a_fin, _cubetas, _repartidas, _a_mano, _vistos, _esperan, _padres, _ventanas):
+    for detector in (_indices, _seguidos, _letras, _dsu, _arbol_en_lista, _dos_dimensiones, _trie_de_structs, _otros, _ordena_a_mano, _grafos, _aristas, _flujos, _intervalos, _rectas, _matrices, _de_principio_a_fin, _cubetas, _mallas, _desplazan, _repartidas, _a_mano, _vistos, _esperan, _padres, _ventanas):
         sin_fallar(detector, p)
     m = _COORDENADAS.search(_junto(codigo))
     for u in p.usos.values() if m else ():

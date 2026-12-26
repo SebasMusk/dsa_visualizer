@@ -7,10 +7,12 @@ líneas no se mueven: los errores del compilador siguen señalando la línea cor
 """
 from __future__ import annotations
 
+import ast
 import re
 import shutil
 import subprocess
 import sys
+from ctypes import c_double, c_int, c_longlong, c_void_p
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -43,6 +45,7 @@ BUCLES = {K.FOR_STMT, K.CXX_FOR_RANGE_STMT, K.WHILE_STMT, K.DO_STMT}
 SALTOS = {K.RETURN_STMT, K.BREAK_STMT, K.CONTINUE_STMT, K.CXX_THROW_EXPR, K.GOTO_STMT}
 NUMEROS = {TK.BOOL, TK.CHAR_S, TK.CHAR_U, TK.SCHAR, TK.UCHAR, TK.SHORT, TK.USHORT, TK.INT, TK.UINT, TK.LONG, TK.ULONG,
            TK.LONGLONG, TK.ULONGLONG, TK.FLOAT, TK.DOUBLE, TK.LONGDOUBLE, TK.ENUM}
+LETRA = {TK.CHAR_S, TK.CHAR_U}
 # De qué puede estar hecha una lista para que se enseñe al devolverla: copiarla tiene que ser inofensivo.
 LISTAS = set("std vector pair basic_string char allocator char_traits bool short int long unsigned float double".split())
 # Una lambda con nombre es una función del usuario; la que se pasa a sort() no.
@@ -50,6 +53,51 @@ LAMBDA_CON_NOMBRE = re.compile(r"\s*[=({]\s*(?:(?:std\s*::\s*)?function\s*<.*>\s
 MEMORIA = " ".join(f"void operator delete{c}(void* p{t}) noexcept {{ __viz::vz_delete(p); }}" for c in ("", "[]") for t in ("", ", std::size_t")) + \
           " void* operator new(std::size_t n) { return __viz::vz_new(n); } void* operator new[](std::size_t n) { return __viz::vz_new(n, true); } "
 _PIDE_MEMORIA = re.compile(rb"\bnew\b[^;]*\[|\b(?:malloc|calloc|realloc)\b|\bmake_unique\b|\*\s*\w+\s*=\s*new\b")
+
+
+def al_compilar(c) -> Any:
+    """Lo que vale una constante que ya se sabe sin ejecutar nada: `const int N = 2e5 + 5`. Si no es de esas, None."""
+    lib = ci.conf.lib
+    lib.clang_Cursor_Evaluate.argtypes, lib.clang_Cursor_Evaluate.restype = [ci.Cursor], c_void_p
+    for f, tipo in ((lib.clang_EvalResult_getKind, c_int), (lib.clang_EvalResult_getAsLongLong, c_longlong), (lib.clang_EvalResult_getAsDouble, c_double), (lib.clang_EvalResult_dispose, None)):
+        f.argtypes, f.restype = [c_void_p], tipo
+    r = lib.clang_Cursor_Evaluate(c)
+    if not r:
+        return None
+    try:
+        que = lib.clang_EvalResult_getKind(r)
+        return lib.clang_EvalResult_getAsLongLong(r) if que == 1 else lib.clang_EvalResult_getAsDouble(r) if que == 2 else None
+    finally:
+        lib.clang_EvalResult_dispose(r)
+
+
+_CON_DOS = {ast.Add: lambda a, b: a + b, ast.Sub: lambda a, b: a - b, ast.Mult: lambda a, b: a * b, ast.Mod: lambda a, b: a % b, ast.Div: lambda a, b: a // b if isinstance(a, int) and isinstance(b, int) else a / b,
+            ast.LShift: lambda a, b: a << b if 0 <= b < 64 else None, ast.RShift: lambda a, b: a >> b if 0 <= b < 64 else None, ast.BitOr: lambda a, b: a | b, ast.BitAnd: lambda a, b: a & b, ast.BitXor: lambda a, b: a ^ b}
+
+
+def cuenta_fija(texto: str, fijas: Dict[str, Any]) -> Any:
+    """Lo que vale «(1 << LOG) + 5» o «(int)2e5», sabiendo cuánto vale LOG. None si hay algo más."""
+    t = re.sub(r"(?<=[\dA-Fa-f])'(?=[\dA-Fa-f])|\(\s*(?:unsigned|int|long|ll|double|\s)+\)", "", re.sub(r"//.*|/\*.*?\*/", "", texto))      # 1'000'000, (int)
+    t = re.sub(r"(?<![\w.])(0[xX][\dA-Fa-f]+(?=[uUlL])|\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)(?:[uUlL]+|[fF])(?!\w)", r"\1", t)
+
+    def vale(n) -> Any:
+        if isinstance(n, ast.Constant):
+            return n.value
+        if isinstance(n, ast.Name):
+            return fijas[n.id]
+        if isinstance(n, ast.UnaryOp) and isinstance(n.op, (ast.USub, ast.UAdd)):
+            return -vale(n.operand) if isinstance(n.op, ast.USub) else vale(n.operand)
+        if isinstance(n, ast.BinOp) and type(n.op) in _CON_DOS:
+            return _CON_DOS[type(n.op)](vale(n.left), vale(n.right))
+        raise ValueError(t)
+    try:
+        v = vale(ast.parse(t.strip(), mode="eval").body)
+    except (SyntaxError, ValueError, KeyError, TypeError, ZeroDivisionError, OverflowError, RecursionError):
+        return None
+    return int(v) if isinstance(v, float) and v.is_integer() and abs(v) < 2 ** 63 else v
+
+
+_DEFINE_VALOR = re.compile(r"^[ \t]*#[ \t]*define[ \t]+(\w+)[ \t]+(.+)$", re.M)
 
 
 def es_funcion(canonico: str) -> bool:
@@ -166,8 +214,11 @@ class Instrumentador:
         self.nodos = _PIDE_MEMORIA.search(self.raw) is not None or "*" in previo
         self.enlazados = self.recursivos()
         self.hay_this = False
+        self.fijas: Dict[str, Any] = {}                  # lo que vale cada constante: no se dibujan, pero salen en los índices, como en t[i + N]
         for c in self.propios():
             self.arriba(c)
+        for nombre, cuenta in _DEFINE_VALOR.findall(re.sub(_TEXTO, lambda m: m[0] if m[0][:1] in "'\"" else " ", src, flags=re.S)):
+            self.apunta(nombre, cuenta_fija(cuenta, self.fijas))
         if b"bitset" in self.raw:
             self.bitsets()
         trozos, ultimo = [], 0
@@ -257,7 +308,9 @@ class Instrumentador:
         elif c.kind in (K.NAMESPACE, K.LINKAGE_SPEC, K.UNEXPOSED_DECL):
             for k in c.get_children():
                 self.arriba(k)
-        elif c.kind == K.VAR_DECL and c.spelling and not c.type.is_const_qualified() and not self.es_constante(c) and not self.ha_fallado(c):
+        elif c.kind == K.ENUM_DECL:
+            self.enumera(c)
+        elif c.kind == K.VAR_DECL and c.spelling and not self.es_fija(c) and not self.ha_fallado(c):
             fin = c.extent.end.offset
             m = re.compile(rb"[^;]*;", re.S).match(self.raw, fin)
             macro = re.search(rb"(\w+)\s*(?:\([^()]*\))?$", self.raw[c.extent.start.offset:fin])
@@ -274,11 +327,34 @@ class Instrumentador:
         self.n += 1
         return f'static __viz::vz_global vzG_{self.n}("{nombre}",{nombre});'
 
-    def es_constante(self, c) -> bool:
+    def apunta(self, nombre: str, valor: Any) -> None:
+        if valor is not None:
+            self.fijas[nombre] = valor if self.fijas.get(nombre, valor) == valor else None      # dos funciones con su propia K: no se sabe de cuál se habla
+
+    def enumera(self, c) -> None:
+        for k in c.get_children():
+            if k.kind == K.ENUM_CONSTANT_DECL:
+                self.apunta(k.spelling, k.enum_value)
+
+    def es_fija(self, c) -> bool:
+        """const int N = 2e5 + 5, const double PI = acos(-1): una constante no se dibuja. `const int m = (a + b) / 2`, que cada vez vale una cosa, sí."""
         t = c.type.get_canonical()
-        while t.kind in (TK.CONSTANTARRAY, TK.INCOMPLETEARRAY):
-            t = t.get_array_element_type()
-        return t.is_const_qualified() or "constexpr" in self.texto(c).split("=")[0]
+        if not (t.is_const_qualified() and t.kind in NUMEROS):
+            return False
+        valor = al_compilar(c)
+        if valor is None and self.depende(c):
+            return False
+        self.apunta(c.spelling, chr(valor) if t.kind in LETRA and valor and 0 < valor < 128 else valor)
+        return True
+
+    def depende(self, c) -> bool:
+        """¿Hace falta ejecutar el programa para saber cuánto vale? Si solo hay números, otras constantes y funciones de la librería, no."""
+        for n in c.walk_preorder():
+            r = n.referenced if n.kind in (K.DECL_REF_EXPR, K.MEMBER_REF_EXPR) else None
+            if r is not None and r.location.file and r.location.file.name == self.ruta and r.kind in (K.VAR_DECL, K.PARM_DECL, K.FIELD_DECL, *FUNCIONES) and \
+                    not (r.kind == K.VAR_DECL and r.type.is_const_qualified() and r.type.get_canonical().kind in NUMEROS and not self.depende(r)):
+                return True
+        return False
 
     def recursivos(self) -> set:
         """Los struct que, siguiendo punteros, llevan a otro como ellos: nodos de una lista o de un árbol. Un Grafo, que tiene listas de nodos, no lo es."""
@@ -321,6 +397,10 @@ class Instrumentador:
                 self.funcion(k)
             elif k.kind in STRUCTS and k.is_definition():
                 self.struct(k)
+            elif k.kind == K.ENUM_DECL:
+                self.enumera(k)
+            elif k.kind == K.VAR_DECL:                    # static constexpr int K = 26;
+                self.es_fija(k)
         if self.raw[c.extent.end.offset - 1:c.extent.end.offset] != b"}" or c.extent.end.line in self.sin:
             return                                       # el struct entero sale de una macro
         cuerpo = "".join(f"this->{b}::__viz_fields(__w);" for b in bases)
@@ -524,11 +604,13 @@ class Instrumentador:
                 if es_funcion(canon) or canon == "auto":
                     self.lambdas(d)
                 else:
-                    if not (d.type.is_const_qualified() and canon.replace("const ", "") in ("int", "long", "long long", "double")):
+                    if not self.es_fija(d):
                         vars_.append((d.spelling, d.type))
                     self.lambdas(d)
             elif d.kind in STRUCTS and d.is_definition():
                 self.struct(d)
+            elif d.kind == K.ENUM_DECL:
+                self.enumera(d)
             elif d.kind == K.UNEXPOSED_DECL or d.kind == K.VAR_DECL:    # auto [a, b] = ...
                 vars_ += [(n, None) for n in self.enlaces(d)]
         return vars_

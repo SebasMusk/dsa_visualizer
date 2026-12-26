@@ -50,7 +50,7 @@ function junta(partes, max, entre) {
 function nombre(ref, ctx) {
   if (Cuentas.esIterador(ref)) {
     const a = Cuentas.apuntado(ref, ctx.vars || {});
-    return a.fin ? 'end()' : (a.clave === undefined ? '' : a.clave + ': ') + (a.valor === undefined ? a.donde : dentro(a.valor, ctx, 16, true));
+    return a.fin ? 'end()' : (a.clave === undefined ? '' : Cuentas.escribeClave(a.clave) + ': ') + (a.valor === undefined ? a.donde : dentro(a.valor, ctx, 16, true));
   }
   const n = ctx.nodos[ref['@']];
   if (!n) return 'fuera de la vista';
@@ -94,12 +94,12 @@ function difiere(que, a, b, mapa, res, ctx, par, casillas) {
   if (a.mapa) return difiere(que, Object.fromEntries(a), Object.fromEntries(b), true, res, ctx, par);      // map<int, int> g[N]:  g[a][b] = 7
   const mete = c => { res.push(c); return res.length <= MAX_CELDAS; };
   const celda = (k, x, y, punto) => {
-    const q = que + (punto ? '.' + k : '[' + k + ']');
+    const q = que + (punto ? '.' + k : '[' + (typeof k === 'string' ? Cuentas.escribeClave(k) : k) + ']');
     if (!esSuelta(x) && !esSuelta(y) && Array.isArray(x) === Array.isArray(y) && !(par && plana(x) && plana(y))) return difiere(q, x, y, false, res, ctx, par);
     return mete({que: q, op: x === null || esRef(x) ? '→' : '=', v: dentro(x, ctx, 16, par), de: 'celda'});
   };
   if (!Array.isArray(a)) {
-    for (const k in b) if (!(k in a) && !mete({que, op: '−', v: k, de: 'bolsa'})) return false;
+    for (const k in b) if (!(k in a) && !mete({que, op: '−', v: Cuentas.escribeClave(k), de: 'bolsa'})) return false;
     for (const k in a) if (!(k in b && igual(a[k], b[k])) && !celda(k, a[k], k in b ? b[k] : null, !mapa && !ctx.py)) return false;
     return true;
   }
@@ -140,7 +140,7 @@ function apunta(traza, pasos, info, numero) {
     if (q.salta) return void pon(q.salta[0], i, {que: '', op: '', v: '⋯ ' + cuantas(q.salta[1]) + ' más', de: 'salto'});      // lo que haya cambiado lo han hecho varias líneas
     if (!q.tras) return;
     for (const [n, v] of Object.entries(q.cambia || {})) {
-      if (ya.has(n) || info(n).deriva || v === NADA || v === '' && !py && !(n in antes.vars) || Array.isArray(v) && v.length && v.every(x => x === NADA)) continue;
+      if (ya.has(n) || info(n).deriva || info(n).recuerda || v === NADA || v === '' && !py && !(n in antes.vars) || Array.isArray(v) && v.length && v.every(x => x === NADA)) continue;
       for (const x of cambios(comoAhi(n, q.tras), v, antes.vars[n], info(n), ctx)) pon(q.tras, i, x);
     }
     for (const [id, n] of Object.entries(q.nodos || {})) {      // un nodo nuevo ya se ve en el puntero que lo estrena

@@ -238,6 +238,7 @@ class Motor:
         self.usos: Dict[str, Uso] = {}
         self.corta: Dict[str, str] = {}                  # qué vueltas de qué bucles no se han enseñado
         self.a_ciegas: List[str] = []                    # en qué funciones no se han podido poner sondas
+        self.fijas: Dict[str, Any] = {}                  # cuánto vale cada constante
         self.rapido = ""                                 # el último compilado sin sondas, para ver cuánto tarda
         # En Linux, lld enlaza en la mitad de tiempo; si no está, se usa el enlazador normal.
         self.enlaza = ["-fuse-ld=lld"] if self.con.es_clang and sys.platform != "darwin" and shutil.which("ld.lld") else []
@@ -334,6 +335,7 @@ class Motor:
             crudos, salida, stderr, rc = self.ejecutar(exe, entrada, max_pasos, limite, charla)
             corta: Dict[str, str] = {}
             self.usos, self.corta, self.a_ciegas = usos, corta, inst.a_ciegas
+            self.fijas = {n: v for n, v in inst.fijas.items() if v is not None and not (isinstance(v, (int, float)) and abs(v) >= 2 ** 53)}      # JavaScript perdería cifras
             while _hay_que_cortar(crudos, corta):         # no caben todos los pasos: otra vez, sin las vueltas que sobran de los bucles largos
                 if charla:
                     charla.otra_vez()
@@ -343,7 +345,7 @@ class Motor:
             if rc == 77 and "LEETCODE falta" in stderr:
                 raise leetcode.FaltaEntrada(self.falta)
             ms = (time.perf_counter() - t0) * 1000
-        return a_traza(codigo, entrada, crudos, salida, stderr, rc, ms), usos
+        return a_traza(codigo, entrada, crudos, salida, stderr, rc, ms, self.fijas), usos
 
     def _compila_con_sondas(self, inst: Instrumentador, codigo: str, instrumentado: str, previo: str, juez: str) -> Path:
         """El análisis no ha visto ningún error: si no compila, será cosa de las sondas. Se quitan las de los return; si no basta, todas las de la
@@ -369,7 +371,7 @@ class Motor:
             t0 = time.perf_counter()
             pide = ";".join(f"{n} {' '.join(map(str, ks))}" for n, ks in casillas.items())
             crudos, salida, stderr, rc = self.ejecutar(self.ultimo, entrada, max_pasos, limite, charla, {**self.corta, "VIZ_CASILLAS": pide})
-        return a_traza(codigo, entrada, crudos, salida, stderr, rc, (time.perf_counter() - t0) * 1000), self.usos
+        return a_traza(codigo, entrada, crudos, salida, stderr, rc, (time.perf_counter() - t0) * 1000, self.fijas), self.usos
 
     def _de_leetcode(self, codigo: str) -> Tuple[Instrumentador, str]:
         """El analizador para una clase suelta, con lo que LeetCode pone por delante (ListNode, TreeNode…), y eso mismo para compilar."""
@@ -443,7 +445,7 @@ def _hay_que_cortar(crudos: List[Dict[str, Any]], corta: Dict[str, str]) -> bool
     return bool(otras) and len(ya) < 60
 
 
-def a_traza(codigo: str, entrada: str, crudos: List[Dict[str, Any]], salida: str, stderr: str, rc: int, ms: float) -> Dict[str, Any]:
+def a_traza(codigo: str, entrada: str, crudos: List[Dict[str, Any]], salida: str, stderr: str, rc: int, ms: float, fijas: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Las líneas JSON que escribe viz.hpp → la traza común."""
     lineas, bruto, info, pasos, error, truncada, alias = codigo.split("\n"), salida.encode(), {}, [], None, False, []
     salta = None
@@ -514,7 +516,7 @@ def a_traza(codigo: str, entrada: str, crudos: List[Dict[str, Any]], salida: str
     _rellena_colas(pasos, info)
     _char_de_numeros(pasos, info)
     return {"formato": 1, "lenguaje": "cpp", "codigo": lineas, "entrada": entrada, "salida": salida, "variables": info,
-            "pasos": pasos, "error": error, "truncada": truncada, "ms": round(ms), "alias": alias}
+            "pasos": pasos, "error": error, "truncada": truncada, "ms": round(ms), "alias": alias, **({"constantes": fijas} if fijas else {})}
 
 
 def _char_de_numeros(pasos: List[Dict[str, Any]], info: Dict[str, Dict[str, Any]]) -> None:

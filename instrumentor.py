@@ -493,6 +493,47 @@ def _subscripts_of(tree: ast.AST) -> Dict[int, List[Tuple[ast.AST, str]]]:
     return res
 
 
+def cached_functions(tree: Optional[ast.AST]) -> Dict[int, ast.FunctionDef]:
+    """The functions with an @cache or an @lru_cache(…), by their first line (that of the decorator, and that of the def)."""
+    def remembers(d: ast.AST) -> bool:
+        d = d.func if isinstance(d, ast.Call) else d
+        return (d.attr if isinstance(d, ast.Attribute) else getattr(d, 'id', '')) in ('cache', 'lru_cache')
+    return {line: f for f in ast.walk(tree) if isinstance(f, ast.FunctionDef) and any(map(remembers, f.decorator_list))
+            for line in (f.lineno, *(d.lineno for d in f.decorator_list))} if tree else {}
+
+
+class _Memo:
+    """What a function with @cache remembers: {arguments: result}. It is seen as if it were one more variable, `f()`."""
+    __slots__ = ('table', 'owner', 'wrapper', 'misses')
+
+    def __init__(self, owner: int, wrapper: Any) -> None:
+        self.table: Dict[Any, Any] = {}
+        self.owner, self.wrapper, self.misses = owner, wrapper, 0
+
+    def learns(self, key: Any, value: Any) -> None:
+        if len(self.table) >= 2000 or key in self.table:
+            return
+        self.table[key] = value
+        try:
+            if len(self.table) <= _SNAP_MAX_ITEMS and next(reversed(self.table)) != max(self.table):
+                items = sorted(self.table.items(), key=lambda kv: kv[0])
+                self.table.clear()
+                self.table.update(items)
+        except TypeError:                          # keys that cannot be compared: in the order in which they came
+            pass
+
+    def looks(self) -> Dict[Any, Any]:
+        """The table, empty again if the program has called cache_clear()."""
+        try:
+            misses = self.wrapper.cache_info().misses
+        except Exception:                          # noqa: BLE001 — it is not what it looked like
+            return self.table
+        if misses < self.misses:
+            self.table.clear()
+        self.misses = misses
+        return self.table
+
+
 def _call_args(frame) -> Tuple[str, List[str]]:
     """('check(x=5, a=list[3], …)', ['x', 'a']) from a frame at its 'call' event."""
     code = frame.f_code
@@ -594,6 +635,10 @@ class CodeInstrumentor:
         self._module = 0                           # id() of the module's frame
         self._global_names: Set[str] = set()       # those of the `global x` statements
         self._with_result: Set[int] = set()        # first line of the functions with a `return something`
+        self._cached: Dict[int, ast.FunctionDef] = {}        # first line of the functions with an @cache
+        self._def_line: Dict[int, int] = {}        # line of the first decorator of a function, where Python says that it begins → line of its def
+        self._memos: Dict[str, _Memo] = {}         # 'f()' → what it remembers
+        self._asked: Dict[int, Tuple[str, Any]] = {}         # id(frame) → which memo, and with which arguments it was called
         self._raised: Optional[int] = None         # how many steps there were when an exception that nobody has caught yet was raised
         self._loop_names: Set[str] = set()         # `row` in `for row in grid`
         # Long loops: when there is no room for more steps, only their first turns are shown (see _tighten).
@@ -651,18 +696,39 @@ class CodeInstrumentor:
             return None
         text, args = _call_args(frame)
         self._call_text[id(frame)] = text
+        if self._cached and frame.f_code.co_firstlineno in self._cached:
+            self._ask(frame, args)
         out_len = self._out_len()
         # Output printed by the calling line belongs to that line, not to the call.
         caller = frame.f_back
         if out_len > self._snap_out_len and self._last_line and caller is not None \
                 and caller.f_code.co_filename == self._FILENAME:
             self._record(caller, self._last_line, out_len, force=True, depth=self._depth() - 1, ran=self._ran.get(id(caller), 0))
-        self._last_line = frame.f_lineno
+        line = self._last_line = self._def_line.get(frame.f_lineno, frame.f_lineno)
         if len(self.tracker) < self.max_snapshots - 1:
-            self._record(frame, frame.f_lineno, out_len, force=True, ran=self._ran.get(id(caller), 0),
+            self._record(frame, line, out_len, force=True, ran=self._ran.get(id(caller), 0),
                          call={'kind': 'call', 'name': name, 'text': text, 'ret': None, 'args': args})
-        self._ran[id(frame)] = frame.f_lineno
+        self._ran[id(frame)] = line
         return self._line_hook
+
+    def _ask(self, frame, args: List[str]) -> None:
+        """A function with @cache begins: it is the first time that it is called with these arguments."""
+        if not args:
+            return
+        code, loc, owner, wrapper = frame.f_code, frame.f_locals, self._module, None
+        name, f = code.co_name + '()', frame.f_back
+        while f is not None and wrapper is None:       # where it lives: in the module, inside another function or in a class
+            here = f.f_locals.get(code.co_name) if code.co_name not in f.f_code.co_freevars else None
+            wrapper, owner, f = here if hasattr(here, 'cache_info') else None, id(f), f.f_back
+        if wrapper is None:
+            owner, wrapper = self._module, getattr(type(loc.get('self')), code.co_name, None)
+        memo = self._memos.get(name)
+        if memo is None or memo.owner != owner or memo.wrapper is not wrapper:
+            memo = self._memos[name] = _Memo(owner, wrapper)
+        self.tracker.watch(**{name: memo.looks()})
+        self._owner[name] = owner
+        key = tuple(loc[a] for a in args)
+        self._asked[id(frame)] = (name, key if len(key) > 1 else key[0])
 
     def _depth(self) -> int:
         """Stack level relative to user code: 0 = module, 1 = a function it called…"""
@@ -733,6 +799,10 @@ class CodeInstrumentor:
                 # Always a step when a user function returns, with its result.
                 text = self._call_text.get(id(frame)) or _clip(f"{name}()")
                 ret = arg if isinstance(arg, bool) else None
+                if id(frame) in self._asked and self._raised is None:
+                    memo, key = self._asked[id(frame)]
+                    if memo in self._memos:
+                        self._memos[memo].learns(key, arg)
                 value = _short(arg, 40) if arg is not None or frame.f_code.co_firstlineno in self._with_result and self._raised is None else None
                 self._record(frame, lineno, out_len, force=True, ran=ran, call={
                     'kind': 'return', 'name': name, 'ret': ret, 'value': self._node_ref(arg) if value and self._is_node(arg) else value,
@@ -747,6 +817,7 @@ class CodeInstrumentor:
 
     def _finished(self, frame) -> None:
         self._call_text.pop(id(frame), None)
+        self._asked.pop(id(frame), None)
         self._ran.pop(id(frame), None)
         if self._turn:
             self._turn = {k: v for k, v in self._turn.items() if k[0] != id(frame)}
@@ -959,6 +1030,7 @@ class CodeInstrumentor:
 
     def _release(self, fid: int) -> None:
         self._objects = {n: q for n, q in self._objects.items() if q[1] != fid}
+        self._memos = {k: m for k, m in self._memos.items() if m.owner != fid} if self._memos else self._memos
         owned = [k for k, owner in self._owner.items() if owner == fid]
         for k in owned:
             self._forget(k)
@@ -1218,6 +1290,10 @@ class CodeInstrumentor:
         if self._given:
             names = {k: v for k, v in names.items() if self._given.get(k, self) is not v}
         current = self._visible(names, fid)
+        for k, m in self._memos.items():
+            m.looks()
+            if m.owner == fid:
+                current[k] = m.table
         same = self._same_as if call and call['kind'] == 'call' else {}
         if frame.f_back is not None and '.sort(' in self._src(frame.f_back.f_lineno):      # while it is being sorted, Python shows the list empty
             current.update({k: self._prev[k] for k, v in current.items() if isinstance(v, list) and not v and self._prev.get(k)})
@@ -1307,6 +1383,8 @@ class CodeInstrumentor:
         self.tracker.replace_watched()
         self._owner = {}
         raw = {} if error and self._raised is not None and self.tracker.snapshots else self._visible({k: v for k, v in list((self._globals or {}).items()) if k not in _SAFE_MODULES and self._given.get(k, self) is not v}, 0)
+        if raw:
+            raw.update({k: m.table for k, m in self._memos.items() if m.owner == self._module})
         if raw:
             self.tracker.replace_watched(**raw)
             kinds = {k: kd for k, v in raw.items() if (kd := tipo_de(v)) is not None}
@@ -1487,6 +1565,7 @@ class CodeInstrumentor:
         self._globals = None
         self._stopped = False
         self._raised = None
+        self._memos, self._asked = {}, {}
         self._calls = 0
         self._call_text = {}
         self._ran = {}
@@ -1516,6 +1595,8 @@ class CodeInstrumentor:
         self._loops = _loops_of(tree)
         self._spans, self._forever, self._comps = _spans_of(tree)
         self._subs = _subscripts_of(tree)
+        self._cached = cached_functions(tree)
+        self._def_line = {f.decorator_list[0].lineno: f.lineno for f in ast.walk(tree) if isinstance(f, ast.FunctionDef) and f.decorator_list}
         ticks = 0
 
         def light(frame, event, arg):              # nothing else is going to be shown: only that it ends in time

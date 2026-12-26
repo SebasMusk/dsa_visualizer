@@ -17,9 +17,9 @@ import math
 import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
-from .hechos import Uso, nombres, rectas_de, sin_fallar
+from .hechos import NOMBRE, Uso, nombres, pareja, rectas_de, sin_fallar
 from .juntas import junta, visible
 from .reglas import muestras, por_forma, regla, senales
 
@@ -253,6 +253,44 @@ def _filas_de_mapas(traza: Dict[str, Any], usos: Dict[str, Uso]) -> None:
                 v[k] = [[int(a) if re.fullmatch(r"-?\d{1,15}", a) else a, b] for a, b in f.items()]
 
 
+_PAREJA = re.compile(r"[(\[](-?\d{1,9}), ?(-?\d{1,9})[)\]]")
+
+
+def _malla(traza: Dict[str, Any], n: str, u: Uso, quietas: Set[str]) -> Optional[Dict[str, Any]]:
+    """Una tabla que no llega como tabla: X[i*m + j] en una lista, o X[(i, j)] en un mapa. Cómo se monta, y qué fila y qué columna es cada índice."""
+    vs = [v for p in traza["pasos"] for v in [p.get("cambia", {}).get(n)] if v]
+    if vs and "partes" in u.datos and all(isinstance(v, str) or isinstance(v, list) and not any(isinstance(x, (list, dict)) for x in v) for v in vs):
+        ancho, partes, largo = u.datos["columnas"], u.datos["partes"], max(map(len, vs))
+        w = int(ancho) if ancho.isdigit() else next((v for p in reversed(traza["pasos"]) for k, v in p.get("cambia", {}).items() if k == ancho or k.endswith("." + ancho)), traza.get("constantes", {}).get(ancho))
+        if not isinstance(w, int) or not 1 < w <= 60 or largo <= w:
+            return None
+        base = int(largo % w == 1)                                        # (i-1)*m + j, con la j desde 1: la casilla 0 sobra
+        res = {"columnas": ancho, "base": base}
+        desde = [int(all(re.fullmatch(r".*[A-Za-z_]\w*-\d", x[0]) for x in partes.values())), base or int(all(x[1].endswith("-1") for x in partes.values()))]
+    elif vs and all(isinstance(v, dict) and all(not isinstance(x, (list, dict)) or len(x) < 3 and isinstance(x, list) for x in v.values()) for v in vs):
+        claves = [_PAREJA.fullmatch(k) for v in vs for k in v]
+        if not all(claves):
+            return None
+        (a, b), (c, d) = ((min(x), max(x)) for x in ([int(m[k]) for m in claves] for k in (1, 2)))
+        cuantas = len({m[0] for m in claves})
+        if not (0 < b - a < 40 and 0 < d - c < 30 and cuantas > 2 and cuantas >= (.1 if "malla" in u.hechos else .45) * (b - a + 1) * (d - c + 1)):
+            return None                                                   # si el código no dice que son casillas, que al menos la llenen
+        partes = {es[0]: q for es in u.casillas for q in [pareja(es[0])] if q}
+        res, desde = {"filas": [a, b], "columnas": [c, d]}, [0, 0]
+    else:
+        return None
+    nombre = lambda x, k: f"{x}+1" if k and NOMBRE.fullmatch(x) else re.sub(r"-(\d+)$", lambda m: f"-{int(m[1]) - 1}" if int(m[1]) > 1 else "", x) if k else x      # noqa: E731
+    res["partes"] = []
+    for i, q in partes.items():
+        f, c = nombre(q[0], desde[0]), nombre(q[1], desde[1] and not res.get("base"))
+        senala = NOMBRE.fullmatch(f) and NOMBRE.fullmatch(c) and not {f, c} <= quietas      # mientras dure el bucle, ahí están la i y la j
+        res["partes"].append([i, f, c, _junta({b for es, sitios in u.casillas.items() if es[0] == i for _, b in sitios}) if senala else []])
+    if "filas" not in res and any(desde):
+        res["desde"] = desde
+    u.hechos.setdefault("malla", f"[{next(iter(partes), '(i, j)')}]")
+    return res
+
+
 def completa(traza: Dict[str, Any], usos: Dict[str, Uso], consejero: Optional[Consejero] = None) -> None:
     """Añade a traza['variables'] qué dibujo le toca a cada una, por qué, y qué nombres la señalan."""
     variables = traza["variables"]
@@ -289,6 +327,11 @@ def completa(traza: Dict[str, Any], usos: Dict[str, Uso], consejero: Optional[Co
             u = propios[n] = Uso({"rectas": f"{r['campos'][0]} * {r['x']} + {r['campos'][1]}"}, datos={"rectas": r}) if u is None else u
             u.hechos.setdefault("rectas", f"{r['campos'][0]} * {r['x']} + {r['campos'][1]}")
             u.datos.setdefault("rectas", r)
+        malla = sin_fallar(_malla, traza, n, u, quietas) if u else None
+        if malla:
+            d["malla"] = malla
+        elif u:
+            u.hechos.pop("malla", None)
         s = senales(d, u, m)
         d.update(c.propone(n, d.get("clase", ""), s, u))
         gemela = n.startswith(("self.", "this.")) and any(k != n and k.split(".")[-1] == n[5:] and variables[k].get("clase") == d.get("clase") for k in ms)
@@ -298,7 +341,7 @@ def completa(traza: Dict[str, Any], usos: Dict[str, Uso], consejero: Optional[Co
             d.update(_senala(u, quietas))
             if "lowbit0" in u.hechos or "hijos0" in u.hechos:
                 d["base"] = 0
-            d.update(_como_se_ve(u.datos, n, variables))
+            d.update(_como_se_ve({k: v for k, v in u.datos.items() if k not in ("columnas", "partes")}, n, variables))
     # por(r, base) y luego por(base, base): lo que la función llama `a` unas veces es una y otras otra. Se cuenta por separado, y cada llamada dice cuál es (`son`).
     veces = Counter(otro for n, otro in {(n, otro) for n, otro in alias if n in ms})
     for n in {n for n, otro in alias if n in ms and (veces[otro] > 1 or len(variables[n].get("alias", ())) > 1)}:

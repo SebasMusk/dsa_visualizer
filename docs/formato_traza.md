@@ -74,6 +74,10 @@ Si el problema es interactivo, la traza lleva además `juez`: lo que le ha ido c
 programa cuando le contestó, en caracteres de `salida`. En `mal`, qué está mal, como `"demasiadas preguntas"`. Y si los
 dos se quedan esperando a que hable el otro, hay un `error` con `"tipo": "espera"`.
 
+`constantes` dice cuánto vale lo que no cambia nunca, `{"N": 200005, "LOG": 18}`: en C++, los `const int N = 2e5 + 5`, los `#define` y los
+`enum`. No son variables ni se dibujan, pero hacen falta para saber qué casilla es `t[i + N]`. Un `const int m = (a + b) / 2`, que cada
+vez vale una cosa, es una variable como las demás.
+
 La traza lleva además `letras` si en algún campo de los nodos cada posición es una letra: con `u->hijo[c - 'a']`,
 `{"hijo": "a"}`.
 
@@ -137,6 +141,8 @@ las vueltas por nodos que no se dibujan van en un solo paso.
 | `casillas` | de una lista enorme, qué casillas son las que han viajado, si no son las primeras |
 | `niveles` | de un árbol de segmentos enorme, qué niveles se dibujan: `[0, 14, 15, 16, 17]`. En los demás cada nodo tiene un solo hijo con algo, y no pasa nada nuevo |
 | `mapas` | `true` si cada fila es un mapa, como en `map<int, int> g[N]`. Llega como una lista de parejas: `[[vecino, peso], …]` |
+| `malla` | una tabla que no llega como tal. Una lista con una fila detrás de otra, `X[i*m + j]`: `{"columnas": "m"}`, cuánto mide cada fila; con `"base": 1`, si la primera casilla está en la posición 1. O un mapa con claves `(i, j)`: `{"filas": [0, 5], "columnas": [0, 4]}`, de cuál a cuál van en toda la traza. `partes` dice de cada índice qué fila y qué columna es, y en qué líneas señala ahí todo el rato: `[["i*m+j", "i", "j", [[4, 6]]], ["i*m+j-1", "i", "j-1", []]]`. `desde`, en qué número empiezan las filas y las columnas, si el programa las cuenta desde 1 |
+| `recuerda` | no es una variable del programa: es lo que recuerda esa función de Python, con su `@cache`, `{argumentos: resultado}`. Se llama `f()`, y `f(i - 1, j)` cuenta como un acceso a `f()[(i-1,j)]` |
 | `suelta` | `true` si se lee mejor como variable que como dibujo |
 | `alias` | con qué otros nombres la usa el código: los de los parámetros que la reciben por referencia |
 | `segun` | si no siempre se la recibe con el mismo nombre, o ese nombre es unas veces una y otras otra: los `indices`, `accesos`, `pares`, `vueltas` y `recorre` de cada nombre por separado, `{"": {…}, "a": {…}}`. `""` es el suyo. Con `son` se sabe cuáles valen en cada llamada |

@@ -195,6 +195,32 @@ void mete(string s) { int u = 0; for (char c : s) { if (!t[u].h.count(c)) { t[u]
 int main() { mete("sol"); mete("sal"); mete("solar"); cout << t.size(); }
 """, "", t="trie")
 caso("un triángulo de Pascal", "python", "t = [[1]]\nfor i in range(4):\n    t.append([1] + [t[i][j] + t[i][j + 1] for j in range(i)] + [1])\nprint(t[4][2])\n", "", t="rejilla")
+caso("la memoria de una recursión", "cpp", """map<pair<int,int>, int> memo;
+int f(int i, int j) {
+    if (!i || !j) return 1;
+    auto it = memo.find({i, j});
+    if (it != memo.end()) return it->second;
+    return memo[{i, j}] = f(i - 1, j) + f(i, j - 1);
+}
+int main() { cout << f(3, 3); }
+""", "", memo="rejilla")
+caso("parejas sueltas", "python", "m = {}\nfor x in (1, 50, 900):\n    m[x, x * x] = 1\nprint(len(m))\n", "", m="mapa")
+caso("un laberinto en un solo texto", "python", "n, m = 2, 3\ng = '.#.' + '..#'\ns = 0\nfor i in range(n):\n    for j in range(m):\n        s += g[i * m + j] == '#'\nprint(s)\n", "", g="rejilla")
+caso("una tabla dentro de un array de sobra", "cpp", "int n = 2, m = 3, g[10005];\nint main() { for (int i = 0; i < n; i++) for (int j = 0; j < m; j++) g[i * m + j] = i + j; cout << g[5]; }", "", g="rejilla")
+caso("direcciones con otro nombre", "cpp", """const int mx[4] = {0, 1, 0, -1}, my[4] = {1, 0, -1, 0};
+int main() {
+    vector<string> a{"..#", "..."};
+    int n = 0;
+    for (int d = 0; d < 4; d++) {
+        int x = 1 + mx[d], y = 1 + my[d], i = 1, j = 1;
+        int u = i + mx[d], v = j + my[d];
+        if (u < 0 || v < 0 || u > 1 || v > 2) continue;
+        n += a[u][v] == '.' && x + y;
+    }
+    cout << n;
+}
+""", "", mx="oculta", my="oculta", a="rejilla")
+caso("una lista const con los datos", "cpp", "const int monedas[] = {1, 3, 4};\nint main() { vector<int> dp(7, 99); dp[0] = 0; for (int i = 1; i < 7; i++) for (int m : monedas) if (m <= i) dp[i] = min(dp[i], dp[i - m] + 1); cout << dp[6]; }", "", monedas="lista", dp="lista")
 caso("make_heap", "cpp", "int main(){ vector<int> v{5,2,8,1};\n make_heap(v.begin(),v.end(),greater<int>());\n while(!v.empty()){\n pop_heap(v.begin(),v.end(),greater<int>());\n cout<<v.back();\n v.pop_back(); } }", "", v="monticulo")
 caso("marcas de un byte", "cpp", """vector<int> g[1005];
 char vis[1005];

@@ -90,13 +90,27 @@ function enLista(hl, v, inf, p, cambio, pasos) {
 }
 function enMapa(hl, v, inf, p, cambio, pasos) {
   const marca = (k, n) => {
-    const c = Array.isArray(k) ? k.join(', ') : k === undefined || !esSimple(k) ? null : String(k), clave = [c, '(' + c + ')'].find(x => c !== null && x in v);
+    const clave = Array.isArray(k) ? Cuentas.clave(v, k) : k === undefined || !esSimple(k) || !(String(k) in v) ? undefined : String(k);
     if (clave !== undefined) { pon(hl, 'current', clave); rotula(hl, clave, n); }
   };
   const [es, q] = tocadas(inf, p, cambio), punteros = activos(inf.indices, p);
   for (const n of punteros) marca(evalua(n, p), n);
   for (const e of es) if (!punteros.includes(e[0])) marca(evalua(e[0], q), e[0]);
   for (const w of vueltas(inf, p, pasos)) if (w.fila < 0) marca(Array.isArray(w.valor) && w.solo ? w.valor[0] : w.valor, w.n);
+}
+/** Una tabla montada a partir de una lista o de un mapa: cada índice, X[i*m + j] o X[(i, j)], es una de sus casillas. */
+function enMalla(hl, v, inf, p, cambio, pasos) {
+  const partes = new Map(inf.malla.partes.map(([e, f, c, r]) => [e, {f, c, r}])), [es, q] = tocadas(inf, p, cambio), van = new Set();
+  const senala = (e, paso, rol) => {
+    const x = v.sitio(evalua(e, paso)), n = partes.get(e), fuera = n && [n.f, n.c].some((t, k) => x && evalua(t, paso) !== x[k] + v.desde[k]);      // con la j más allá de la última columna, i*m + j cae en la fila de abajo
+    if (!x || fuera && rol === 'current') return;
+    pon(hl, rol, x);
+    if (n && !fuera) { rotula(hl, 'f' + x[0], n.f); rotula(hl, 'c' + x[1], n.c); }
+  };
+  for (const [e, {r}] of partes) if (activos({[e]: r}, p).length) { senala(e, p, 'current'); van.add(e); }
+  for (const e of activos(inf.indices, p)) if (!partes.has(e)) { senala(e, p, 'current'); van.add(e); }
+  for (const [e] of es) if (!van.has(e)) senala(e, q, 'casilla');
+  for (const w of vueltas(inf, p, pasos)) { const x = w.fila < 0 && v.sitio(v.ancho ? w.k : w.solo ? w.valor : null); if (x) pon(hl, 'casilla', x); }
 }
 function enRejilla(hl, v, nombre, inf, p, cambio, pasos, infoDe) {
   const {vars} = p, accesos = inf.accesos || [], [es, q] = tocadas(inf, p, cambio), ent = n => esEntero(vars[n]);
@@ -276,6 +290,7 @@ function de(panel, p, antes, dibujo, pasos, infoDe) {
   if (cambio) cambios(hl, panel, v, antes, inf, dibujo);
   if (deClaves(panel)) enMapa(hl, v, inf, p, cambio, pasos);
   else if (dibujo.indices) enLista(hl, v, inf, p, cambio, pasos);
+  else if (v.sitio) enMalla(hl, v, inf, p, cambio, pasos);
   else if (tipo === 'rejilla') enRejilla(hl, v, nombre, inf, p, cambio, pasos, infoDe);
   else if (dibujo.nodos) {
     const claves = new Set(dibujo.nodos(v, inf, p.vars));

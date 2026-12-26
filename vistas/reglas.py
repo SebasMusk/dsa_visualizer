@@ -60,7 +60,7 @@ def muestras(pasos: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
     res: Dict[str, Dict[str, Any]] = {}
     for p in pasos:
         for n, v in p.get("cambia", {}).items():
-            m = res.setdefault(n, {"forma": "suelta", "cambios": 0, "largo": 0, "enteros": True, "no_nodos": False, "parejas": False, "todos": False, "padres": False, "claves": False, "campos": ()})
+            m = res.setdefault(n, {"forma": "suelta", "cambios": 0, "largo": 0, "enteros": True, "no_nodos": False, "parejas": False, "todos": False, "padres": False, "claves": False, "pasitos": False, "campos": ()})
             f = forma(v)
             t = len(v) if isinstance(v, (list, dict, str)) else 0
             if f != "suelta" and (t >= m["largo"] or m["forma"] == "suelta"):
@@ -76,6 +76,8 @@ def muestras(pasos: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
             if f == "1d" and t > 2 and m["enteros"] and "¿?" not in v:             # ¿lleva cada posición a otra? (de 1 a n, o de 0 a n-1)
                 m["todos"] = all(1 <= x < t for x in v[1:]) and v[1:] != list(range(1, t)) or v[0] > 0 and all(0 <= x < t for x in v)
                 m["padres"] = -1 in v and all(-1 <= x < t for x in v) and sum(x >= 0 for x in v) > 1 and _acaban(v)
+            if f in ("1d", "2d", "structs") and 1 < t < 10:       # los movimientos de una ficha: 0, 1, -1, 2…
+                m["pasitos"] = all(isinstance(y, int) and abs(y) < 3 for x in v for y in (x if isinstance(x, list) else x.values() if isinstance(x, dict) else [x]))
             if not m["campos"] and isinstance(v, list) and v and all(isinstance(x, dict) and "@" not in x for x in v):
                 m["campos"] = tuple(v[0])                 # los de un struct
             m["cambios"] += 1
@@ -99,6 +101,8 @@ def senales(info: Dict[str, Any], uso: Optional[Uso], muestra: Dict[str, Any]) -
         s.add("parejas")                                  # cada elemento son dos números: puede ser un punto
     if muestra["todos"] and "salta" in s:
         s.add("todos_saltan")                             # cada posición lleva a otra: un grafo funcional o una permutación
+    if muestra["cambios"] > 1 or not (muestra["pasitos"] or muestra["forma"] == "texto" and muestra["largo"] < 10):
+        s.discard("desplaza")                             # se suma a algo, pero no son las direcciones
     if muestra["padres"] and {"salta", "leida"} <= s:
         s.add("padres")                                   # cada posición dice quién tiene encima, y -1 si nadie
     return sorted(s)
@@ -109,8 +113,8 @@ def regla(nombre: str, senal: Set[str]) -> Tuple[Optional[str], str]:
     s = set(senal)
     corto = nombre.split(".")[-1].lower()
     lista = "1d" in s and not s & {"deque", "stack", "heap", "set", "str", "heapq"}
-    if "fija" in s and corto in DIRECCIONES:
-        return "oculta", "fija"
+    if "desplaza" in s or "fija" in s and corto in DIRECCIONES:
+        return "oculta", "desplaza"
     if "heapq" in s and s & {"1d", "tuple_list", "parejas"}:
         return "monticulo", "heapq"
     if "mapa" in s and "busca_raiz" in s:                 # un DSU con nombres: {ana: luis, luis: luis}
@@ -125,6 +129,8 @@ def regla(nombre: str, senal: Set[str]) -> Tuple[Optional[str], str]:
             return "funcional", "salta"
         if "padres" in s:
             return "bosque", "salta"
+    if "malla" in s and (lista or s & {"mapa", "texto"}) and not s & {"hijos0", "hijos1"}:
+        return "rejilla", "malla"
     if lista and "pila_a_mano" in s and not s & {"hijos0", "hijos1"}:      # h[1] = h[n--] también es sacar de un montículo
         return "pila", "pila_a_mano"
     if "aristas" in s and s & {"2d", "structs"}:

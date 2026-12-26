@@ -5,11 +5,12 @@
  */
 const Cuentas = (() => {
 'use strict';
-const PIEZA = /\s*(?:(\d+)[uUlL]*(?![\w.])|'(\\?.)'|"([^"]*)"|([A-Za-z_]\w*)|(\+\+|--|<<|>>|\/\/|->|[-+*\/%&|^~()[\].,]))/y;
+const PIEZA = /\s*(?:(\d+)[uUlL]*(?![\w.])|'(\\?.)'|"([^"]*)"|'([^']*)'|([A-Za-z_]\w*)|(\+\+|--|<<|>>|\/\/|->|[-+*\/%&|^~()[\]{}.,]))/y;
 const MOLDES = new Set(['int', 'long', 'char', 'size_t', 'll', 'unsigned', 'short']);
 const FUNCIONES = {len: v => typeof v === 'string' || Array.isArray(v) ? v.length : undefined, ord: v => v, int: Math.trunc, abs: Math.abs, min: Math.min, max: Math.max};
 const METODOS = {size: v => v.length, length: v => v.length, front: v => v[0], back: v => v[v.length - 1], top: (v, tipo) => v[tipo === 'heap' ? 0 : v.length - 1]};      // un heap llega en el orden en que sale
 const FUERZA = {'|': 1, '^': 2, '&': 3, '<<': 4, '>>': 4, '+': 5, '-': 5, '*': 6, '/': 6, '//': 6, '%': 6};
+const PAREJAS = /^(?:make_pair|make_tuple|pair|tuple|p[il]{2})$/;      // make_pair(i, j): como (i, j) en Python y {i, j} en C++
 const enCorto = x => Math.abs(x) < 2 ** 31;                // con más bits, JavaScript no opera bien
 const CUENTA = {
   '+': (a, b) => a + b, '-': (a, b) => a - b, '*': (a, b) => a * b,
@@ -22,11 +23,12 @@ const CUENTA = {
 const num = v => typeof v === 'number' ? v : typeof v === 'boolean' ? +v : typeof v === 'string' && v.length === 1 ? v.charCodeAt(0) : undefined;
 const esObjeto = v => v !== null && typeof v === 'object';
 
+let FIJAS = new Map();                                     // las constantes del programa: no van en los pasos, porque siempre valen lo mismo
 /** `n` puede ser el campo de un objeto que solo se ve por fuera: dentro del método se llama `n`, y en la traza `arbol.n`. */
 function busca(vars, n) {
   if (n in vars) return vars[n];
   const k = Object.keys(vars).filter(x => x.endsWith('.' + n));
-  return k.length === 1 ? vars[k[0]] : undefined;
+  return k.length === 1 ? vars[k[0]] : FIJAS.get(n);
 }
 /** Dónde está en `v` la casilla `k` del programa, o -1. Si `v` es un mapa que ha llegado como parejas, donde está esa clave. De una lista enorme solo hay algunas: `v.largo` es lo que mide de verdad y `v.casillas`, cuáles son. */
 function sitio(v, k, py) {
@@ -34,6 +36,13 @@ function sitio(v, k, py) {
   if (py && k < 0) k += v.largo || v.length;
   return v.casillas ? v.casillas.indexOf(k) : k >= 0 && k < v.length ? k : -1;
 }
+/** La clave de un mapa, como está en la traza. La de una pareja es un texto: «(1, 2)» en Python y «[1,2]» en C++. */
+function clave(v, k) {
+  if (!Array.isArray(k)) return k;
+  return ['(' + k.map(x => typeof x === 'string' ? "'" + x + "'" : String(x)).join(', ') + ')', JSON.stringify(k)].find(x => x in v);
+}
+/** Y cómo se escribe en el programa: «{1,2}». La del trazador de Python ya va como en Python. */
+const escribeClave = k => /^\[.*\]$/.test(k) ? '{' + k.slice(1, -1).replace(/"/g, '') + '}' : k;
 const esIterador = v => esObjeto(v) && Array.isArray(v['@']);
 /** A qué apunta un iterador, {'@': ['v', 2]}: dónde, qué valor hay y, en un mapa, con qué clave. `fin`: es v.end(). */
 function apuntado(ref, vars) {
@@ -55,7 +64,7 @@ function lee(texto) {
   while (PIEZA.lastIndex < texto.length) {
     const m = PIEZA.exec(texto);
     if (!m) return null;
-    P.push(m[1] !== undefined ? {vale: +m[1]} : m[2] !== undefined ? {vale: m[2]} : m[3] !== undefined ? {vale: m[3]} : m[4] !== undefined ? {id: m[4]} : {t: m[5]});
+    P.push(m[1] !== undefined ? {vale: +m[1]} : m[2] !== undefined ? {vale: m[2]} : m[3] !== undefined || m[4] !== undefined ? {vale: m[3] ?? m[4]} : m[5] !== undefined ? {id: m[5]} : {t: m[6]});
   }
   let i = 0;
   const hay = t => i < P.length && P[i].t === t, pide = t => { if (!hay(t)) throw SyntaxError(texto); i++; };
@@ -66,10 +75,13 @@ function lee(texto) {
     if (q.t === '(') {
       if (P[i] && MOLDES.has(P[i].id) && P[i + 1] && P[i + 1].t === ')') { i += 2; const f = una(); return (p, py) => num(f(p, py)); }       // (int)x
       const f = cuenta(1);
+      if (hay(',')) return junto(')', [f]);
       pide(')');
       return sigue(f, '');
     }
+    if (q.t === '{') return junto('}', [cuenta(1)]);
     if (!q.id) throw SyntaxError(texto);
+    if (hay('{') || PAREJAS.test(q.id) && hay('(')) { const cierra = P[i++].t === '{' ? '}' : ')'; return junto(cierra, [cuenta(1)]); }
     if (hay('(')) {
       const f = FUNCIONES[q.id], args = [];
       if (!f) throw SyntaxError(texto);
@@ -83,14 +95,19 @@ function lee(texto) {
     }
     return sigue(p => busca(p.vars, q.id), q.id);
   }
+  function junto(cierra, partes) {           // (i, j) o {i, j}: una clave de dos cosas
+    while (hay(',')) { i++; partes.push(cuenta(1)); }
+    pide(cierra);
+    return (p, py) => { const v = partes.map(f => f(p, py)); return v.some(x => x === undefined) ? undefined : v; };
+  }
   function sigue(f, ruta) {                  // lo que cuelga de un nombre: [k], .campo, ->campo, .size()
     for (;;) {
       const g = f;
       if (hay('[')) {
         i++;
-        const k = cuenta(1);
-        pide(']');
-        f = (p, py) => { const v = g(p, py), j = k(p, py); return v === undefined || v === null || j === undefined ? undefined : v.mapa ? (v[sitio(v, j)] || [])[1] : Array.isArray(v) ? v[sitio(v, j, py)] : v[py && j < 0 ? v.length + j : j]; };
+        const uno = cuenta(1), k = hay(',') ? junto(']', [uno]) : uno;      // memo[i, j]
+        if (k === uno) pide(']');
+        f = (p, py) => { const v = g(p, py), j = k(p, py); return v === undefined || v === null || j === undefined ? undefined : v.mapa ? (v[sitio(v, j)] || [])[1] : Array.isArray(v) ? v[sitio(v, j, py)] : v[py && j < 0 && typeof v === 'string' ? v.length + j : clave(v, j)]; };
         ruta = '';
       } else if (hay('.') || hay('->')) {
         i++;
@@ -100,7 +117,7 @@ function lee(texto) {
           i++;
           const k = cuenta(1);
           pide(')');
-          f = (p, py) => { const v = g(p, py), j = k(p, py); return v === undefined || v === null || j === undefined ? undefined : v.mapa ? (v[sitio(v, j)] || [])[1] : Array.isArray(v) ? v[sitio(v, j)] : v[j]; };
+          f = (p, py) => { const v = g(p, py), j = k(p, py); return v === undefined || v === null || j === undefined ? undefined : v.mapa ? (v[sitio(v, j)] || [])[1] : Array.isArray(v) ? v[sitio(v, j)] : v[clave(v, j)]; };
         } else if (hay('(')) {
           i++; pide(')');
           const quien = ruta, m = METODOS[c.id];
@@ -143,5 +160,5 @@ function valor(texto, p, py) {
   const f = LEIDAS.get(texto), v = f ? f(p, py) : undefined;
   return typeof v === 'number' && isNaN(v) ? undefined : v;
 }
-return {valor, busca, esIterador, apuntado, sitio};
+return {valor, busca, esIterador, apuntado, sitio, clave, escribeClave, conFijas: x => { FIJAS = new Map(Object.entries(x || {})); }, esFija: n => FIJAS.has(n)};
 })();

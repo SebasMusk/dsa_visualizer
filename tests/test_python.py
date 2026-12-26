@@ -74,6 +74,39 @@ class Python(unittest.TestCase):
         self.assertEqual(final(t)["g"], {"1": [[2, 7]], "2": [[1, 5]]})        # u → [(v, peso)]
         self.assertEqual((t["variables"]["g"]["tipo"], t["variables"]["g"]["mapas"]), ("weighted_adj", True))
 
+    def recuerda(self, codigo, entrada="", f="f()"):
+        t = trazar("python", codigo, entrada)
+        return t, [p["cambia"][f] for p in t["pasos"] if f in p.get("cambia", {})]
+
+    def test_lo_que_recuerda_una_funcion(self):
+        """Lo que guarda @cache se ve como una tabla: cada resultado aparece al volver, en orden, y la llamada va en la línea del def."""
+        t, v = self.recuerda("from functools import cache\n@cache\ndef f(i, j):\n    if i == 0 or j == 0:\n        return 1\n    return f(i - 1, j) + f(i, j - 1)\nprint(f(2, 1))\n")
+        self.assertEqual((t["error"], t["salida"]), (None, "3\n"))
+        self.assertEqual((v[0], v[1], v[-1]), ({}, {"(0, 1)": 1}, {"(0, 1)": 1, "(1, 0)": 1, "(1, 1)": 2, "(2, 0)": 1, "(2, 1)": 3}))
+        self.assertEqual({p["linea"] for p in t["pasos"] if p.get("llamada", {}).get("tipo") == "entra"}, {3})
+        d = t["variables"]["f()"]
+        self.assertEqual((d["recuerda"], d["vista"], d["malla"]["filas"], d["malla"]["columnas"]), ("f", "rejilla", [0, 2], [0, 1]))
+        self.assertEqual([x[:3] for x in d["malla"]["partes"]], [["(i,j)", "i", "j"], ["(i-1,j)", "i-1", "j"], ["(i,j-1)", "i", "j-1"], ["(2,1)", "2", "1"]])
+
+    def test_cada_funcion_recuerda_lo_suyo(self):
+        """Una dentro de otra empieza de cero en cada llamada, y desaparece con ella; y cache_clear() la vacía."""
+        t, v = self.recuerda("import functools\ndef solve(n):\n    @functools.lru_cache(maxsize=None)\n    def f(k):\n        return k if k < 2 else f(k - 1) + f(k - 2)\n    return f(n)\nprint(solve(3), solve(2))\nx = 1\n")
+        self.assertEqual((t["error"], t["salida"], [len(x) for x in v]), (None, "2 1\n", [0, 1, 2, 3, 4, 0, 1, 2, 3]))
+        self.assertTrue(any("f()" in p.get("quita", ()) for p in t["pasos"]))
+        t, v = self.recuerda("from functools import cache\n@cache\ndef f(k):\n    return k and f(k - 1) + k\nprint(f(2))\nf.cache_clear()\nprint(f(1))\n")
+        self.assertEqual((t["salida"], [len(x) for x in v]), ("3\n1\n", [0, 1, 2, 3, 0, 1, 2]))
+
+    def test_recordar_en_otros_sitios(self):
+        for codigo, ultimo in (("from functools import cache\nclass S:\n    @cache\n    def f(self, i):\n        return 0 if i > 2 else i + self.f(i + 1)\nprint(S().f(0))\n", {"0": 3, "1": 3, "2": 2, "3": 0}),      # un método
+                               ("from functools import cache\n@cache\ndef f(s):\n    s = s[1:]\n    return 1 + f(s) if s else 1\nprint(f('abc'))\n", {"abc": 3, "bc": 2, "c": 1}),                      # lo que vale al llamarla, no luego
+                               ("from functools import cache\n@cache\ndef f(i, s):\n    return i\nf(1, 'a')\nf(0, 'b')\nf(1, (2, 3))\n", {"(1, 'a')": 1, "(0, 'b')": 0, "(1, (2, 3))": 1})):              # no se pueden ordenar
+            with self.subTest(codigo):
+                t, v = self.recuerda(codigo)
+                self.assertEqual((t["error"], v[-1]), (None, ultimo))
+        t, v = self.recuerda("from functools import cache\n@cache\ndef f(n):\n    return [1][5] if n == 1 else f(n - 1)\nprint(f(2))\n")
+        self.assertEqual((t["error"]["linea"], v), (4, [{}]))
+        self.assertNotIn("f()", trazar("python", "from functools import cache\n@cache\ndef f():\n    return 7\nprint(f() + f())\n")["variables"])      # sin argumentos no hay tabla que enseñar
+
     def test_mientras_se_ordena(self):
         """Python vacía la lista mientras sort llama a la función. Eso no lo ha hecho el programa, así que no se ve; lo que apunta la función, sí."""
         for codigo, espera in (("def clave(p):\n    return p[1]\nv = [('a', 3), ('b', 1)]\nv.sort(key=clave)\n", [[["a", 3], ["b", 1]], [["b", 1], ["a", 3]]]),

@@ -286,6 +286,22 @@ cout << resta({5, 1}, {2, 3}).y << k({{1, 2}, 4}, 1) << mide(crea(3)) << suma({1
         self.assertEqual((v["m"], v["vis"][:4], v["g"][1][:3], v["tablero"][1][1], v["s"]), ([0, 0, 1, 0], [0, 1, 0, 1], [0, 0, 1], "#", "cb"))
         self.assertEqual([t["variables"][n]["tipo"] for n in ("m", "vis", "g")], ["list"] * 3)
 
+    def test_constantes(self):
+        """const int N = 8 no se dibuja, pero se sabe cuánto vale. const int m = (a + b) / 2 cambia en cada vuelta: se ve, como cualquier otra."""
+        t = trazar("cpp", H + "#define TAM (1 << LOG) + 5   // con un comentario\n#define fore(i, n) for (int i = 0; i < n; i++)\nconst int LOG = 4, N = 2e5 + 5;\nconstexpr long long MOD = 1'000'000'007;\nconst double PI = acos(-1.0);\nenum { K = 26, L };\nconst char MURO = '#';\n"
+                              "struct T { static constexpr int A = 3; };\nint lee() { return 7; }\nconst int LEIDO = lee();\nint main(){\nconst vector<int> v{1, 3, 5, 8};\nconst int n = v.size(), x = 5;\nint lo = 0, hi = n;\nwhile (lo < hi) {\nconst int m = (lo + hi) / 2;\nconst auto y = v[m];\n"
+                              "if (y < x) lo = m + 1; else hi = m;\n}\nfore(i, 2) lo += i;\n}")
+        self.assertIsNone(t["error"])
+        self.assertEqual(t["constantes"], {"LOG": 4, "N": 200005, "MOD": 1000000007, "K": 26, "L": 27, "MURO": "#", "A": 3, "x": 5, "TAM": 21})
+        vistas = {n for p in t["pasos"] for n in p.get("cambia", {})}
+        self.assertEqual(vistas, {"LEIDO", "v", "n", "lo", "hi", "m", "y", "i"})
+        self.assertEqual([p["cambia"]["m"] for p in t["pasos"] if "m" in p.get("cambia", {})], [2, 1])
+
+    def test_dos_constantes_con_el_mismo_nombre(self):
+        """Cada función con su K: no se sabe de cuál se habla, así que de esa no se dice nada."""
+        t = trazar("cpp", H + "int f() { const int K = 2; return K; }\nint g() { const int K = 3, J = 4; return K + J; }\nint main(){ return f() + g() - 9; }")
+        self.assertEqual((t["error"], t["constantes"]), (None, {"J": 4}))
+
     def test_filas_que_son_mapas(self):
         """map<int, int> g[N]: si es un grafo, cada fila llega como parejas; en un trie sigue siendo {letra: nodo}."""
         t = trazar("cpp", H + "map<int,int> g[100005];\nint d[100005];\nvoid dfs(int u){\nfor (auto [v, c] : g[u]) if (!d[v]) {\nd[v] = d[u] + c;\ndfs(v);\n}\n}\nint main(){\ng[1][2] = 5;\ng[2][3] = 1;\ng[1][3] = 9;\ndfs(1);\n"

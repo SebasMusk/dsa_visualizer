@@ -18,6 +18,20 @@ def python(titulo, codigo, **espera):
     PYTHON.append((titulo, codigo, espera))
 
 
+# Una tabla en una lista, con la fila y la columna escritas de varias maneras
+cpp("malla", "int id(int i,int j,int m){ return i*m+j; } int main(){ int n=3,m=4; vector<int> g(n*m); for(int i=0;i<n;i++) for(int j=0;j<m;j++) g[id(i,j,m)]=i; }", g=["malla"])
+cpp("malla con el ancho delante y desde 1", "int main(){ int n=3,m=4; vector<int> g(n*m+1); for(int i=1;i<=n;i++) for(int j=1;j<=m;j++) g[m*(i-1)+j]=i; }", g=["malla"])
+cpp("malla de quien la recorre por casillas", "int main(){ int n=3,m=4; vector<bool> v(n*m); for(int s=0;s<n*m;s++){ int i=s/m,j=s%m; if(i+1<n && !v[(i+1)*m+j]) v[s]=true; } }", v=["malla"])
+cpp("no es una malla: un salto", "int main(){ vector<int> v(20); int k=3; for(int i=0;i<5;i++) v[i*k+1]=i; for(int i=2;i<5;i++) for(int j=0;j<3;j++) v[i*i+i*j]=1; }", v=["-malla"])
+cpp("no es una malla: un árbol", "int t[99]; void f(int v){ if(v>40) return; f(2*v); f(2*v+1); t[v]=t[2*v]+t[2*v+1]; } int main(){ f(1); }", t=["-malla", "hijos1"])
+python("malla en una clase", "class M:\n    def __init__(self, f, c):\n        self.c = c\n        self.d = [0] * (f * c)\n    def pos(self, i, j):\n        return i * self.c + j\n    def pon(self, i, j, x):\n        self.d[self.pos(i, j)] = x\nM(3, 4).pon(1, 2, 7)\n", **{"M.d": ["malla"]})
+# Las direcciones, se llamen como se llamen: se suman a una coordenada, y con eso se va a otra casilla
+cpp("direcciones", "const int p[4]={0,1,0,-1}, q[4]={1,0,-1,0}; int a[9][9]; int main(){ int x=1,y=1; for(int d=0;d<4;d++){ int u=x+p[d], v=y+q[d]; a[u][v]=1; } }", p=["desplaza"], q=["desplaza"], a=["-desplaza"])
+cpp("direcciones en parejas", "vector<pair<int,int>> s{{1,2},{2,1}}; int a[9][9]; int main(){ int x=3,y=3; for(auto [p,q]:s) a[x+p][y+q]=1; }", s=["desplaza"])
+cpp("lo que se suma no son direcciones", "int main(){ int a[]={1,-1,2}, p[4]={0}, s=0, m=0; for(int i=0;i<3;i++){ p[i+1]=p[i]+a[i]; s+=a[i]; m=max(a[i],m+a[i]); } }", a=["-desplaza"])
+python("movimientos", "M = [(0, 1), (1, 0)]\ng = [[0] * 3 for _ in range(3)]\nr = c = 1\nfor a, b in M:\n    x, y = r + a, c + b\n    g[x][y] = 1\n", M=["desplaza"], g=["-desplaza"])
+python("aristas, y no movimientos", "ar = [(0, 1), (1, 2)]\ng = [[] for _ in range(3)]\nfor a, b in ar:\n    g[a].append(b)\n", ar=["-desplaza"])
+
 cpp('laaksonen', 'int link[9],size_[9]; int find(int x){ while(x!=link[x]) x=link[x]; return x; } void unite(int a,int b){ a=find(a); b=find(b); if(size_[a]<size_[b]) swap(a,b); size_[a]+=size_[b]; link[b]=a; } int main(){ unite(1,2); }', link=['busca_raiz'])
 cpp('kuhn', 'vector<int> g[9]; int mt[9]; bool vis[9]; bool dfs(int u){ for(int v:g[u]){ if(vis[v]) continue; vis[v]=true; if(!mt[v]||dfs(mt[v])){ mt[v]=u; return true; } } return false; } int main(){ g[1].push_back(2); dfs(1); }', g=['bipartito','-vecinos','-filas_ajenas'])
 cpp('euler', 'vector<int> g[9]; vector<int> r; void dfs(int u){ while(!g[u].empty()){ int v=g[u].back(); g[u].pop_back(); dfs(v);} r.push_back(u);} int main(){ g[1].push_back(2); dfs(1); }', g=['vecinos'])

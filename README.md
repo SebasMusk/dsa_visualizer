@@ -12,6 +12,8 @@ de Sevilla (CAUS).
   `dp[3][6] = max(5, 0 + 8) → 8`; y junto a cada `if` y cada `while`, con qué valores ha decidido.
 - **Te pregunta.** Con «Pregúntame», la animación se para antes de las líneas que importan y dices tú
   cuánto va a valer `dp[i][j]`, si se cumple un `if` o qué sale de la cola. También con tu código.
+- **Lo que recuerda la recursión.** Con un `@cache` de Python, o con un `memo` en un mapa, se ve la tabla que
+  se va llenando, casilla a casilla, junto al árbol de llamadas.
 - **Tu código, tal cual.** Con tu plantilla, tus macros y tus nombres. No hay que añadir nada.
 - **Aunque precalcules un millón.** De un bucle largo se ven las primeras vueltas, y luego «⋯ 999 980 vueltas más,
   de golpe». De un `cnt[1000001]`, solo las casillas que tocas, y de un árbol de segmentos con `4 * N`, los nodos por

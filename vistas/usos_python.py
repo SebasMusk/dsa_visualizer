@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 import ast
-from typing import Dict, List, Optional, Sequence, Tuple
+import re
+from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 from .hechos import Acceso, Suceso, Uso, reunir
 
@@ -37,6 +38,7 @@ class _Lector(ast.NodeVisitor):
         self.sucesos: List[Suceso] = []
         self.clase = ""
         self.params: Dict[str, Tuple[List[str], int]] = {}
+        self.recuerdan: Set[str] = set()                                   # las funciones con @cache o @lru_cache(…)
         self.bucle: Optional[Tuple[int, int]] = None
         self.funcion = (0, 10**9)
 
@@ -172,6 +174,11 @@ class _Lector(ast.NodeVisitor):
         self._recorre(n.target, n.iter)
         self.generic_visit(n)
 
+    def _recuerda(self, nombre: str, args: List[str], linea: int) -> None:
+        """f(i - 1, j), con un @cache, mira lo que recuerda en esa casilla."""
+        if args:
+            self.anota("accede", acceso=self.en(f"{nombre}()", [args[0] if len(args) == 1 else f"({','.join(args)})"], linea))
+
     def visit_Subscript(self, n: ast.Subscript) -> None:
         a = self.acceso(n)
         if a:
@@ -180,6 +187,8 @@ class _Lector(ast.NodeVisitor):
 
     def visit_FunctionDef(self, n: ast.FunctionDef) -> None:
         antes, self.funcion, self.bucle = (self.funcion, self.bucle), (n.lineno, n.end_lineno), None
+        if n.name in self.recuerdan:              # lo que recuerda es una tabla más, f(), y se está rellenando la casilla de sus parámetros
+            self._recuerda(n.name, [a.arg for a in n.args.args if a.arg != "self"], 0)
         self.generic_visit(n)
         self.funcion, self.bucle = antes
 
@@ -198,6 +207,8 @@ class _Lector(ast.NodeVisitor):
             if a:
                 self.anota("metodo", acceso=a, nombre=f.attr, texto=",".join(map(texto, n.args)), linea=n.lineno)
         nom = f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else ""
+        if nom in self.recuerdan and not n.keywords and not any(isinstance(a, ast.Starred) for a in n.args):
+            self._recuerda(nom, [texto(a) for a in n.args], n.lineno)
         params, linea = self.params.get(nom, ([], 0))
         for p, v in zip(params, n.args):
             self.anota("llama", nombre=p, op="=", texto=texto(v), dentro=self.dentro(v), linea=linea, desde=n.lineno, funcion=self.funcion)
@@ -213,5 +224,7 @@ def usos(codigo: str) -> Dict[str, Uso]:
     for n in ast.walk(arbol):                     # primero los parámetros: se puede llamar antes de definir
         if isinstance(n, ast.FunctionDef):
             v.params[n.name] = ([a.arg for a in n.args.args if a.arg != "self"], n.lineno)
+            if any(re.match(r"(functools\.)?(lru_)?cache\b", ast.unparse(d)) for d in n.decorator_list):
+                v.recuerdan.add(n.name)
     v.visit(arbol)
     return reunir(v.sucesos, codigo)

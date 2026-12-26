@@ -61,7 +61,7 @@ function pintaCeldas(L, v, ctx, o = {}) {
     let fondo = r && r !== 'current' ? RC[r] : o.fondo || CELDA;
     if (typeof val === 'boolean' && fondo === CELDA) fondo = val ? '#00a857' : '#333350';
     else if (val === null || val === '¿?' || vivo && !vivo(i)) fondo = '#333350';
-    let cab = claves ? corta(claves[i], Math.floor(m.cw / 7)) : rotulo(i), color = GRIS;
+    let cab = claves ? corta(Cuentas.escribeClave(claves[i]), Math.floor(m.cw / 7)) : rotulo(i), color = GRIS;
     if (o.cabeza) [cab, color] = o.cabeza(i, v.length, cab);
     L.rect('r' + i, x, y + 17, m.cw - 4, 38, fondo, actual ? {stroke: RC.frontier, 'stroke-width': 3} : {});
     L.texto('i' + i, x + m.cw / 2 - 2, y + 11, cab, color, {'font-size': 11});

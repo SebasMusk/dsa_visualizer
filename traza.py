@@ -218,8 +218,10 @@ def desde_snapshots(snaps: Sequence[Snapshot], codigo: Sequence[str] = (), salid
     for ahora, viejo, nuevo, desde, hasta in cambian:
         if ahora < len(pasos):
             se_llama(pasos[:ahora], pasos[ahora], variables, alias, viejo, nuevo, desde, hasta)
-    for d in variables.values():
+    for k, d in variables.items():
         d.setdefault("tipo", "")
+        if k.endswith("()"):                               # no es una variable: es lo que recuerda una función con @cache
+            d["recuerda"] = k[:-2]
     for k, ks in (lejos or {}).items():
         if k in variables:
             variables[k]["lejos"] = {i: seguro(x) for i, x in ks.items()}

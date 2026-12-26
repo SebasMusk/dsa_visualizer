@@ -343,16 +343,54 @@ function porForma(nombre, v, inf) {
   if (DIBUJOS.get('tabla').vale(v, inf)) return 'tabla';
   return null;
 }
-function vistaDe(nombre, v) {
+/** Una tabla que no llega como tal (`malla`): una lista con una fila detrás de otra, X[i*m + j], o un mapa con claves (i, j). Da sus filas, siempre
+ * las mismas para el mismo valor, o null si no se puede. `desde`: cómo se llaman la primera fila y la primera columna. `sitio`: en qué casilla cae un índice. */
+let MONTADAS = new Map();
+function enFilas(nombre, v, p) {
+  const m = info(nombre).malla;
+  if (!m || v === null || v.casillas) return null;
+  const hechas = MONTADAS.get(nombre) || MONTADAS.set(nombre, new Map()).get(nombre);
+  let filas, sitio, w = 0;
+  if (m.filas) {
+    if (typeof v !== 'object' || Array.isArray(v) || '@' in v) return null;
+    if (hechas.has(v)) return hechas.get(v);
+    const [a, b] = m.filas, [c, d] = m.columnas;
+    sitio = k => Array.isArray(k) && k[0] >= a && k[0] <= b && k[1] >= c && k[1] <= d ? [k[0] - a, k[1] - c] : null;
+    filas = Array.from({length: b - a + 1}, () => Array(d - c + 1).fill(undefined));
+    for (const [k, x] of Object.entries(v)) { const q = sitio((k.match(/-?\d+/g) || []).map(Number)); if (q) filas[q[0]][q[1]] = x; }
+  } else {
+    if (!Array.isArray(v) && typeof v !== 'string') return null;
+    if (m.ancho === undefined) {                // si la m no está siempre a la vista, vale lo que valía la última vez; y al principio, lo que va a valer
+      let ya = 0;
+      m.ancho = PASOS.map(q => { const x = evalua(m.columnas, q); return ya = esEntero(x) && x > 1 ? x : ya; });
+      ya = m.ancho.find(x => x) || 0;
+      m.ancho = m.ancho.map(x => x || ya);
+    }
+    w = m.ancho[p.i];
+    if (!w || v.length <= w) return null;
+    if (hechas.has(v) && hechas.get(v).ancho === w) return hechas.get(v);
+    filas = [];
+    for (let k = m.base || 0; k < v.length; k += w) filas.push(v.slice(k, k + w));
+    sitio = k => { k -= m.base || 0; const f = Math.floor(k / w); return esEntero(k) && k >= 0 && f < filas.length && k % w < filas[f].length ? [f, k % w] : null; };
+  }
+  Object.defineProperties(filas, {desde: {value: m.filas ? [m.filas[0], m.columnas[0]] : m.desde || [0, 0]}, sitio: {value: sitio}, ancho: {value: w}});
+  hechas.set(v, filas);
+  return filas;
+}
+/** Lo que pinta ese dibujo de esa variable en el paso `p`, si la sabe pintar: su valor, o las filas de la tabla que guarda. */
+function loQuePinta(id, nombre, v, p) {
+  const d = DIBUJOS.get(id), filas = id === 'rejilla' ? enFilas(nombre, v, p) : null;
+  return d && d.vale(filas || v, info(nombre)) ? filas || v : undefined;
+}
+function vistaDe(nombre, v, p) {
   const inf = info(nombre);
   for (const id of [ELEGIDAS[nombre], inf.vista]) {
     if (id === 'oculta') return 'oculta';
-    const d = id && DIBUJOS.get(id);
-    if (d && d.vale(v, inf)) return id;
+    if (id && loQuePinta(id, nombre, v, p) !== undefined) return id;
   }
   return porForma(nombre, v, inf);
 }
-const opcionesDe = (nombre, v) => [...DIBUJOS.values()].filter(d => !d.interno && d.vale(v, info(nombre)));
+const opcionesDe = (nombre, v, p) => [...DIBUJOS.values()].filter(d => !d.interno && loQuePinta(d.id, nombre, v, p) !== undefined);
 
 // ── Paneles de un paso ────────────────────────────────────────────────────────
 const refNodo = x => x === null || esEntero(x), CELDAS = new Set(['lista', 'rejilla', 'barras', 'cola', 'pila']);
@@ -369,10 +407,10 @@ function paneles(p) {
   }
   for (const [nombre, v] of Object.entries(vars)) {
     if (usadas.has(nombre)) continue;
-    const tipo = vistaDe(nombre, v);
+    const tipo = vistaDe(nombre, v, p);
     if (!tipo || tipo === 'oculta') continue;
     const n = info(nombre).n, visto = Array.isArray(v) ? v.length : typeof v === 'object' ? Object.keys(v).length : 0;
-    res.push({nombre, titulo: nombre, tam: n && n > visto && CELDAS.has(tipo) ? info(nombre).casillas ? visto + ' de sus ' + n + ' casillas' : 'los ' + visto + ' primeros de ' + n : '', tipo, valor: v});
+    res.push({nombre, titulo: info(nombre).recuerda ? 'Lo que recuerda ' + info(nombre).recuerda : nombre, tam: n && n > visto && CELDAS.has(tipo) ? info(nombre).casillas ? visto + ' de sus ' + n + ' casillas' : 'los ' + visto + ' primeros de ' + n : '', tipo, valor: loQuePinta(tipo, nombre, v, p) || v, crudo: v, ancho: !!info(nombre).recuerda});
   }
   if (Object.keys(p.nodos).length) res.push({nombre: '__nodos', titulo: tituloNodos(p.nodos), tipo: 'nodos', valor: p.nodos, fijo: true});
   return res;
@@ -412,7 +450,7 @@ function valorSuelto(v, tipo) {
 function nombreNodo(ref) {
   if (Cuentas.esIterador(ref)) {
     const a = Cuentas.apuntado(ref, PASOS[cur].vars), en = ref['@'][0];
-    return a.fin ? a.donde : (a.clave === undefined ? '' : a.clave + ': ') + corta(texto(a.valor), 24) + ' en ' + (a.clave !== undefined || info(en).tipo === 'set' ? en : a.donde);
+    return a.fin ? a.donde : (a.clave === undefined ? '' : Cuentas.escribeClave(a.clave) + ': ') + corta(texto(a.valor), 24) + ' en ' + (a.clave !== undefined || info(en).tipo === 'set' ? en : a.donde);
   }
   const n = PASOS[cur].nodos[ref['@']];
   if (!n) return 'fuera de la vista';
@@ -424,7 +462,7 @@ function pintaVariables(p, prev) {
   if (!caja) return;
   caja.replaceChildren();
   for (const [k, v] of Object.entries(p.vars)) {
-    const t = vistaDe(k, v);
+    const t = vistaDe(k, v, p);
     if (t && t !== 'oculta' || Array.isArray(v) && (v.some(esRef) || soloPunteros(v))) continue;
     if (!t && typeof v === 'object' && v && !('@' in v) && !Object.keys(v).length) continue;
     const b = document.createElement('span');
@@ -435,7 +473,7 @@ function pintaVariables(p, prev) {
       if (prev.vars[k] !== NADA && !(prev.vars[k] && typeof prev.vars[k] === 'object')) h += ' <span class="bprev">(antes <s>' + esc(valorSuelto(prev.vars[k])) + '</s>)</span>';
     }
     b.innerHTML = h;
-    if (t === 'oculta') { b.classList.add('boculta'); b.title = 'Dibujarla'; b.onclick = () => elige(k, porForma(k, v, {...info(k), suelta: false}) || (opcionesDe(k, v)[0] || {id: 'lista'}).id); }
+    if (t === 'oculta') { b.classList.add('boculta'); b.title = 'Dibujarla'; b.onclick = () => elige(k, porForma(k, v, {...info(k), suelta: false}) || (opcionesDe(k, v, p)[0] || {id: 'lista'}).id); }
     caja.appendChild(b);
   }
   const extra = $('metaextra');
@@ -684,8 +722,8 @@ function elige(nombre, id) {
 }
 /** Todo lo que un dibujo puede necesitar saber del paso, además del valor que pinta. */
 function contexto(p, q, W) {
-  const prev = p.i ? PASOS[p.i - 1] : null, {nombre} = q, seVeia = !q.interno && prev && nombre in prev.vars && !p.sinCambio.has(nombre) && vistaDe(nombre, prev.vars[nombre]) === q.tipo;
-  const antes = seVeia ? prev.vars[nombre] : undefined, hl = q.interno ? {} : Marcas.de(q, p, antes, DIBUJOS.get(q.tipo), PASOS, n => infoEn(n, p));
+  const prev = p.i ? PASOS[p.i - 1] : null, {nombre} = q, seVeia = !q.interno && prev && nombre in prev.vars && !p.sinCambio.has(nombre) && vistaDe(nombre, prev.vars[nombre], prev) === q.tipo;
+  const antes = seVeia ? loQuePinta(q.tipo, nombre, prev.vars[nombre], prev) || prev.vars[nombre] : undefined, hl = q.interno ? {} : Marcas.de(q, p, antes, DIBUJOS.get(q.tipo), PASOS, n => infoEn(n, p));
   return {W, hl, antes, info: info(q.nombre), nombre: q.nombre, vars: p.vars, nodos: p.nodos, prev, paso: p, pasos: PASOS, N, infoDe: info, letras: T.letras};
 }
 /** Que un fallo al pintar una parte no deje sin ver las demás. Se queja en la consola, y ahí lo ven las pruebas. */
@@ -737,7 +775,7 @@ function pintaPanel(p, q, z) {
   z.caja.querySelector('.vtam').textContent = q.tam || '';
   const s = z.caja.querySelector('.vcomo');
   if (s && document.activeElement !== s) {
-    s.innerHTML = q.opciones ? q.opciones.map(([id, n]) => '<option value="' + id + '"' + (id === q.tipo ? ' selected' : '') + '>' + n + '</option>').join('') : opcionesDe(q.nombre, q.valor).map(o => '<option value="' + o.id + '"' + (o.id === q.tipo ? ' selected' : '') + '>' + esc(o.nombre) + '</option>').join('') + '<option value="oculta">No mostrar</option>';
+    s.innerHTML = q.opciones ? q.opciones.map(([id, n]) => '<option value="' + id + '"' + (id === q.tipo ? ' selected' : '') + '>' + n + '</option>').join('') : opcionesDe(q.nombre, q.crudo, p).map(o => '<option value="' + o.id + '"' + (o.id === q.tipo ? ' selected' : '') + '>' + esc(o.nombre) + '</option>').join('') + '<option value="oculta">No mostrar</option>';
     s.classList.toggle('mano', q.nombre in ELEGIDAS);
   }
   const ctx = contexto(p, q, W);
@@ -845,7 +883,7 @@ function todos(i, W) {
   if (!lista.length && TABLA) lista.push({nombre: '__vueltas', titulo: 'Vuelta a vuelta', tipo: 'vueltas', valor: {...TABLA, cur: i, ahora: vueltaEnCurso(i)}, ancho: TABLA.nombres.length > 4, ...propio});
   if (HAY_LLAMADAS) {
     const tipo = ARBOL && ELEGIDAS.__llamadas !== 'llamadas' && DIBUJOS.get('recursion').cabe(ARBOL, W) ? 'recursion' : 'llamadas';
-    const tras = lista.findIndex(q => DIBUJOS.get(q.tipo).entero || q.tipo === 'vueltas') + 1;            // detrás del grafo, el árbol o el tablero que recorren
+    const tras = lista.findIndex(q => DIBUJOS.get(q.tipo).entero || q.tipo === 'vueltas' || info(q.nombre).recuerda) + 1;            // detrás del grafo, el árbol o el tablero que recorren
     lista.splice(tras, 0, {nombre: '__llamadas', titulo: 'Llamadas', tipo, valor: tipo === 'recursion' ? {nodos: ARBOL, cur: i} : estadoLlamadas(i), opciones: ARBOL ? [['llamadas', 'Lista'], ['recursion', 'Árbol']] : null, ...propio});
   }
   if (r) lista.unshift({nombre: '__rango', titulo: 'Rango de búsqueda: ' + [r.cfg.lo, r.cfg.hi, r.cfg.mid].filter(Boolean).join(', '), tipo: 'rango', valor: r, ...propio});
@@ -957,6 +995,7 @@ function montar(avisos) {
 }
 function prepara(traza, elegidas) {
   T = traza; INFO = traza.variables || {}; ELEGIDAS = elegidas || {}; PASOS = expandir(traza);
+  Cuentas.conFijas(traza.constantes); MONTADAS = new Map();
   Marcas.alCargar(); claveAnterior = null; LINEAS = null;
   N = Math.max(0, ...PASOS.flatMap(p => [p.vars.n, p.vars.N]).filter(esEntero));      // int g[100]: cuánto se usa de verdad
   for (const d of DIBUJOS.values()) if (d.alCargar) d.alCargar(PASOS);
@@ -991,7 +1030,7 @@ function cargar(traza, donde, elegidas) {
 /** Dibujo con el que se ve cada estructura de la traza: lo que se guarda en una contribución. */
 function vistas() {
   const res = {};
-  for (const p of PASOS) for (const [n, v] of Object.entries(p.vars)) { const t = vistaDe(n, v); if (t && !(n in res && Array.isArray(v) && !v.length)) res[n] = t; }
+  for (const p of PASOS) for (const [n, v] of Object.entries(p.vars)) { const t = vistaDe(n, v, p); if (t && !(n in res && Array.isArray(v) && !v.length)) res[n] = t; }
   return res;
 }
 
@@ -1013,7 +1052,7 @@ function pasoEn(l) {
 /** Dibujos que admite una variable en algún paso, más «oculta». */
 function opciones(n) {
   const res = new Set();
-  for (const p of PASOS) if (n in p.vars) for (const d of opcionesDe(n, p.vars[n])) res.add(d.id);
+  for (const p of PASOS) if (n in p.vars) for (const d of opcionesDe(n, p.vars[n], p)) res.add(d.id);
   return [...res, 'oculta'];
 }
 

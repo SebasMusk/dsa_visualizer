@@ -116,7 +116,7 @@ function mira(codigo, antes, ahora, {py, breve, alias = n => n, cambia = () => t
         i = j; continue;
       }
       const n = casa(NOMBRE, s, i), {fin, llama} = ruta(s, i), atras = s.slice(0, i).trimEnd(), sigue = s.slice(fin);
-      const crudo = CONSTANTE.test(n) || propios.size && s.slice(i, fin).match(/[A-Za-z_]\w*/g).some(x => propios.has(x)) || /(?:\.|->|\+\+|--)$/.test(atras) || /^\s*(?:\+\+|--|=(?!=))/.test(sigue) || cabezas.includes(i);
+      const crudo = CONSTANTE.test(n) || Cuentas.esFija(n) || propios.size && s.slice(i, fin).match(/[A-Za-z_]\w*/g).some(x => propios.has(x)) || /(?:\.|->|\+\+|--)$/.test(atras) || /^\s*(?:\+\+|--|=(?!=))/.test(sigue) || cabezas.includes(i);
       const t = crudo ? '' : !llama ? s.slice(i, fin) : n === 'len' ? s.slice(i, salta(s, fin)) : '', v = t ? vale(t) : undefined;
       if (v === undefined) { trozos.push([i, n, '', n.length]); i += n.length; continue; }
       const w = breve(v, t);

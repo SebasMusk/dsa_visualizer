@@ -178,6 +178,44 @@ class Casillas(unittest.TestCase):
         for n, rotulo in (("a", "x"), ("b", "y")):
             self.assertEqual(self.marcas("python", "a = [4, 4]\nb = [1, 2]\ns = 0\nfor i, (x, y) in enumerate(zip(a, b)):\n    s += x * y\n", "s +=", n), ([1], [], {"1": rotulo}))
 
+    def test_tabla_en_una_lista(self):
+        """s[i*m + j] es la casilla (i, j), y con la j más allá de la última columna no señala la fila de abajo."""
+        self.en_los_dos("m = 3\ng = [0] * 6\nfor i in range(2):\n    for j in range(3):\n        g[i * m + j] = g[(i - 1) * m + j] + j if i else j\n",
+                        "int m = 3; vector<int> g(2 * m);\nfor (int i = 0; i < 2; i++)\nfor (int j = 0; j < 3; j++)\ng[i * m + j] = i ? g[(i - 1) * m + j] + j : j;",
+                        ("g[i * m + j] =", "g[i * m + j] ="), "g", [[1, 2]], [[0, 2]], {"f1": "i", "c2": "j", "f0": "i-1"})
+        fuera = "m, v = 3, [0] * 9\nfor i in range(3):\n    for j in range(4):\n        k = i + j\n        if j < m:\n            v[i * m + j] = 1\nprint(v)\n"
+        self.assertEqual(self.marcas("python", fuera, "k = i", "v", vez=2), ([[0, 2]], [], {"f0": "i", "c2": "j"}))
+        self.assertEqual(self.marcas("python", fuera, "k = i", "v", vez=3), ([], [], {}))
+        self.assertEqual(self.marcas("python", "n, m = 2, 3\nv = [False] * (n * m)\nfor s in range(n * m):\n    i, j = divmod(s, m)\n    if j == 1:\n        v[i * m + j] = v[s] = True\n", "v[i * m", "v")[0], [[1, 1]])
+
+    def test_tabla_en_un_mapa(self):
+        """memo[(i, j)] es una tabla. Desde el principio se sabe de qué a qué va, y lo que falta por calcular está en blanco."""
+        t = {**trazar("python", "memo = {}\ndef f(i, j):\n    if i == 1 or j == 1:\n        return 1\n    if (i, j) not in memo:\n        memo[i, j] = f(i - 1, j) + f(i, j - 1)\n    return memo[i, j]\nprint(f(4, 3))\n"), "marcas": True}
+        r = dibuja({"t": t})["t"]
+        self.assertEqual((r["mal"], r["vistas"]["memo"], r["rotulos"]["memo"], r["textos"]["memo"]), ([], "rejilla", ["2", "3", "4"], ["2", "3", "3", "6", "4", "10"]))
+        self.assertEqual(self.marcas("python", "\n".join(t["codigo"]), "memo[i, j] =", "memo", vez=0), ([[0, 0]], [], {"f0": "i", "c0": "j"}))
+        if not falta():
+            self.assertEqual(self.marcas("cpp", H + "map<pair<int,int>, int> m;\nint f(int i, int j) {\nif (!i || !j) return 1;\nif (m.count({i, j})) return m[{i, j}];\nreturn m[make_pair(i, j)] = f(i - 1, j) + f(i, j - 1);\n}\nint main() { cout << f(2, 2); }", "make_pair", "m"),
+                             ([[1, 1]], [], {"f1": "i", "c1": "j"}))
+
+    def test_constantes(self):
+        """t[i + N]: la N no está en los pasos, pero se sabe cuánto vale."""
+        if falta():
+            return
+        codigo = H + "#define M 3\nconst int N = 4;\nenum { K = 1 };\nint t[2 * N];\nint main() {\nfor (int i = 0; i < N; i++) t[i + N] = i;\nint p = 2;\nt[p + M] = t[K] + t[N - 1];\n}"
+        self.assertEqual(self.marcas("cpp", codigo, "t[i + N]", "t"), ([7], [], {"7": "i+N"}))
+        self.assertEqual(self.marcas("cpp", codigo, "t[p + M]", "t"), ([1, 3, 5], [], {"5": "p+M", "1": "K", "3": "N-1"}))
+
+    def test_claves_de_dos_partes(self):
+        """Si no hacen una tabla, m[(x, y)] se señala como cualquier otra clave."""
+        self.assertEqual(self.marcas("python", "m = {}\nx = 2\nm['ana', x] = 1\nm[x, 900 * x] = 3\nm[(x, 900 * x)] += m['ana', x]\n", "m[(x", "m"), (["('ana', 2)", "(2, 1800)"], [], {"(2, 1800)": "(x,900*x)", "('ana', 2)": "('ana',x)"}))
+
+    def test_lo_que_recuerda_una_funcion(self):
+        """f(i, j), con @cache: mientras se calcula se señala su casilla, y las que mira al acabar."""
+        c = "from functools import cache\n@cache\ndef f(i, j):\n    if i == 0 or j == 0:\n        return 1\n    return f(i - 1, j) + f(i, j - 1)\nprint(f(2, 2))\n"
+        self.assertEqual(self.marcas("python", c, "def f", "f()", vez=0), ([[2, 2]], [], {"f2": "i", "c2": "j"}))
+        self.assertEqual(self.marcas("python", c, "return f(", "f()"), ([[2, 2]], [[1, 2], [2, 1]], {"f2": "i", "c2": "j", "f1": "i-1", "c1": "j-1"}))
+
     def test_claves_de_un_mapa(self):
         self.en_los_dos("m = {'a': 1, 'b': 2}\ns = 0\nfor k, v in m.items():\n    s += v\n", "map<string, int> m = {{\"a\", 1}, {\"b\", 2}}; int s = 0;\nfor (auto [k, v] : m)\ns += v;",
                         ("s += v", "s += v;"), "m", ["b"], [], {"b": "k,v"})

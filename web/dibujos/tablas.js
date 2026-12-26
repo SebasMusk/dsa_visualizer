@@ -16,7 +16,8 @@ Visor.dibujo({id: 'rejilla', nombre: 'Rejilla', entero: true,
     return {f, c, cs, cw: Math.max(cs, Math.min((W - 44) / c, inf.celda >= 50 ? inf.celda : 0)), arriba: cs >= 16 ? 36 : 8};      // con números largos, más anchas que altas
   },
   pinta(L, v, {hl, info, infoDe}) {
-    const {f, c, cs, cw, arriba} = this.medida(v, L.W, info), x0 = Math.max(30, (L.W - c * cw) / 2), rol = {}, fila_ = rotulador(info, infoDe, v.length, 0), col_ = rotulador(info, infoDe, c, 1);
+    const {f, c, cs, cw, arriba} = this.medida(v, L.W, info), x0 = Math.max(30, (L.W - c * cw) / 2), rol = {}, [f0, c0] = v.desde || [];
+    const fila_ = v.desde ? k => String(k + f0) : rotulador(info, infoDe, v.length, 0), col_ = v.desde ? k => String(k + c0) : rotulador(info, infoDe, c, 1);
     for (const r of ['path', 'updated', 'current', 'frontier', 'visited']) for (const k of hl[r] || []) if (Array.isArray(k) && !rol[k]) rol[k] = r;
     const E = hl.labels || {}, toca = new Set((hl.casilla || []).map(String));
     for (let r = 0; r < f; r++) {
@@ -24,9 +25,9 @@ Visor.dibujo({id: 'rejilla', nombre: 'Rejilla', entero: true,
       if (cs >= 16) L.texto('f' + r, x0 - 8, arriba + r * cs + cs / 2 + 4, (E['f' + r] ? corta(E['f' + r], Math.max(2, Math.floor((x0 - 24) / 7))) + ' ' : '') + fila_(r), E['f' + r] ? RC.frontier : GRIS, {'text-anchor': 'end', 'font-size': 11, 'font-weight': E['f' + r] ? 700 : 400});
       for (let k = 0; k < Math.min(c, fila.length); k++) {
         const val = fila[k], p = rol[[r, k]], muro = val === '#';
-        const fondo = p ? RC[p] : muro ? '#5a5a6e' : val === '.' || val === false || val === '¿?' || val === '\0' ? '#1b2436' : val === true ? '#00a857' : '#1e3a5f';
+        const fondo = p ? RC[p] : muro ? '#5a5a6e' : val === undefined || val === '.' || val === false || val === '¿?' || val === '\0' ? '#1b2436' : val === true ? '#00a857' : '#1e3a5f';
         L.rect('r' + r + '-' + k, x0 + k * cw, arriba + r * cs, cw - 1.5, cs - 1.5, fondo, toca.has(r + ',' + k) ? {rx: 2, stroke: RC.frontier, 'stroke-width': 2.5} : {rx: 2});
-        const t = corta(texto(val), Math.max(2, Math.floor(cw / 7)));
+        const t = val === undefined ? '' : corta(texto(val), Math.max(2, Math.floor(cw / 7)));      // de un mapa, lo que aún no está
         if (cs >= 15 && !muro) L.texto('v' + r + '-' + k, x0 + k * cw + cw / 2 - .75, arriba + r * cs + cs / 2 + 4, t, tinta(fondo), {'font-size': Math.min(13, cs * .55 + 2, (cw - 4) / (.62 * t.length))});
       }
     }
