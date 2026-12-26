@@ -122,7 +122,7 @@ Muchas preguntas sobre trozos de una lista: cuánto suman, cuál es el menor… 
 lento, así que se deja algo preparado. Si la lista no cambia, bastan unas sumas acumuladas o una tabla dispersa. Si
 cambia, un Fenwick para sumas o un árbol de segmentos para casi todo lo demás.
 
-En el libro: capítulos 9 y 28.
+En el libro: capítulos 9, 27 y 28.
 
 1. [Sumas acumuladas](../corpus/cses-1646-ejemplo.cpp). Una suma cualquiera con una sola resta.
 2. [Árboles en un rectángulo del bosque](../corpus/cses-1652-ejemplo.cpp). Lo mismo con rectángulos.
@@ -133,7 +133,8 @@ En el libro: capítulos 9 y 28.
 7. [Árbol de segmentos iterativo](../corpus/cses-1649-ejemplo.cpp). El mismo árbol sin recursión, que es como se suele escribir en un concurso.
 8. [El mejor tramo, con cambios](../corpus/cses-1190-ejemplo.cpp). Nodos que guardan varios datos.
 9. [Árbol de segmentos perezoso](../corpus/cses-1735-ejemplo.cpp). Cambiar un trozo entero dejando el trabajo para luego.
-10. [Algoritmo de Mo](../corpus/algoritmo-de-mo-ejemplo.cpp). Cambiar el orden de las consultas.
+10. [Bloques de raíz de n](../corpus/cses-1648-ejemplo.py). Partir la lista en trozos de √n: se escribe en un momento y casi siempre basta.
+11. [Algoritmo de Mo](../corpus/algoritmo-de-mo-ejemplo.cpp). Cambiar el orden de las consultas.
 
 ## Bits
 
