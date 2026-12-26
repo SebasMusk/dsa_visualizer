@@ -12,8 +12,9 @@ de Sevilla (CAUS).
   `dp[3][6] = max(5, 0 + 8) → 8`; y junto a cada `if` y cada `while`, con qué valores ha decidido.
 - **Te pregunta.** Con «Pregúntame», la animación se para antes de las líneas que importan y dices tú
   cuánto va a valer `dp[i][j]`, si se cumple un `if` o qué sale de la cola. También con tu código.
-- **Dónde está mirando.** En una búsqueda binaria se apaga lo que ya está descartado, y en un mergesort o un
-  quicksort, lo que no es cosa de esa llamada.
+- **Dónde está mirando.** En una búsqueda binaria se apaga lo que ya está descartado; si busca la respuesta, y no
+  en una lista, se ve cómo se van cerrando los dos lados. En un mergesort o un quicksort se apaga lo que no es
+  cosa de esa llamada.
 - **La recursión, por dentro.** En un DFS, en un árbol de segmentos o en una DP con `memo`, de un color lo que está a
   medias y de otro lo que ya ha acabado. Con un `@cache` de Python, la tabla que se va llenando. Y en una vuelta
   atrás, el árbol de llamadas con lo que elige cada una.
@@ -159,7 +160,7 @@ otro lenguaje o hacer otro visor.
 
 ```
 source .venv/bin/activate  # una vez en cada terminal
-python3 -m unittest        # las pruebas (unos tres minutos)
+python3 -m unittest        # las pruebas (unos diez minutos)
 python3 contribuir.py      # comprueba todas las soluciones del corpus
 python3 galeria.py         # crea la galería en _sitio/
 ```

@@ -115,7 +115,8 @@ class Python(unittest.TestCase):
         self.assertEqual((v["x"], v["y"], v["d"]), ("331627…000000 (5736 cifras)", "331627…000007 (5736 cifras)", {"-331627…000000 (5736 cifras)": 1}))
         self.assertEqual(v["v"][1:], ["100000…000000 (101 cifras)", "9" * 99])
         self.assertIn("f(n=331627…000007 (5736 cifras)) → 331627…000007 (5736 cifras)", [p["llamada"]["texto"] for p in t["pasos"] if "llamada" in p])
-        self.assertIn("más de 4300 cifras", trazar("python", "print(10 ** 5000)\n")["error"]["mensaje"])
+        if hasattr(sys, "set_int_max_str_digits"):                   # el Python 3.9 que traen los Mac aún no tiene ese límite
+            self.assertIn("más de 4300 cifras", trazar("python", "print(10 ** 5000)\n")["error"]["mensaje"])
 
     def test_se_quita_el_ultimo_nodo(self):
         """Al hacer x.sig = None el nodo que había detrás desaparece en ese mismo paso, y el enlace también."""

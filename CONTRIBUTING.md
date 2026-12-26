@@ -80,7 +80,7 @@ se detecta, el sitio es `vistas/hechos.py`, y sirve a la vez para C++ y Python.
 
 ## Arreglar algo
 
-`python3 -m unittest` pasa todas las pruebas en unos tres minutos, y `python3 -m unittest tests.test_cpp`,
+`python3 -m unittest` pasa todas las pruebas en unos diez minutos, y `python3 -m unittest tests.test_cpp`,
 solo las de C++. Si has encontrado un programa que se rompe al
 dibujarlo, añádelo a `tests/test_cpp.py` o a `tests/test_python.py`: aunque no sepas arreglarlo, ya
 es media solución.
