@@ -118,6 +118,34 @@ class Python(unittest.TestCase):
         if hasattr(sys, "set_int_max_str_digits"):                   # el Python 3.9 que traen los Mac aún no tiene ese límite
             self.assertIn("más de 4300 cifras", trazar("python", "print(10 ** 5000)\n")["error"]["mensaje"])
 
+    def test_objetos_que_se_apuntan_entre_si(self):
+        """Con self.otros = [], que son nodos no se sabe hasta que se mete a uno: entonces se empieza otra vez, aunque el programa lo atrape todo. Si no, cada uno
+        se copiaría con todos los suyos dentro, y los de ellos."""
+        clase = "class N:\n    def __init__(self, i):\n        self.i = i\n        self.otros = []\nred = [N(i) for i in range(30)]\n"
+        for codigo in (clase + "for a in red:\n    for b in red:\n        if a is not b:\n            a.otros.append(b)\nprint(len(red))\n",
+                       clase + "try:\n    for i in range(29):\n        red[i].otros.append(red[i + 1])\n        red[i + 1].otros.append((red[i], 5))\nexcept:\n    print('mal')\nprint(len(red))\n"):
+            t = trazar("python", codigo)
+            self.assertEqual((t["error"], t["salida"]), (None, "30\n"))
+            self.assertLess(t["ms"], 6000)
+            red = [p["cambia"]["red"] for p in t["pasos"] if "red" in p.get("cambia", {})]
+            self.assertTrue(red and all("@" in x for v in red for x in v), "nodos de principio a fin")
+        t = trazar("python", clase + "d = {red[0]: 1}\nd[red[1]] = 2\nred[0].otros.append(red[1])\nprint(len(d))\n")      # un nodo como clave: por su dato, no por su dirección
+        self.assertEqual([p["cambia"]["d"] for p in t["pasos"] if "d" in p.get("cambia", {})], [{"→ 0": 1}, {"→ 0": 1, "→ 1": 2}])
+
+    def test_comparar_no_es_una_llamada_que_haya_que_ver(self):
+        """El < que heapq llama una y otra vez, o un + de una línea, no se siguen por dentro. El producto de dos matrices, sí."""
+        c = "import heapq\nclass E:\n    def __init__(self, d):\n        self.d = d\n    def __lt__(self, o):\n        return self.d < o.d\n    def __add__(self, o):\n        return E(self.d + o.d)\n    def __mul__(self, o):\n        t = 0\n        for i in range(o.d):\n            t += self.d\n        return E(t)\n" \
+            "h = []\nfor x in 5, 3, 4, 1:\n    heapq.heappush(h, E(x))\ny = heapq.heappop(h) + h[0]\nz = y * h[0]\nprint(z.d, sorted(h)[0].d)\n"
+        t = trazar("python", c)
+        self.assertEqual((t["salida"], t["variables"]["h"]["vista"]), ("12 3\n", "monticulo"))
+        self.assertEqual({p["llamada"]["texto"].split("(")[0].split(".")[-1] for p in t["pasos"] if "llamada" in p}, {"E", "__mul__"})
+
+    def test_un_objeto_como_clave(self):
+        """d[Casilla(0, 1)] se guarda como d[(0, 1)]: es una pareja con nombre."""
+        for clase in ("from typing import NamedTuple\nclass C(NamedTuple):\n    f: int\n    c: int\n", "from dataclasses import dataclass\n@dataclass(frozen=True)\nclass C:\n    f: int\n    c: int\n"):
+            t = trazar("python", clase + "d = {C(0, 1): 5}\nd[C(1, 1)] = 6\nprint(d[C(1, 1)])\n")
+            self.assertEqual([p["cambia"]["d"] for p in t["pasos"] if "d" in p.get("cambia", {})], [{"(0, 1)": 5}, {"(0, 1)": 5, "(1, 1)": 6}])
+
     def test_se_quita_el_ultimo_nodo(self):
         """Al hacer x.sig = None el nodo que había detrás desaparece en ese mismo paso, y el enlace también."""
         t = trazar("python", "class N:\n    def __init__(self, v):\n        self.v = v\n        self.sig = None\na = N(1)\na.sig = N(2)\na.sig.sig = N(3)\nx = a.sig\nx.sig = None\nprint(x.sig)\n")

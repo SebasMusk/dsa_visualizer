@@ -123,7 +123,7 @@ def regla(nombre: str, senal: Set[str]) -> Tuple[Optional[str], str]:
     lista = "1d" in s and not s & {"deque", "stack", "heap", "set", "str", "heapq"}
     if "desplaza" in s or "fija" in s and corto in DIRECCIONES:
         return "oculta", "desplaza"
-    if "heapq" in s and s & {"1d", "tuple_list", "parejas"}:
+    if "heapq" in s and s & {"1d", "tuple_list", "parejas", "structs"}:
         return "monticulo", "heapq"
     if "busca_raiz" in s and ("mapa" in s or "mapa_listas" in s and not s & {"fila_crece", "recorre_fila"}):      # un DSU con nombres, {ana: luis, luis: luis}, o de casillas
         return "bosque", "busca_raiz"

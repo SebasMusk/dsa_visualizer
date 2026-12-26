@@ -223,6 +223,17 @@ def _make_safe_globals(fake_sys: FakeSys) -> Dict[str, Any]:
     return safe_dict
 
 
+_OPERATORS = {f'__{r}{o}__' for o in ('add', 'sub', 'mul', 'matmul', 'truediv', 'floordiv', 'mod', 'pow', 'and', 'or', 'xor', 'neg') for r in ('', 'r', 'i')}
+_COMPARES = {'__lt__', '__le__', '__gt__', '__ge__', '__eq__', '__ne__', '__hash__', '__repr__', '__str__', '__bool__'}
+
+
+def _quiet_methods(tree: ast.AST) -> Set[int]:
+    """The lines of the methods that nobody wants to step into: the < that heapq or sorted call all the time, and a + or a [] that is only a sum.
+    The product of two matrices, with its loops, is another story."""
+    return {(f.decorator_list or [f])[0].lineno for f in ast.walk(tree) if isinstance(f, ast.FunctionDef) and (
+        f.name in _COMPARES or f.name in {*_OPERATORS, '__len__', '__getitem__', '__setitem__', '__contains__'} and not any(isinstance(n, (ast.For, ast.While, ast.comprehension)) for n in ast.walk(f)))}
+
+
 class _Again(BaseException):
     """The objects of a class turned out to be nodes: the whole program has to be drawn like that."""
 
@@ -785,6 +796,8 @@ class CodeInstrumentor:
         if self.truncated:
             return self._light
         name = frame.f_code.co_name
+        if name[:2] == '__' and frame.f_code.co_firstlineno in self._quiet:
+            return None
         if self._skipping is not None or name == '<genexpr>' and not self._next_element(frame):
             frame.f_trace = None                   # a generator that was already running
             return None
@@ -1319,7 +1332,12 @@ class CodeInstrumentor:
         if isinstance(v, dict):
             if depth and self._is_node(v):
                 return self._node_ref(v)
-            if _is_user_object(next(iter(v), None)):   # {neighbour: weight}: a list of pairs in a node, and "→ a" as the key anywhere else
+            first = next(iter(v), None)
+            if isinstance(first, tuple) and type(first) is not tuple:      # a NamedTuple is a pair like any other
+                v = {tuple(k): x for k, x in v.items()}
+            elif _is_user_object(first) and not self._is_node(first) and all(isinstance(y, _ATOMIC) for _, y in _fields(first)):      # Cell(1, 2), the same
+                v = {tuple(y for _, y in _fields(k)): x for k, x in v.items()}
+            elif _is_user_object(first):               # {neighbour: weight}: a list of pairs in a node, and "→ a" as the key anywhere else
                 if depth:
                     return [[self._copy(k, d), self._copy(x, d)] for k, x in _itertools.islice(v.items(), L)]
                 return dict(zip(self._tags(_itertools.islice(v, L)), (self._copy(x, d) for x in v.values())))
@@ -1748,6 +1766,7 @@ class CodeInstrumentor:
         self._subs = _subscripts_of(tree)
         self._nicks = _nicknames(tree)
         self._cached = cached_functions(tree)
+        self._quiet = _quiet_methods(tree)
         self._def_line = {f.decorator_list[0].lineno: f.lineno for f in ast.walk(tree) if isinstance(f, ast.FunctionDef) and f.decorator_list}
         ticks = 0
 

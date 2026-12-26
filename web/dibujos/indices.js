@@ -103,7 +103,7 @@ Visor.dibujo({id: 'segmentos', nombre: 'Árbol de segmentos', entero: true, indi
 
 // ── Un montículo, o un árbol binario escrito por niveles: el mismo truco, dibujado como árbol ──
 Visor.dibujo({id: 'monticulo', nombre: 'Montículo, por niveles', entero: true, indices: true, arbol: true,
-  vale: v => Array.isArray(v) && v.length <= 63 && v.every(x => esSimple(x) || esTupla(x)),
+  vale: v => Array.isArray(v) && v.length <= 63 && v.every(x => esSimple(x) || esTupla(x) || !Array.isArray(x) && !('@' in x) && Object.values(x).every(esSimple)),
   // La raíz está en 0 (heapq, 2i + 1 y 2i + 2) o en 1 (2i y 2i + 1, con la casilla 0 sin usar).
   base: inf => (inf.senales || []).includes('hijos1') ? 1 : 0,
   alto(v, W, inf) { return Math.max(96, (Math.floor(Math.log2(Math.max(1, v.length - this.base(inf)))) + 1) * 54 + 24); },
