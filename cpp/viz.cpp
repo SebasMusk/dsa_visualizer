@@ -406,6 +406,41 @@ static void senal(int s, siginfo_t* si, void* ctx) {
   traza().muere(que);
 }
 size_t vz_bit(size_t n, size_t i) { if (i >= n) traza().muere("array"); return i; }
+// Los nodos de un set o de un map, por dentro. El que va detrás del último no es de verdad: está en el propio set, y lo que hay donde iría su valor es otra cosa.
+void vz_al_final() { traza().muere("fin"); }
+#if defined(__GLIBCXX__)
+using NodoRB = std::_Rb_tree_node_base;
+static const NodoRB* nodo_de(const void* valor, size_t) { return (const NodoRB*)((const char*)valor - sizeof(NodoRB)); }
+static const NodoRB *izq(const NodoRB* n) { return n->_M_left; }
+static const NodoRB *padre(const NodoRB* n) { return n->_M_parent; }
+static bool borrado(const NodoRB* n) { return (unsigned)n->_M_color > 1 || (uintptr_t)n->_M_left == 0x5555555555555555; }      // lo que deja free() encima
+static bool es_el_final(const NodoRB* n) { return !n->_M_parent || (n->_M_color == std::_S_red && n->_M_parent->_M_parent == n); }
+#else
+struct NodoRB { const NodoRB *izq, *der, *padre; };                // del final solo existe el primero
+static const NodoRB* nodo_de(const void* valor, size_t alinea) { return (const NodoRB*)((const char*)valor - (24 + alinea) / alinea * alinea); }
+static const NodoRB* izq(const NodoRB* n) { return n->izq; }
+static const NodoRB* padre(const NodoRB* n) { return n->padre; }
+static bool borrado(const NodoRB* n) { return (uintptr_t)n->izq == 0x5555555555555555; }
+#ifdef __APPLE__
+static bool es_el_final(const NodoRB* n) { return !malloc_size(n); }      // los de verdad se piden con new
+#else
+static bool es_el_final(const NodoRB*) { return false; }         // no se sabe
+#endif
+#endif
+void vz_nodo(const void* valor, size_t alinea) {
+  const NodoRB* n = nodo_de(valor, alinea);
+  if (borrado(n)) traza().muere("borrado");
+  if (es_el_final(n)) vz_al_final();
+}
+void vz_previo(const void* valor, size_t alinea) {
+  const NodoRB* n = nodo_de(valor, alinea);
+  if (borrado(n)) traza().muere("borrado");
+  if (es_el_final(n)) { if (!izq(n) || izq(n) == n) vz_al_final(); return; }      // vacío
+  if (izq(n)) return;
+  const NodoRB* de = padre(n);
+  while (!es_el_final(de) && izq(de) == n) n = de, de = padre(de);
+  if (es_el_final(de) && izq(n) != n) traza().muere("primero");
+}
 Traza::Traza() : buf((char*)malloc(cap)) {
   const char* p = getenv("VIZ_OUT");
   fd = open(p ? p : "/dev/null", O_WRONLY | O_CREAT | O_TRUNC, 0644);

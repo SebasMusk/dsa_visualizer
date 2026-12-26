@@ -80,6 +80,8 @@ _AL_EJECUTAR = {
     "honda": "No ha terminado a tiempo, con miles de llamadas abiertas: ¿recursión sin fin?",
     "segfault": "Acceso a memoria que no es tuya: ¿índice fuera de rango o puntero suelto?",
     "fpe": "División entre cero",
+    "primero": "El iterador ya está en el primero, begin(): no hay ninguno antes",
+    "borrado": "Ese elemento ya se ha borrado: después de s.erase(it), it no vale para nada (it = s.erase(it) da el siguiente)",
     "desborda": "Desbordamiento: el resultado no cabe en su tipo (¿int en lugar de long long?)",
     "array": "Índice fuera del array",
     "sin_return": "La función termina sin devolver nada: falta un return",
@@ -105,7 +107,22 @@ def _al_ejecutar(que: str, stderr: str, linea: str = "") -> str:
     """`linea`: el código de la línea que ha fallado."""
     if que in ("nulo", "segfault", "trap") and re.search(r"\.(top|front|back|pop\w*)\(\)", linea) and "->" not in linea:
         return VACIO                                      # no todas las librerías lo comprueban
+    if que == "nulo" and re.search(r"\b(?:prev|r?begin|r?end|max_element|min_element)\s*\(", linea) and "->" not in linea:
+        que = "fin"
+    if que == "fin":
+        de = re.search(r"\b(r?begin|max_element|min_element)\s*\(", linea)
+        if re.search(r"\.\s*erase\s*\(", linea):
+            return "erase() de algo que no está: el iterador está al final, end()"
+        if re.search(r"(?:\bprev\s*\(|--)[^;]*\.end\s*\(", linea):
+            return "Está vacío: antes de end() no hay ningún elemento"
+        return f"{de[1]}() de algo vacío: no hay ningún elemento" if de and not re.search(r"_bound|\bfind", linea) else "Aquí no hay ningún elemento: el iterador está al final, end(), porque la búsqueda no ha encontrado nada"
     if que == "abort":
+        if "__position != end()" in stderr or "non-dereferenceable" in stderr:
+            return "erase() de algo que no está: el iterador está al final, end()"
+        if "invalid_argument" in stderr and "sto" in linea:
+            return "Ahí no hay ningún número que stoi, o stoll, pueda leer"
+        if "out_of_range" in stderr and re.search(r"\bsto(?:i|l|ll|ul|ull)\s*\(", linea):
+            return "Ese número no cabe: para los grandes, stoll"
         if "Assertion '__n < this->size()'" in stderr or "Assertion '__pos <= size()'" in stderr or "_M_range_check" in stderr or "out_of_range" in stderr:
             return "Índice fuera de rango"
         if "!this->empty()" in stderr:

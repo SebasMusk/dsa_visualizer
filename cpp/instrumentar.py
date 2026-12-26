@@ -57,6 +57,71 @@ MEMORIA = " ".join(f"void operator delete{c}(void* p{t}) noexcept {{ __viz::vz_d
 _PIDE_MEMORIA = re.compile(rb"\bnew\b[^;]*\[|\b(?:malloc|calloc|realloc)\b|\bmake_unique\b|\*\s*\w+\s*=\s*new\b")
 
 
+# ── Iteradores ───────────────────────────────────────────────────────────────
+_CON_ITERADORES = re.compile(rb"\b(?:set|map|multiset|multimap|unordered_\w+)\s*<|_element\b|_bound\b|\bfind\w*\s*\(")
+_ARBOL = r"(?:std::(?:__\w+::)?(?:_Rb_tree_(?:const_)?iterator|__tree_(?:const_)?iterator|__map_(?:const_)?iterator)<)"
+_ITERADOR = re.compile(rf"(?:const )?(?:(?P<arbol>{_ARBOL})|(?P<hash>std::(?:__\w+::)*(?:_Node_(?:const_)?iterator|__hash_(?:map_)?(?:const_)?iterator)<)|(?P<reves>std::(?:__\w+::)?reverse_iterator<{_ARBOL}))")
+_DE_VECTOR = re.compile(r"(?:const )?(?:__gnu_cxx::__normal_iterator|std::(?:__\w+::)?(?:__wrap_iter|_Deque_iterator|__deque_iterator))<")
+_BUSCA_EN = re.compile(rb"(?:std::)?(?:max_element|min_element|lower_bound|upper_bound|find|find_if|partition_point)\s*\(\s*(?:(?P<de>[A-Za-z_][\w.]*)\.begin\(\)\s*,\s*(?P<a>[\w.]+)\.end\(\)|(?P<macro>\w+)\((?P<macro_de>[A-Za-z_][\w.]*)\))")
+
+
+def _pareja(b: bytes, i: int, paso: int) -> int:
+    """El paréntesis o el corchete que hace pareja con el de `i`, hacia delante o hacia atrás. -1 si no está."""
+    hondo = 0
+    while 0 <= i < len(b):
+        hondo += (b[i:i + 1] in b"([") * paso - (b[i:i + 1] in b")]") * paso
+        if hondo == 0:
+            return i
+        i += paso
+    return -1
+
+
+def _hasta(b: bytes, i: int) -> Tuple[int, int]:
+    """Lo que hay detrás de un *: s.begin(), --it, find(…), (it)… → (dónde acaba, por dónde se le pregunta el tipo)."""
+    m = re.compile(rb"(?:--|\+\+)?\s*").match(b, i)
+    i = m.end()                                                            # type: ignore[union-attr]
+    ultimo = i
+    if b[i:i + 1] == b"(":
+        fin = _pareja(b, i, 1) + 1
+    else:
+        m = re.compile(rb"(?:\w+::)*[A-Za-z_]\w*").match(b, i)
+        fin = m.end() if m else 0
+        ultimo = b.rfind(b":", i, fin) + 1 or i
+    while fin > 0:
+        m = re.compile(rb"\s*(?:(\.|->)\s*([A-Za-z_]\w*)|([(\[])|\+\+|--)").match(b, fin)
+        if not m or m[3] is None and m[1] is None:
+            return (m.end() if m else fin), ultimo
+        if m[3]:
+            ultimo, fin = m.start(3), _pareja(b, m.start(3), 1) + 1
+        else:
+            ultimo, fin = m.start(2), m.end()
+    return 0, 0
+
+
+def _desde(b: bytes, fin: int) -> Tuple[int, int]:
+    """Lo que hay delante de un ->: it, s.begin(), (*it)… → (dónde empieza, por dónde se le pregunta el tipo)."""
+    i, ultimo = fin, -1
+    while i > 0:
+        if b[i - 1:i] in (b")", b"]"):
+            j = _pareja(b, i - 1, -1)
+            if j < 0:
+                return fin, 0
+            ultimo, i = j if ultimo < 0 else ultimo, j
+            if not re.search(rb"[\w)\]]$", b[:i]):                        # (*it)->x: el paréntesis es el principio
+                return i, ultimo
+            continue
+        m = re.search(rb"[A-Za-z_]\w*$", b[max(0, i - 80):i])
+        if not m:
+            return fin, 0
+        i -= m.end() - m.start()
+        ultimo = i if ultimo < 0 else ultimo
+        m = re.search(rb"(?:\.|->|::)$", b[max(0, i - 2):i])
+        if not m:
+            return i, ultimo
+        i -= m.end() - m.start()
+    return i, ultimo
+
+
 def al_compilar(c) -> Any:
     """Lo que vale una constante que ya se sabe sin ejecutar nada: `const int N = 2e5 + 5`. Si no es de esas, None."""
     lib = ci.conf.lib
@@ -224,6 +289,8 @@ class Instrumentador:
             self.apunta(nombre, cuenta_fija(cuenta, self.fijas))
         if b"bitset" in self.raw:
             self.bitsets()
+        if _CON_ITERADORES.search(self.raw):
+            self.iteradores()
         trozos, ultimo = [], 0
         for pos, _, txt in sorted(self.ins, key=lambda t: (t[0], t[1])):
             trozos += [self.raw[ultimo:pos], b" ", txt.encode()]       # el espacio, por si justo antes hay un nombre
@@ -731,6 +798,56 @@ class Instrumentador:
                     if m and n.extent.start.line not in self.sin and not self.en_macro(n) and not self.en_macro(i) and self.raw[n.extent.end.offset - 1:n.extent.end.offset] == b"]":
                         self.pon(i.extent.start.offset, f"__viz::vz_bit({m[1]},")
                         self.pon(n.extent.end.offset - 1, ")")
+
+    def iteradores(self) -> None:
+        """*s.begin() de un set vacío, o *it cuando un find no ha encontrado nada: no falla, y da cualquier cosa. Lo que va detrás de un *, o delante de
+        un ->, si es un iterador, pasa antes por vz_vivo."""
+        blanco = lambda m: re.sub(rb"[^\n]", b" ", m[0])      # noqa: E731
+        limpio = re.sub(rb"(?m)^[ \t]*#(?:[^\n]*\\\n)*[^\n]*", blanco, re.sub(_TEXTO.encode(), blanco, self.raw, flags=re.S))
+        archivo = ci.File.from_name(self.tu, self.ruta)
+        en = lambda i: ci.Cursor.from_location(self.tu, ci.SourceLocation.from_offset(self.tu, archivo, i))      # noqa: E731
+        todo = {m[1]: m[2] for m in re.finditer(rb"#[ \t]*define[ \t]+(\w+)\((\w+)\)[ \t]+\(?\2\)?\.(begin)\(\)[ \t]*,[ \t]*\(?\2\)?\.end\(\)", self.raw)}      # #define all(v) v.begin(), v.end()
+        for m in re.finditer(rb"->|\*|\.\s*erase\s*\(", limpio):
+            if m[0] != b"->":
+                antes = limpio[:m.start()].rstrip()[-12:]
+                if m[0] == b"*" and re.search(rb"[\w)\]*]$", antes) and not re.search(rb"\b(?:return|case|else|do)$", antes):
+                    continue                                              # una multiplicación, o un tipo
+                ini = re.compile(rb"\s*").match(limpio, m.end()).end()
+                fin, ultimo = _hasta(limpio, ini)
+                if m[0] != b"*" and not re.compile(rb"\s*\)").match(limpio, fin):      # s.erase(it++), con lo que sea dentro
+                    continue
+            else:
+                fin = len(limpio[:m.start()].rstrip())
+                ini, ultimo = _desde(limpio, fin)
+            if fin <= ini or limpio.count(b"\n", 0, ini) + 1 in self.sin:
+                continue
+            t = en(ultimo).type.get_canonical().spelling
+            que = _ITERADOR.match(t)
+            if que:
+                abre = f"__viz::vz_vivo<{1 if que['arbol'] else 2 if que['hash'] else 3}>("
+                cierra = ")"
+            elif _DE_VECTOR.match(t) and m[0] in (b"*", b"->"):
+                de = _BUSCA_EN.match(limpio[ini:fin])
+                if not de and re.fullmatch(rb"\w+", limpio[ini:fin]):     # auto it = lower_bound(v.begin(), v.end(), x); … *it
+                    otras = list(re.finditer(rb"\b" + limpio[ini:fin] + rb"\s*=(?!=)\s*", limpio[max(0, ini - 4000):ini]))
+                    de = _BUSCA_EN.match(limpio, max(0, ini - 4000) + otras[-1].end()) if otras else None
+                quien = de and (de["de"] if de["de"] and de["de"] == de["a"] else de["macro_de"] if de["macro"] in todo else None)
+                if not quien:
+                    continue
+                abre, cierra = "__viz::vz_antes(", f",{quien.decode()}.end())"
+            else:
+                continue
+            self.rodea(ini, fin, abre, cierra)
+        for m in re.finditer(rb"--\s*([A-Za-z_]\w*)\b(?!\s*[\[(.]|\s*->)|(?<![\w.>])([A-Za-z_]\w*)\s*--|\bprev\s*\(\s*([A-Za-z_]\w*)\s*[,)]|\bprev\s*\(\s*([A-Za-z_][\w.]*\.end\s*\(\))\s*\)", limpio):
+            k = next(k for k in (1, 2, 3, 4) if m[k])
+            t = _ITERADOR.match(en(m.start(k) if k < 4 else limpio.rfind(b"(", 0, m.end(4))).type.get_canonical().spelling)
+            if t and t["arbol"] and limpio.count(b"\n", 0, m.start()) + 1 not in self.sin:
+                self.rodea(m.start(k), m.end(k), "__viz::vz_hay_antes(", ")")
+
+    def rodea(self, ini: int, fin: int, abre: str, cierra: str) -> None:
+        """Alrededor de una expresión, por dentro de lo que se ponga alrededor de toda la instrucción. De dos que empiezan igual, la larga por fuera."""
+        self.ins.append((ini, 10 ** 9 - (fin - ini), abre))
+        self.ins.append((fin, -10 ** 9 + (fin - ini), cierra))
 
     def enlaces(self, d) -> List[str]:
         m = re.search(r"\[([\w\s,]+)\]", self.texto(d))

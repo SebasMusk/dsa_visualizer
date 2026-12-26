@@ -71,11 +71,23 @@ FALLAN['sin return'] = (H + 'int f(int x){\n if(x>0) return 1;\n}\nint main(){\n
 FALLAN['1<<40'] = (H + 'int main(){\n int k=40;\n long long x=1<<k;\n cout<<x; }',5,'1LL')
 FALLAN['puntero nulo'] = (H + 'struct N{int v; N* n;};\nint main(){\n N* p=nullptr;\n cout<<p->v; }',6,'nulo')
 FALLAN['pila vacía'] = (H + 'int main(){\n stack<int> s;\n cout<<s.top(); }',5,'vacío')
-FALLAN['stoi'] = (H + 'int main(){\n string s="hola";\n cout<<stoi(s); }',5,'invalid_argument')
+FALLAN['stoi'] = (H + 'int main(){\n string s="hola";\n cout<<stoi(s); }',5,'no hay ningún número')
 FALLAN['assert'] = (H + 'int main(){\n int x=2;\n assert(x==3); }',5,'assert')
 FALLAN['at()'] = (H + 'int main(){\n vector<int> v(2);\n cout<<v.at(5); }',5,'rango')
 FALLAN['división'] = (H + 'int main(){\n int a=5,b=0;\n cout<<a%b; }',5,'cero')
 FALLAN['imprime sin fin'] = (H + 'int main(){\n while(true)\n  cout<<"x"; }',(4,5),None)      # el bucle, o si no se sabe cuál es, donde escribe
+M = '#include <bits/stdc++.h>\nusing namespace std;\n#define all(v) v.begin(), v.end()\n'
+FALLAN['begin de un set vacío'] = (M + 'int main(){\n set<int> v;\n cout<<*v.begin();\n}',6,'begin() de algo vacío')
+FALLAN['rbegin de un multiset vacío'] = (M + 'int main(){\n multiset<long long> v;\n cout<<*v.rbegin();\n}',6,'rbegin() de algo vacío')
+FALLAN['find que no está'] = (M + 'int main(){\n map<string,int> m{{"a",1}};\n auto it=m.find("b");\n cout<<it->second;\n}',7,'la búsqueda no ha encontrado nada')
+FALLAN['find en un unordered_set'] = (M + 'int main(){\n unordered_set<int> s{1};\n cout<<*s.find(2);\n}',6,'la búsqueda no ha encontrado nada')
+FALLAN['lower_bound de un set'] = (M + 'int main(){\n set<pair<int,int>> s{{1,2}};\n auto it=s.lower_bound({5,0});\n auto [a,b]=*it;\n cout<<a<<b;\n}',7,'la búsqueda no ha encontrado nada')
+FALLAN['lower_bound de un vector'] = (M + 'int main(){\n vector<int> v{1,2};\n auto it=lower_bound(all(v),7);\n cout<<*it;\n}',7,'la búsqueda no ha encontrado nada')
+FALLAN['max_element vacío'] = (M + 'int main(){\n vector<int> v;\n cout<<*max_element(v.begin(),v.end());\n}',6,'max_element() de algo vacío')
+FALLAN['prev(end) vacío'] = (M + 'int main(){\n set<char> v;\n cout<<*prev(v.end());\n}',6,'Está vacío')
+FALLAN['--it en el primero'] = (M + 'int main(){\n set<int> v{3,4,5};\n auto it=v.lower_bound(2);\n --it;\n cout<<*it;\n}',7,'ya está en el primero')
+FALLAN['erase de lo que no está'] = (M + 'int main(){\n multiset<int> v{1};\n v.erase(v.find(3));\n cout<<v.size();\n}',6,'erase() de algo que no está')
+FALLAN['un iterador ya borrado'] = (M + 'int main(){\n set<int> v{3,4,5};\n auto it=v.find(4);\n v.erase(it);\n cout<<*it;\n}',8,None)
 FALLAN['bucle en sort'] = (H + 'int main(){\n vector<int> v(50);\n for(int i=0;;) { i=0; } }',5,'no acaba')
 FALLAN['recursión sin fin'] = (H + 'int f(int x){\n return f(x+1)+1; }\nint main(){\n cout<<f(0); }',4,'recursión sin fin')
 FALLAN['sin inicializar'] = (H + 'int main(){\n int x;\n int y=3;\n if(y>2) y++;\n cout<<y; }',None,None)
@@ -105,6 +117,30 @@ class Cpp(unittest.TestCase):
                     self.assertIn(e["linea"], linea if isinstance(linea, tuple) else (linea,))
                 if mensaje and ("clang" in motor().cxx or not e["mensaje"].startswith("El programa se ha parado en esta línea")):      # g++ no dice el motivo
                     self.assertIn(mensaje, e["mensaje"])
+
+    def test_iteradores_que_estan_bien(self):
+        """Mirar si un iterador está al final no cambia nada de lo que hace un programa que los usa bien."""
+        t = trazar("cpp", M + """struct P { int x; P* s; };
+map<int, set<int>> g;
+int f(set<int>& s) { return s.empty() ? -1 : *s.begin(); }
+int main() {
+  set<int> v{3, 1, 2}; map<string, vector<int>> m{{"a", {1, 2}}}; unordered_map<int, int> u{{1, 2}}; multiset<char> c{'x', 'y'}; set<long double> l{1.5L}; map<char, char> mc{{'a', 'b'}};
+  int a = 2 * 3, b = a * (*v.begin());
+  for (auto it = v.begin(); it != v.end(); ++it) cout << *it << " ";
+  for (auto it = m.begin(); it != m.end(); it++) { it->second.push_back(5); cout << it->first << it->second.size() << *it->second.begin() << " "; }
+  auto it = v.find(2); *it; cout << *it << *prev(v.end()) << *next(v.begin()) << *v.rbegin() << *--v.end() << " " << *--it << " ";
+  cout << *c.begin() << *l.begin() << mc.begin()->second << (*mc.find('a')).second << mc.find('a')->first << " ";
+  P p{4, nullptr}; P* q = &p; q->s = q; cout << q->s->s->x << (*q).x << " ";
+  g[1].insert(7); cout << *g[1].begin() << g.begin()->second.size() << *g.begin()->second.begin() << f(g[1]) << f(g[2]) << " ";
+  vector<int> w{5, 3, 9}; cout << *max_element(w.begin(), w.end()) << *min_element(all(w)); sort(all(w)); auto r = lower_bound(all(w), 4); cout << *r << r - w.begin(); if (r != w.end()) *r = 8; cout << w[1] << " ";
+  auto h = v.insert(9); cout << *h.first << h.second; v.erase(v.begin()); cout << *v.begin(); u.find(1)->second = 6; cout << u[1] << " ";
+  for (auto i = v.begin(); i != v.end();) if (*i % 2) i = v.erase(i); else i++;
+  vector<set<int>> vs(2); vs[1].insert(4); vs[1].erase(vs[1].find(4)); cout << v.size() << vs[1].size() << b;
+}
+""")
+        self.assertIsNone(t["error"])
+        self.assertNotIn("a_ciegas", t)
+        self.assertEqual(t["salida"], "1 2 3 a31 23233 1 x1.5bba 44 7177-1 93518 9126 106")
 
     def test_sin_inicializar(self):
         t = trazar("cpp", H + "int main(){ int x; double d; int a[3]; x=1; d=2; a[1]=5; cout<<x+d+a[1]; }")

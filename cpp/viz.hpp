@@ -450,6 +450,18 @@ struct vz_frame {
   ~vz_frame();
 };
 size_t vz_bit(size_t n, size_t i);                       // el índice de un bitset, si no se sale
+void vz_nodo(const void* valor, size_t alinea);          // ¿es de verdad un nodo de un set o de un map, o el que hay detrás del último?
+void vz_previo(const void* valor, size_t alinea);        // ¿y hay otro antes?
+[[noreturn]] void vz_al_final();
+// *it: si it está al final, da cualquier cosa y no falla. Q: 1, de un set o un map; 2, de uno unordered; 3, de un set del revés.
+template <class I> I&& vz_hay_antes(I&& i) { vz_previo(std::addressof(*i), alignof(std::remove_reference_t<decltype(*i)>)); return std::forward<I>(i); }      // --it
+template <int Q, class I> const I& vz_vivo(const I& i) {
+  if constexpr (Q == 3) vz_hay_antes(i.base());
+  else if constexpr (Q == 2) { if ((uintptr_t)std::addressof(*i) < 4096) vz_al_final(); }
+  else vz_nodo(std::addressof(*i), alignof(std::remove_reference_t<decltype(*i)>));
+  return i;
+}
+template <class I, class F> const I& vz_antes(const I& i, const F& fin) { if (i == fin) vz_al_final(); return i; }      // de un vector: se sabe cuál es
 VZ_YA bool vz_sin_mirar(int l) { if (!deprisa || l < desde || l > hasta) return false; va = l; ++*aqui; return true; }
 VZ_YA void vz_step(int linea) { if (!vz_sin_mirar(linea)) paso(linea); }
 VZ_YA void vz_fin(int linea) { if (!vz_sin_mirar(linea)) paso(linea, nullptr, true); }
