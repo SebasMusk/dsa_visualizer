@@ -63,6 +63,7 @@ BIEN['macros con llaves'] = (H + '#define ADD { s+=i; }\n#define REP(i,n) for(in
 BIEN['los unos de un bitset'] = (H + 'bitset<70> f(bitset<70> a){ return a<<1; } int main(){ bitset<70> b; b[3]=b[64]=1; b|=f(b); for(int i=b._Find_first();i<70;i=b._Find_next(i)) cout<<i<<" "; auto c=(b&~f(b))^bitset<70>(1); cout<<c._Find_first()<<c.count()<<bitset<70>()._Find_first(); }','','3 4 64 65 0370')
 BIEN['recursión de cien mil niveles'] = (H + 'vector<int> g[200005]; int prof(int u,int p){ int m=0; for(int v:g[u]) if(v!=p) m=max(m,prof(v,u)); return m+1; } int main(){ int n=100000; for(int i=1;i<n;i++){ g[i].push_back(i+1); g[i+1].push_back(i);} cout<<prof(1,0); }','','100000')
 
+M = '#include <bits/stdc++.h>\nusing namespace std;\n#define all(v) v.begin(), v.end()\n'
 FALLAN = {}
 FALLAN['desbordamiento'] = (H + 'int main(){\n int f=1;\n for(int i=1;i<20;i++)\n  f*=i;\n cout<<f; }',6,'Desbordamiento')
 FALLAN['array global'] = (H + 'int a[5];\nint main(){\n int s=0;\n for(int i=0;i<=5;i++)\n  s+=a[i];\n cout<<s; }',7,'Índice fuera del array')
@@ -71,12 +72,15 @@ FALLAN['sin return'] = (H + 'int f(int x){\n if(x>0) return 1;\n}\nint main(){\n
 FALLAN['1<<40'] = (H + 'int main(){\n int k=40;\n long long x=1<<k;\n cout<<x; }',5,'1LL')
 FALLAN['puntero nulo'] = (H + 'struct N{int v; N* n;};\nint main(){\n N* p=nullptr;\n cout<<p->v; }',6,'nulo')
 FALLAN['pila vacía'] = (H + 'int main(){\n stack<int> s;\n cout<<s.top(); }',5,'vacío')
+FALLAN['p[n] con new'] = (M + 'int main(){\n int n=3; int* p=new int[n];\n for(int i=0;i<=n;i++)\n  p[i]=i;\n cout<<p[1];\n}',7,'fuera del array')
+FALLAN['a[n] en una función con int a[]'] = (M + 'int suma(int a[],int n){\n int s=0;\n for(int i=0;i<=n;i++) s+=a[i];\n return s;\n}\nint main(){\n int v[4]={1,2,3,4};\n cout<<suma(v,4);\n}',6,'fuera del array')
+FALLAN['g[i][m] de una matriz con new'] = (M + 'int main(){\n int n=2,m=3; int** g=new int*[n];\n for(int i=0;i<n;i++) g[i]=new int[m];\n g[1][m]=0;\n cout<<g[0][0];\n}',7,'fuera del array')
+FALLAN['un int a[n] que se pasa'] = (M + 'void pon(int* a,int n){\n for(int i=1;i<=n;i++) a[i]=i;\n}\nint main(){\n int n=3; int v[n];\n pon(v,n);\n cout<<v[1];\n}',5,'fuera del array')
 FALLAN['stoi'] = (H + 'int main(){\n string s="hola";\n cout<<stoi(s); }',5,'no hay ningún número')
 FALLAN['assert'] = (H + 'int main(){\n int x=2;\n assert(x==3); }',5,'assert')
 FALLAN['at()'] = (H + 'int main(){\n vector<int> v(2);\n cout<<v.at(5); }',5,'rango')
 FALLAN['división'] = (H + 'int main(){\n int a=5,b=0;\n cout<<a%b; }',5,'cero')
 FALLAN['imprime sin fin'] = (H + 'int main(){\n while(true)\n  cout<<"x"; }',(4,5),None)      # el bucle, o si no se sabe cuál es, donde escribe
-M = '#include <bits/stdc++.h>\nusing namespace std;\n#define all(v) v.begin(), v.end()\n'
 FALLAN['begin de un set vacío'] = (M + 'int main(){\n set<int> v;\n cout<<*v.begin();\n}',6,'begin() de algo vacío')
 FALLAN['rbegin de un multiset vacío'] = (M + 'int main(){\n multiset<long long> v;\n cout<<*v.rbegin();\n}',6,'rbegin() de algo vacío')
 FALLAN['find que no está'] = (M + 'int main(){\n map<string,int> m{{"a",1}};\n auto it=m.find("b");\n cout<<it->second;\n}',7,'la búsqueda no ha encontrado nada')
@@ -141,6 +145,30 @@ int main() {
         self.assertIsNone(t["error"])
         self.assertNotIn("a_ciegas", t)
         self.assertEqual(t["salida"], "1 2 3 a31 23233 1 x1.5bba 44 7177-1 93518 9126 106")
+
+    def test_punteros_que_estan_bien(self):
+        """Vigilar p[i] no molesta: punteros a la mitad de un array, índices negativos que caen dentro, matrices, textos y memoria que se devuelve."""
+        t = trazar("cpp", H + """int suma(const int a[], int n) { int s = 0; for (int i = 0; i < n; i++) s += a[i]; return s; }
+void mezcla(int* a, int l, int r, int* t) {
+  if (r - l < 2) return;
+  int m = (l + r) / 2, i = l, j = m, k = l;
+  mezcla(a, l, m, t); mezcla(a, m, r, t);
+  while (i < m || j < r) t[k++] = j >= r || (i < m && a[i] <= a[j]) ? a[i++] : a[j++];
+  for (int x = l; x < r; x++) a[x] = t[x];
+}
+int f(int g[][4], int i) { return g[i][3]; }
+int main(int argc, char** argv) {
+  int v[6] = {5, 2, 9, 1, 7, 3}, t[6];
+  mezcla(v, 0, 6, t); for (int x : v) cout << x; cout << " " << suma(v, 6) << suma(v + 2, 3) << suma(v, 0) << " ";
+  int g[3][4] = {}; g[2][3] = 8; cout << f(g, 2) << " ";
+  int* p = new int[5]; int* q = p + 5; for (int i = 0; i < 5; i++) p[i] = i; cout << q[-1] << p[4] << (p + 1)[2] << " ";
+  delete[] p; p = new int[2]{7, 8}; cout << p[1] << " ";
+  vector<int> w{1, 2, 3}; int* z = w.data(); cout << z[2] << " "; const char* c = "hola"; cout << c[1] << " "; string* s = new string[2]; s[1] = "ab"; cout << s[1] << s[1][0];
+}
+""")
+        self.assertIsNone(t["error"])
+        self.assertNotIn("a_ciegas", t)
+        self.assertEqual(t["salida"], "123579 27150 8 443 8 3 o aba")
 
     def test_sin_inicializar(self):
         t = trazar("cpp", H + "int main(){ int x; double d; int a[3]; x=1; d=2; a[1]=5; cout<<x+d+a[1]; }")

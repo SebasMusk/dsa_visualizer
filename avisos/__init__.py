@@ -37,6 +37,18 @@ def al_pasar(t: Dict[str, Any], linea: int, x: str) -> Any:
     return None
 
 
+def al_llegar(t: Dict[str, Any], linea: int, x: str) -> Any:
+    """Lo que vale `x` la primera vez que se llega a esa línea. None si no se llega, o si no se ve."""
+    vale = None
+    for p in t["pasos"]:
+        if p.get("tras") == linea:
+            return vale
+        vale = p.get("cambia", {}).get(x, vale)
+        if p["linea"] == linea:
+            return vale
+    return None
+
+
 def algo_escrito(v: Any) -> bool:
     """¿Hay algún texto que no esté vacío?"""
     return any(map(algo_escrito, v)) if isinstance(v, list) else isinstance(v, str) and v != ""

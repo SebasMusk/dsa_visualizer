@@ -8,7 +8,7 @@ import clang.cindex as ci
 from clang.cindex import CursorKind as K
 from clang.cindex import TypeKind as TK
 
-from . import Aviso, al_pasar, algo_escrito
+from . import Aviso, al_llegar, al_pasar, algo_escrito
 
 # Lo que el analizador no mira si no se le pide.
 OPCIONES = ["-Wuninitialized", "-Wsometimes-uninitialized", "-Wself-assign", "-Wfor-loop-analysis", "-Wtautological-overlap-compare", "-Wtautological-unsigned-zero-compare",
@@ -403,6 +403,51 @@ def _fin_de_frase(p: _Programa, i: int) -> int:
     return fin if fin > 0 else len(p.limpio)
 
 
+_ALARGA = r"push_back|emplace_back|insert|emplace|erase|clear|resize|assign|pop_back|push_front|pop_front|emplace_front"
+
+
+def _se_mueve(p: _Programa) -> Iterator[Aviso]:
+    """for (int x : v) v.push_back(x), y for (auto it = s.begin(); …; it++) s.erase(it): se queda recorriendo algo que ya no está ahí."""
+    for m in re.finditer(r"\bfor\s*(\()", p.limpio):
+        cierra = p.cierra(m.start(1))
+        if cierra < 0:
+            continue
+        cabecera, k = p.limpio[m.end():cierra], re.compile(r"\)\s*").match(p.limpio, cierra).end()
+        fin = p.cierra(k) if p.limpio[k:k + 1] == "{" else _fin_de_frase(p, k)
+        cuerpo = p.limpio[k:fin + 1]
+        r = re.fullmatch(r"[^;:]*?(?:\w|\])\s*:(?!:)\s*([A-Za-z_][\w.]*)\s*", cabecera)
+        it = re.fullmatch(r"[^;]*?\b(\w+)\s*=\s*([A-Za-z_][\w.]*)\s*\.\s*begin\s*\(\s*\)\s*;[^;]*;\s*(?:\1\s*\+\+|\+\+\s*\1)\s*", cabecera)
+        v = r[1] if r else it[2] if it else ""
+        if not v:
+            continue
+        seguidas = re.search(r"\b(?:vector|basic_string|deque)<", p.tipo(p.limpio.index(v, r.start(1) + m.end() if r else m.end() + it.start(2)) + (v.rfind(".") + 1)).spelling)      # type: ignore[union-attr]
+        for x in re.finditer(rf"(?<![\w.]){re.escape(v)}\s*\.\s*({_ALARGA if seguidas else 'erase|clear'})\s*\(" + (rf"\s*{it[1]}\s*\)" if it else ""), cuerpo):
+            if re.match(r"[^{}]*?\b(?:break|return|goto)\b", cuerpo[x.end():]) or it and (x[1] != "erase" or re.search(rf"\b{it[1]}\s*=\s*$", cuerpo[:x.start()])):
+                continue
+            yield p.linea(k + x.start()), (f"cambia {v} mientras se recorre con for (… : {v}), y deja de saber por dónde va: apunta aparte lo que haya que añadir o quitar" if r
+                                           else f"{it[1]} ya no vale después de borrarlo, y el ++ del for lo usa: {it[1]} = {v}.erase({it[1]}), y el ++ solo cuando no se borra"), None      # type: ignore[index]
+            break
+
+
+def _sin_signo(p: _Programa) -> Iterator[Aviso]:
+    """i < v.size() - 1, con v vacío: 0 - 1, sin signo, es enorme."""
+    x = r"([A-Za-z_][\w.]*)\s*\.\s*(?:size|length)\s*\(\s*\)\s*-\s*(\d+)"
+    for m in re.finditer(rf"(?:<=?|>=?)\s*{x}\s*(?=[;)&|])|(?<=[(;&|])\s*{x}\s*(?:<=?|>=?)", p.limpio):
+        v, k = (m[1], int(m[2])) if m[1] else (m[3], int(m[4]))
+        n = p.linea(m.start(1) if m[1] else m.start(3))
+        yield n, f"size() no tiene signo: con {v} vacío, {v}.size() - {k} es un número enorme, y no {-k}. Con (int){v}.size() - {k}", lambda t, n=n, v=v, k=k: isinstance(hay := al_llegar(t, n, v), (list, str)) and len(hay) < k
+
+
+def _sin_sitio(p: _Programa) -> Iterator[Aviso]:
+    """string s; s[i] = c, o vector<int> v; cin >> v[i], sin haberles dado tamaño."""
+    for d in re.finditer(r"(?:(?<=[;{}(])|^)\s*(?:static\s+)?(?:std\s*::\s*)?(vector\s*<[^;=(){}]*>|string)\s+([\w\s,]+);", p.limpio, re.M):
+        for v in re.findall(r"\w+", d[2]):
+            escribe = re.search(rf"(?<![\w.>]){v}\s*\[[^;]*?\]\s*(?:=(?!=)|[-+*/|&^]=|\+\+|--|\.\s*(?:push_back|emplace_back|insert)\b)|>>\s*{v}\s*\[|&\s*{v}\s*\[", p.limpio[d.end():])
+            crece = re.search(rf"\b{v}\s*(?:\.\s*(?:{_ALARGA}|swap|append|begin|data)\b|\+?=(?!=)|[({{])|>>\s*{v}\b(?!\s*\[)|[(,&:<{{]\s*(?:\w+\s*(?:\.|->)\s*)*{v}\s*[,)>}}]|\b(?!return\b|else\b)\w+\s+{v}\s*\[|\bswap\s*\([^;]*\b{v}\b", p.limpio[:d.start()] + " " * (d.end() - d.start()) + p.limpio[d.end():])
+            if escribe and not crece and len(re.findall(rf"\b(?:vector\s*<[^;=(){{}}]*>|string)\s+[^;()]*\b{v}\b", p.limpio)) == 1:
+                yield p.linea(d.start(2) + d[2].index(v)), f"{v} se crea vacío, y {v}[i] no lo alarga: " + (f"{v} += …, o string {v}(n, ' ')" if d[1] == "string" else f"con {v}(n), si ya se sabe cuántos son, o con push_back"), None
+
+
 def _varios(p: _Programa) -> Iterator[Aviso]:
     for m in re.finditer(r"\"[^\"\\\n]*/n\"", p.codigo):
         if p.limpio[m.start()] == '"':
@@ -453,7 +498,7 @@ def _copias(p: _Programa) -> Iterator[Aviso]:
                 yield f.extent.start.line, f"{f.spelling} trabaja con una copia de {copia}, y fuera no cambia nada: ponle un &, …& {copia}", None
 
 
-_MIRA: Sequence[Callable[[_Programa], Iterator[Aviso]]] = (_division, _letras, _entrada, _comparadores, _se_pierde, _rellenos, _ceros_delante, _tapadas, _bucles, _varios, _copias)
+_MIRA: Sequence[Callable[[_Programa], Iterator[Aviso]]] = (_division, _letras, _entrada, _comparadores, _se_pierde, _rellenos, _ceros_delante, _tapadas, _bucles, _se_mueve, _sin_signo, _sin_sitio, _varios, _copias)
 
 
 def de_cpp(tu: Any, ruta: str, codigo: str, a_medias: bool = False, sin_fallar: Callable[..., Any] = lambda f, *a, **k: f(*a)) -> List[Aviso]:

@@ -78,6 +78,13 @@ CPP = {
     "accumulate que está bien": ("int main(){\n vector<long long> v{1,2}; vector<int> w{1,2};\n long long s=accumulate(v.begin(),v.end(),0LL)+accumulate(w.begin(),w.end(),0);\n cout<<s;\n}", 0, ""),
     "if (s.find(x))": ('int main(){\n string s="hola";\n if(s.find("x")) cout<<1;\n}', 5, "string::npos"),
     "find que está bien": ('int main(){\n string s="hola"; set<int> q;\n if(s.find("x")!=string::npos) cout<<1;\n if(q.find(3)!=q.end()) cout<<2;\n}', 0, ""),
+    "push_back en un for (x : v)": ("int main(){\n vector<int> v{1,2,3};\n for(int x:v) if(x==2) v.push_back(5);\n cout<<v.size();\n}", 5, "mientras se recorre"),
+    "erase en un for (x : s) de un set": ("int main(){\n set<int> s{1,2,3};\n for(int x:s){\n  if(x==2) s.erase(x);\n }\n cout<<s.size();\n}", 6, "mientras se recorre"),
+    "erase(it), y it++": ("int main(){\n vector<int> v{1,2,2,3};\n for(auto it=v.begin();it!=v.end();it++) if(*it==2) v.erase(it);\n cout<<v.size();\n}", 5, "it = v.erase(it)"),
+    "cambiar lo que se recorre, bien": ("int main(){\n vector<int> v{1,2,3}; set<int> s{1,2};\n for(int x:v) if(x==2){ v.push_back(5); break; }\n for(int x:s) if(x<5) s.insert(x+1);\n for(int x:v) s.insert(x);\n for(auto it=s.begin();it!=s.end();) if(*it==2) it=s.erase(it); else ++it;\n for(auto it=s.begin();it!=s.end();++it) if(*it==3){ s.erase(it); break; }\n for(size_t i=0;i<v.size();i++) if(v[i]==7) v.erase(v.begin()+i);\n cout<<s.size();\n}", 0, ""),
+    "string s; s[i] = c": ("int main(){\n string s; int n=3;\n for(int i=0;i<n;i++) s[i]='a';\n cout<<s;\n}", 4, "s se crea vacío"),
+    "vector sin tamaño": ("int main(){\n int n; cin>>n;\n vector<int> a;\n for(int i=0;i<n;i++) cin>>a[i];\n}", 5, "con a(n)"),
+    "los que sí lo tienen": ("struct S{ vector<int> t; string u; S(int n):t(n){ u.resize(n); t[0]=1; u[0]='a'; } };\nvoid lee(vector<int>& v){ v.resize(3); }\nvector<int> g[5]; vector<vector<int>> h;\nint main(){\n vector<int> a,b,c; string s,r; int n=3;\n a.resize(n); a[0]=1; lee(b); b[0]=2; c=a; c[0]=3; cin>>s; s[0]='x'; r+=\"ab\"; r[1]='c';\n g[2].push_back(1); h.assign(n,{}); h[1].push_back(2); S z(3);\n cout<<a[0]<<b[0]<<c[0]<<s<<r<<z.t[0];\n}", 0, ""),
     "ordena una copia": ("void ordena(vector<int> v){\n for(size_t i=0;i<v.size();i++) for(size_t j=0;j+1<v.size();j++) if(v[j]>v[j+1]) swap(v[j],v[j+1]);\n}\nint main(){\n vector<int> v{3,1,2};\n ordena(v);\n cout<<v[0];\n}", 3, "trabaja con una copia de v"),
     "copias que están bien": ("int t=0; vector<int> g;\nvoid ordena(vector<int>& v){ sort(v.begin(),v.end()); }\nvoid mira(vector<int> v){ sort(v.begin(),v.end()); t=v[0]; }\nvoid ve(vector<int> v){ v[0]=3; g=v; }\nvoid di(vector<int> v){ v[0]=1; cout<<v[0]; }\nvoid pasa(vector<int> v){ v[0]=1; di(v); }\nint main(){\n vector<int> v{3,1,2};\n ordena(v); mira(v); ve(v); di(v); pasa(v);\n cout<<v[0]<<t;\n}", 0, ""),
 }
@@ -89,6 +96,8 @@ CPP_EJECUTANDO = {
     "getline para tirar el resto": ("int main(){\n int n; string s;\n cin>>n;\n getline(cin,s);\n getline(cin,s);\n cout<<n<<s;\n}", "3\nhola\n", 0, ""),
     "getline tras cin.ignore": ("int main(){\n int n; string s;\n cin>>n; cin.ignore();\n getline(cin,s);\n cout<<n<<s;\n}", "3\nhola\n", 0, ""),
     "getline de lo que sigue en la línea": ("int main(){\n int n; string s;\n cin>>n;\n getline(cin,s);\n cout<<n<<s;\n}", "3 hola que tal\n", 0, ""),
+    "size() - 1 de un vector vacío": ("int main(){\n vector<int> v; int n=0; cin>>n;\n for(int i=0;i<n;i++) v.push_back(i);\n for(int i=0;i<v.size()-1;i++) if(v[i]>v[i+1]) cout<<1;\n}", "0\n", 6, "(int)v.size() - 1"),
+    "size() - 1 de uno que tiene algo": ("int main(){\n vector<int> v; int n=0; cin>>n;\n for(int i=0;i<n;i++) v.push_back(i);\n for(int i=0;i<v.size()-1;i++) if(v[i]>v[i+1]) cout<<1;\n}", "3\n", 0, ""),
     "scanf de una letra": ('int main(){\n int n; char c;\n scanf("%d",&n);\n scanf("%c",&c);\n printf("%d %c",n,c);\n}', "3\nx\n", 6, 'scanf(" %c"'),
     "scanf de una letra, bien": ('int main(){\n int n; char c;\n scanf("%d",&n);\n scanf(" %c",&c);\n printf("%d %c",n,c);\n}', "3\nx\n", 0, ""),
 }

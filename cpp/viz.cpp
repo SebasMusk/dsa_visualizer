@@ -123,7 +123,7 @@ void texto(std::string& o, const char* s, size_t tam) {
 // Un puntero al principio de un new T[n] es esa lista: `datos` es entonces dónde está, y no la dirección del puntero.
 enum De { VARIABLE, PARAMETRO, ESTE };   // ESTE: un campo del objeto en cuyo método se está
 struct Viva {
-  std::string nombre, clave; const void* p; Escribe fn; Donde donde; const char *tipo, *clase; int marco; bool suelta; unsigned id; const Puntero* punt; const void* datos;
+  std::string nombre, clave; const void* p; Escribe fn; Donde donde; const char *tipo, *clase; int marco; bool suelta; unsigned id; const Puntero* punt; const void* datos; std::pair<const void*, size_t> array;
   size_t huella = 0; const void* destino = nullptr; De de = VARIABLE; bool objeto = false; char letras = 0;
 };
 static std::vector<Viva>& vivas() { static auto& v = *new std::vector<Viva>; return v; }
@@ -150,10 +150,10 @@ static const std::unordered_map<std::string, std::vector<size_t>>& pedidas() {
   return m;
 }
 static size_t salta = 0;                 // se están saltando vueltas de un bucle: cuál de los abiertos, contando desde 1 (ver empieza)
-void registra(const std::string& nombre, const void* p, Escribe fn, const char* tipo, const char* clase, Donde donde, const Puntero* punt) {
+void registra(const std::string& nombre, const void* p, Escribe fn, const char* tipo, const char* clase, Donde donde, const Puntero* punt, std::pair<const void*, size_t> array) {
   const bool s = es_suelta(tipo);
   static unsigned cuenta = 0;
-  vivas().push_back({nombre, s ? nombre : nombre + '\1', p, fn, donde, tipo, clase, (int)marcos().size(), s, ++cuenta, punt, p});
+  vivas().push_back({nombre, s ? nombre : nombre + '\1', p, fn, donde, tipo, clase, (int)marcos().size(), s, ++cuenta, punt, p, array});
   if (const auto& m = usos_de_letras(); !m.empty()) if (auto it = m.find(nombre.substr(nombre.rfind('.') + 1)); it != m.end()) vivas().back().letras = it->second;
 }
 static const void* destino = nullptr;    // a dónde apuntaba el último iterador que se ha mirado
@@ -197,7 +197,8 @@ void en_fila(std::string& s) {
   s = o;
 }
 size_t cuantas() { return vivas().size(); }
-void quita_desde(size_t marca) { vivas().erase(vivas().begin() + marca, vivas().end()); }
+static std::pair<const char*, const char*> cerca{};      // el último trozo de memoria en el que se ha mirado un índice (ver se_sale)
+void quita_desde(size_t marca) { vivas().erase(vivas().begin() + marca, vivas().end()); cerca = {}; }
 
 // ── Nodos con punteros ────────────────────────────────────────────────────────
 // Un nodo que se ha visto se sigue enseñando mientras exista, aunque un momento nadie lo apunte.
@@ -252,6 +253,7 @@ size_t tira(const void* p, size_t tam, bool cuenta) {
 }
 static void vz_libera(void* p) {
   if (!p || interno) return;
+  cerca = {};
   char* const fin = (char*)p + cabe(p);
   if (!nodos().empty()) olvida(p, fin, true);
   const Interno _;
@@ -406,6 +408,19 @@ static void senal(int s, siginfo_t* si, void* ctx) {
   traza().muere(que);
 }
 size_t vz_bit(size_t n, size_t i) { if (i >= n) traza().muere("array"); return i; }
+void se_sale(const void* p, size_t tam, long long i) {
+  const char* const a = (const char*)p;
+  if (a < cerca.first || a >= cerca.second) {
+    if (deprisa) return;                                 // buscarlo cada vez sería lento
+    const Interno _;
+    cerca = {};
+    if (auto it = bloques().upper_bound(p); it != bloques().begin()) if (const char* de = (const char*)(--it)->first; a < de + it->second.bytes) cerca = {de, de + it->second.bytes};
+    if (!cerca.first) for (const Viva& v : vivas()) if (const char* de = (const char*)v.array.first; de && a >= de && a < de + v.array.second) { cerca = {de, de + v.array.second}; break; }
+    if (!cerca.first) return;                            // no se sabe de dónde ha salido
+  }
+  const char* const q = a + i * (long long)tam;
+  if (q < cerca.first || q + tam > cerca.second) traza().muere("array");
+}
 // Los nodos de un set o de un map, por dentro. El que va detrás del último no es de verdad: está en el propio set, y lo que hay donde iría su valor es otra cosa.
 void vz_al_final() { traza().muere("fin"); }
 #if defined(__GLIBCXX__)

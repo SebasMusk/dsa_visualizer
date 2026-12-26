@@ -101,7 +101,7 @@ struct Puntero {                         // lo que hay que saber de un puntero p
   void (*campos)(const std::string&, const void*);      // Grafo* g = new Grafo(5): se enseñan los de *g, como si fuera g. Los de una lista o un árbol se dibujan como nodos
   bool nodo;                             // y entonces Nodo* raiz = reserva es el primero de los nodos, y no otro nombre para la lista de todos
 };
-void registra(const std::string& nombre, const void* p, Escribe fn, const char* tipo, const char* clase, Donde donde, const Puntero* punt = nullptr);
+void registra(const std::string& nombre, const void* p, Escribe fn, const char* tipo, const char* clase, Donde donde, const Puntero* punt = nullptr, std::pair<const void*, size_t> array = {});
 size_t cuantas();
 void quita_desde(size_t marca);
 void paso(int linea, const char* llamada = nullptr, bool detras = false);
@@ -411,10 +411,13 @@ template <class D> constexpr const Puntero* puntero_de() {
   }
   return nullptr;
 }
+// Un array: dónde está y cuánto ocupa, para cuando se le pase a una función, que recibe un puntero.
+template <class T> std::pair<const void*, size_t> array_en(const T& x) { if constexpr (std::is_array_v<T>) return {&x, sizeof x}; else return {}; }
+template <class T> std::pair<const void*, size_t> array_en(const Tira<T>& x) { return {x.p, x.n * sizeof(T)}; }
 template <class T> void apunta(const std::string& nombre, const T& x, int prof, const char* clase) {
   using D = limpio<T>;
   if constexpr (es_struct<D>::value) { if (prof < 2) { W w{nombre + ".", prof + 1, nullptr}; x.__viz_fields(w); } }
-  else registra(nombre, (const void*)std::addressof(x), [](std::string& o, const void* p) { return dump(o, *static_cast<const T*>(p)); }, tipo_de<T>(), clase, donde_de<D>(), puntero_de<D>());
+  else registra(nombre, (const void*)std::addressof(x), [](std::string& o, const void* p) { return dump(o, *static_cast<const T*>(p)); }, tipo_de<T>(), clase, donde_de<D>(), puntero_de<D>(), array_en(x));
 }
 template <class T> void W::vz_field(const char* n, const T& x, const char* clase) {
   if (!json) return apunta(pref + n, x, prof, clase);
@@ -450,6 +453,8 @@ struct vz_frame {
   ~vz_frame();
 };
 size_t vz_bit(size_t n, size_t i);                       // el índice de un bitset, si no se sale
+void se_sale(const void* p, size_t tam, long long i);
+template <class T, class I> VZ_YA I vz_dentro(const T* p, I i) { se_sale(p, sizeof(T), (long long)i); return i; }      // p[i], con un puntero: ¿cae en lo que se pidió con new, o en el array que se pasó?
 void vz_nodo(const void* valor, size_t alinea);          // ¿es de verdad un nodo de un set o de un map, o el que hay detrás del último?
 void vz_previo(const void* valor, size_t alinea);        // ¿y hay otro antes?
 [[noreturn]] void vz_al_final();

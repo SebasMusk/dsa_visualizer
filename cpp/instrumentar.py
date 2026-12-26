@@ -57,6 +57,9 @@ MEMORIA = " ".join(f"void operator delete{c}(void* p{t}) noexcept {{ __viz::vz_d
 _PIDE_MEMORIA = re.compile(rb"\bnew\b[^;]*\[|\b(?:malloc|calloc|realloc)\b|\bmake_unique\b|\*\s*\w+\s*=\s*new\b")
 
 
+# new int[n], malloc(…), o una función que recibe int a[] o int* a
+_CON_PUNTEROS = re.compile(rb"\bnew\b[^;]*\[|\b(?:malloc|calloc|realloc)\b|\(\s*(?:[^()]*,)?\s*(?:const\s+)?(?:\w+\s+)?\w+\s*(?:\*+\s*\w+|\s\w+\s*\[)[^()]*\)\s*(?:const\s*)?\{")
+
 # ── Iteradores ───────────────────────────────────────────────────────────────
 _CON_ITERADORES = re.compile(rb"\b(?:set|map|multiset|multimap|unordered_\w+)\s*<|_element\b|_bound\b|\bfind\w*\s*\(")
 _ARBOL = r"(?:std::(?:__\w+::)?(?:_Rb_tree_(?:const_)?iterator|__tree_(?:const_)?iterator|__map_(?:const_)?iterator)<)"
@@ -291,6 +294,8 @@ class Instrumentador:
             self.bitsets()
         if _CON_ITERADORES.search(self.raw):
             self.iteradores()
+        if _CON_PUNTEROS.search(self.raw):
+            self.punteros()
         trozos, ultimo = [], 0
         for pos, _, txt in sorted(self.ins, key=lambda t: (t[0], t[1])):
             trozos += [self.raw[ultimo:pos], b" ", txt.encode()]       # el espacio, por si justo antes hay un nombre
@@ -802,8 +807,7 @@ class Instrumentador:
     def iteradores(self) -> None:
         """*s.begin() de un set vacío, o *it cuando un find no ha encontrado nada: no falla, y da cualquier cosa. Lo que va detrás de un *, o delante de
         un ->, si es un iterador, pasa antes por vz_vivo."""
-        blanco = lambda m: re.sub(rb"[^\n]", b" ", m[0])      # noqa: E731
-        limpio = re.sub(rb"(?m)^[ \t]*#(?:[^\n]*\\\n)*[^\n]*", blanco, re.sub(_TEXTO.encode(), blanco, self.raw, flags=re.S))
+        limpio = self.limpio()
         archivo = ci.File.from_name(self.tu, self.ruta)
         en = lambda i: ci.Cursor.from_location(self.tu, ci.SourceLocation.from_offset(self.tu, archivo, i))      # noqa: E731
         todo = {m[1]: m[2] for m in re.finditer(rb"#[ \t]*define[ \t]+(\w+)\((\w+)\)[ \t]+\(?\2\)?\.(begin)\(\)[ \t]*,[ \t]*\(?\2\)?\.end\(\)", self.raw)}      # #define all(v) v.begin(), v.end()
@@ -843,6 +847,26 @@ class Instrumentador:
             t = _ITERADOR.match(en(m.start(k) if k < 4 else limpio.rfind(b"(", 0, m.end(4))).type.get_canonical().spelling)
             if t and t["arbol"] and limpio.count(b"\n", 0, m.start()) + 1 not in self.sin:
                 self.rodea(m.start(k), m.end(k), "__viz::vz_hay_antes(", ")")
+
+    def punteros(self) -> None:
+        """p[i], con p = new int[n] o un parámetro int a[]: si i se sale, no se entera nadie."""
+        limpio = self.limpio()
+        archivo = ci.File.from_name(self.tu, self.ruta)
+        for m in re.finditer(rb"(?<![\w.>\])])((?:[A-Za-z_]\w*(?:\[[\w+\- .]*\])*(?:\.|->))*[A-Za-z_]\w*(?:\[[\w+\- .]*\])*)\s*(\[)", limpio):
+            fin = _pareja(limpio, m.start(2), 1)
+            c = ci.Cursor.from_location(self.tu, ci.SourceLocation.from_offset(self.tu, archivo, m.start(2)))
+            if fin < 0 or c.kind != K.ARRAY_SUBSCRIPT_EXPR or limpio.count(b"\n", 0, m.start()) + 1 in self.sin or not limpio[m.end():fin].strip():
+                continue
+            de = next(iter(c.get_children()))
+            while de.kind in (K.UNEXPOSED_EXPR, K.PAREN_EXPR) and (h := list(de.get_children())):
+                de = h[0]
+            if de.type.get_canonical().kind in (TK.POINTER, TK.INCOMPLETEARRAY) or de.kind == K.DECL_REF_EXPR and de.referenced is not None and de.referenced.kind == K.PARM_DECL and de.type.get_canonical().kind == TK.CONSTANTARRAY:      # int a[5], en un parámetro, también es un puntero
+                self.rodea(m.end(), fin, f"__viz::vz_dentro({m[1].decode()},", ")")
+
+    def limpio(self) -> bytes:
+        """El programa sin comentarios, textos ni #define, byte a byte."""
+        blanco = lambda m: re.sub(rb"[^\n]", b" ", m[0])      # noqa: E731
+        return re.sub(rb"(?m)^[ \t]*#(?:[^\n]*\\\n)*[^\n]*", blanco, re.sub(_TEXTO.encode(), blanco, self.raw, flags=re.S))
 
     def rodea(self, ini: int, fin: int, abre: str, cierra: str) -> None:
         """Alrededor de una expresión, por dentro de lo que se ponga alrededor de toda la instrucción. De dos que empiezan igual, la larga por fuera."""
