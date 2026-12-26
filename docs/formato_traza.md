@@ -109,7 +109,7 @@ llamadas abiertas tienen una lista con el mismo nombre, se ve la de la última.
 | `map`, `dict` | objeto. Las claves, siempre como cadena |
 | struct dentro de una lista | objeto con sus campos |
 | puntero u objeto enlazado | `{"@": id}`, con el nodo en `nodos`. Nulo: `null` |
-| iterador de C++, o puntero a un elemento | `{"@": ["v", 2]}`: el elemento 2 de `v`. En un mapa, la clave: `{"@": ["m", "ana"]}`. En `v.end()`, `{"@": ["v", null]}`. Dentro de otra cosa, un texto con lo que hay ahí: `"→ 7"` |
+| iterador de C++, o puntero a un elemento | `{"@": ["v", 2]}`: el elemento 2 de `v`. En un mapa, la clave: `{"@": ["m", "ana"]}`. En `v.end()`, `{"@": ["v", null]}`. Dentro de otra cosa, y si recorre una fila, como `g[u].begin()`, un texto con lo que hay ahí: `"→ 7"`, y `"→ end()"` si ya no queda nada |
 | puntero al principio de un `new T[n]` o un `malloc` | lista: la memoria pedida, entera |
 | puntero a un objeto que no es un nodo (`Grafo* g = new Grafo(5)`) | sus campos, como si fuera el objeto: `g.n`, `g.ady` |
 | puntero a una variable suelta | un texto con lo que hay ahí: `"→ 7"` |
@@ -176,8 +176,8 @@ las vueltas por nodos que no se dibujan van en un solo paso.
 | `aristas` | en una lista de aristas, dónde están los extremos en cada elemento, cómo los llama el código y si importa el sentido: `{"campos": [[1], [2]], "nombres": ["a", "b"], "dirigida": false}` |
 | `capacidad`, `flujo` | en una red de flujo, qué campo de cada arista dice cuánto cabe y, si se guarda aparte, cuánto pasa ya |
 | `simetrica` | `true` si una matriz de adyacencia se rellena en los dos sentidos |
-| `visto` | en un grafo o en una rejilla, dónde apunta el programa a qué vértices o casillas ha llegado, y qué vale donde aún no: `{"lista": "dist", "vacio": -1}`. `"fuera"` si basta con estar (un `set`), y `null` si es el valor con el que nace. En una rejilla, si es un `set`, `"donde": [[0], [1]]` dice en qué parte de cada elemento están la fila y la columna |
-| `vistos` | si varias funciones recorren el mismo grafo y cada una apunta a dónde ha llegado en una lista distinta: `[{"lista": "vis", "vacio": 0, "lineas": [7, 10]}, …]` |
+| `visto` | en un grafo o en una rejilla, dónde apunta el programa a qué vértices o casillas ha llegado, y qué vale donde aún no: `{"lista": "dist", "vacio": -1}`. `"fuera"` si basta con estar (un `set`), y `null` si es el valor con el que nace. Si se busca desde los dos lados, lo visitado es lo de las dos listas: `"tambien": ["vuelta"]`. En una rejilla, si es un `set`, `"donde": [[0], [1]]` dice en qué parte de cada elemento están la fila y la columna |
+| `vistos` | si varias funciones, o varios bucles de la misma, recorren el mismo grafo y cada cual apunta a dónde ha llegado en una lista distinta: `[{"lista": "vis", "vacio": 0, "lineas": [7, 10]}, …]` |
 | `llaman` | qué funciones se llaman a sí mismas con un sitio de esta estructura, y con qué cuentas se sabe cuál es: `[{"lineas": [3, 9], "en": ["u"]}]` en `void dfs(int u)`; `["f", "c"]` en una tabla y `["k/9", "k%9"]` en un sudoku. Así se ve en el propio dibujo qué llamadas siguen a medias y cuáles han acabado. Con `"sola": true`, ninguna lista apunta a qué vértices se ha llegado: lo dicen las llamadas |
 | `esperan` | en un grafo o en una rejilla, en qué colas o pilas esperan los que faltan por visitar, y en qué parte de cada elemento está el vértice, o la fila y la columna: `{"pq": [[1]]}`, `{"cola": [[0], [1]]}`. `[]` es el elemento entero, y `[1, 0]`, el primero de su segunda parte |
 | `grupo` | en un grafo, la lista que dice de qué grupo es cada vértice: su componente, su color… |
