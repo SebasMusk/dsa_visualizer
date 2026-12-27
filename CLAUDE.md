@@ -57,6 +57,10 @@ python3 -m vistas.aprender                   # cuánto aciertan las reglas y el 
 - Un detector o un dibujo que falla no puede dejar a nadie sin ver su programa: se sigue sin él
   (`hechos.sin_fallar`, `intenta` en `web/visor.js`). En las pruebas, en cambio, el fallo se ve.
 - Una entrada de ejemplo que `generador.py` no entiende («Buscar un fallo»): a `tests/test_generador.py`.
+- Un fallo de los de siempre que «¿En qué línea está?» no encuentra: el cambio que lo arregla, en `retoques/de_cpp.py` y en
+  `retoques/de_python.py`, y el programa, en `tests/fallos.py`.
+- Los trazadores: `tests/test_azar.py` hace programas al azar que van escribiendo lo que valen sus variables, y mira que la traza
+  diga lo mismo. Si falla, imprime el programa y la semilla.
 - Una solución nueva del corpus: comprobada contra una fuerza bruta, con un comentario al principio que
   diga la idea (es la pista del ejercicio) y sin copiar el enunciado. Con sus casos en `casos/<tema>.json`,
   de menor a mayor, y si admite varias respuestas, con su juez en `jueces.py`.
