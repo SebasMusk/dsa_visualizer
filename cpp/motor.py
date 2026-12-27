@@ -130,7 +130,7 @@ def _al_ejecutar(que: str, stderr: str, linea: str = "") -> str:
             return _AL_EJECUTAR["nulo"]
         if "ios_base::failure" in stderr or "basic_ios::clear" in stderr:
             return "Se ha acabado la entrada: el programa intenta leer más de lo que hay"
-        if "bad_alloc" in stderr or "length_error" in stderr:
+        if re.search(r"bad_alloc|bad_array_new_length|length_error", stderr):
             return "Pide más memoria de la que hay (¿tamaño negativo o enorme?)"
         m = re.search(r"Assertion [`'](.+?)' failed", stderr) or re.search(r"Assertion failed: \((.+?)\), f", stderr) or re.search(r"Assertion failed: (.+), file .*, line \d", stderr)      # Linux, macOS, Windows
         if m:
