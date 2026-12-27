@@ -101,7 +101,7 @@ def _objetos(t: Dict[str, Any], _: List[str]) -> Iterator[Aviso]:
     """print(map(…)) escribe <map object at 0x7f…>, y no lo que lleva dentro."""
     if t["lenguaje"] != "python":
         return
-    m = re.search(r"<(?:(map|zip|filter|enumerate|generator|\w*iterator|range_iterator|itertools\.\w+) object[^>\n]*|(?:function|bound method|built-in (?:function|method)) ([\w.<>]+)[^>\n]*|(?:__main__\.)?([A-Za-z_]\w*) object at 0x[\da-f]+)>", t["salida"])
+    m = re.search(r"<(?:(map|zip|filter|enumerate|generator|\w*iterator|range_iterator|itertools\.\w+) object[^>\n]*|(?:function|bound method|built-in (?:function|method)) ([\w.<>]+)[^>\n]*|(?:__main__\.)?([A-Za-z_]\w*) object at 0x[\da-fA-F]+)>", t["salida"])
     if m and _donde(t, m.start()):
         f = (m[2] or "").split(".")[-1]
         yield _donde(t, m.start()), "aquí se escribe el objeto, y no lo que lleva dentro: print(*…), o list(…)" if m[1] else f"a {f} le faltan los paréntesis: así no se la llama, y se escribe la función" if m[2] else \
