@@ -139,7 +139,10 @@ function apunta(traza, pasos, info, numero) {
     if (c && c.valor !== undefined) pon(p.linea, i, {que: '', op: '→', v: esRef(c.valor) ? nombre(c.valor, ctx) : (p.llamada || c).valor, de: 'da'});
     if (q.salta) return void pon(q.salta[0], i, {que: '', op: '', v: '⋯ ' + cuantas(q.salta[1]) + ' más', de: 'salto'});      // lo que haya cambiado lo han hecho varias líneas
     if (!q.tras) return;
+    // for (auto& x : v) cin >> x;  Al empezar la vuelta x es lo que hubiera ahí, y en la misma línea pasa a ser otra cosa: lo de antes solo se ve en ese paso.
+    const r = traza.pasos[i - 1], empieza = r && r.tras === q.tras && (r.vueltas || []).some(([l]) => l === q.tras) && !(q.vueltas || []).some(([l]) => l === q.tras);
     for (const [n, v] of Object.entries(q.cambia || {})) {
+      if (empieza && n in (r.cambia || {})) for (const de = lineas.get(q.tras) || [], c = {k: de.length}; c.k-- && de[c.k].i >= i - 1;) if (de[c.k].i < i && de[c.k].de === 'suelta' && de[c.k].que === comoAhi(n, q.tras)) de[c.k].hasta = i;
       if (ya.has(n) || info(n).deriva || info(n).recuerda || v === NADA || v === '' && !py && !(n in antes.vars) || Array.isArray(v) && v.length && v.every(x => x === NADA)) continue;
       for (const x of cambios(comoAhi(n, q.tras), v, antes.vars[n], info(n), ctx)) pon(q.tras, i, x);
     }
@@ -179,6 +182,7 @@ function resume(sucesos, cur, hueco, codigo, detalle) {
   if (!a) return null;
   const grupos = new Map(), desde = Math.max(0, a - VENTANA);
   for (let k = desde; k < a; k++) {
+    if (sucesos[k].hasta <= cur) continue;
     const e = sucesos[k], c = e.que + e.op, g = grupos.get(c) || {que: e.que, op: e.op, de: e.de, vs: []};
     g.vs.push(e); g.ultimo = k; grupos.delete(c); grupos.set(c, g);
   }

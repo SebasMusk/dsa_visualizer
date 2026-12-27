@@ -1,4 +1,5 @@
 """Lo que se lee junto a cada línea del código: qué ha cambiado, qué ha decidido cada if y qué devuelve cada función."""
+import re
 import shutil
 import unittest
 
@@ -37,6 +38,13 @@ class Valores(unittest.TestCase):
                             ("a[i] = 0", "a[i] = 0;", "a[1] = 0"),
                             ("print(mejor)", "cout << mejor << endl;", "escribe 8⏎"),
                         ])
+
+    @unittest.skipIf(falta(), "hacen falta libclang y un compilador de C++")
+    def test_al_leer(self):
+        """for (auto& x : v) cin >> x; en una sola línea: lo que había en x antes de leer no interesa."""
+        v = self.junto_a("cpp", H + "int main() {\nvector<int> a(4);\nfor (auto& x : a) cin >> x;\nfor (int& x : a) x *= 2;\nfor (int& x : a)\nx++;\n}", "5 6 7 5")
+        self.assertEqual([re.search(r"x = [\d ]*\d", v[k])[0] for k in ("for (auto& x : a) cin >> x;", "for (int& x : a) x *= 2;", "for (int& x : a)", "x++;")],
+                         ["x = 5 6 7 5", "x = 10 12 14 10", "x = 10 12 14 10", "x = 11 13 15 11"])
 
     def test_llamadas(self):
         """Al volver de una llamada, las variables de antes reaparecen: eso no es un cambio."""
