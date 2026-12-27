@@ -55,6 +55,19 @@ def _main_sin_tipo(codigo: str, e) -> Optional[str]:
     return re.sub(r"^(\s*)main(\s*\()", r"\1signed main\2", codigo, count=1, flags=re.M)
 
 
+def _cabecera_de_otro(codigo: str, e) -> Optional[str]:
+    """`#include <conio.h>` y `<windows.h>` solo están en Windows; `<malloc.h>`, en Mac no; y `<immintrin.h>` es de los procesadores de Intel y de AMD.
+    Casi siempre están de más: se cambia por un #pragma que nadie mira (ver avisos/cpp.py), y si de verdad se usa algo de ella, ya saldrá."""
+    m = re.match(r"'((?:conio|windows|malloc|\w*intrin)\.h)' file not found", e.mensaje)
+    if m:
+        cual = re.escape(m[1])
+    elif re.search(r"only meant to be used on x86|'__builtin_ia32_", e.mensaje):      # con solo g++, libclang lee las de g++, y no las entiende
+        cual = r"\w*intrin\.h|windows\.h"
+    else:
+        return None
+    return re.sub(rf"^[ \t]*#[ \t]*include[ \t]*[<\"]({cual})[>\"]", r"#pragma vz0 \1 ", codigo, flags=re.M)
+
+
 def _a_medias(codigo: str, e) -> Optional[str]:
     """Aún se está escribiendo: el ; que va detrás de un struct o de una lambda (el editor cierra la llave solo) y un for o un if sin cuerpo."""
     b = codigo.encode()
@@ -68,7 +81,7 @@ def _a_medias(codigo: str, e) -> Optional[str]:
 
 
 def arregla(codigo: str, e, a_medias: bool = False) -> Optional[str]:
-    for f in (_nombre_ambiguo, _array_a_cero, _main_sin_tipo, *([_a_medias] if a_medias else [])):
+    for f in (_nombre_ambiguo, _array_a_cero, _main_sin_tipo, _cabecera_de_otro, *([_a_medias] if a_medias else [])):
         nuevo = f(codigo, e)
         if nuevo is not None and nuevo != codigo:
             return nuevo

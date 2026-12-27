@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import sys
 from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Sequence, Tuple, Union
 
 import clang.cindex as ci
@@ -15,7 +16,8 @@ OPCIONES = ["-Wuninitialized", "-Wsometimes-uninitialized", "-Wself-assign", "-W
             "-Winfinite-recursion", "-Wmisleading-indentation", "-Wunreachable-code-loop-increment", "-Wunreachable-code", "-Wimplicit-fallthrough", "-Wshadow"]
 
 _TEXTO = r'"(?:\\.|[^"\\\n])*"|' + r"'(?:\\.|[^'\\\n])*'" + r"|//[^\n]*|/\*.*?\*/"
-_ENTEROS = {TK.INT: 32, TK.UINT: 32, TK.LONG: 64, TK.ULONG: 64, TK.LONGLONG: 64, TK.ULONGLONG: 64, TK.SHORT: 16, TK.USHORT: 16}
+_LONG = 32 if sys.platform == "win32" else 64
+_ENTEROS = {TK.INT: 32, TK.UINT: 32, TK.LONG: _LONG, TK.ULONG: _LONG, TK.LONGLONG: 64, TK.ULONGLONG: 64, TK.SHORT: 16, TK.USHORT: 16}
 _LETRAS = {TK.CHAR_S, TK.CHAR_U, TK.SCHAR, TK.UCHAR}
 _DECIMALES = {TK.FLOAT, TK.DOUBLE, TK.LONGDOUBLE}
 _FUNCIONES = {K.FUNCTION_DECL, K.CXX_METHOD, K.CONSTRUCTOR, K.FUNCTION_TEMPLATE}
@@ -23,7 +25,7 @@ _FUNCIONES = {K.FUNCTION_DECL, K.CXX_METHOD, K.CONSTRUCTOR, K.FUNCTION_TEMPLATE}
 # ── Lo que ve el analizador ───────────────────────────────────────────────────
 _LETRA = {"int": "%d", "long long": "%lld", "long": "%ld", "unsigned int": "%u", "unsigned long long": "%llu", "unsigned long": "%lu", "short": "%hd", "double": "%lf", "float": "%f",
           "long double": "%Lf", "char": "%c"}
-_OCUPA = {"int": 4, "unsigned int": 4, "long": 8, "unsigned long": 8, "long long": 8, "unsigned long long": 8, "short": 2, "unsigned short": 2, "char": 1, "unsigned char": 1, "signed char": 1}
+_OCUPA = {"int": 4, "unsigned int": 4, "long": _LONG // 8, "unsigned long": _LONG // 8, "long long": 8, "unsigned long long": 8, "short": 2, "unsigned short": 2, "char": 1, "unsigned char": 1, "signed char": 1}
 
 
 def _formato(m: "re.Match[str]", linea: str) -> Optional[str]:
@@ -253,10 +255,10 @@ def _letras(p: _Programa) -> Iterator[Aviso]:
     for m in re.finditer(r"\+=\s*([^;=]+);", p.limpio):
         f = p.en(m.start())
         t = f.type.get_canonical()
-        if f.spelling != "operator+=" or t.kind != TK.FUNCTIONPROTO or "basic_string<char" not in t.get_result().spelling or [x.get_canonical().kind in _LETRAS for x in t.argument_types()] != [True]:
+        if f.spelling != "operator+=" or t.kind != TK.FUNCTIONPROTO or not re.search(r"\bbasic_string<char\b|\bstring\b", t.get_result().spelling) or [x.get_canonical().kind in _LETRAS for x in t.argument_types()] != [True]:
             continue
         tipos = [p.tipo(x.start() + m.start(1)) for x in re.finditer(r"[A-Za-z_]\w*", m[1])]
-        if tipos and not any("char" in t.spelling or t.kind in (TK.INVALID, TK.UNEXPOSED) for t in tipos) and "'" not in m[1] and all(int(x) < 32 for x in re.findall(r"\b\d+\b", m[1])) \
+        if tipos and not any(re.search("char|string", t.spelling) or t.kind in (TK.INVALID, TK.UNEXPOSED) for t in tipos) and "'" not in m[1] and all(int(x) < 32 for x in re.findall(r"\b\d+\b", m[1])) \
                 and not (re.fullmatch(r"\w+", m[1].strip()) and re.search(rf"\b{m[1].strip()}\s*=\s*(?:'|getchar|[\w.]+\s*\[)", p.limpio)):
             yield p.linea(m.start()), f"a un string se le suma la letra número {_recorta(p.codigo[m.start(1):m.end(1)])}, y no sus cifras: to_string(…)", None
 
@@ -478,6 +480,9 @@ def _sin_sitio(p: _Programa) -> Iterator[Aviso]:
 
 
 def _varios(p: _Programa) -> Iterator[Aviso]:
+    for m in re.finditer(r"^[ \t]*#[ \t]*(?:include[ \t]*<|pragma vz0 )(conio|windows)\.h\b", p.codigo, re.M):      # lo segundo, si aquí no está: ver cpp/arreglos.py
+        if p.limpio[m.end() - 1] == p.codigo[m.end() - 1]:
+            yield p.linea(m.end()), f"<{m[1]}.h> solo está en Windows, y CSES no la tiene: si no la usas, quítala", None
     for m in re.finditer(r"\"[^\"\\\n]*/n\"", p.codigo):
         if p.limpio[m.start()] == '"':
             yield p.linea(m.start()), "«/n» son una barra y una n: el salto de línea es \\n", None

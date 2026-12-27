@@ -1,5 +1,6 @@
 """Los despistes que no dan error: que se vean, y que no se avise de lo que está bien. Cada caso es (programa, entrada, línea, algo de lo que dice);
 con la línea 0, no hay nada de lo que avisar. En las soluciones del corpus tampoco sale ninguno: lo comprueba contribuir.py."""
+import sys
 import unittest
 
 from cpp import falta
@@ -8,6 +9,8 @@ from traza import trazar
 H = "#include <bits/stdc++.h>\nusing namespace std;\n"
 
 CPP = {
+    "<conio.h>": ("#include <conio.h>\nint main(){\n cout<<1;\n}", 3, "solo está en Windows"),
+    "una cabecera de todas partes, y otra comentada": ("#include <malloc.h>\n//#include <conio.h>\nint main(){\n cout<<1;\n}", 0, ""),
     # Los que ve el analizador
     "= en un if": ("int main(){\n int x=3;\n if(x=5) cout<<x;\n}", 5, "¿era ==?"),
     "= en un if con más cosas": ("bool f(int x){ return x>2; }\nint main(){\n int a=1,b=2;\n if(a=0||f(b)) cout<<a;\n}", 6, "¿era ==?"),
@@ -19,7 +22,8 @@ CPP = {
     "scanf de un double": ('int main(){\n double x;\n scanf("%f",&x);\n printf("%f",x);\n}', 5, "con %lf"),
     "scanf sin &": ('int main(){\n int x=0;\n scanf("%d",x);\n printf("%d",x);\n}', 5, "falta un &"),
     "printf con otro tipo": ('int main(){\n long long x=1;\n printf("%d",x);\n}', 5, "con %lld"),
-    "formatos que dan igual": ('int main(){\n unsigned u=1; long l=2; size_t t=3;\n printf("%d %lld %lu %u",u,l,t,1);\n}', 0, ""),
+    "formatos que dan igual": ('int main(){\n unsigned u=1; long long l=2; size_t t=3;\n printf("%d %llu %zu %u",u,l,t,1);\n}', 0, ""),
+    "un long con %lld": ('int main(){\n long l=2;\n printf("%lld",l);\n}', 5 if sys.platform == "win32" else 0, "con %ld"),      # en Windows ocupa la mitad
     "; tras el for": ("int main(){\n int s=0;\n for(int i=0;i<3;i++);\n  s++;\n cout<<s;\n}", 5, "de detrás del for"),
     "; tras el if": ("int main(){\n int x=3;\n if(x>5);\n  cout<<x;\n}", 5, "de detrás del if"),
     "sangría que engaña": ("int main(){\n int x=3,y=0;\n if(x>5)\n  y=1;\n  y=2;\n cout<<y;\n}", 7, "faltan las llaves"),
@@ -186,11 +190,11 @@ class Avisos(unittest.TestCase):
         from avisos import elige
         from avisos.cpp import de_cpp
         from cpp.motor import Motor
-        inst = Motor().inst
+        m = Motor()
         for n, (codigo, linea, dice) in CPP.items():
             with self.subTest(n):
-                tu = inst.analizar(H + codigo)
-                self.mira(elige(de_cpp(tu, inst.ruta, H + codigo), {"pasos": []}), linea, dice)
+                codigo, _ = m._analiza(H + codigo, False)
+                self.mira(elige(de_cpp(m.inst.tu, m.inst.ruta, codigo), {"pasos": []}), linea, dice)
 
     @unittest.skipIf(falta(), "hacen falta libclang y un compilador de C++")
     def test_cpp_ejecutando(self):

@@ -37,6 +37,12 @@ CASOS = {
     "faltan unas comillas": (BUCLE.replace('"\\n"', '"\\n'), 15, "faltan unas comillas"),
     "falta un ;": (BUCLE.replace("int s = 0;", "int s = 0"), 11, "falta un «;»"),
     "comas en un for": (BUCLE.replace("int i = 0; i < n; i++", "int i = 0, i < n, i++"), 7, "se separan con «;»"),
+    # Cabeceras
+    "una cabecera mal escrita": ("#include <iostream>\n#include <vecotr>\nint main() {}\n", 2, "¿era <vector>?"),
+    "una cabecera de hace treinta años": ("#include <iostream.h>\nint main() {}\n", 1, "¿era <iostream>?"),
+    "una cabecera de nadie": ("#include \"mis_cosas.h\"\nint main() {}\n", 1, "no encuentro la cabecera «mis_cosas.h»"),
+    "getch": ("int main() {\n    cout << 1;\n    getch();\n}\n", 5, "solo existe en Windows"),
+    "una instrucción sin su cabecera": ("int main() {\n    int x = _tzcnt_u32(8);\n}\n", 4, "falta #include <immintrin.h>"),
     # Nombres
     "falta using namespace std": ("#include <iostream>\nint main() {\n    int n;\n    cin >> n;\n}\n", 4, "using namespace std;"),
     "la i de un for, fuera": (BUCLE.replace("int s = 0;", "int s = i;"), 11, "es del for de la línea 7"),

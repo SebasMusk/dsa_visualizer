@@ -7,6 +7,7 @@ otra línea se declaró lo que aquí ya no existe.
 from __future__ import annotations
 
 import difflib
+import platform
 import re
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
@@ -97,6 +98,8 @@ _AL_COMPILAR = [
     (r"cannot jump from switch statement to this case label", "en un case de más arriba se declara una variable, y este se la salta: ponle llaves a aquel, case …: {{ … }}"),
     (r"cannot jump from this goto statement to its label", "ese goto se salta la declaración de una variable: decláralas todas antes"),
     (r"duplicate case value.*", "ese case ya está más arriba"),
+    (r"always_inline function '(.+?)' requires target feature '(.+?)'.*", "para usar «{0}» hay que poner arriba del todo #pragma GCC target(\"{1}\")"),
+    (r"inlining failed in call to .*?(\w+)\(.*target specific option mismatch", "para usar «{0}» hay que poner arriba del todo un #pragma GCC target con lo que necesita"),
     (r"arithmetic on a pointer to void|invalid argument type '(.+?)' to unary expression", "esa cuenta no se puede hacer con esto"),
 ]
 # Los que saltan dentro de la librería: lo que está mal es con qué se la usa.
@@ -130,6 +133,19 @@ _MIEMBROS: Dict[str, Dict[str, str]] = {
 }
 _DE_STD = set("cin cout cerr endl string vector map set unordered_map unordered_set multiset multimap pair queue stack deque priority_queue array tuple bitset list sort max min swap abs make_pair to_string stoi stoll reverse "
               "lower_bound upper_bound accumulate unique fill iota gcd lcm getline setprecision fixed function greater less tie move next_permutation max_element min_element".split())
+
+
+_CABECERAS = ("algorithm array bitset cassert cctype chrono climits cmath complex cstdint cstdio cstdlib cstring ctime deque fstream functional iomanip iostream iterator limits list map memory numeric "
+              "optional queue random regex set sstream stack string string_view tuple unordered_map unordered_set utility vector bits/stdc++.h").split()
+_DE_CONIO = {"getch", "_getch", "getche", "_getche", "kbhit", "_kbhit", "clrscr", "gotoxy", "textcolor", "Sleep"}
+
+
+def _cabecera(n: str) -> str:
+    """#include <n>, y no hay ninguna que se llame así."""
+    if n.startswith("atcoder/"):
+        return f"«{n}» es de la librería de AtCoder, que no viene con el compilador"
+    es = difflib.get_close_matches(n[:-2] if n.endswith(".h") and n[:-2] in _CABECERAS else n, _CABECERAS, 1, .7)
+    return f"no encuentro la cabecera «{n}»" + (f": ¿era <{es[0]}>?" if es else "")
 
 
 def _tipos(mensaje: str) -> str:
@@ -236,6 +252,12 @@ def _sin_declarar(e, c: _Codigo, x: str) -> _Pista:
         return e.linea, f"no existe «{x}»: {_DE_OTRO[x]}"
     if x in _DE_STD and not re.search(r"\busing\s+namespace\s+std\b", c.limpio):
         return e.linea, f"no se ha declarado «{x}»: falta «using namespace std;» arriba, o escribe std::{x}"
+    if x in _DE_CONIO and not c.donde(x, 0):
+        return e.linea, f"«{x}» solo existe en Windows, y en los jueces no está: quítalo"
+    if re.match(r"__m\d+[id]?$|_(?:mm\d*|tzcnt|lzcnt|popcnt\d*|pdep|pext|bzhi|bextr|bls\w+|rdtsc)_?", x):
+        if not any(re.match(r"\s*#\s*include\s*<\w*intrin\.h>", t) for t in c.lineas):
+            return e.linea, f"para usar «{x}» falta #include <immintrin.h>"
+        return e.linea, f"«{x}» solo se puede dibujar si tienes también clang" if platform.machine().lower() in ("x86_64", "amd64") else f"«{x}» es de los procesadores de Intel y de AMD, y el de este ordenador es otro: aquí no se puede probar"
     if "unknown type name" in e.mensaje and re.search(rf"^\s*{re.escape(x)}\s*(?:<<|>>|=|\[|\.|\(|\+\+|--|[-+*/]=)", l):
         return e.linea, "esto ha quedado fuera de una función: ¿sobra una «}» más arriba?"
     hay = c.donde(x, e.linea)
@@ -299,6 +321,9 @@ def _de_una_funcion(e, c: _Codigo, f: str) -> _Pista:
 
 
 def _por_el_codigo(e, codigo: str) -> _Pista:
+    m = re.match(r"'(.+?)' file not found", e.mensaje)
+    if m:
+        return e.linea, _cabecera(m[1])
     c, m_ = _Codigo(codigo), _tipos(e.mensaje)
     l = c.linea(e.linea)
     for n in (e.linea, e.linea - 1):
