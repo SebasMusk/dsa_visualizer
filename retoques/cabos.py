@@ -44,7 +44,7 @@ class Sitio(NamedTuple):
     """Dónde se puede poner una línea: al final de un bloque o, si es un bucle, también al empezar cada vuelta. `mueven`: las variables de los bucles en los que está, el de dentro al final. `suyas`: a las que
     ese bloque da valor; `cerca`: a las que se lo dan los de fuera, sin salir del bucle. `recibe`: lo que recibe la función. `letras`: las que nombra el programa. `llama`: las funciones que no
     llama nadie, y cuántos números reciben. `vacias`: las colas del bucle que empieza justo ahí, si nadie les ha metido nada; `casillas`: en cuáles se acaba de escribir algo, y `metidas`: qué se acaba
-    de meter en la cola. `signo`: «-», si en el montón las cosas entran en negativo."""
+    de meter en la cola. `signo`: «-», si en el montón las cosas entran en negativo. `restos`: con qué se hace % en el programa."""
     hay: Sequence[Cosa]
     mueven: Sequence[str]
     suyas: Sequence[str]
@@ -56,6 +56,7 @@ class Sitio(NamedTuple):
     casillas: Sequence[Tuple[str, ...]] = ()
     metidas: Sequence[Tuple[str, ...]] = ()
     signo: str = ""
+    restos: Sequence[str] = ()
 
 
 DE_VARIAS = {LISTA, SIES, TABLA, TABLA_SIES, COLA, COLA_PARES, CONJUNTO, MAPA}      # a un número que solo cambia fuera del bucle no le pasa nada raro
@@ -72,6 +73,8 @@ class Uso:
         self.cambia, self.mira, self.saca, self.cuenta = set(), set(), set(), False      # type: Set[Camino], Set[Camino], Set[Camino], bool
         self.valen: Set[str] = set()
         self.nacio: Camino = ()                                           # si nació con algo dentro, dónde
+        self.ultima = 0                                                   # dónde está lo último que se le da
+        self.crece = False                                                # se le mete algo más, o se le da otro valor entero: con darle algo a una casilla que ya tenía, no
 
     def clavada(self, bucle: Camino) -> bool:
         """¿En ese bucle no le da nadie otro valor, ni le quita nada? Si es lo que mira el while para saber si sigue, no acaba nunca."""
@@ -90,7 +93,7 @@ class Uso:
         return 0
 
 
-Orden = Tuple[str, str, str]                                              # («=», «+=», «max», «min», «mete», «saca» o «llama»; a quién; qué)
+Orden = Tuple[str, str, str]                                              # («=», «+=», «/=», «max», «min», «sigue», «mete», «saca» o «llama»; a quién; qué)
 
 
 def _escoge(cosas: Sequence[Cosa], s: Sitio, *cuales: str) -> List[str]:
@@ -161,13 +164,17 @@ def ordenes(s: Sitio) -> Iterator[Tuple[int, int, Orden]]:
         listas = [c.nombre for c in s.hay if c.que in (LISTA, MAPA)][:4]
         if r.clavada and r.que == NUMERO:                                 # while (i < n) { …; i++; }, while (x != 1) { …; x = padre[x]; }
             yield from ((0, 0, (como, r.nombre, "1")) for como in ("+=", "-="))
-            yield from ((0, 0, ("=", r.nombre, f"{x}[{r.nombre}]")) for x in listas)
+            yield from ((0, 0, (como, r.nombre, f"{x}[{r.nombre}]")) for x in listas for como in ("=", "+="))
+            yield from ((0, 0, (como, r.nombre, "2")) for como in ("/=", "*="))      # while (n > 0) { …; n /= 2; }
         if r.clavada and r.que == PUNTERO:
             yield from ((0, 0, ("=", r.nombre, r.nombre + sigue)) for sigue in r.empieza.split())
         if r.clavada and r.que in (COLA, COLA_PARES):                     # while (!st.empty() && …) st.pop();
             yield 0, 0, ("saca", r.nombre, "")
         if r.fija:
+            yield from ((2, 0, ("=", r.nombre, x)) for x in [*s.mueven[::-1][:2], *[c.nombre for c in s.hay if c.que == NUMERO and c.nombre in s.suyas][:2]])      # if (…) fin = x;
             yield from ((2, 0, (como, r.nombre, "1")) for como in ("+=", "-="))
+            yield from ((2, 0, ("=", r.nombre, f"{r.nombre} * {w} % {m}")) for m in s.restos[:2] for w in [r.nombre, *[x for x in [*s.suyas, *s.cerca, *s.recibe] if any(c.nombre == x and c.que == NUMERO for c in s.hay)][:2]])      # a = a * a % m
+            yield from ((2, 0, ("sigue", r.nombre, w)) for i in s.mueven[-1:] for w in [i, *(f"{x}[{i}]" for x in listas[:2])])      # actual = max(x, actual + x)
             yield from ((2, 1, ("=", r.nombre, f"{x}[{r.nombre}]")) for x in listas)      # x = padre[x], x -= dx[d]
             yield from ((2, 1, (como, r.nombre, f"{x}[{i}]")) for x in listas for i in [i for i in [*s.suyas, *s.mueven] if i != r.nombre and any(c.nombre == i and c.que == NUMERO for c in s.hay)][:2] for como in ("+=", "-="))
             continue
@@ -198,7 +205,7 @@ def _con(r: Cosa, s: Sitio) -> Iterator[Orden]:
     numeros, dentro = _escoge(otras, s, NUMERO)[:6], list(s.mueven)[::-1]
     if r.que not in (NUMERO, SI, LETRA):                                  # dp = nuevo
         yield from (("=", x, c.nombre) for c in otras if c.tipo and c.tipo == r.tipo and c.muerta)
-    en_ella = [f"{c.nombre}[{i}]" for c in otras if c.muerta and c.que in (LISTA, MAPA) for i in dict.fromkeys([*dentro[:1], *numeros[:3]])] + [f"{c.nombre}[{i}]" for c in otras if c.que == LISTA and not c.muerta for i in dentro[:2]][:4]
+    en_ella = [f"{c.nombre}[{i}]" for c in otras if c.muerta and c.que in (LISTA, MAPA) for i in dict.fromkeys([*dentro[:1], *numeros[:3]])] + [f"{c.nombre}[{i}]" for c in otras if c.que == LISTA and not c.muerta for i in dict.fromkeys([*dentro[:2], *s.recibe[:1]])][:4]
     if r.quieta:
         en_ella += [c.nombre + k for c in otras if not c.de_cada for k in c.campos][:4] + [f"{c.nombre}[{i}]{k}" for c in otras if c.de_cada for i in dentro[:1] for k in c.campos][:4]
     letras = _escoge(otras, s, LETRA)[:2] + [f"{c.nombre}[{i}]" for c in otras if c.que == TEXTO for i in dict.fromkeys([*dentro[:1], *[x for x in numeros if x in s.suyas][:4]])][:5]
@@ -214,7 +221,10 @@ def _con(r: Cosa, s: Sitio) -> Iterator[Orden]:
         for w in [*numeros, *en_ella]:
             yield from ((como, x, w) for como in ("+=", "=", "max", "min"))
         yield "+=", x, "1"
+        yield from (("sigue", x, w) for w in [*dentro[:1], *en_ella[:2]] if r.quieta)      # actual = max(x, actual + x)
         yield from (("*=" if r.empieza == "1" else "^=", x, w) for w in [*numeros, *en_ella] if r.quieta)
+        yield from (("=", x, f"{x} * {w} % {m}") for m in s.restos[:2] for w in numeros if r.quieta and r.empieza == "1" and w != m)      # r = r * a % m
+        yield from ((como, x, f"{a} - {b}{mas}") for a in donde[:3] for b in donde[:3] if a != b and r.quieta for mas in (" + 1", "") for como in ("max", "+="))      # mejor = max(mejor, r - l + 1)
     elif r.que in (LISTA, VACIA):
         if r.que == VACIA:
             yield from (("mete", x, w) for w in [*numeros, *en_ella, *dentro[:1]])
@@ -258,9 +268,9 @@ def _con(r: Cosa, s: Sitio) -> Iterator[Orden]:
     if r.que in (LISTA, VACIA, SI, SIES, TABLA, TABLA_SIES, CUBOS, CUBOS_PARES, COLA, COLA_PARES, PARES, NUMERO):
         return
     if r.que == CONJUNTO:
-        yield from (("mete", x, w) for w in [*numeros, *en_ella, *dentro, *letras])
+        yield from (("mete", x, w) for w in ([*numeros, *en_ella, *dentro, *letras] if "string" not in r.tipo else _escoge(otras, s, TEXTO)[:3]))
     elif r.que == MAPA:
-        for w in dict.fromkeys([*dentro[:2], *letras, *numeros, *en_ella]):
+        for w in dict.fromkeys([*dentro[:2], *_escoge(otras, s, TEXTO)[:2], *letras, *numeros, *en_ella]) if "string," not in r.tipo else _escoge(otras, s, TEXTO)[:3]:
             yield from (("=", f"{x}[{w}]", i) for i in dict.fromkeys([*dentro[:2], *numeros[:3]]) if i != w)
             yield "+=", f"{x}[{w}]", "1"
         yield from de_otra
@@ -308,7 +318,7 @@ def pistas(cosas: Sequence[Cosa]) -> List[Tuple[int, str]]:
         elif c.quieta and c.que != PUNTERO:
             vacia = c.que in (VACIA, COLA, COLA_PARES, CONJUNTO, MAPA, PARES, CUBOS, CUBOS_PARES, TEXTO)
             res.append((c.linea, f"{c.nombre} vale siempre {c.empieza}: ninguna línea le da otro valor" if c.que in (NUMERO, SI, LETRA) and c.empieza
-                        else f"en {c.nombre} nunca hay nada: ninguna línea le mete nada" if vacia else f"{c.nombre} se queda siempre como al principio: ninguna línea le da otro valor"))
+                        else f"en {c.nombre} nunca hay nada: ninguna línea le mete nada" if vacia and not c.empieza else f"{c.nombre} se queda siempre como al principio: ninguna línea le da otro valor"))
         elif c.muerta:
             res.append((c.linea, f"{c.nombre} se calcula, y luego no se usa"))
     return sorted(res)

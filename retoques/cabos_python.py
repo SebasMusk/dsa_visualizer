@@ -91,6 +91,8 @@ def que_es(v: Any) -> Tuple[str, bool]:
     f = _llama(v)
     if f in ("set", "dict", "deque", "Counter", "list") and not v.args or isinstance(v, (ast.List, ast.Dict)) and not (v.elts if isinstance(v, ast.List) else v.keys):
         return {"set": cabos.CONJUNTO, "dict": cabos.MAPA, "deque": cabos.COLA, "Counter": cabos.MAPA}.get(f, cabos.MAPA if isinstance(v, ast.Dict) else cabos.VACIA), True
+    if isinstance(v, ast.List) and len(v.elts) == 1 and not isinstance(v.elts[0], (ast.List, ast.Tuple, ast.ListComp, ast.Starred)):      # pasos = [n], y se le van poniendo más
+        return cabos.VACIA, True
     if f == "defaultdict":
         de = v.args[0] if v.args else None
         return (cabos.CUBOS if isinstance(de, ast.Name) and de.id in ("list", "set") else cabos.MAPA), True
@@ -132,6 +134,7 @@ class _Mira:
         self.crudos: List[Tuple[Any, List[Any], Any, List[str], bool, Camino, List[str], Tuple[List[str], Camino]]] = []
         self.colas: List[Tuple[Any, Any, List[str], List[str], Camino, List[Tuple[str, ...]], List[Tuple[str, ...]]]] = []      # while q: …
         self.camino, self.arriba, self.escrito, self.entera = (0,), [], "", False      # type: Camino, List[List[str]], str, bool
+        self.casilla = 0                                                  # ¿es una casilla lo que se mira, y no la lista entera?
         self.para: Tuple[List[str], Camino] = ([], ())                    # lo que mira el while en el que se está, y cuál es
         self.casillas: List[Tuple[str, ...]] = []                         # dist[1] = 0, visto[x][y] = True: en cuáles se acaba de escribir
         self.metidas: List[Tuple[str, ...]] = []                          # q.append(1), heappush(q, (0, s)): y qué se acaba de meter
@@ -151,6 +154,7 @@ class _Mira:
                     da.toca |= recibe.toca
                     da.cambia |= {x for hace, x in recibe.toca if hace in ("pone", "sube", "baja")}
                     da.cuenta = da.cuenta or bool(recibe.toca)
+                    da.crece = da.crece or bool(recibe.toca)
                     recibe.lee = recibe.lee or bool(recibe.hace)
 
     # ── Qué variables hay ─────────────────────────────────────────────────────
@@ -192,6 +196,8 @@ class _Mira:
                     u.cambia.add(self.camino)
                     u.cuenta = u.cuenta or not self.escrito
                     u.valen.add(self.escrito)
+                    u.crece = u.crece or not self.casilla
+                    u.ultima = max(u.ultima, n.lineno)
                 if mira or hace == "quita":
                     u.mira.add(self.camino)
                 if hace == "quita":
@@ -199,10 +205,16 @@ class _Mira:
             return
         mas = {"tapadas": tapadas, "menos": menos}                        # type: Dict[str, Any]
         if isinstance(n, ast.Subscript):
+            self.casilla += 1
             self.anda(n.value, f, lee, hace, **mas)
+            self.casilla -= 1
             return self.anda(n.slice, f, **mas)
         if isinstance(n, ast.Attribute):
             return self.anda(n.value, f, True, **mas)
+        if isinstance(n, ast.IfExp):                                      # (suben if x > 0 else bajan).append(x)
+            self.anda(n.test, f, **mas)
+            self.anda(n.body, f, lee, hace, **mas)
+            return self.anda(n.orelse, f, lee, hace, **mas)
         if isinstance(n, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
             for g in n.generators:
                 self.anda(g.iter, f, tapadas=tapadas, menos=menos)
@@ -256,6 +268,7 @@ class _Mira:
                     self.metidas = [tuple(map(_es_corto, mete)), *self.metidas][:4] if len(mete) < 3 and all(map(_es_corto, mete)) else self.metidas
             elif u is not None:
                 u.hace.add("pone")
+                u.crece, u.ultima = True, max(u.ultima, t.lineno)
                 u.cambia.add(self.camino)
                 u.cuenta = u.cuenta or not self.escrito
                 u.valen.add(self.escrito)
@@ -340,18 +353,18 @@ class _Mira:
                 self.anda(s.value, f, menos=ts[0].id if len(ts) == 1 and isinstance(ts[0], ast.Name) else "")
                 for t in ts:
                     self.da(t, s.value, f, hondo)
-                    de = s.value
-                    while isinstance(de, (ast.Subscript, ast.Attribute)):
-                        de = de.value
-                    a, b = (self.busca(x.id, f) if isinstance(x, ast.Name) else None for x in (t, de))
-                    if a is not None and b is not None and a is not b:    # nodo = trie: lo que se le haga a nodo se le hace a trie
-                        self.refs.append((a, b))
+                    for de in [s.value.body, s.value.orelse] if isinstance(s.value, ast.IfExp) else [s.value]:
+                        while isinstance(de, (ast.Subscript, ast.Attribute)):
+                            de = de.value
+                        a, b = (self.busca(x.id, f) if isinstance(x, ast.Name) else None for x in (t, de))
+                        if a is not None and b is not None and a is not b:      # nodo = trie: lo que se le haga a nodo se le hace a trie
+                            self.refs.append((a, b))
                 self.escrito = ""
             return None
         if isinstance(s, ast.AugAssign):
             self.anda(s.value, f)
             suma = isinstance(s.op, ast.Add) or isinstance(s.op, ast.Sub) and (isinstance(s.target, ast.Name) or isinstance(s.value, ast.Constant) and s.value.value == 1)      # a[i] -= x puede ser dejarla en lo que sea
-            self.entera = isinstance(s.target, ast.Name)                  # x += 1: es otro valor, y no algo que se le hace al que tenía
+            self.entera = isinstance(s.target, ast.Name) and not isinstance(s.value, (ast.List, ast.ListComp)) and not (isinstance(s.value, ast.BinOp) and isinstance(s.value.left, ast.List))      # x += 1: es otro valor, y no algo que se le hace al que tenía. Con x += [1], sí
             self.anda(s.target, f, False, ("sube" if isinstance(s.op, ast.Add) else "baja") if suma else "pone")
             self.entera = False
             return None
@@ -446,17 +459,17 @@ class _Mira:
             que = cabos.COLA_PARES
         valia = "" if u.valor is None else ast.unparse(u.valor) if que in (cabos.NUMERO, cabos.SI) else "False" if que in (cabos.SIES, cabos.TABLA_SIES) and "True" not in ast.unparse(u.valor) else "0" if que in (cabos.LISTA, cabos.TABLA) and nada and not _con_que(u.valor) else ""
         siempre = u.hace == {"pone"} and not u.cuenta and bool(valia) and u.valen == {valia}      # k = 0, y otra vez k = 0; usado[x] = False, y nunca es True
-        nadie = (siempre or not u.hace & {"pone", "sube"}) and (u.lee or bool(u.hace)) and not u.nace and not u.cin and u.valor is not None and not x.isupper()      # INF y MOD son para que no cambien
-        vale = ast.unparse(u.valor) if nada and que in (cabos.NUMERO, cabos.SI) else ""
+        nadie = (siempre or not u.hace & {"pone", "sube"} or que in (cabos.VACIA, cabos.PARES) and not u.crece) and (u.lee or bool(u.hace)) and not u.nace and not u.cin and u.valor is not None and not x.isupper()      # INF y MOD son para que no cambien
+        vale = ast.unparse(u.valor) if nada and (que in (cabos.NUMERO, cabos.SI) or que == cabos.VACIA and isinstance(u.valor, ast.List) and u.valor.elts) else ""
         return Cosa(x, que, nadie and nada or bucle > 0, not u.lee and not u.cin and (bool(u.hace) or u.nace or u.valor is not None), u.linea, {cabos.OTRA: "", cabos.VACIA: cabos.LISTA, cabos.PARES: cabos.LISTA}.get(que, que), vale,
-                    nadie and not nada and not u.hace and que == cabos.NUMERO and u.hondo < hondo, u.lee and u.hace == {"sube"}, relleno=_con_que(u.valor), const=x.isupper(), clavada=clavada or x in para[0] and nadie and nada)
+                    (nadie and not nada or u.nace and bool(para[0]) and u.lee) and not u.hace and que == cabos.NUMERO and u.hondo < hondo, u.lee and u.hace == {"sube"}, relleno=_con_que(u.valor), const=x.isupper(), clavada=clavada or x in para[0] and nadie and nada)
 
     def lo_que_hay(self) -> List[Cosa]:
         res = [self.cosa(x, u) for f in self.de for x, u in self.de[f].items() if not u.nace and not (u.cin and not u.lee) and not x.startswith("_")]
         res = [c for c in res if (c.quieta or c.muerta) and not (c.muerta and c.que == cabos.OTRA)]
         for s, f, colas, _, camino, _, _ in self.colas:                   # se vacía, y dentro del bucle, donde se recorren los vecinos, no se mete nada
             for x, u in [(x, self.busca(x, f)) for x in colas] if isinstance(s.test, ast.Name) and any(isinstance(h, (ast.For, ast.While)) for h in ast.walk(s) if h is not s) else []:
-                if u is not None and "quita" in u.hace and u.quieta_dentro((*camino, _sitio(s))) == _sitio(s) and all(c.nombre != x for c in res) and f"heappop({x})" not in self.p.codigo:
+                if u is not None and "quita" in u.hace and u.quieta_dentro((*camino, _sitio(s))) == _sitio(s) and u.ultima < s.lineno and all(c.nombre != x for c in res) and f"heappop({x})" not in self.p.codigo:
                     res.append(Cosa(x, cabos.COLA, vacio=s.lineno))
         return res + [Cosa(f.name, cabos.FUNCION, linea=f.lineno) for f in self.sin_llamar()]
 
@@ -484,6 +497,7 @@ class _Mira:
         p, sin_llamar = self.p, self.sin_llamar()
         signo = "-" if re.search(r"heappush\(\w+,\s*\(?\s*-", p.codigo) else ""
         letras = [repr(x) for x in p.letras]
+        restos = list(dict.fromkeys(n.right.id for n in ast.walk(self.arbol) if isinstance(n, ast.BinOp) and isinstance(n.op, ast.Mod) and isinstance(n.right, ast.Name)))
 
         def ya(s: Sitio, linea: int) -> Sitio:
             """Con las que ya existen en esa línea."""
@@ -500,7 +514,7 @@ class _Mira:
             for x in [x for h in cuerpo for x in ast.walk(h) if isinstance(x, ast.Subscript) and isinstance(x.ctx, ast.Store)]:
                 suyas += [p._indices(x, True).id] if isinstance(p._indices(x, True), ast.Name) else []      # entra[u] = reloj
             llama = [(g.name, len(g.args.args)) for g in sin_llamar if g is not f and g.end_lineno < cuerpo[0].lineno]
-            s = Sitio([c._replace(muerta=True) if c.nombre in sin_usar else c for c in cosas], mueven, suyas, self.recibe(f), letras, cerca, llama, signo=signo)
+            s = Sitio([c._replace(muerta=True) if c.nombre in sin_usar else c for c in cosas], mueven, suyas, self.recibe(f), letras, cerca, llama, signo=signo, restos=restos)
             if isinstance(ultima, _SALEN):
                 yield _Hueco(ya(s, ultima.lineno), ultima.lineno, p.empieza[ultima.lineno - 1], "delante", col)
             else:
@@ -583,8 +597,10 @@ def escribe(o: Orden, cosas: Sequence[Cosa], codigo: str) -> str:
         return f"{a}.pop()"
     if como in ("max", "min"):
         return f"{a} = {como}({a}, {b})"
+    if como == "sigue":
+        return f"{a} = max({b}, {a} + {b})"
     if como != "mete":
-        return f"{a} {como} {b}"
+        return f"{a} {'//=' if como == '/=' else como} {b}"
     b = f"({b})" if ", " in b else b
     c = next((c for c in cosas if c.nombre == a.split("[")[0]), None)
     m = re.search(rf"\b(heapq\.)?heappop\({re.escape(a)}\)", codigo)

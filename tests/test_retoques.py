@@ -58,6 +58,12 @@ SIN_UNA = {
     "cses-1676-ejemplo.cpp": [("if (a == b) return false;",), ("parent[b] = a;",), ("size[a] += size[b];",)],
     "cses-1676-ejemplo.py": [("self.parent[b] = a",)],
     "cses-1630-ejemplo.cpp": [("hora += dura;",)],
+    "cses-1095-ejemplo.cpp": [("a = a * a % MOD;",)],
+    "contar-palabras-con-un-map-ejemplo.cpp": [("veces[s]++;",)],
+    "cses-1643-ejemplo.py": [("actual = max(x, actual + x)",)],
+    "cses-1068-ejemplo.py": [("pasos.append(n)",)],
+    "cses-1645-ejemplo.py": [("pila.append(i)",)],
+    "cf-279b-ejemplo.py": [("mejor = max(mejor, der - izq + 1)",)],
 }
 
 

@@ -20,6 +20,7 @@ _CAMBIAN = {**dict.fromkeys(("sort", "stable_sort", "reverse", "rotate", "shuffl
                              "stable_partition", "inplace_merge", "remove", "remove_if"), "mueve"),
             **dict.fromkeys(("swap", "exchange", "for_each", "transform", "copy", "merge", "partial_sum", "adjacent_difference", "generate", "back_inserter", "inserter", "ref", "move", "getline", "ws"), "pone")}
 _RELLENAN = {"memset", "fill", "fill_n", "iota", "scanf", "tie"}
+_CON_UNO = r"\s*=?\s*\{\s*\w+\s*\}\s*"                                 # vector<int> pasos = {n}; y se le van poniendo más
 _VUELVE = {TK.VOID: "return;", TK.BOOL: "return false;"}
 _FUERA = {K.BREAK_STMT, K.CONTINUE_STMT, K.RETURN_STMT, K.GOTO_STMT}
 
@@ -73,7 +74,7 @@ def que_es(tipo: str, escrito: str) -> str:
         return cabos.OTRA
     dentro = que_es(args[0], escrito)
     es_par = re.match(r"(?:pair|tuple)<|array<\w[\w ]*, 2>", args[0]) is not None and all(numero.match(x) for x in _trozos(re.sub(r"^\w+<(.*)>$", r"\1", args[0]))[:2])
-    vacia = fuera in ("vector", "deque") and not re.search(r"[({]\s*[^\s)}]", escrito)
+    vacia = fuera in ("vector", "deque") and (not re.search(r"[({]\s*[^\s)}]", escrito) or re.fullmatch(_CON_UNO, escrito) is not None)
     if fuera in ("queue", "stack", "priority_queue", "deque"):
         return cabos.COLA if dentro in (cabos.NUMERO, cabos.LETRA) else cabos.COLA_PARES if es_par else cabos.OTRA
     if fuera in ("set", "multiset", "unordered_set", "unordered_multiset"):
@@ -118,6 +119,7 @@ class _Mira:
         self.caminos: List[Tuple[Any, List[Any], Any]] = []               # cada while o for, y su cuerpo
         self.llaman: Set[int] = set()                                     # las funciones a las que llama alguien que no es ella
         self.para: Tuple[List[str], Camino] = ([], ())                    # lo que mira el while en el que se está, y cuál es
+        self.casilla = 0                                                  # ¿es una casilla lo que se mira, y no la lista entera?
         self.escrito = ""                                                 # lo que se le está dando a una variable, si es un número escrito
         self.sigue: Dict[str, List[str]] = {}                             # de cada struct, los campos que llevan a otro igual
         self.campos: Dict[str, List[str]] = {}                            # y los que son números
@@ -143,7 +145,7 @@ class _Mira:
                     for x in de:
                         self.usos[x].hace |= self.usos[ref].hace
                         self.usos[x].cambia |= self.usos[ref].cambia
-                        self.usos[x].cuenta = True
+                        self.usos[x].cuenta = self.usos[x].crece = True
 
     @property
     def hondo(self) -> int:
@@ -182,7 +184,7 @@ class _Mira:
             return self.raices(next(iter(c.get_arguments())))
         return self.raices(hs[0]) if hs and hs[0].kind.is_expression() else []
 
-    def apunta(self, d: Any, lee: bool, hace: str, cin: bool = False) -> None:
+    def apunta(self, d: Any, lee: bool, hace: str, cin: bool = False, en: int = 0) -> None:
         if d is not None and self.p.de_aqui(d) and d.location.offset in self.usos:
             u = self.usos[d.location.offset]
             u.lee, u.cin = u.lee or lee, u.cin or cin
@@ -191,6 +193,7 @@ class _Mira:
                 u.cambia.add(self.camino)
                 u.cuenta = u.cuenta or not self.escrito
                 u.valen.add(self.escrito)
+                u.crece, u.ultima = u.crece or not self.casilla, max(u.ultima, en)
             if lee or hace == "quita":
                 u.mira.add(self.camino)
             if hace == "quita":
@@ -209,7 +212,7 @@ class _Mira:
                         u.cambia.add(())
                         u.cuenta = True
             self.llama_a(c.referenced)
-            return self.apunta(c.referenced, lee, hace, cin)
+            return self.apunta(c.referenced, lee, hace, cin, c.location.offset)
         if k == K.MEMBER_REF_EXPR and hs and self.p.pela(hs[0]).type.get_canonical().kind == TK.POINTER:      # p->x = 3: a p no se le hace nada, sino a lo que señala
             for x in self.raices(hs[0]) if hace else []:
                 for y in self.refs.get(x, []):
@@ -220,7 +223,9 @@ class _Mira:
         if k == K.MEMBER_REF_EXPR:
             return self.anda(hs[0], lee, hace, cin=cin) if hs else None
         if k == K.ARRAY_SUBSCRIPT_EXPR and len(hs) == 2:
+            self.casilla += 1
             self.anda(hs[0], lee, hace, cin=cin)
+            self.casilla -= 1
             return self.anda(hs[1])
         if k in (K.BINARY_OPERATOR, K.COMPOUND_ASSIGNMENT_OPERATOR) and len(hs) == 2:
             op, macro = self.p.signo(*hs), self.p.en_macro(hs[0].extent.end.offset)
@@ -258,7 +263,9 @@ class _Mira:
         f, args = c.spelling, list(c.get_arguments())
         self.llama_a(c.referenced)
         if f in ("operator[]", "operator*", "operator->") and args:
+            self.casilla += 1
             self.anda(args[0], lee, hace, cin=cin)
+            self.casilla -= 1
             for x in args[1:]:
                 self.anda(x)
             return
@@ -475,13 +482,14 @@ class _Mira:
         elif que == cabos.TEXTO:
             nada = re.fullmatch(r'\s*=?\s*[({]?\s*(?:"")?\s*[)}]?', tras) is not None
         else:
-            nada = not re.search(r"=|\{\s*[^\s}]|\bbegin\b", tras)
+            nada = not re.search(r"=|\{\s*[^\s}]|\bbegin\b", tras) or que == cabos.VACIA and re.fullmatch(_CON_UNO, tras) is not None
+            vale = tras.strip(" =") if que == cabos.VACIA and re.fullmatch(_CON_UNO, tras) else ""
         if que == cabos.LABERINTO:
             return Cosa(d.spelling, que, linea=d.location.line, tipo=tipo, fija=u.lee and not u.hace & {"pone", "sube"} and not const, en=i)
         valia = vale if que in (cabos.NUMERO, cabos.SI) else "false" if que in (cabos.SIES, cabos.TABLA_SIES) and "true" not in tras else "0" if que in (cabos.LISTA, cabos.TABLA) and nada and "," not in tras else ""
         siempre = u.hace == {"pone"} and not u.cuenta and bool(valia) and u.valen == {valia}      # k = 0, y otra vez k = 0; usado[x] = false, y nunca es true
-        nadie = (siempre or not u.hace & {"pone", "sube", "cin"}) and (u.lee or bool(u.hace)) and not const and not u.nace      # nadie le da nada
-        fija = nadie and not nada and not u.hace and que == cabos.NUMERO and u.hondo < hondo
+        nadie = (siempre or not u.hace & {"pone", "sube", "cin"} or que in (cabos.VACIA, cabos.PARES) and not u.crece and not u.cin) and (u.lee or bool(u.hace)) and not const and not u.nace      # nadie le da nada
+        fija = (nadie and not nada or u.nace and bool(para[0]) and not const and u.lee) and not u.hace and que == cabos.NUMERO and u.hondo < hondo
         de_uno = re.sub(r"^(?:std::)?(?:__\w+::)?(?:vector|deque|array)<(.*?)(?:,\d+)?>$|^(.*)\[\d+\]$", lambda m: m[1] or m[2], tipo)
         relleno = ""
         if que in (cabos.LISTA, cabos.TABLA, cabos.CUBOS):
@@ -500,7 +508,7 @@ class _Mira:
             solo_eso = any(h.kind in BUCLES for h in self.p.hijos(s)[-1].walk_preorder()) and re.fullmatch(r"!\s*\w+\s*\.\s*empty\(\s*\)|\w+\s*\.\s*size\(\s*\)(?:\s*>\s*0)?", self.p.texto(self.p.hijos(s)[0]))      # en while (!st.empty() && …) st.pop(); se mete después
             for d in (d for d in hay if solo_eso and d.spelling in colas and d.location.offset in self.usos):
                 u, c = self.usos[d.location.offset], self.cosa(d)
-                if c is not None and not c.quieta and "quita" in u.hace and u.quieta_dentro((*camino, s.extent.start.offset)) == s.extent.start.offset and c.que in (cabos.COLA, cabos.COLA_PARES):
+                if c is not None and not c.quieta and "quita" in u.hace and u.quieta_dentro((*camino, s.extent.start.offset)) == s.extent.start.offset and u.ultima < s.extent.start.offset and c.que in (cabos.COLA, cabos.COLA_PARES):
                     res.append(c._replace(vacio=s.extent.start.line))
         return res + [Cosa(f.spelling, cabos.FUNCION, linea=f.location.line) for f in self.sin_llamar()]
 
@@ -514,6 +522,7 @@ class _Mira:
         res = []
         sin_llamar = self.sin_llamar()
         signo = "-" if re.search(r"\bpush\(\s*[{(]?\s*-|\bemplace\(\s*-|make_pair\(\s*-", self.p.raw.decode(errors="replace")) else ""
+        restos = list(dict.fromkeys(re.findall(r"%=?\s*([A-Za-z_]\w*)", re.sub(r'"[^"\n]*"', "", self.p.raw.decode(errors="replace")))))
         for b, hay, mueven, suyas, bucle, llaman, camino, cerca, entra, para in self.crudos:
             vistas: Dict[str, Any] = {d.spelling: d for d in hay}         # la de más adentro tapa a la de fuera
             hondo = max([self.usos[d.location.offset].hondo for d in hay if d.location.offset in self.usos] + [len(mueven), int(bucle)])
@@ -530,7 +539,7 @@ class _Mira:
             acaba = bool(ordenes) and ordenes[-1].kind in _FUERA
             fin = b.extent.start.offset if solo else ordenes[-1].extent.start.offset if acaba else b.extent.end.offset - 1
             linea = b.extent.start.line if solo or not ordenes else (ordenes[-2] if acaba and len(ordenes) > 1 else ordenes[-1]).extent.end.line
-            s = Sitio(cosas, mueven, suyas, [d.spelling for d in hay if d.kind == K.PARM_DECL and d.type.get_canonical().kind in NUMEROS], self.p.letras, cerca, llama, signo=signo)
+            s = Sitio(cosas, mueven, suyas, [d.spelling for d in hay if d.kind == K.PARM_DECL and d.type.get_canonical().kind in NUMEROS], self.p.letras, cerca, llama, signo=signo, restos=restos)
             res.append(_Hueco(s, linea, fin, "detras", self.p.inst.fin(b) if solo else 0))
             if (bucle or entra) and not solo:
                 res.append(_Hueco(s, entra or b.extent.start.line, b.extent.start.offset + 1, "entra" if entra else "vuelta"))
@@ -596,6 +605,8 @@ def escribe(o: Orden, cosas: Sequence[Cosa]) -> Tuple[str, str]:
     """(cómo se enseña, cómo se compila)."""
     como, a, b = o
     b = {"sí": "true", "no": "false"}.get(b, b)
+    if como == "sigue":
+        return f"{a} = max({b}, {a} + {b});", f"{a} += {b}; if ({a} < {b}) {a} = {b};"
     if como in ("max", "min"):                                            # que valga aunque uno sea long long y el otro no
         return f"{a} = {como}({a}, {b});", f"if ({a} {'<' if como == 'max' else '>'} {b}) {a} = {b};"
     if como == "llama":
