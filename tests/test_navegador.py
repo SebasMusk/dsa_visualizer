@@ -251,8 +251,8 @@ class Navegador(unittest.TestCase):
         self.escribe(p, "n = int(input())\nprint(sum(map(int, input().split())))\n")
 
         def pega(caja, texto, html=""):                       # True si lo ha repartido; si no, lo pega el navegador como siempre
-            return p.evaluate("""([caja, texto, html]) => { const d = new DataTransfer(), c = document.querySelector(caja); d.setData('text/plain', texto); if (html) d.setData('text/html', html); c.focus();
-                                 const e = new ClipboardEvent('paste', {clipboardData: d, bubbles: true, cancelable: true}); c.dispatchEvent(e); return e.defaultPrevented; }""", [caja, texto, html])
+            return p.evaluate("""([caja, texto, html]) => { const c = document.querySelector(caja), e = new Event('paste', {bubbles: true, cancelable: true}); c.focus();      // Safari no deja hacer un ClipboardEvent con algo dentro
+                                 Object.defineProperty(e, 'clipboardData', {value: {getData: que => que === 'text/html' ? html : texto}}); c.dispatchEvent(e); return e.defaultPrevented; }""", [caja, texto, html])
 
         def casos():
             return p.evaluate("Casos.todos().map(c => [c.entrada, c.esperada])")
