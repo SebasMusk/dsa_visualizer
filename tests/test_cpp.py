@@ -7,7 +7,7 @@ import random
 import sys
 import unittest
 
-from cpp import ErrorDeCompilacion, falta, motor
+from cpp import ErrorDeCompilacion, Motor, falta, motor
 from cpp.sistema import dice
 from traza import NoCompila, trazar
 
@@ -256,8 +256,7 @@ int main(int argc, char** argv) {
 
     def test_despues_de_un_programa_a_medias(self):
         """libclang podía quejarse de uno de los siguientes, aunque estuviera bien: «templates can only be declared in namespace or class scope», sin decir dónde."""
-        from cpp.instrumentar import Instrumentador
-        inst = Instrumentador()
+        inst = Motor().inst                         # como lo monta el motor: en un Mac, con lo que Apple no trae
         with self.assertRaises(ErrorDeCompilacion):
             inst.analizar("int main() {\n    ci\n    vector<long long> gasta(n), tiene(n);\n")
         for otro in ("", "\n", H + "int main() { vector<int> v(3); cout << v[0]; }\n", H + "int main() { }\n"):
