@@ -433,6 +433,12 @@ cout << resta({5, 1}, {2, 3}).y << k({{1, 2}, 4}, 1) << mide(crea(3)) << suma({1
         self.assertEqual([p["cambia"]["b"] for p in t["pasos"] if "b" in p.get("cambia", {})][-1], "memoria liberada")
         self.assertTrue(any(None in p.get("nodos", {}).values() for p in t["pasos"]))
 
+    def test_si_destroza_la_memoria(self):
+        """También la de aquí, que está mezclada con la suya: lo que ya se ha visto no se pierde, y se dice en qué línea."""
+        t = trazar("cpp", H + "int main(){\nint n=3;\nvector<int> v{1,2,3};\nint* p=new int[4];\np[0]=n;\nv.push_back(n);\nfill(make_reverse_iterator(p), make_reverse_iterator(p-(1<<22)), 0x41414141);\ncout<<p[0]<<v.size();\n}")
+        self.assertIn(t["error"]["linea"], (9, 10))
+        self.assertEqual(self.ultimos(t)["n"], 3)
+
     def test_textos_de_c(self):
         """char s[N] leído con s + 1, una rejilla de char con las filas y las columnas desde 1, y letras sueltas que no son ningún texto."""
         t = trazar("cpp", H + "char s[100], g[20][20], op[50];\nint main(){\nchar t[100];\nscanf(\"%s\", s + 1);\ncin >> t + 1;\nfor (int i = 1; i <= 2; i++) scanf(\"%s\", g[i] + 1);\nif (g[1][1] == '#') g[1][2] = '.';\n"

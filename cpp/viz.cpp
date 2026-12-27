@@ -331,21 +331,28 @@ struct Traza {
   }
   void di_largos();
   std::string nacen{};                   // las que se han declarado, y nada más, desde el último paso: si el programa se rompe ahora, que se sepa que no valían nada
+  // Puede haber destrozado la memoria entera, también la de aquí: primero se guarda lo que ya se sabe y, si al contar algo más se vuelve a romper, se
+  // dice solo lo primero que ha pasado, y dónde.
   [[noreturn]] void muere(const char* que) {
-    di_largos();
-    if (!nacen.empty()) escribe(nacen);
+    static volatile int vez = 0, en = 0; static const char* volatile primero = nullptr;
+    if (vez) que = primero, va = en; else primero = que, en = va;
+    vez = vez + 1;
+    if (vez > 3) se_va(100);
+    vuelca();
+    if (vez == 1) { di_largos(); if (!nacen.empty()) a_disco(nacen.data(), nacen.size()); }
     char b[128]; int k = snprintf(b, sizeof b, "{\"error\":\"%s\",\"linea\":%d", que, va);
     if (salta) k += snprintf(b + k, sizeof b - k, ",\"salto\":%ld", vuelta_que_salta());
     if (feof(stdin)) k += snprintf(b + k, sizeof b - k, ",\"eof\":true");
     b[k++] = '}'; b[k++] = '\n';
-    vuelca(); a_disco(b, k);
+    a_disco(b, k); vez = 3;
     static bool ya = false;              // la salida que el programa tenía pendiente, si se deja, y lo que quedaba por leer
     if (!ya) { ya = true; alarma(150); std::cout.flush(); fflush(stdout); fflush(stderr); lo_que_sobra(*this); }
     se_va(100);
   }
 };
 static void al_acabar();
-static Traza& traza() { static Traza& t = *new Traza; static const int fin = atexit(al_acabar); (void)fin; return t; }
+// No va con new: si el programa escribe donde no debe, lo más fácil es que sea en lo que se ha pedido con new, y esto hace falta para contarlo.
+static Traza& traza() { alignas(Traza) static char aqui_mismo[sizeof(Traza)]; static Traza& t = *new (aqui_mismo) Traza; static const int fin = atexit(al_acabar); (void)fin; return t; }
 
 // Las comprobaciones del compilador (-fsanitize-trap) paran el programa con una instrucción
 // que lleva dentro el motivo: desbordamiento, índice fuera de un array, falta un return…
