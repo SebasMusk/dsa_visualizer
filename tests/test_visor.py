@@ -61,9 +61,15 @@ class Visor(unittest.TestCase):
         """Con mil llamadas a medias cada paso las miraba todas desde cada una, y la página se quedaba pensando."""
         t = trazar("python", "memoria = {0: 0, 1: 1}\ndef fib(n):\n    if n not in memoria:\n        memoria[n] = fib(n - 1) + fib(n + 2)\n    return memoria[n]\nprint(fib(7))\n")
         self.assertEqual(t["error"]["tipo"], "RecursionError")
+        # Y un DFS que va y vuelve entre los mismos vértices, sobre el grafo.
+        g = trazar("python", "import sys\nsys.setrecursionlimit(10 ** 5)\nadj = [[1], [2, 0], [0, 3], []]\nvisto = [False] * 4\ncamino = []\ndef dfs(u):\n    camino.append(u)\n    for v in adj[u]:\n        if not visto[v]:\n"
+                             "            dfs(v)\n    visto[u] = True\ndfs(0)\n")
+        self.assertIn("vista", g["variables"]["adj"])
+        self.assertEqual(g["error"]["tipo"], "RecursionError")
         t0 = time.monotonic()
-        self.assertEqual(dibuja({"fib": t})["fib"]["mal"], [])
-        self.assertLess(time.monotonic() - t0, 20)                        # tardaba tres minutos
+        r = dibuja({"fib": t, "dfs": g})
+        self.assertEqual((r["fib"]["mal"], r["dfs"]["mal"], "grafo" in r["dfs"]["usados"]), ([], [], True))
+        self.assertLess(time.monotonic() - t0, 20)                        # tardaban tres minutos y uno
 
     def test_grafos(self):
         """Grafos de formas variadas: ningún nodo encima de otro ni fuera del dibujo."""
