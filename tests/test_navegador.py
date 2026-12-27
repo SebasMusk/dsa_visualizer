@@ -904,6 +904,51 @@ class Navegador(unittest.TestCase):
                 self.assertEqual(sorted(p.evaluate(dibujado)), sorted(["1", "2", "3", "4", "70", "20", "30", str(90 + i), "u", *vecino]))
         self.assertEqual(self.errores, [])
 
+    def test_uno_al_lado_del_otro(self):
+        """El laberinto y lo visitado, o el grafo y su recursión, van en la misma fila si caben: así se ven a la vez. Y nadie cambia de sitio a mitad."""
+        self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])
+        p = self.pagina(self.sirve(app.servidor(18890)))
+        p.click("#l-python")
+        sitios = "ns => Visor.pasos().map((_, i) => { Visor.ir(i); return ns.map(n => { const e = document.querySelector(`[data-panel='${n}']`), r = e && e.getBoundingClientRect(); return r && [r.left, r.width, r.top].map(Math.round); }); })"
+        laberinto = ("from collections import deque\ng = [MAPA]\nn, m = len(g), len(g[0])\nvisto = [[False] * m for _ in range(n)]\nvisto[0][0] = True\nq = deque([(0, 0)])\nwhile q:\n    i, j = q.popleft()\n"
+                     "    for a, b in (i + 1, j), (i, j + 1):\n        if a < n and b < m and g[a][b] == '.' and not visto[a][b]:\n            visto[a][b] = True\n            q.append((a, b))\nprint(sum(map(sum, visto)))\n")
+        dfs = "g = [[1, 2], [0, 3], [0], [1]]\nvis = [False] * 4\ndef dfs(u):\n    vis[u] = True\n    for v in g[u]:\n        if not vis[v]:\n            dfs(v)\ndfs(0)\nprint(sum(vis))\n"
+        for codigo, dos, sale, juntos in ((laberinto.replace("MAPA", "'....', '.##.', '....'"), ["g", "visto"], "10", True), (dfs, ["g", "__llamadas"], "4", True),
+                                          (laberinto.replace("MAPA", "'" + "." * 30 + "', '" + "#" * 30 + "'"), ["g", "visto"], "30", False)):
+            with self.subTest(codigo=codigo):
+                self.escribe(p, codigo)
+                self.espera(p, "#outtext", sale)
+                p.wait_for_selector(f"[data-panel='{dos[1]}']")
+                ve = [[x for x in r] for r in p.evaluate(sitios, dos)]
+                for k in (0, 1):
+                    self.assertEqual(len({tuple(r[k]) for r in ve if r[k]}), 1, "ha cambiado de sitio")
+                (x, w, y), (x2, _, y2) = ve[-1]
+                self.assertEqual((y == y2, x2 >= x + w), (juntos, juntos))
+                if juntos:
+                    self.assertLessEqual(p.evaluate("document.querySelector('#right').scrollHeight - document.querySelector('#right').clientHeight"), 4)
+        self.assertEqual(self.errores, [])
+
+    def test_plegar_los_casos(self):
+        """Sin la entrada y la salida esperada cabe más código. Se recuerda, y vuelven a salir cuando hacen falta."""
+        self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])
+        p = self.pagina(self.sirve(app.servidor(18895)))
+        alto = "document.querySelector('.CodeMirror').offsetHeight"
+        antes = p.evaluate(alto)
+        p.click("#caso-pliega")
+        self.assertFalse(p.is_visible("#entrada"))
+        self.assertGreater(p.evaluate(alto), antes + 60)
+        p.reload()
+        p.wait_for_selector(".CodeMirror")
+        self.assertFalse(p.is_visible("#entrada"))
+        self.assertEqual(p.get_attribute("#caso-pliega", "aria-expanded"), "false")
+        p.click("#caso-mas")                                   # hay que escribirlo
+        self.assertTrue(p.is_visible("#entrada"))
+        self.assertEqual(p.evaluate("document.activeElement.id"), "entrada")
+        p.click("#caso-pliega")
+        p.click("#caso-pliega")
+        self.assertTrue(p.is_visible("#esperada"))
+        self.assertEqual(self.errores, [])
+
     def test_un_dibujo_que_falla(self):
         """Se escribe su valor, y el resto sigue: el programa se tiene que poder leer igual."""
         self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])

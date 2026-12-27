@@ -1,6 +1,6 @@
 /* Nodos unidos por punteros (listas enlazadas, árboles, treaps, tries) y tries guardados en una matriz. */
 {
-const {RC, BASE, ARISTA, igual, texto, corta, activos, evalua} = Visor.util;
+const {RC, BASE, ARISTA, igual, texto, corta, activos, evalua, estrecho} = Visor.util;
 const VUELTA = /^(p|pa|par|parent|padre|father|up|prev|ant|anterior|link|fail|suf|suffix|sufl|enlace|back)$/i;     // no marcan la forma del dibujo
 const IZQ = /^(l|lc|left|izq|izquierda|hi)$/i, DER = /^(r|rc|right|der|derecha|hd)$/i;
 const DATO = ['key', 'clave', 'val', 'value', 'valor', 'x', 'v', 'data', 'dato', 'info', 'ch', 'c', 'name', 'nombre', 'id', 'num'];
@@ -205,6 +205,7 @@ function pintaRed(L, v, vars, ctx, red) {
   }), aristas);
 }
 Visor.dibujo({id: 'nodos', nombre: 'Nodos', entero: true, interno: true, vale: () => false, alCargar() { BAJAN = new Map(); SABE = null; },
+  pide: (m, W) => { const {red} = conoce(m.ctx.pasos); return estrecho(m, W, (v, w, p) => red ? encajaRed(red, v).en(w) : disposicion(v, p.vars, w, m.ctx.letras).E); },
   alto(v, W, inf, ctx) { const {red} = conoce(ctx.pasos); return Object.keys(v).length > 90 ? 90 : Math.max(96, red ? encajaRed(red, v).en(W).alto : disposicion(v, apuntan(ctx, v), W, ctx.letras).E.alto); },
   pinta(L, v, ctx) {
     const {prev, paso, infoDe} = ctx, vars = apuntan(ctx, v), {red} = conoce(ctx.pasos);
@@ -317,6 +318,7 @@ Visor.dibujo({id: 'trie', nombre: 'Trie', entero: true, indices: true, arbol: tr
   alCargar() { familias = new Map(); automatas = new Map(); },
   vale: v => Array.isArray(v) && v.length > 0 && (v.every(f => Array.isArray(f) && f.length === v[0].length && f.length >= 2 && f.every(Number.isInteger)) ||
     v.every(f => f && typeof f === 'object' && !Array.isArray(f) && !('@' in f)) && v.some(f => listaDe(f) || Object.values(f).some(Number.isInteger) || !Object.keys(f).length || Object.values(mapaDe(f)).some(Number.isInteger))),
+  pide: (m, W) => estrecho(m, W, (v, w, p) => encajaTrie(trie(v, {...m.ctx, vars: p.vars}), w)),
   alto(v, W, inf, ctx) { const t = trie(v, ctx); return t.ids.length > 90 ? 90 : Math.max(96, encajaTrie(t, W).alto); },
   pinta(L, v, ctx) {
     const t = trie(v, ctx), {hl} = ctx;

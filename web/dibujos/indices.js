@@ -1,14 +1,18 @@
 /* Estructuras escondidas en una lista: Fenwick, árbol de segmentos y montículo. */
 {
-const {RC, BASE, CELDA, ARISTA, GRIS, tinta, texto, corta, igual, papel, tienePapel, etiqueta, esSimple, esTupla} = Visor.util;
+const {RC, BASE, CELDA, ARISTA, GRIS, tinta, texto, corta, igual, papel, tienePapel, etiqueta, esSimple, esTupla, unos} = Visor.util;
 const fondo = (hl, i, normal) => { const r = papel(hl, i); return r && r !== 'current' ? RC[r] : normal; };
 const marco = (hl, i) => tienePapel(hl, i, 'current') ? {stroke: RC.frontier, 'stroke-width': 3} : {};
+
+/** Lo larga que llega a ser y las letras de lo que más ocupa. */
+const masLargo = m => { const van = unos(m); return {n: Math.max(...van.map(([v]) => v.length)), letras: Math.max(1, ...van.flatMap(([v]) => v.slice(0, 300).map(x => Math.min(12, texto(x).length))))}; };
 
 // ── Fenwick (BIT): cada casilla guarda la suma del tramo que cubre su barra ───
 const bajo = i => i & -i;
 function tramo(i, base) { return base ? [i - bajo(i) + 1, i] : [i & (i + 1), i]; }
 Visor.dibujo({id: 'fenwick', nombre: 'Fenwick (BIT)', entero: true, indices: true,
   vale: v => Array.isArray(v) && v.length > 1 && v.length <= 129 && v.every(esSimple),
+  pide(m) { const {n, letras} = masLargo(m); return 12 + n * Math.max(30, 12 + 8 * letras); },
   niveles: (v, base) => 1 + Math.max(...v.map((_, i) => i < base ? 0 : Math.round(Math.log2(tramo(i, base)[1] - tramo(i, base)[0] + 1)))),
   alto(v, W, inf) { return this.niveles(v, inf.base === 0 ? 0 : 1) * 30 + 42; },
   pinta(L, v, {hl, info}) {
@@ -74,6 +78,7 @@ Visor.dibujo({id: 'segmentos', nombre: 'Árbol de segmentos', entero: true, indi
   alCargar() { tocadas = new Map(); repartos = new Map(); },
   vale: v => Array.isArray(v) && v.length > 2 && v.every(x => esSimple(x) || Array.isArray(x) || !('@' in x)),
   medida(v, ctx) { const base = ctx.info.base === 0 ? 0 : 1, tope = Math.min(255, v.length - 1, Math.max(uso(ctx).tope, Math.min(v.length - 1, 3))); return {base, tope, niv: Math.floor(Math.log2(tope + 1 - base)) + 1}; },
+  pide(m) { return m.ctx.info.casillas ? Infinity : 12 + Math.max(36, 8 + 8 * masLargo(m).letras) * (1 << this.medida(m.q.valor, m.ctx).niv - 1); },
   alto(v, W, inf, ctx) { return inf.casillas ? reparto(ctx, inf.base === 0 ? 0 : 1).alto + 4 : this.medida(v, ctx).niv * 38 + 18; },
   pinta(L, v, ctx) {
     const {hl, info} = ctx, W = L.W - 12, {t} = uso(ctx), desigual = v.some(x => Array.isArray(x) && x.length !== v[0].length);
@@ -106,6 +111,7 @@ Visor.dibujo({id: 'monticulo', nombre: 'Montículo, por niveles', entero: true, 
   vale: v => Array.isArray(v) && v.length <= 63 && v.every(x => esSimple(x) || esTupla(x) || !Array.isArray(x) && !('@' in x) && Object.values(x).every(esSimple)),
   // La raíz está en 0 (heapq, 2i + 1 y 2i + 2) o en 1 (2i y 2i + 1, con la casilla 0 sin usar).
   base: inf => (inf.senales || []).includes('hijos1') ? 1 : 0,
+  pide(m) { const {n, letras} = masLargo(m); return Math.max(140, Math.max(38, 26 + 8 * letras) * (1 << Math.floor(Math.log2(Math.max(1, n))))); },
   alto(v, W, inf) { return Math.max(96, (Math.floor(Math.log2(Math.max(1, v.length - this.base(inf)))) + 1) * 54 + 24); },
   pinta(L, v, {hl, info, paso, pasos}) {
     const base = this.base(info), hasta = (Visor.util.tramoVivo(v, info, paso, pasos) || [0, v.length])[1];      // lo que queda detrás ya ha salido

@@ -82,6 +82,7 @@ Visor.dibujo({id: 'puntos', nombre: 'Puntos en el plano', entero: true, indices:
   vale: v => Array.isArray(v) && v.length > 0 && v.every(p => punto(p)),
   /** Si el programa no tiene los puntos en una lista, sino sueltos: los de los últimos productos vectoriales. */
   sueltos(paso, pasos, giros) { const ps = juntos({paso, pasos, giros}).flatMap(g => g.ps.flat()); return ps.length ? [...new Map(ps.map(q => [String(q), q])).values()] : null; },
+  pide({ctx}, W) { const M = marco(ctx), lx = M.x1 - M.x0 || 1, ly = M.y1 - M.y0 || 1; return Math.max(300, 78 + .75 * lx * Math.min((W - 78) / lx, (ALTO - 76) / ly)); },
   alto: () => ALTO,
   pinta(L, v, ctx) {
     const {hl, info, vars} = ctx, M = marco(ctx), ps = puntos(v), W = L.W, izq = 38, der = 16, arr = ctx.giros ? 28 : 14, aba = 24;

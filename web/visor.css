@@ -50,7 +50,8 @@ button,select,input,textarea{font:inherit;color:inherit}
 .mr{color:var(--gris);margin-top:3px}.mk{color:var(--naranja)}
 
 #right{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px;min-height:0;overflow-y:auto;overflow-x:hidden}
-#secondary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:8px;align-items:start}
+.juntas{display:grid;gap:8px;align-items:start;flex-shrink:0}
+#secondary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:8px;align-items:start}#secondary-grid.dos{grid-template-columns:repeat(2,minmax(0,1fr))}
 .vwrap{background:var(--panel);border-radius:6px;padding:6px 8px 8px;flex-shrink:0;min-width:0}
 .vtitle{display:flex;align-items:center;gap:10px;color:var(--verde);font-size:13px;min-height:26px;margin-bottom:2px}
 .vnom{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.vtam{color:var(--gris);font:12px var(--sans);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

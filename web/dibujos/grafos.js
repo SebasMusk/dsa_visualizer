@@ -1,6 +1,6 @@
 /* Grafos, estén guardados como estén: listas de adyacencia, lista de aristas, matriz, el siguiente de cada uno, o dos lados. */
 {
-const {RC, BASE, ARISTA, igual, esEntero, esSimple, esPonderada, papel, etiqueta, tienePapel, texto, corta, evalua, activos, rotulador} = Visor.util;
+const {RC, BASE, ARISTA, igual, esEntero, esSimple, esPonderada, papel, etiqueta, tienePapel, texto, corta, evalua, activos, rotulador, estrecho} = Visor.util;
 const TOPE = 60;
 // Un color por grupo: componentes, los dos lados de un grafo bipartito… Se repiten si hay más de ocho.
 const GRUPO = ['#4a86d8', '#8a63d2', '#a8703a', '#b25c86', '#1f9e9e', '#c0a040', '#6c7a89', '#5f8f3e'];
@@ -191,6 +191,11 @@ const DIBUJO = {
 for (const [forma, d] of Object.entries(DIBUJO)) Visor.dibujo({id: forma, nombre: d.nombre, entero: true, vale: d.vale,
   alCargar() { cache = new Map(); },
   nodos: (v, inf, vars) => [...new Set([...nodosDe[forma](v, inf), ...FORMAS[forma](resuelve(v, inf, vars), inf).flatMap(e => [e[0], e[1]])])],
+  pide(m, W) {                                 // lo más estrecho en lo que casi no encoge ni se pone mucho más alto
+    const P = plano(m.ctx, forma), alto = P.bloques && P.ids.length && encaja(P, W, forma).alto;
+    for (let w = 140; alto && w < W; w += 20) { const E = encaja(P, w, forma); if (E.f >= .84 && E.alto <= 1.3 * alto) return w; }
+    return Infinity;
+  },
   alto: (v, W, inf, ctx) => altoGrafo(plano(ctx, forma), W, forma), pinta: (L, v, ctx) => pinta(L, v, ctx, forma, L.H)});
 
 // Una lista de aristas se ve de las dos maneras: el grafo que forman y, debajo, la lista en su orden.
@@ -217,6 +222,7 @@ DIBUJO.aristas = {vale: (v, inf) => Array.isArray(v) && v.length > 0 && v.every(
 Visor.dibujo({id: 'aristas', nombre: 'Aristas', entero: true, vale: DIBUJO.aristas.vale,
   alCargar() { uniones = new Map(); },
   nodos: (v, inf) => [...new Set(FORMAS.aristas(v, inf).flatMap(e => [e[0], e[1]]))],
+  pide(m, W) { const P = plano(m.ctx, 'aristas'); return estrecho(m, W, (v, w) => ({f: P.bloques && P.ids.length ? encaja(P, w, 'aristas').f : 1, alto: this.alto(v, w, {...m.ctx.info}, m.ctx)})); },
   alto(v, W, inf, ctx) { const f = enFila(v, inf); return altoGrafo(plano(ctx, 'aristas'), W, 'aristas') + Visor.util.celdas.alto(f, W, inf) + 6; },
   pinta(L, v, ctx) {
     const {info: inf, vars, prev, nombre} = ctx, f = enFila(v, inf), abajo = Visor.util.celdas.alto(f, L.W, inf), antes = prev && prev.vars[nombre];

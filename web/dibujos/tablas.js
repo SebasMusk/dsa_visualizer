@@ -1,22 +1,32 @@
 /* Dos dimensiones: rejilla (matrices, laberintos, tablas de DP) y tabla (listas de struct). */
 {
-const {RC, GRIS, tinta, texto, corta, esc, igual, papel, esSimple, rotulador, sitioRotulo} = Visor.util;
+const {RC, GRIS, tinta, texto, corta, esc, igual, papel, esSimple, rotulador, sitioRotulo, unos} = Visor.util;
 const filaDe = f => typeof f === 'string' ? Array.from(f) : f;
 const MAXF = 60, MAXC = 80;
+/** Las filas que llega a tener: si va creciendo, que las casillas no encojan por el camino. */
+const filasDe = (v, inf, {pasos = [], nombre} = {}) => inf.filas = Math.max(v.length, inf.filas || Math.max(0, ...pasos.map(p => { const x = p.vars[nombre]; return Array.isArray(x) ? x.length : 0; })));
 
 Visor.dibujo({id: 'rejilla', nombre: 'Rejilla', entero: true,
   vale: v => Array.isArray(v) && v.length > 0 && v.every(f => (Array.isArray(f) || typeof f === 'string' && f.length > 1)) &&
     v.some(f => f.length > 0),
-  alto(v, W, inf) { const m = this.medida(v, W, inf); return m.arriba + m.f * m.cs + 8; },
-  medida(v, W, inf) {
+  alto(v, W, inf, ctx) { const m = this.medida(v, W, inf, ctx); return m.arriba + m.f * m.cs + 8; },
+  /** {f, c, celda}: filas, columnas y lo ancha que pide ser cada casilla para que se lea lo que lleva dentro. */
+  cuantas(v) {
     const f = Math.min(MAXF, v.length), c = Math.min(MAXC, Math.max(1, ...v.map(x => x.length)));
-    const largo = Math.min(10, Math.max(1, ...v.slice(0, f).map(x => Math.max(0, ...filaDe(x).slice(0, c).map(y => texto(y).length)))));
-    inf.celda = Math.max(inf.celda || 0, largo * 8 + 10);
-    const cs = Math.max(9, Math.min((W - 44) / c, Math.max(24, Math.min(44, inf.celda)), f > 12 ? 26 : 44));
+    return {f, c, celda: 10 + 8 * Math.min(10, Math.max(1, ...v.slice(0, f).map(x => Math.max(0, ...filaDe(x).slice(0, c).map(y => texto(y).length)))))};
+  },
+  pide(m) {
+    if (!m.celda) for (const [v] of unos(m, 40)) { const {c, celda} = this.cuantas(v); m.c = Math.max(m.c || 0, c); m.celda = Math.max(m.celda || 0, celda); }
+    return 44 + m.c * Math.max(24, m.celda);
+  },
+  medida(v, W, inf, ctx) {
+    const {f, c, celda} = this.cuantas(v), H = ctx && ctx.H || 400, grande = Math.min(36, (.34 * H - 44) / filasDe(v, inf, ctx));      // si es pequeña y hay sitio, que se vea grande
+    inf.celda = Math.max(inf.celda || 0, celda, ctx && ctx.celda || 0);          // si va junto a otra, las dos iguales
+    const cs = Math.max(9, Math.min((W - 44) / c, Math.max(24, grande, Math.min(44, inf.celda)), f > 12 ? 26 : 44));
     return {f, c, cs, cw: Math.max(cs, Math.min((W - 44) / c, inf.celda >= 50 ? inf.celda : 0)), arriba: cs >= 16 ? 36 : 8};      // con números largos, más anchas que altas
   },
-  pinta(L, v, {hl, info, infoDe}) {
-    const {f, c, cs, cw, arriba} = this.medida(v, L.W, info), x0 = Math.max(30, (L.W - c * cw) / 2), rol = {}, [f0, c0] = v.desde || [];
+  pinta(L, v, ctx) {
+    const {hl, info, infoDe} = ctx, {f, c, cs, cw, arriba} = this.medida(v, L.W, info, ctx), libre = L.W - c * cw, x0 = Math.max(30, Math.min(libre - 6, Math.max(libre / 2, 62))), rol = {}, [f0, c0] = v.desde || [];
     const fila_ = v.desde ? k => String(k + f0) : rotulador(info, infoDe, v.length, 0), col_ = v.desde ? k => String(k + c0) : rotulador(info, infoDe, c, 1);
     for (const r of ['path', 'updated', 'current', 'frontier', 'visited']) for (const k of hl[r] || []) if (Array.isArray(k) && !rol[k]) rol[k] = r;
     const E = hl.labels || {}, toca = new Set((hl.casilla || []).map(String));
@@ -54,12 +64,14 @@ function cuales(v, ctx) {
   const c = conAlgo.get(ctx.nombre);
   return c.size ? todas.filter(i => c.has(i)) : todas;
 }
+const claro = x => Array.isArray(x) ? x.map(texto).join(x.length === 2 ? ': ' : ', ') : texto(x);
 Visor.dibujo({id: 'cubetas', nombre: 'Filas', entero: true, indices: true,
   alCargar() { conAlgo = new Map(); },
   vale: v => v !== null && typeof v === 'object' && !('@' in v) && Object.keys(v).length > 0 && Object.values(v).every(f => Array.isArray(f) && f.every(x => esSimple(x) || Array.isArray(x) && x.every(esSimple))),
+  pide: m => Math.max(180, ...unos(m).map(([v]) => 72 + 70 * !Array.isArray(v) + Math.max(0, ...Object.values(v).map(f => f.reduce((s, x) => s + 30 + 8 * Math.min(14, claro(x).length), 0))))),
   alto(v, W, inf, ctx) { const n = cuales(v, ctx).length; return 10 + HF * Math.min(MAXF, n) + (n > MAXF ? 18 : 0); },
   pinta(L, v, ctx) {
-    const {hl, antes, info} = ctx, llama = rotulador(info, null, 0, 0), claro = x => Array.isArray(x) ? x.map(texto).join(x.length === 2 ? ': ' : ', ') : texto(x), toca = new Set((hl.casilla || []).map(String));
+    const {hl, antes, info} = ctx, llama = rotulador(info, null, 0, 0), toca = new Set((hl.casilla || []).map(String));
     const filas = cuales(v, ctx), deMapa = !Array.isArray(v), W0 = deMapa ? Math.max(30, Math.min(100, 14 + 7.5 * Math.max(...filas.map(k => k.length)))) : 30;      // un map de listas: a la izquierda, la clave
     filas.slice(0, MAXF).forEach((k0, i) => {
       const f = v[k0], y = 6 + i * HF, act = (hl.current || []).some(q => String(q) === k0), e = hl.labels && hl.labels[k0], a = antes && antes[k0];

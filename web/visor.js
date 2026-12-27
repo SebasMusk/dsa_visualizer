@@ -228,6 +228,16 @@ class Lienzo {
 
 // ── Registro de dibujos ───────────────────────────────────────────────────────
 // {id, nombre, vale(v, info), alto(v, ancho, info), pinta(lienzo, v, ctx), entero, indices, html}
+// Los que son `entero` van a todo lo ancho, salvo que quepan dos en una fila: `pide(m, ancho)` dice cuánto necesita para verse bien, si le basta con menos.
+// En `m` están su `ctx`, sin paso, y en `van` los valores que toma, cada uno con su paso.
+/** Para `pide`: unos cuantos de los valores que toma, del primero al último. */
+const unos = ({van}, n = 12) => van.length <= n ? van : Array.from({length: n}, (_, i) => van[Math.round(i * (van.length - 1) / (n - 1))]);
+/** Para `pide`: lo más estrecho en lo que `mide(v, ancho, paso)`, que da {f, alto}, casi no encoge ni se pone mucho más alto. */
+function estrecho(m, W, mide) {
+  const van = unos(m), altos = van.map(([v, p]) => mide(v, W, p).alto);
+  for (let w = 140; w < W; w += 20) if (van.every(([v, p], i) => { const E = mide(v, w, p); return (E.f ?? 1) >= .84 && E.alto <= 1.3 * altos[i]; })) return w;
+  return Infinity;
+}
 const DIBUJOS = new Map();
 const dibujo = d => { DIBUJOS.set(d.id, d); };
 
@@ -308,7 +318,7 @@ function infoEn(n, p) {
   if (!inf.pasos.has(p.i)) inf.pasos.set(p.i, enEstaLlamada(n.replace(/\[\]$/, ''), inf, p));
   return inf.pasos.get(p.i);
 }
-const DE_LA_CASA = ['ancho', 'celda', 'tope', 'min', 'max'];          // lo que apuntan los dibujos para no cambiar de tamaño de un paso a otro
+const DE_LA_CASA = ['ancho', 'celda', 'filas', 'tope', 'min', 'max'];          // lo que apuntan los dibujos para no cambiar de tamaño de un paso a otro
 function enEstaLlamada(n, inf, p) {
   const nombres = Object.keys(inf.segun).filter(Boolean), llama = (q, k) => Cuentas.enLlamada(q.son, k), es = (q, k) => (llama(q, k) || '').replace(/\[\]$/, '') === n;
   const suyo = !(p.son && n in p.son) && inf.segun[''], van = nombres.filter(k => es(p, k)), enTraza = (q, l) => llama(q, l) ?? l;
@@ -803,6 +813,7 @@ function caja(p, d) {
 function elige(nombre, id) {
   const inf = info(nombre);
   if (id === (inf.vista || '')) delete ELEGIDAS[nombre]; else ELEGIDAS[nombre] = id;
+  miraAnchos();
   ir(cur);
   if (AVISOS.alElegir) AVISOS.alElegir(nombre, id);
 }
@@ -811,21 +822,69 @@ function contexto(p, q, W) {
   AHORA = p;
   const prev = p.i ? PASOS[p.i - 1] : null, {nombre} = q, seVeia = !q.interno && prev && nombre in prev.vars && !p.sinCambio.has(nombre) && vistaDe(nombre, prev.vars[nombre], prev) === q.tipo;
   const antes = seVeia ? loQuePinta(q.tipo, nombre, prev.vars[nombre], prev) || prev.vars[nombre] : undefined, hl = q.interno ? {} : Marcas.de(q, p, antes, DIBUJOS.get(q.tipo), PASOS, infoEn);
-  return {W, hl, antes, info: infoEn(q.nombre, p), nombre: q.nombre, vars: p.vars, nodos: p.nodos, prev, paso: p, marca: PASOS[hl.de] || p, pasos: PASOS, N, infoDe: info, letras: T.letras, giros: T.giros};
+  return {W, H: (globalThis.innerHeight || 650) - 250, celda: q.celda, hl, antes, info: infoEn(q.nombre, p), nombre: q.nombre, vars: p.vars, nodos: p.nodos, prev, paso: p, marca: PASOS[hl.de] || p, pasos: PASOS, N, infoDe: info, letras: T.letras, giros: T.giros};
+}
+// De los dibujos que van a todo lo ancho, dos que quepan en una fila van juntos, y así se ven a la vez: el laberinto y sus distancias, el grafo y su recursión.
+// Se decide con la ejecución entera, para que ninguno cambie de sitio a mitad.
+let ANCHOS = new Map(), LLENO = 0, PAREJAS = {W: 0};      // nombre → {q: su panel, ctx, veces: en cuántos pasos está, con: y en cuántos a la vez que cada uno de los otros}; el paso en el que hay más
+const vaEntero = q => q.ancho || !!DIBUJOS.get(q.tipo).entero;
+function apuntaAnchos(van, p) {
+  const suyos = van.filter(vaEntero);
+  for (const q of suyos) {
+    const d = DIBUJOS.get(q.tipo), m = ANCHOS.get(q.nombre) || {q, ctx: {nombre: q.nombre, info: infoEn(q.nombre, p), infoDe: info, pasos: PASOS, N, letras: T.letras, giros: T.giros}, van: [], veces: 0, con: new Map()};
+    ANCHOS.set(q.nombre, m); m.veces++;
+    if (d.pide && m.visto !== (q.crudo ?? q.valor)) { m.visto = q.crudo ?? q.valor; m.van.push([q.valor, p]); }
+    for (const o of suyos) if (o !== q) m.con.set(o.nombre, (m.con.get(o.nombre) || 0) + 1);
+  }
+  if (suyos.length > LLENO.n) LLENO = {n: suyos.length, i: p.i};
+}
+function miraAnchos() {                      // en cuántos pasos no hay ninguna estructura
+  ANCHOS = new Map(); LLENO = {n: -1, i: 0}; PAREJAS = {W: 0};
+  return PASOS.filter(p => { const van = paneles(p); apuntaAnchos(van, p); return !van.length; }).length;
+}
+/** nombre → la fila que comparte: {de: los dos, en su orden, columnas: cuánto se lleva cada uno, celda: lo que miden las casillas, si son rejillas}. */
+function parejas(W) {
+  if (PAREJAS.W === W) return PAREJAS.de;
+  const de = new Map(), hay = todos(LLENO.i, W).filter(vaEntero), suyo = q => ANCHOS.get(q.nombre) || {q, veces: PASOS.length, con: null};
+  const pide = q => { const d = DIBUJOS.get(q.tipo), m = suyo(q); return 16 + (q.ancho || !d.pide || m.q.tipo !== q.tipo ? Infinity : intenta(() => d.pide(m, W - 16)) ?? Infinity); }, piden = new Map(hay.map(q => [q, pide(q)]));
+  const seVen = (a, b) => (a.con ? a.con.get(b.q.nombre) || (b.con ? 0 : a.veces) : b.veces) >= .5 * Math.max(a.con ? a.veces : 0, b.con ? b.veces : 0);      // las llamadas están siempre
+  hay.forEach((q, i) => {
+    const otro = !de.has(q.nombre) && hay.slice(i + 1).find(o => !de.has(o.nombre) && piden.get(q) + piden.get(o) + 8 <= W && seVen(suyo(q), suyo(o)));
+    if (!otro) return;
+    const a = piden.get(q), b = piden.get(otro), igual = Math.max(a, b) <= (W - 8) / 2, fila = {de: [q.nombre, otro.nombre], columnas: igual ? '1fr 1fr' : Math.round(a) + 'fr ' + Math.round(b) + 'fr', igual};
+    de.set(q.nombre, fila); de.set(otro.nombre, fila);
+  });
+  const rejas = hay.filter(q => suyo(q).celda && (de.get(q.nombre) || {}).igual), celda = Math.max(0, ...rejas.map(q => suyo(q).celda));      // iguales en todas, si caben
+  if (rejas.every(q => 16 + DIBUJOS.get(q.tipo).pide({...suyo(q), celda}) <= (W - 8) / 2)) for (const q of rejas) de.get(q.nombre).celda = celda;
+  PAREJAS = {W, de, piden: new Map([...piden].map(([q, x]) => [q.nombre, x]))};
+  return de;
 }
 /** Que un fallo al pintar una parte no deje sin ver las demás. Se queja en la consola, y ahí lo ven las pruebas. */
 function intenta(f, siFalla) { try { return f(); } catch (e) { console.error(e + '\n' + (e && e.stack || '')); return siFalla && siFalla(); } }      // en Firefox, la pila no dice qué ha pasado
 
 function pintaPaneles(p, prev, lista) {
-  const der = $('right'), clave = lista.map(q => q.nombre + ':' + q.tipo + ':' + q.titulo).join('|');
+  const der = $('right'), W = der.clientWidth, filas = parejas(W), enteros = lista.filter(vaEntero), medios = lista.filter(q => !vaEntero(q));
+  // Si hay parejas y otro se queda solo, comparte fila con lo pequeño.
+  const solo = filas.size && medios.length ? enteros.filter(q => !filas.has(q.nombre)).pop() : null, cabe = !!solo && PAREJAS.piden.get(solo.nombre) <= (W - 8) / 2;
+  if (cabe) medios.unshift(...enteros.splice(enteros.indexOf(solo), 1));
+  const clave = lista.map(q => q.nombre + ':' + q.tipo + ':' + q.titulo + ':' + (filas.has(q.nombre) ? filas.get(q.nombre).columnas : cabe && q === solo)).join('|');
   if (clave !== claveAnterior) {
     claveAnterior = clave;
     der.replaceChildren(); lienzos.clear();
-    const entero = q => q.ancho || DIBUJOS.get(q.tipo).entero, enteros = lista.filter(entero), medios = lista.filter(q => !entero(q));
-    for (const q of enteros) der.appendChild(caja(q, DIBUJOS.get(q.tipo)));
+    const hechas = new Set();
+    for (const q of enteros) {
+      const f = filas.get(q.nombre);
+      if (!f) der.appendChild(caja(q, DIBUJOS.get(q.tipo)));
+      else if (!hechas.has(f)) {
+        const dos = document.createElement('div');
+        dos.className = 'juntas'; dos.style.gridTemplateColumns = f.columnas.replace(/\S+/g, 'minmax(0,$&)');
+        for (const n of f.de) { const o = enteros.find(x => x.nombre === n); dos.appendChild(o ? caja(o, DIBUJOS.get(o.tipo)) : document.createElement('div')); }      // si aún no ha nacido, se le guarda el sitio
+        der.appendChild(dos); hechas.add(f);
+      }
+    }
     if (medios.length) {
       const g = document.createElement('div');
-      g.id = 'secondary-grid'; g.className = medios.length === 1 ? 'uno' : '';
+      g.id = 'secondary-grid'; g.classList.toggle('uno', medios.length === 1); g.classList.toggle('dos', cabe);
       for (const q of medios) g.appendChild(caja(q, DIBUJOS.get(q.tipo)));
       der.appendChild(g);
     }
@@ -834,6 +893,7 @@ function pintaPaneles(p, prev, lista) {
   for (const q of lista) {
     const z = lienzos.get(q.nombre), aviso = z.caja.querySelector('.sindibujo');
     if (aviso) { aviso.remove(); z.el.style.display = ''; }
+    q.celda = (filas.get(q.nombre) || {}).celda;
     intenta(() => pintaPanel(p, q, z), () => enTexto(q, z));
   }
   intenta(() => encaja(der, lista.map(q => lienzos.get(q.nombre)).filter(z => z.rueda)));
@@ -1087,7 +1147,7 @@ function mira() {
   if (HAY_LLAMADAS) intenta(nombraNodos, nada);
   LEIDO = lectura();
   RANGO = intenta(configuraRango, () => []); ARBOL = HAY_LLAMADAS ? intenta(arbolDeLlamadas, nada) : null;
-  const sin = PASOS.filter(p => !paneles(p).length).length;      // en cuántos pasos no hay ninguna estructura
+  const sin = miraAnchos();
   HAY_PANELES = sin < PASOS.length; TABLA = ARBOL || sin < .4 * PASOS.length ? null : intenta(tablaDeVueltas, nada);
   const hondo = Math.max(0, ...PASOS.map(p => p.nivel));
   FILAS_LLAMADAS = Math.min(4, PASOS.filter(p => p.llamada && p.llamada.tipo === 'sale').length) + Math.min(4, hondo) + (hondo > 4 ? 1 : 0);
@@ -1169,6 +1229,6 @@ function miniatura(traza, svg, W) {
 
 return {dibujo, montar, prepara, mira, cargar, ir, vistas, opciones, miniatura, parar: para, colorea, examina, valores, modoValores, pasoEn,
         examen, lupa: p => { const l = lupa(p); return l && [Lupa.escribe(l.trozos, 0, String, String), l.fin]; }, decision,
-        elegidas: () => ({...ELEGIDAS}), cargarElegidas: e => { ELEGIDAS = {...e}; ir(cur); }, paso: () => cur, pasos: () => PASOS, dibujos: () => [...DIBUJOS.values()],
-        util: {RC, BASE, CELDA, GRIS, ARISTA, esEntero, esSimple, esTupla, igual, esc, corta, listaDeEnteros, tinta, texto, papel, tienePapel, etiqueta, esPonderada, evalua, activos, estrena, justoAntes, rotulador, sitioRotulo, seLee}};
+        elegidas: () => ({...ELEGIDAS}), cargarElegidas: e => { ELEGIDAS = {...e}; miraAnchos(); ir(cur); }, paso: () => cur, pasos: () => PASOS, dibujos: () => [...DIBUJOS.values()],
+        util: {RC, BASE, CELDA, GRIS, ARISTA, esEntero, esSimple, esTupla, igual, esc, corta, listaDeEnteros, tinta, texto, papel, tienePapel, etiqueta, esPonderada, evalua, activos, estrena, justoAntes, rotulador, sitioRotulo, seLee, estrecho, unos}};
 })();

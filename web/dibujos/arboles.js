@@ -1,6 +1,6 @@
 /* Árboles guardados en listas: binario (hijo izquierdo y derecho) y bosque (el padre de cada uno). */
 {
-const {RC, BASE, ARISTA, esEntero, papel, tienePapel, etiqueta, texto, corta, rotulador} = Visor.util;
+const {RC, BASE, ARISTA, esEntero, papel, tienePapel, etiqueta, texto, corta, rotulador, estrecho} = Visor.util;
 
 // ── Árbol binario: dos listas left/right, o un dict {nodo: (izq, der)} ────────
 function modelo(v) {
@@ -31,6 +31,7 @@ function encaja(m, W) {
 Visor.dibujo({id: 'arbol', nombre: 'Árbol binario', entero: true,
   vale: v => v && typeof v === 'object' && !Array.isArray(v) && !('@' in v) && (Array.isArray(v.izq) || Object.values(v).length > 0 && Object.values(v).every(x => Array.isArray(x) && x.length === 2 && x.every(y => y === null || typeof y !== 'object'))),
   nodos: v => modelo(v).ids,
+  pide: (m, W) => estrecho(m, W, (v, w) => encaja(modelo(v), w)),
   alto(v, W) { const m = modelo(v); return m.ids.length > 80 ? 90 : Math.max(110, encaja(m, W).alto); },
   pinta(L, v, {hl}) {
     const m = modelo(v);
@@ -85,6 +86,7 @@ const HERMANAS = {sz: 'tam', size: 'tam', tam: 'tam', cnt: 'tam', rank: 'rango',
 Visor.dibujo({id: 'bosque', nombre: 'Bosque (padres, DSU)', entero: true, indices: true,
   alCargar() { modos = new Map(); },
   vale: (v, inf) => Array.isArray(v) ? v.length > 0 && v.every(x => esEntero(x) || x === null) : !!v && typeof v === 'object' && !('@' in v) && (inf.senales || []).includes('busca_raiz') && Object.values(v).every(x => esEntero(x) || typeof x === 'string' || esPareja(x)),
+  pide: (m, W) => estrecho(m, W, (v, w) => { const {padres, claves} = numerados(v); return coloca(padres, claves, w, modo(m.ctx), m.ctx.N); }),
   alto(v, W, inf, ctx) { const {padres, claves} = numerados(v); return padres.length > 150 ? 90 : Math.max(96, coloca(padres, claves, W, modo(ctx), ctx.N).alto); },
   pinta(L, valor, ctx) {
     const {padres: v, claves} = numerados(valor);

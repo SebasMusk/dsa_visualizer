@@ -52,6 +52,7 @@ function plano(nodos, W) {
 }
 Visor.dibujo({id: 'recursion', nombre: 'Árbol de llamadas', interno: true, entero: true, vale: () => false,
   cabe: (nodos, W) => { const P = plano(nodos, W); return P.ancho <= Math.max(W, 320) * 1.15 && P.hondo <= 9; },
+  pide: ({q}, W) => Math.max(110, plano(q.valor.nodos, W).ancho),
   alto(v, W) { return 26 + (plano(v.nodos, W).hondo + 1) * (HN + entre(v.nodos)); },
   pinta(L, {nodos, cur}, {W}) {
     const P = plano(nodos, W), DY = HN + entre(nodos), dx = Math.min(P.w + 14, (W - 16) / (P.bloques.reduce((s, b) => s + b.w + 1.1, 0))), pos = new Map(), total = P.bloques.reduce((s, b) => s + (b.w + 1.1) * dx, 0);
