@@ -101,6 +101,8 @@ def main(lenguaje: str) -> None:
             di({"falta": str(e)})
         except JuezMal as e:
             di({"juez_mal": str(e)})
+        except MemoryError:                                  # puede que lo tenga ocupado algo de antes: que lo haga otro, recién arrancado
+            di({"lleno": True})
         except Exception:
             di({"fallo": traceback.format_exc()[-1500:]})
 

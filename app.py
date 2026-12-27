@@ -90,17 +90,23 @@ class Obrero:
     def pide(self, trabajo: Dict[str, Any], segundos: float) -> Dict[str, Any]:
         """Un trabajo para el proceso (ver obrero.py). `segundos`: lo que puede tardar en ejecutar, además de compilar."""
         with self.cerrojo:
-            fallo = self.arranca()
-            if fallo:
-                self.para()
-                return {"fallo": fallo}
-            try:
-                self.p.stdin.write(json.dumps(trabajo) + "\n")
-                self.p.stdin.flush()
-                r = self.lee(segundos + MARGEN[self.lenguaje])
-            except (OSError, ValueError, AttributeError):        # ya no está, o lo han cerrado mientras tanto
-                r = {}
-            if not r:
+            r: Dict[str, Any] = {"lleno": True}
+            for _ in range(2):                                   # si no le queda memoria, puede que sea por lo de antes: otra vez, con uno nuevo
+                if not r.get("lleno"):
+                    break
+                fallo = self.arranca()
+                if fallo:
+                    self.para()
+                    return {"fallo": fallo}
+                try:
+                    self.p.stdin.write(json.dumps(trabajo) + "\n")
+                    self.p.stdin.flush()
+                    r = self.lee(segundos + MARGEN[self.lenguaje])
+                except (OSError, ValueError, AttributeError):    # ya no está, o lo han cerrado mientras tanto
+                    r = {}
+                if r.get("lleno"):
+                    self.para()
+            if not r or r.get("lleno"):
                 self.para()
                 return {"fallo": "El programa ha tumbado el trazador: ¿usa muchísima memoria o no termina nunca?"}
             if any(((x or {}).get("error") or {}).get("tipo") == "TimeoutError" for x in (r.get("traza"), r.get("falla"), r.get("mide"), *r.get("casos", []), *r.get("salidas", []))):

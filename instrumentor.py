@@ -113,6 +113,9 @@ def turns_for(depth: int) -> int:
 # Stack sizes tried (in order) for the thread that runs user code. Deep Python
 # recursion needs a big C stack; the first size the OS accepts is used.
 _THREAD_STACK_SIZES = (256 * 1024 * 1024, 128 * 1024 * 1024, 64 * 1024 * 1024)
+# The size is a setting of the whole process. A program and its judge start at the same time (see charla.py): without this, one of them
+# could put back the size of the other, and every thread from then on would take 256 MB.
+_STACK_LOCK = threading.Lock()
 
 
 class _CappedStringIO(io.StringIO):
@@ -1739,22 +1742,21 @@ class CodeInstrumentor:
 
     @staticmethod
     def _start_big_stack_thread(target: Callable[[], None]) -> tuple:
-        """Start `target` in a daemon thread with the largest stack the OS accepts."""
-        old = threading.stack_size()
-        used = 0
-        for size in _THREAD_STACK_SIZES:
-            try:
-                threading.stack_size(size)
-                used = size
-                break
-            except (ValueError, RuntimeError):
-                continue
-        try:
-            thread = threading.Thread(target=target, daemon=True)
-            thread.start()
-        finally:
-            threading.stack_size(old)   # never leak the setting to other threads
-        return thread, used
+        """Start `target` in a daemon thread with the largest stack the OS accepts and there is room for. MemoryError if not even the smallest one fits:
+        something that ran before may still be there."""
+        with _STACK_LOCK:
+            old = threading.stack_size()
+            for size in (*_THREAD_STACK_SIZES, 0):
+                try:
+                    threading.stack_size(size)
+                    thread = threading.Thread(target=target, daemon=True)
+                    thread.start()
+                    return thread, size
+                except (ValueError, RuntimeError):
+                    continue
+                finally:
+                    threading.stack_size(old)   # never leak the setting to other threads
+        raise MemoryError("no hay sitio ni para empezar")
 
     def _exec_once(self, compiled, stdin_text: str, traced: bool, cap: int = _MAX_OUTPUT_CHARS, streams: Optional[Tuple[Any, Any]] = None,
                    names: Optional[Dict[str, Any]] = None, deepest: int = _MAX_RECURSION_LIMIT) -> Dict[str, Any]:

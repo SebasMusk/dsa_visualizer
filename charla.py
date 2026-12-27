@@ -136,6 +136,7 @@ class Charla:
         self.oido, self.leido = "", 0                        # lo último que ha leído el juez, y cuánto lleva
         self.silencio = SILENCIO
         self.hilo: Optional[threading.Thread] = None
+        self.sin_sitio = False                               # no ha habido memoria ni para poner en marcha al juez
         try:
             compile(self.juez, "<juez>", "exec")
         except SyntaxError as e:
@@ -158,10 +159,13 @@ class Charla:
                 texto = "\n".join(enteras) + "\n"
                 self.dice.append([cuanto(), texto])
                 contesta(texto)
-        # Un poco más que el programa: si no acaba ninguno de los dos, el que tarda es él.
-        r = CodeInstrumentor(StateTracker(), timeout_seconds=self.limite + .5).run_plain(self.juez, streams=(_Entrada(oye), _Salida(dice, sola=True)), names={"entrada": self.dato})
-        self.mal = self._que_le_parece(r["error"])
-        acaba()
+        try:                                                 # Un poco más que el programa: si no acaba ninguno de los dos, el que tarda es él.
+            r = CodeInstrumentor(StateTracker(), timeout_seconds=self.limite + .5).run_plain(self.juez, streams=(_Entrada(oye), _Salida(dice, sola=True)), names={"entrada": self.dato})
+            self.mal = self._que_le_parece(r["error"])
+        except MemoryError:
+            self.sin_sitio = True
+        finally:                                             # pase lo que pase, que el programa no se quede esperando
+            acaba()
 
     def _que_le_parece(self, e: Optional[dict]) -> Optional[str]:
         if not e or self.callados:
@@ -177,6 +181,8 @@ class Charla:
     def apunta(self, t: Dict[str, Any], lenguaje: str) -> Dict[str, Any]:
         """Deja en t["juez"] lo que se han dicho y qué le ha parecido, y en t["error"] solo lo que es cosa del programa."""
         self.acaba()
+        if self.sin_sitio:
+            raise MemoryError
         bruto, e, mal = t["salida"].encode(), t["error"], self.mal
         self.dice = [[len(bruto[:n].decode(errors="ignore")) if lenguaje == "cpp" else n, s] for n, s in self.dice]
         if mal in (None, ACABADO) and (self.callados or e and e["tipo"] == "espera"):

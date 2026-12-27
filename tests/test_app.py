@@ -284,6 +284,15 @@ class Servidor(unittest.TestCase):
         self.traza("x = [0] * 10 ** 11", vivo=True)
         self.assertEqual(self.traza("print(1)")["traza"]["salida"], "1\n")
 
+    def test_sin_memoria_para_empezar(self):
+        """Si al proceso no le queda ni para poner en marcha el programa, puede que sea por lo de antes: lo hace otro."""
+        obrero = app.Obrero("python")
+        dice, para = [{"lleno": True}, {"salidas": [{"salida": "bien"}]}], []
+        with mock.patch.multiple(obrero, arranca=lambda: None, lee=lambda _: dice.pop(0), para=lambda: para.append(1), p=mock.Mock()):
+            self.assertEqual((obrero.pide({}, 1.0), para), ({"salidas": [{"salida": "bien"}]}, [1]))
+            dice[:] = [{"lleno": True}] * 2
+            self.assertIn("memoria", obrero.pide({}, 1.0)["fallo"])
+
     def test_ficha(self):
         d = {"lenguaje": "python", "codigo": "a = [3, 1]\na.sort()\nprint(a)\n", "entrada": "", "titulo": "Ordenar", "autor": "yo", "problema": "", "tema": "ordenar", "nivel": "1", "vistas": {"a": "barras"}}
         r = json.loads(self.pide("POST", "/api/ficha", d)[1])

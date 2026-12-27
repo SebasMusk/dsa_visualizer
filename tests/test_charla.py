@@ -1,10 +1,15 @@
 """Problemas interactivos: el programa pregunta y un juez le contesta. Ver charla.py"""
 import sys
+import threading
+import time
 import unittest
+from unittest import mock
 
 from charla import JuezMal
 from contribuir import Ficha, comprueba, escribe, lee
 from cpp import falta
+from instrumentor import CodeInstrumentor
+from tracker import StateTracker
 from traza import primer_fallo, prueba, trazar
 
 JUEZ = '''escondido = int(entrada)
@@ -150,6 +155,44 @@ class Cpp(_Situaciones, unittest.TestCase):
                         [('cout << "? " << m << endl', 'printf("? %d\\n", m), fflush(stdout)')]):
             mal, error, _ = self.queda(*cambios)
             self.assertEqual((mal, error), (None, None), cambios)
+
+    def test_el_juez_no_arranca(self):
+        """Si no hay memoria ni para eso, el programa no se queda esperando a nadie, y se dice."""
+        corre = CodeInstrumentor.run_plain
+        with mock.patch.object(CodeInstrumentor, "run_plain", lambda yo, codigo, *a, **k: corre(yo, codigo, *a, **k) if codigo != JUEZ else exec("raise MemoryError")), self.assertRaises(MemoryError):
+            t0 = time.monotonic()
+            trazar("python", PYTHON, "37\n", limite=5.0, juez=JUEZ)
+        self.assertLess(time.monotonic() - t0, 4)
+
+    def test_una_pila_mas_pequena(self):
+        """Si no cabe la grande, con otra."""
+        empieza, tallas = threading.Thread.start, []
+
+        def start(hilo):
+            tallas.append(threading.stack_size())
+            if len(tallas) < 3:
+                raise RuntimeError("can't start new thread")
+            empieza(hilo)
+        with mock.patch.object(threading.Thread, "start", start):
+            r = CodeInstrumentor(StateTracker()).run_plain("print(3)")
+        self.assertEqual((r["stdout"], r["error"], len(tallas), threading.stack_size()), ("3\n", None, 3, 0))
+        self.assertEqual(tallas, sorted(tallas, reverse=True))
+
+    def test_los_dos_a_la_vez(self):
+        """El programa y el juez empiezan a la vez, y cada uno pide una pila grande. Después, los demás hilos vuelven a pedir la de siempre."""
+        pone = threading.stack_size
+
+        def despacio(*talla):
+            time.sleep(.02 * bool(talla))
+            return pone(*talla)
+        with mock.patch.object(threading, "stack_size", despacio):
+            van = [threading.Thread(target=CodeInstrumentor(StateTracker()).run_plain, args=("print(3)",)) for _ in range(3)]
+            for h in van:
+                h.start()
+                time.sleep(.03)                              # el siguiente, cuando este acaba de poner la grande y aún no la ha quitado
+            for h in van:
+                h.join()
+        self.assertEqual(threading.stack_size(), 0)
 
     def test_muchas_preguntas(self):
         """Diez mil idas y vueltas tienen que caber de sobra en un segundo. En Windows, donde lo menos que se espera es un milisegundo, unos cientos."""
