@@ -39,6 +39,7 @@ static size_t cabe(void* p) { return malloc_usable_size(p); }
 #endif
 static void suelta(void* p) { free(p); }              // y rellena con 0x55: ver Motor.ejecutar
 [[noreturn]] static void se_va(int codigo) { _exit(codigo); }
+static void al_archivo(int fd, const char* s, size_t t) { while (t) { const ssize_t w = write(fd, s, t); if (w <= 0) return; s += w; t -= w; } }
 static double segundos(clockid_t de) { timespec t; clock_gettime(de, &t); return t.tv_sec + t.tv_nsec * 1e-9; }
 static double reloj() { return segundos(CLOCK_MONOTONIC); }
 static double trabajado() { return segundos(CLOCK_PROCESS_CPUTIME_ID); }      // lo que ha usado el procesador
@@ -108,6 +109,8 @@ namespace __viz {
 static size_t cabe(void* p) { return _msize(p); }
 static void suelta(void* p) { if (p) memset(p, 0x55, std::min(cabe(p), size_t(4096))); free(p); }
 [[noreturn]] static void se_va(int codigo) { TerminateProcess(GetCurrentProcess(), codigo); for (;;) Sleep(1000); }
+// write() mira una tabla que se ha pedido con new: si el programa la ha destrozado, esto sigue funcionando.
+static void al_archivo(int fd, const char* s, size_t t) { static const HANDLE a = (HANDLE)_get_osfhandle(fd); for (DWORD w; t && WriteFile(a, s, (DWORD)t, &w, nullptr) && w; s += w, t -= w); }
 static double reloj() { return GetTickCount64() * 1e-3; }
 static double trabajado() {
   FILETIME a, b, c, d; GetProcessTimes(GetCurrentProcess(), &a, &b, &c, &d);

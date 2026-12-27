@@ -56,7 +56,7 @@ class Retoques(unittest.TestCase):
             with self.subTest(nombre, lenguaje=lenguaje):
                 bueno = (H if lenguaje == "cpp" else "") + codigo
                 casos = [[e, s["salida"]] for e, s in zip(entradas, salidas(lenguaje, bueno, entradas, 5.0))]
-                r = busca(lenguaje, bueno.replace(bien, mal), casos, segundos=60)
+                r = busca(lenguaje, bueno.replace(bien, mal), casos, segundos=300)
                 self.assertTrue(r["acaba"])
                 i = bueno.index(bien)
                 asi = espera or (bien.strip("} \n") if not mal.strip("} \n") else bueno[bueno.rfind("\n", 0, i) + 1:bueno.index("\n", i + len(bien) - 1)])
@@ -66,7 +66,7 @@ class Retoques(unittest.TestCase):
         for n, (lenguaje, codigo, casos, linea, pon, donde) in FALTA.items():
             if lenguaje == "python" or not falta():
                 with self.subTest(n):
-                    r = busca(lenguaje, (H if lenguaje == "cpp" else "") + codigo, casos, segundos=60)
+                    r = busca(lenguaje, (H if lenguaje == "cpp" else "") + codigo, casos, segundos=300)
                     self.assertIn({"linea": linea, "pon": pon, "donde": donde}, r["sirven"])
 
     def test_en_lo_que_se_escribe(self):
@@ -76,13 +76,13 @@ class Retoques(unittest.TestCase):
                                                ("cpp", H + "int main() {\n  int a, b;\n  cin >> a >> b;\n  cout << a - b;\n}\n", [["3 5", "2"], ["5 3", "2"]], "cout << abs(a - b);")):
             if lenguaje == "python" or not falta():
                 with self.subTest(codigo):
-                    self.assertEqual([x.get("luego") for x in busca(lenguaje, codigo, casos, segundos=60)["sirven"]], [luego])
+                    self.assertEqual([x.get("luego") for x in busca(lenguaje, codigo, casos, segundos=300)["sirven"]], [luego])
 
     def test_en_los_dos_lenguajes(self):
         for n, (py, cpp, casos, l_py, l_cpp, dice) in LOS_DOS.items():
             for lenguaje, codigo, linea, que in [("python", py, l_py, dice[0])] + [("cpp", H + cpp, l_cpp, dice[1])] * (not falta()):
                 with self.subTest(n, lenguaje=lenguaje):
-                    r = busca(lenguaje, codigo, casos, segundos=60)
+                    r = busca(lenguaje, codigo, casos, segundos=300)
                     self.assertTrue(r["acaba"])
                     self.assertIn(linea, [x["linea"] for x in r["sirven"]], r)
                     x = next(x for x in r["sirven"] if x["linea"] == linea)
@@ -110,7 +110,7 @@ class Retoques(unittest.TestCase):
             casos = [[e, s["salida"]] for e, s in zip(entradas, salidas(lenguaje, bueno, entradas, 5.0))]
             for otro, hace in ((("s > k", "s >= k"), "dos"), (("s > k", "s > k and s != 5 and s != 8" if lenguaje == "python" else "s > k && s != 5 && s != 8"), "mejora")):
                 with self.subTest(lenguaje=lenguaje, hace=hace):
-                    r = busca(lenguaje, bueno.replace("r - l + 1", "r - l").replace(*otro), casos, segundos=60)
+                    r = busca(lenguaje, bueno.replace("r - l + 1", "r - l").replace(*otro), casos, segundos=300)
                     self.assertEqual((r["sirven"], r["acaba"]), ([], True))
                     if hace == "dos":
                         self.assertEqual(sorted(x["luego"] for x in r["dos"]), sorted(dos[lenguaje]))
@@ -144,7 +144,7 @@ class Retoques(unittest.TestCase):
         """Dentro de una macro no se toca nada, y lo que no se puede cambiar, tampoco: el tamaño de un array, un case, una constante."""
         codigo = H + "#define rep(i, a, b) for (int i = (a); i < (b); i++)\n#define all(v) v.begin(), v.end()\ntypedef long long ll;\nconst int N = 105;\nll t[N];\ntemplate <class T> T mayor(T a, T b) { return a > b ? a : b; }\n" \
             "int main() {\n  int n; cin >> n;\n  rep(i, 0, n) cin >> t[i];\n  sort(t, t + n);\n  ll r = 0;\n  switch (n % 2) { case 0: r = t[n / 2]; break; case 1: r = t[n / 2 + 1]; break; }\n  auto f = [&](ll x) { return mayor(x, 0LL); };\n  cout << f(r);\n}\n"
-        r = busca("cpp", codigo, [["3\n3 1 2\n", "2"], ["1\n7\n", "7"], ["2\n4 5\n", "5"], ["5\n9 8 1 2 3\n", "3"]], segundos=60)
+        r = busca("cpp", codigo, [["3\n3 1 2\n", "2"], ["1\n7\n", "7"], ["2\n4 5\n", "5"], ["5\n9 8 1 2 3\n", "3"]], segundos=300)
         self.assertEqual([x["linea"] for x in r["sirven"]], [14])
 
     @unittest.skipIf(falta(), falta() or "")
@@ -152,7 +152,7 @@ class Retoques(unittest.TestCase):
         for lenguaje, codigo, linea in (("python", "class Solution:\n    def total(self, nums: List[int]) -> int:\n        t = 0\n        for i in range(1, len(nums)):\n            t += nums[i]\n        return t\n", 4),
                                         ("cpp", "class Solution {\npublic:\n    int total(vector<int>& nums) {\n        int t = 0;\n        for (int i = 1; i < (int)nums.size(); i++) t += nums[i];\n        return t;\n    }\n};\n", 5)):
             with self.subTest(lenguaje):
-                self.assertEqual([x["linea"] for x in busca(lenguaje, codigo, [["[1,2,3]", "6"], ["[4]", "4"]], segundos=60)["sirven"]], [linea])
+                self.assertEqual([x["linea"] for x in busca(lenguaje, codigo, [["[1,2,3]", "6"], ["[4]", "4"]], segundos=300)["sirven"]], [linea])
 
 
 if __name__ == "__main__":

@@ -54,6 +54,7 @@ def herramientas() -> Tuple[str, List[str]]:
 
 # ── Errores, en cristiano. Los de compilación están en errores.py ───────────
 VACIO = "front(), back(), top() o pop() con el contenedor vacío"
+SIN_DECIR = 117                                                           # con lo que sale si se rompe y no puede ni contarlo: ver viz.cpp
 _AL_EJECUTAR = {
     "timeout": "Se ha pasado de tiempo: ¿bucle infinito?",
     "largo": "No ha terminado a tiempo: ¿bucle infinito, o una entrada demasiado grande para dibujarla?",
@@ -500,12 +501,12 @@ def a_traza(codigo: str, entrada: str, crudos: List[Dict[str, Any]], salida: str
     if pasos and pasos[-1].pop("detras", None):
         pasos[-1]["linea"] = error["linea"] if error else 0
     if error is None and rc != 0:
-        linea = ultima
+        linea = pasos[-1]["linea"] or ultima if pasos and (rc < 0 or rc == SIN_DECIR) else ultima      # si se ha roto, en la que iba a correr
         if rc == 78 and "LEETCODE metodo " in stderr:
             error = {"tipo": "entrada", "mensaje": leetcode.no_tiene(stderr.rsplit("LEETCODE metodo ", 1)[1].strip()), "linea": 0}
         elif rc == -9:
             error = {"tipo": "timeout", "mensaje": _AL_EJECUTAR["largo" if truncada else "timeout"], "linea": linea}
-        elif rc > 0:
+        elif rc > 0 and rc != SIN_DECIR:
             error = {"tipo": "salida", "mensaje": f"main ha devuelto {rc}, y un programa que acaba bien devuelve 0", "linea": linea}
         else:
             error = {"tipo": "senal", "mensaje": _AL_EJECUTAR["segfault"], "linea": linea}

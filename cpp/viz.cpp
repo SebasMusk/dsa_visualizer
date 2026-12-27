@@ -297,6 +297,7 @@ static long nada = 0;
 long* aqui = &nada;
 static int hondo = 0;                    // cuántas funciones hay abiertas, también las que han empezado cuando nadie mira y no están en marcos()
 constexpr int BUCLES = 512, VUELTAS = 4096;
+constexpr int SIN_DECIR = 117;           // con lo que sale si no puede ni contar lo que ha pasado: ver motor.py
 struct Traza;
 static void lo_que_sobra(Traza& t);
 struct Traza {
@@ -320,7 +321,7 @@ struct Traza {
     return false;
   }
   Traza();
-  void a_disco(const char* s, size_t t) { while (t) { ssize_t w = write(fd, s, t); if (w <= 0) return; s += w; t -= w; } }
+  void a_disco(const char* s, size_t t) { al_archivo(fd, s, t); }
   static long vuelta_que_salta();
   void vuelca() { a_disco(buf, n); n = 0; }
   void escribe(const std::string& s) {
@@ -332,18 +333,21 @@ struct Traza {
   void di_largos();
   std::string nacen{};                   // las que se han declarado, y nada más, desde el último paso: si el programa se rompe ahora, que se sepa que no valían nada
   // Puede haber destrozado la memoria entera, también la de aquí: primero se guarda lo que ya se sabe y, si al contar algo más se vuelve a romper, se
-  // dice solo lo primero que ha pasado, y dónde.
+  // dice solo lo primero que ha pasado, y dónde, sin tocar nada de lo que se pide con new, que es donde se escribe sin querer.
   [[noreturn]] void muere(const char* que) {
     static volatile int vez = 0, en = 0; static const char* volatile primero = nullptr;
     if (vez) que = primero, va = en; else primero = que, en = va;
     vez = vez + 1;
-    if (vez > 3) se_va(100);
+    if (vez > 3) se_va(SIN_DECIR);
     vuelca();
     if (vez == 1) { di_largos(); if (!nacen.empty()) a_disco(nacen.data(), nacen.size()); }
-    char b[128]; int k = snprintf(b, sizeof b, "{\"error\":\"%s\",\"linea\":%d", que, va);
-    if (salta) k += snprintf(b + k, sizeof b - k, ",\"salto\":%ld", vuelta_que_salta());
-    if (feof(stdin)) k += snprintf(b + k, sizeof b - k, ",\"eof\":true");
-    b[k++] = '}'; b[k++] = '\n';
+    char b[160]; int k = 0;
+    auto pon = [&](const char* s) { while (*s) b[k++] = *s++; };
+    auto numero = [&](long x) { char c[24]; int n = 0; do c[n++] = char('0' + x % 10); while (x /= 10); while (n) b[k++] = c[--n]; };
+    pon("{\"error\":\""); pon(que); pon("\",\"linea\":"); numero(std::max(va, 0));
+    if (vez == 1 && salta) pon(",\"salto\":"), numero(std::max(vuelta_que_salta(), 0L));
+    if (vez == 1 && feof(stdin)) pon(",\"eof\":true");
+    pon("}\n");
     a_disco(b, k); vez = 3;
     static bool ya = false;              // la salida que el programa tenía pendiente, si se deja, y lo que quedaba por leer
     if (!ya) { ya = true; alarma(150); std::cout.flush(); fflush(stdout); fflush(stderr); lo_que_sobra(*this); }
@@ -877,7 +881,7 @@ void paso(int linea, const char* llamada, bool detras) {
   if (!quita.empty()) l += ",\"quita\":[" + quita + "]";
   if (!red.empty()) l += ",\"nodos\":{" + red + "}";
   if (llamada) { l += ",\"llamada\":"; l += llamada; }
-  t.escribe(l += "}\n");
+  t.escribe(l += "}\n"); t.vuelca();      // según se da: si el programa destroza la memoria, en Windows no hay otra ocasión
 }
 
 // ── Llamadas a funciones ──────────────────────────────────────────────────────
