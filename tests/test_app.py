@@ -154,7 +154,7 @@ class Servidor(unittest.TestCase):
             return json.loads(self.pide("POST", "/api/linea", {"lenguaje": "python", "codigo": codigo, "casos": casos, **k})[1])
         lee = "n = int(input())\na = list(map(int, input().split()))\n"
         r = linea(lee + "print(n * (n - 1) // 2 - sum(a))\n", [["5\n2 3 1 5\n", "4"]], archivo="cses-1083-ejemplo.py")
-        self.assertEqual(([x["linea"] for x in r["sirven"]], r["sirven"][0]["luego"], r["acaba"]), ([3], "print(n * (n + 1) // 2 - sum(a))", True))
+        self.assertEqual((r["sirven"][0]["linea"], r["sirven"][0]["luego"], r["acaba"]), (3, "print(n * (n + 1) // 2 - sum(a))", True))
         self.assertGreater(r["casos"], 9)
         self.assertEqual(linea(lee + "print(n * (n + 1) // 2 - sum(a))\n", [["5\n2 3 1 5\n", "4"]]), {"bien": True})
         self.assertIn("fallo", linea("print(1)\n", [["5\n", ""]]))

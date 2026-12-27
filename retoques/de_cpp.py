@@ -20,8 +20,8 @@ from cpp.instrumentar import BUCLES, FUNCIONES, NUMEROS, STRUCTS
 
 from . import Corre, Retoque
 
-_DELANTE = """static int vz_cual = [] { const char* p = getenv("VIZ_RETOQUE"); return p ? atoi(p) : -1; }(); static long vz_van = 0, vz_tope = [] { const char* p = getenv("VIZ_TOPE"); return p ? atol(p) : 1L << 60; }(); """ \
-           """static struct vz_dice { ~vz_dice() { if (getenv("VIZ_CUENTA")) fprintf(stderr, "\\nVIZ_VAN %ld\\n", vz_van); } } vz_dira; """ \
+_DELANTE = """static int vz_cual = [] { const char* p = getenv("VIZ_RETOQUE"); return p ? atoi(p) : -1; }(); static long long vz_van = 0, vz_tope = [] { const char* p = getenv("VIZ_TOPE"); return p ? atoll(p) : 1LL << 60; }(); """ \
+           """static struct vz_dice { ~vz_dice() { if (getenv("VIZ_CUENTA")) fprintf(stderr, "\\nVIZ_VAN %lld\\n", vz_van); } } vz_dira; """ \
            """static inline bool vz_es(int k) { if (++vz_van > vz_tope) _Exit(9); return k == vz_cual; }\n#line 1 "main.cpp"\n"""
 _LETRAS = {TK.CHAR_S, TK.CHAR_U, TK.SCHAR, TK.UCHAR}
 _ENTEROS = NUMEROS - {TK.BOOL, TK.FLOAT, TK.DOUBLE, TK.LONGDOUBLE}
@@ -394,11 +394,11 @@ class _Programa:
 
     def sin_empezar(self, bucle: Any) -> None:
         """Una tabla que se va rellenando a partir de la primera casilla, y a la primera casilla no se le ha dado nada."""
-        a = bucle.extent.start.offset
+        a, todo = bucle.extent.start.offset, self.raw.decode(errors="replace")
         dentro = self.raw[a:bucle.extent.end.offset].decode(errors="replace")
         for x, cuantos, tipo, desde, hasta in sorted(set(self._casillas())):
-            if cuantos <= 2 and x not in self.quietas and tipo in ("int", "long long", "long", "bool", "double") and desde <= a < hasta and re.search(rf"\b{x}\[", dentro) and not re.search(rf">>\s*{x}\b", dentro) \
-                    and not re.search(rf"\b{x}(\[\s*0\s*\]){{{cuantos}}}\s*=[^=]", self.raw.decode(errors="replace")):
+            if cuantos <= 2 and x not in self.quietas and tipo in ("int", "long long", "long", "bool", "double") and desde <= a < hasta and re.search(rf"\b{x}\[", dentro) and not re.search(rf">>\s*{x}\b|&\s*\w+\s*:\s*{x}\s*\)", todo) \
+                    and not re.search(rf"\b{x}(\[\s*0\s*\]){{{cuantos}}}\s*=[^=]", todo):
                 for c in ([f"{x}[0] = 1;", f"{x}[0] = 0;", f"{x}[1] = 1;", f"{x}[1] = 0;"] if cuantos == 1 else [f"{x}[0][0] = 1;", f"{x}[0][0] = 0;"]):
                     self.orden(2, bucle.extent.start.line, a, a, c + " ", f"if ({_ESTE}) {c} ", pon=c, donde="delante")
 
@@ -425,7 +425,7 @@ class _Programa:
         op, j, hasta = self.signo(*lados), self.texto(lados[0]), lados[1]
         for i in [x for x in map(self.mueve, bucles[-2:]) if x and x != j]:
             if self.pela(empieza).kind == K.INTEGER_LITERAL:
-                self.pon(0, empieza, i, f"{i} + 1")
+                self.pon(0, empieza, f"{i} + 1", i)
             if self.pela(hasta).kind in (K.DECL_REF_EXPR, K.INTEGER_LITERAL) and op in ("<", "<="):
                 self.pon(1, hasta, i, f"{i} + 1")
         self.uno_mas_o_menos(1, hasta)
@@ -466,7 +466,8 @@ class _Programa:
             return
         g, i, llama, que = m[1], m[2], m[3], m[4]
         for x in dict.fromkeys(y.strip() for y in re.split(r"[{},]", que) if y.strip() and y.strip() != i):
-            c = f"{g}[{x}].{llama}({re.sub(rf'(?<![\w.]){re.escape(x)}(?![\w.])', lambda _: i, que)});" if llama else f"{g}[{x}][{i}] {m[5]};"
+            otro = re.sub(rf"(?<![\w.]){re.escape(x)}(?![\w.])", lambda _: i, que)
+            c = f"{g}[{x}].{llama}({otro});" if llama else f"{g}[{x}][{i}] {m[5]};"
             if re.sub(r"\s", "", c) not in re.sub(r"\s", "", self.raw.decode(errors="replace")):
                 self.van.append((Retoque(1, s.extent.end.line, b, b, " " + c, c, "detras"), [_Pieza(a, b, None, "{ ", f" if ({_ESTE}) {c} }}")]))
 

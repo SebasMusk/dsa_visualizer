@@ -148,7 +148,7 @@ class _Programa:
         for i in [b.target.id for b in self.fuera(p)[:2] if isinstance(b, ast.For) and isinstance(b.target, ast.Name)]:
             if len(n.args) == 1 or len(n.args) == 2 and isinstance(n.args[0], ast.Constant):
                 desde = f"{self.texto(n.args[0])}, " if len(n.args) == 2 else ""
-                self.pon(0, n, f"range({i}, {hasta})", f"range({i} + 1, {hasta})")
+                self.pon(0, n, f"range({i} + 1, {hasta})", f"range({i}, {hasta})")
                 self.pon(1, n, f"range({desde}{i})", f"range({desde}{i} + 1)")
 
     def un_numero(self, n: Any) -> None:
@@ -279,7 +279,8 @@ class _Programa:
         if m:
             g, i, llama, que = m[1], m[2], m[3], m[4]
             for x in dict.fromkeys(y.strip() for y in re.split(r"[(),]", que) if y.strip() and y.strip() != i):
-                c = f"{g}[{x}].{llama}({re.sub(rf'(?<![.0-9A-Za-z_]){re.escape(x)}(?![.0-9A-Za-z_])', lambda _: i, que)})" if llama else f"{g}[{x}][{i}] {m[5]}"
+                otro = re.sub(rf"(?<![\w.]){re.escape(x)}(?![\w.])", lambda _: i, que)
+                c = f"{g}[{x}].{llama}({otro})" if llama else f"{g}[{x}][{i}] {m[5]}"
                 if re.sub(r"\s", "", c) not in self.seguido:
                     self.detras(s, c)
 
@@ -398,7 +399,7 @@ class _Programa:
 
     def sin_ordenar(self, bloque: List[Any]) -> None:
         """Una lista que se recorre sin haberla ordenado."""
-        listas = {t.id for s in bloque if isinstance(s, ast.Assign) for t in s.targets if isinstance(t, ast.Name) and isinstance(s.value, (ast.List, ast.ListComp, ast.Call, ast.BinOp))}
+        listas = {t.id: self.texto(s.value) for s in bloque if isinstance(s, ast.Assign) for t in s.targets if isinstance(t, ast.Name) and isinstance(s.value, (ast.List, ast.ListComp, ast.Call, ast.BinOp))}
         for s in bloque:
             if isinstance(s, (ast.For, ast.While)):
                 i, sangria = self.empieza[s.lineno - 1], " " * s.col_offset
@@ -409,7 +410,7 @@ class _Programa:
                     if isinstance(n, ast.Subscript) and isinstance(self._indices(n, True), ast.Name) and self._indices(n, True).id in listas:
                         cuantos[self._indices(n, True).id] = max(cuantos.get(self._indices(n, True).id, 0), len(self._indices(n)))
                 for x, c in sorted(cuantos.items()):
-                    if c <= 2 and x + "[0]" * c + "=" not in self.seguido:
+                    if c <= 2 and x + "[0]" * c + "=" not in self.seguido and "input" not in listas[x] and "stdin" not in listas[x]:
                         self.van += [Retoque(2, s.lineno, i, i, f"{sangria}{y}\n", y, "delante") for y in ([f"{x}[0] = 1", f"{x}[0] = 0", f"{x}[1] = 1", f"{x}[1] = 0"] if c == 1 else [f"{x}[0][0] = 1", f"{x}[0][0] = 0"])]
 
     def muda(self, s: Any, cuanto: int) -> None:
@@ -477,6 +478,6 @@ def prepara(codigo: str, _: str = "") -> Tuple[List[Retoque], Corre]:
         except NoCompila:
             return {"salida": "", "error": {"tipo": "SyntaxError"}}
         if k is None:
-            tarda.append(.1 if r["error"] else 20 * (r["ms"] or 0) / 1000)      # si se rompe, no se sabe lo que habría tardado
+            tarda.append(.05 + len(entrada) * 5e-6 if r["error"] else 20 * (r["ms"] or 0) / 1000)      # si se rompe, no se sabe lo que habría tardado
         return r
     return todos, hace
