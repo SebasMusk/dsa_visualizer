@@ -241,12 +241,18 @@ class _Programa:
                         self.fuera.append((v.spelling, como, m[1].decode(errors="replace").strip() if m and como == "suelta" else "0", v.extent.end.offset, len(self.raw) if cuerpo is None else cuerpo.extent.end.offset))
         return self.fuera
 
+    def se_ordena(self, x: str) -> bool:
+        """Lo que hay en la lista, ¿se puede comparar? Un struct, solo si dice cómo."""
+        tipo = next((c.type.get_canonical().spelling for f in self.inst.propios() for c in f.walk_preorder() if c.kind == K.VAR_DECL and c.spelling == x), "")
+        suyos = {c.spelling for c in self.inst.propios() if c.kind in STRUCTS}
+        return not suyos & set(re.findall(r"\w+", tipo)) or b"operator<" in self.raw.replace(b" ", b"")
+
     def sin_ordenar(self, bucle: Any) -> None:
         """Una lista que se recorre sin haberla ordenado."""
         a = bucle.extent.start.offset
         dentro = self.raw[a:bucle.extent.end.offset].decode(errors="replace")
         for x, tipo, _, desde, hasta in self._de_fuera():
-            if tipo == "lista" and desde <= a < hasta and re.search(rf"\b{x}\b", dentro) and not re.search(rf">>\s*{x}\b", dentro):
+            if tipo == "lista" and self.se_ordena(x) and desde <= a < hasta and re.search(rf"\b{x}\b", dentro) and not re.search(rf">>\s*{x}\b", dentro):
                 for c in (f"sort({x}.begin(), {x}.end());", f"sort({x}.rbegin(), {x}.rend());"):
                     self.orden(1, bucle.extent.start.line, a, a, c + " ", f"if (vz_es({{k}})) {c} ", pon=c, donde="delante")
 
@@ -488,6 +494,7 @@ def prepara(codigo: str, entrada: str = "") -> Tuple[List[Retoque], Corre]:
                 break
             except ErrorDeCompilacion as e:
                 malos = {k for k, (r, _) in enumerate(p.van) if r.linea == e.linea or analizado.encode()[:r.ini].count(b"\n") + 1 == e.linea} - quita
+                malos = {k for k in malos if p.van[k][0].pon} or malos      # primero se quita lo que se añade, que es lo que menos se sabe si se puede
                 if intento == 7:
                     raise
                 quita |= malos if malos and intento < 5 else {k for k, (r, _) in enumerate(p.van) if r.fase} if intento < 6 else set(range(len(p.van)))
