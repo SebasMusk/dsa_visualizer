@@ -19,7 +19,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 AQUI = Path(__file__).resolve().parent
 VENV = AQUI / ".venv"
@@ -77,14 +77,14 @@ def sello() -> str:
     return hashlib.sha256(repr([(str(f), f.stat().st_mtime_ns, f.stat().st_size) for f in fs]).encode()).hexdigest()
 
 
-def _pide(puerto: int, metodo: str, ruta: str, **cabeceras: str) -> str:
+def _pide(puerto: int, metodo: str, ruta: str, cuerpo: str = "{}", **cabeceras: str) -> str:
     """Lo que contesta quien esté en ese puerto, o "" si no hay nadie o no contesta."""
     c = http.client.HTTPConnection("127.0.0.1", puerto, timeout=2)
     try:
-        c.request(metodo, ruta, "{}" if metodo == "POST" else None, cabeceras)
+        c.request(metodo, ruta, cuerpo.encode() if metodo == "POST" else None, cabeceras)
         r = c.getresponse()
-        cuerpo = r.read()
-        return cuerpo.decode("utf-8", "replace") if r.status == 200 else ""
+        dice = r.read()
+        return dice.decode("utf-8", "replace") if r.status == 200 else ""
     except (OSError, http.client.HTTPException):
         return ""
     finally:
@@ -100,10 +100,15 @@ def abierto(puerto: int) -> Optional[str]:
         return None
 
 
-def releva(puerto: int, segundos: float = 6) -> None:
-    """Le pide a ese visualizador que se cierre, y espera a que deje libre el puerto."""
+def pide(puerto: int, ruta: str, d: Dict[str, Any]) -> str:
+    """Le pide algo a ese visualizador, como si fuera su página."""
     llave = re.search(r'<meta name="llave" content="([^"]+)"', _pide(puerto, "GET", "/"))
-    _pide(puerto, "POST", "/api/cierra", **{"X-Llave": llave[1] if llave else ""})
+    return _pide(puerto, "POST", ruta, json.dumps(d), **{"X-Llave": llave[1] if llave else ""})
+
+
+def releva(puerto: int, segundos: float = 6) -> None:
+    """Le pide que se cierre, y espera a que deje libre el puerto."""
+    pide(puerto, "/api/cierra", {})
     fin = time.monotonic() + segundos
     while time.monotonic() < fin and abierto(puerto):
         time.sleep(.1)

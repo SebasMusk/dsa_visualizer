@@ -244,6 +244,35 @@ class Navegador(unittest.TestCase):
         self.assertEqual((p.input_value("#f-titulo"), p.input_value("#f-problema")), ("Doble", "https://cses.fi/x"))
         self.assertEqual(self.errores, [])
 
+    def test_escribir_en_otro_editor(self):
+        """python3 app.py mia.py: se dibuja al guardar. Los casos se quedan, y lo que se cambie en la página no se pierde ni va a su archivo."""
+        self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])
+        self.addCleanup(app.ARCHIVO.sigue, None)
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "mía.py"
+            f.write_text("a = list(map(int, input().split()))\nprint(sum(a))\n", encoding="utf-8")
+            app.ARCHIVO.sigue(f)
+            p = self.pagina(self.sirve(app.servidor(18997)) + "/#archivo")
+            self.espera(p, "#archivo", "mía.py")
+            p.fill("#entrada", "1 2 3")
+            self.espera(p, "#outtext", "6")
+            f.write_text("a = list(map(int, input().split()))\nprint(max(a))\n", encoding="utf-8")
+            self.espera(p, "#outtext", "3")
+            self.assertEqual(p.input_value("#entrada"), "1 2 3")
+            p.evaluate("document.querySelector('.CodeMirror').CodeMirror.replaceRange('# aquí\\n', {line: 0, ch: 0})")
+            f.write_text("a = list(map(int, input().split()))\nprint(min(a))\n", encoding="utf-8")
+            self.espera(p, "#archivo", "Lo que habías cambiado aquí está en Mis programas")
+            self.espera(p, "#outtext", "1")
+            p.click("#b-ejemplos")
+            p.click("#temas [data-t='mios']")
+            self.assertIn("mía.py", p.text_content("#lista .mio b"))
+            p.keyboard.press("Escape")
+            self.assertEqual(f.read_text(encoding="utf-8"), "a = list(map(int, input().split()))\nprint(min(a))\n")
+            p.reload()
+            self.espera(p, "#archivo", "mía.py")
+            self.assertEqual(p.input_value("#entrada"), "1 2 3")
+        self.assertEqual(self.errores, [])
+
     def test_pegar_un_programa(self):
         """Lo que se copia de una web trae espacios que no lo son: no se ven, y no compilaría. Al pegarlo pasan a ser normales; y si los escribe alguien, se quedan."""
         p = self.pagina(self.sirve(app.servidor(18995)))

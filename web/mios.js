@@ -1,6 +1,6 @@
 /* mios.js — lo que se escribe, guardado en este navegador: abrir un ejercicio nunca hace perder nada.
  *
- * Un programa es {id, lenguaje, codigo, casos, ejercicio, cuando}. Cada uno va en su clave, para no reescribirlos
+ * Un programa es {id, lenguaje, codigo, casos, ejercicio, cuando, nombre: el de su archivo, si se escribía en otro editor}. Cada uno va en su clave, para no reescribirlos
  * todos con cada tecla, y `viz.mios` los ordena: primero, el último que se ha tocado. No sabe nada de la página.
  */
 const Mios = (() => {
@@ -37,6 +37,7 @@ const todos = () => indice().map(id => lee(clave(id))).filter(d => d && typeof d
 /** El nombre del ejercicio o el primer comentario: lo que se pondría de título. '' si no hay de dónde sacarlo. */
 function titulo(d) {
   if (d.ejercicio && texto(d.ejercicio.titulo)) return d.ejercicio.titulo;
+  if (texto(d.nombre)) return d.nombre;
   const m = /^[ \t]*(?:#(?!\s*(?:include|define|pragma|undef|if|ifdef|ifndef|else|elif|endif)\b)|\/\/)[ \t]*(\S.{2,})$/m.exec(d.codigo);
   return m ? m[1].trim() : '';
 }

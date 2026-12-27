@@ -20,10 +20,12 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
+from urllib.parse import unquote
 
 import arranque
 import contribuir
 import recibidor
+from archivo import ARCHIVO
 from avisos.nada import por_que_no_escribe
 from avisos.salida import por_que_no_es
 from generador import FORMAS, NO_SE, agranda, con_forma, deduce
@@ -362,7 +364,16 @@ def _pagina(llave: str) -> str:
     return s
 
 
-POST = {"/api/trazar": trazar, "/api/probar": probar, "/api/deducir": deducir, "/api/generar": generar, "/api/cual": cual, "/api/buscar": buscar, "/api/medir": medir, "/api/linea": linea, "/api/pagina": pagina,
+def sigue(d: Dict[str, Any]) -> Dict[str, Any]:
+    """Se ha pedido en otra terminal: python3 app.py mia.cpp, con el visualizador ya abierto."""
+    ruta = Path(str(d.get("ruta", "")))
+    if not ruta.is_absolute() or not ruta.is_file():
+        return {"fallo": "No encuentro ese archivo."}
+    ARCHIVO.sigue(ruta)
+    return {"bien": True}
+
+
+POST = {"/api/sigue": sigue, "/api/trazar": trazar, "/api/probar": probar, "/api/deducir": deducir, "/api/generar": generar, "/api/cual": cual, "/api/buscar": buscar, "/api/medir": medir, "/api/linea": linea, "/api/pagina": pagina,
         "/api/ficha": ficha, "/api/guardar": guardar}
 
 
@@ -409,6 +420,8 @@ class Manejador(BaseHTTPRequestHandler):
             return self.json(corpus())
         if ruta == "/api/problema":                              # contesta cuando llega uno, o al rato
             return self.json(recibidor.BUZON.espera(25))
+        if ruta == "/api/archivo":                               # y esta, cuando se guarda el que se está editando en otro programa
+            return self.json(ARCHIVO.espera(unquote(self.path.partition("?desde=")[2]), 25))
         archivo = (WEB / ruta.removeprefix("/web/")).resolve()
         if ruta.startswith("/web/") and WEB in archivo.parents and archivo.is_file():
             tipo = mimetypes.guess_type(archivo.name)[0] or "application/octet-stream"
@@ -465,15 +478,21 @@ def servidor(puerto: int) -> ThreadingHTTPServer:
 
 def main() -> None:
     a = argparse.ArgumentParser(description="Visualizador de C++ y Python para programación competitiva.")
+    a.add_argument("archivo", nargs="?", help="un .cpp o un .py que estás escribiendo en otro editor: se dibuja, y otra vez cada vez que lo guardas")
     a.add_argument("--puerto", type=int, default=8765)
     a.add_argument("--sin-navegador", action="store_true", help="no abre la página")
     o = a.parse_args()
+    suyo = Path(o.archivo).expanduser().resolve() if o.archivo else None
+    if suyo and not suyo.is_file():
+        raise SystemExit(f"No encuentro {o.archivo}")
     arranque.prepara()
-    url, otro = f"http://127.0.0.1:{o.puerto}", arranque.abierto(o.puerto)
+    url, otro, donde = f"http://127.0.0.1:{o.puerto}", arranque.abierto(o.puerto), "/#archivo" if suyo else ""
     if otro == SELLO:
-        print(f"El visualizador ya estaba abierto, en otra terminal: {url}")
+        print(f"El visualizador ya estaba abierto, en otra terminal: {url}{donde}")
+        if suyo:
+            arranque.pide(o.puerto, "/api/sigue", {"ruta": str(suyo)})
         if not o.sin_navegador:
-            webbrowser.open(url)
+            webbrowser.open(url + donde)
         return
     if otro:
         print("Estaba abierto en otra terminal, con la versión de antes: aquel se cierra y sigue este.")
@@ -481,7 +500,10 @@ def main() -> None:
     s = servidor(o.puerto)
     if s.server_port != o.puerto:
         print(f"El puerto {o.puerto} lo está usando otro programa, así que este va en el {s.server_port}. Lo que escribas ahí se guarda aparte.")
-    url = f"http://127.0.0.1:{s.server_port}"
+    url = f"http://127.0.0.1:{s.server_port}{donde}"
+    if suyo:
+        ARCHIVO.sigue(suyo)
+        print(f"{suyo.name} se vuelve a dibujar cada vez que lo guardas.")
     recibidor.abre()
     for ob in OBREROS.values():                               # que estén calientes cuando llegue la primera tecla
         threading.Thread(target=ob.calienta, daemon=True).start()

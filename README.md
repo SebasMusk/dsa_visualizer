@@ -120,6 +120,9 @@ Para enseñárselo a alguien, el botón **⤓** descarga la animación en un arc
 cualquier navegador, sin instalar nada. Y si es en clase, con un proyector, amplía la página (⌘ o Ctrl con `+`) y pulsa
 **Casos**: se esconden la entrada y la salida esperada, y queda más sitio para el código.
 
+Si prefieres escribir en tu editor de siempre, VS Code, Vim o el que sea, díselo al arrancar: `python3 app.py mia.cpp`. Se dibuja en la
+página, y otra vez cada vez que lo guardas. Solo lee ese archivo; en él no escribe nunca.
+
 Las clases que se entregan en LeetCode también valen, sin `main`: pega tu `class Solution` y pon la
 entrada como sale en el enunciado, `nums = [2,7,11,15], target = 9`.
 
@@ -169,7 +172,7 @@ otras personas, y te lo recuerda al abrirlas.
 |---|---|
 | `app.py`, `obrero.py` | el servidor local, y el proceso aparte que ejecuta los programas. `arranque.py` instala lo que falta la primera vez |
 | `diagnostico.py` | qué hay en este ordenador y cuánto tarda cada pieza |
-| `recibidor.py` | recibe los problemas de Competitive Companion |
+| `recibidor.py`, `archivo.py` | lo que llega de fuera: los problemas de Competitive Companion, y el programa que se escribe en otro editor |
 | `traza.py` | ejecuta un programa y devuelve su traza |
 | `lectura.py` | si el programa ha leído la entrada entera y, si no, en qué línea se ha quedado |
 | `cpp/` | el trazador de C++: mete sondas en el código con libclang y lo compila |

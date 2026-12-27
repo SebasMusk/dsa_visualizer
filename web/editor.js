@@ -210,7 +210,7 @@ function abre(d) {
   lenguaje = d.lenguaje === 'python' ? 'python' : 'cpp'; guarda('lenguaje', lenguaje); elegidas = d.ejercicio && !d.ejercicio.intento ? {...d.ejercicio.vistas} : {}; ajeno = null;
   const codigo = String(d.codigo);
   ultima = null;
-  doc = {id: d.id || null, base: typeof d.base === 'string' ? d.base : codigo, ejercicio: d.ejercicio || null, busca: d.busca || null, juez: typeof d.juez === 'string' ? d.juez : ''};
+  doc = {id: d.id || null, base: typeof d.base === 'string' ? d.base : codigo, ejercicio: d.ejercicio || null, busca: d.busca || null, juez: typeof d.juez === 'string' ? d.juez : '', archivo: siguiendo && d.archivo || null, nombre: typeof d.nombre === 'string' ? d.nombre : ''};
   for (const l of ['cpp', 'python']) $('l-' + l).setAttribute('aria-pressed', l === lenguaje);
   cm.setOption('mode', lenguaje === 'cpp' ? 'text/x-c++src' : 'python');
   Casos.pon(d.casos);
@@ -231,9 +231,25 @@ function apunta() {
   const codigo = cm.getValue(), casos = Casos.todos();
   if (codigo.trim() && codigo !== doc.base) {
     doc.id = doc.id || Mios.nuevo();
-    Mios.guarda({id: doc.id, lenguaje, codigo, casos, ejercicio: doc.ejercicio, busca: doc.busca, juez: doc.juez});
+    Mios.guarda({id: doc.id, lenguaje, codigo, casos, ejercicio: doc.ejercicio, busca: doc.busca, juez: doc.juez, nombre: doc.nombre});
   }
   guarda(lenguaje + '.doc', JSON.stringify({...doc, codigo, casos}));
+  if (doc.archivo) guarda('archivos', JSON.stringify(Object.fromEntries([...Object.entries(deArchivos()).filter(([r]) => r !== doc.archivo.ruta).slice(-30), [doc.archivo.ruta, casos]])));
+}
+// ── Un programa que se está escribiendo en otro editor (ver archivo.js) ───────
+// Llega cada vez que se guarda. En su archivo no se escribe nunca: lo que se cambie aquí se queda en «Mis programas».
+const siguiendo = location.hash === '#archivo';
+const deArchivos = () => { try { return JSON.parse(recuerda('archivos', '{}')) || {}; } catch (e) { return {}; } };      // con qué casos se estaba probando cada uno
+function llegaArchivo({ruta, nombre, lenguaje: l, codigo}) {
+  if (doc.archivo && doc.archivo.ruta === ruta && l === lenguaje) {
+    const {left, top} = cm.getScrollInfo(), aqui = cm.getCursor();
+    $('a-dice').textContent = doc.id ? 'Se ha guardado. Lo que habías cambiado aquí está en Mis programas' : 'Se vuelve a dibujar cada vez que lo guardas';
+    Object.assign(doc, {id: null, base: codigo});
+    poniendo = true; cm.setValue(codigo); poniendo = false;
+    cm.setCursor(aqui); cm.scrollTo(left, top);
+    apunta();
+  } else abre({lenguaje: l, codigo, casos: deArchivos()[ruta] || [{entrada: '', esperada: ''}], archivo: {ruta, nombre}, nombre});
+  if ($('vivo').checked) lanza(true); else ejecuta();
 }
 /** El otro lenguaje. Con un ejercicio abierto, ese mismo en el otro: la solución, o la de uno por donde la dejara. Si no, lo último que se tuvo abierto. */
 for (const l of ['cpp', 'python']) $('l-' + l).onclick = async () => {
@@ -264,6 +280,7 @@ function intentado(e, l) {
 }
 function pintaEjercicio() {
   const e = doc.ejercicio;
+  $('archivo').hidden = !doc.archivo; $('a-nombre').textContent = doc.archivo ? doc.archivo.nombre : '';
   $('ejercicio').hidden = !e; $('e-prueba').hidden = true;
   pintaCalcula();
   if (!e) return;
@@ -607,4 +624,5 @@ abre(ultimo(lenguaje));
 empieza();
 cm.focus();
 escucha();
+if (siguiendo) Archivo.sigue({pide, llega: llegaArchivo, no: porque => di(porque, 'ojo')});
 })();

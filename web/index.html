@@ -42,6 +42,7 @@
   </div>
   <div id="main">
     <div id="left">
+      <div id="archivo" hidden><b id="a-nombre"></b><span id="a-dice" role="status">Se vuelve a dibujar cada vez que lo guardas</span></div>
       <div id="ejercicio" hidden>
         <b id="e-titulo"></b>
         <a id="e-enunciado" target="_blank" rel="noopener">Enunciado</a><button type="button" id="e-pista" aria-expanded="false">Pista</button><button type="button" id="e-cambia"></button><button type="button" id="e-sigue" hidden>Siguiente</button><button type="button" id="e-prueba" title="La prueba con más entradas y, si falla con alguna, te la enseña" hidden>Comprobar</button>
@@ -126,6 +127,8 @@
   <p>En algunos problemas tu programa pregunta y un juez le va contestando. Pulsa <b>¿Es interactivo?</b> y escribe ese juez, que son unas líneas de Python: con <code>input()</code> lee lo que escribe tu programa, con <code>print()</code> le contesta y con <code>assert</code> dice qué está mal. En <code>entrada</code> tiene lo que solo sabe él. La conversación se ve en <b>Salida</b>.</p>
   <h3>C++ y Python</h3>
   <p>Todos los ejercicios están en los dos. Con uno abierto, el botón del lenguaje enseña ese mismo en el otro, con los casos que tengas; si lo estás resolviendo, cada lenguaje guarda lo suyo.</p>
+  <h3>Con tu editor de siempre</h3>
+  <p>Si prefieres escribir en VS Code, en Vim o donde sea, ábrelo así en la terminal: <code>python3 app.py mia.cpp</code>. Se dibuja aquí, y otra vez cada vez que lo guardas. En tu archivo no se escribe nunca.</p>
   <h3>Con el teclado</h3>
   <dl class="leyenda">
     <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Un paso atrás o adelante, si no estás escribiendo.</dd>
@@ -214,6 +217,7 @@
 <script src="/web/busca.js"></script>
 <script src="/web/mide.js"></script>
 <script src="/web/retoques.js"></script>
+<script src="/web/archivo.js"></script>
 <script src="/web/editor.js"></script>
 </body>
 </html>

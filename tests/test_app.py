@@ -7,14 +7,19 @@ import os
 import signal
 import socket
 import subprocess
+import re
 import sys
+import tempfile
 import threading
 import time
 import unittest
 from pathlib import Path
 from unittest import mock
+from urllib.parse import quote
 
 import app
+import archivo
+import arranque
 import recibidor
 from cpp import falta
 
@@ -37,9 +42,9 @@ class Terminal(unittest.TestCase):
         self.assertIn("Visualizador en http://127.0.0.1:", primera)
         self.assertEqual((resto.strip(), p.returncode), ("", 0))
 
-    def abre(self, puerto, antes=""):
-        """app.py en una terminal. `antes`: lo que se cambia para que parezca otra versión."""
-        p = subprocess.Popen([sys.executable, "-X", "utf8", "-c", f"import sys, app\n{antes}\nsys.argv = ['app.py', '--sin-navegador', '--puerto', '{puerto}']\napp.main()"], cwd=Path(app.__file__).parent,
+    def abre(self, puerto, antes="", **mas):
+        """app.py en una terminal. `antes`: lo que se cambia para que parezca otra versión. `archivo`: el que se le dice."""
+        p = subprocess.Popen([sys.executable, "-X", "utf8", "-c", f"import sys, app\n{antes}\nsys.argv = {['app.py', '--sin-navegador', '--puerto', str(puerto), *mas.values()]}\napp.main()"], cwd=Path(app.__file__).parent,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8")
         self.addCleanup(p.communicate)
         self.addCleanup(p.kill)
@@ -57,6 +62,20 @@ class Terminal(unittest.TestCase):
         self.assertIn("Visualizador en http://127.0.0.1:18733 ", nueva.stdout.readline())
         self.assertIn("este se cierra", uno.communicate(timeout=30)[0])
         self.assertEqual((uno.returncode, nueva.poll()), (0, None))
+
+    def test_con_un_archivo(self):
+        """python3 app.py mia.cpp. Si ya estaba abierto, se le dice a ese cuál es."""
+        with tempfile.TemporaryDirectory() as d:
+            uno, otro = Path(d) / "la mía ñ.py", Path(d) / "otra.cpp"
+            uno.write_text("print(1)\n", encoding="utf-8")
+            otro.write_text("int main() {}\n", encoding="utf-8")
+            p = self.abre(18737, archivo=str(uno))
+            self.assertIn("la mía ñ.py se vuelve a dibujar cada vez que lo guardas", p.stdout.readline())
+            self.assertIn("Visualizador en http://127.0.0.1:18737/#archivo ", p.stdout.readline())
+            self.assertIn("ya estaba abierto, en otra terminal: http://127.0.0.1:18737/#archivo", self.abre(18737, archivo=str(otro)).communicate(timeout=30)[0])
+            llave = re.search(r'name="llave" content="([^"]+)"', arranque._pide(18737, "GET", "/"))[1]
+            self.assertEqual(json.loads(arranque._pide(18737, "GET", "/api/archivo?desde=", **{"X-Llave": llave}))["codigo"], "int main() {}\n")
+            self.assertIn("No encuentro no_esta.cpp", self.abre(18737, archivo="no_esta.cpp").communicate(timeout=30)[0])
 
     def test_el_puerto_es_de_otro(self):
         """Si en ese puerto hay otra cosa, aunque no conteste, se va al siguiente y se dice."""
@@ -273,6 +292,30 @@ class Servidor(unittest.TestCase):
         self.assertIn('"vista":"barras"', html)
         self.assertNotRegex(html, r'(src|href)="')
         self.assertIn("fallo", json.loads(self.pide("POST", "/api/pagina", {**d, "codigo": "x = = 1"})[1]))
+
+    def test_archivo(self):
+        """El que se escribe en otro editor: llega en cuanto se guarda, entero y con los saltos de línea de siempre."""
+        pide = lambda desde="": json.loads(self.pide("GET", "/api/archivo?desde=" + quote(desde, safe=""))[1])      # noqa: E731
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(archivo.ARCHIVO, "ruta", None):
+            f = Path(d) / "mía.py"
+            self.assertEqual(pide(), {"nada": True})             # se ha abierto sin decirle ninguno
+            self.assertIn("fallo", json.loads(self.pide("POST", "/api/sigue", {"ruta": str(f)})[1]))
+            f.write_bytes("\ufeffprint('ñ')\r\n".encode())
+            self.assertEqual(json.loads(self.pide("POST", "/api/sigue", {"ruta": str(f)})[1]), {"bien": True})
+            r = pide()
+            self.assertEqual((r["codigo"], r["nombre"], r["lenguaje"], r["ruta"]), ("print('ñ')\n", "mía.py", "python", str(f)))
+            threading.Timer(.3, lambda: f.write_text("print(2)\n", encoding="utf-8")).start()
+            t0 = time.monotonic()
+            otra = pide(r["marca"])
+            self.assertEqual(otra["codigo"], "print(2)\n")
+            self.assertLess(time.monotonic() - t0, 5)
+            f.unlink()
+            r = pide(otra["marca"])
+            self.assertEqual((r["no_esta"], r["nombre"]), (True, "mía.py"))
+            f.write_text("x" * (archivo.MAXIMO + 1), encoding="utf-8")
+            self.assertIn("demasiado grande", pide(r["marca"])["fallo"])
+            self.assertEqual(archivo.ARCHIVO.espera(archivo.ARCHIVO.marca(), .2), {"marca": archivo.ARCHIVO.marca()})
+        self.assertEqual(self.pide("GET", "/api/archivo?desde=", llave=False)[0], 403)
 
     def test_problema(self):
         recibidor.BUZON.espera(0)                            # si otra prueba ha dejado una página esperando, que no se lo lleve ella
