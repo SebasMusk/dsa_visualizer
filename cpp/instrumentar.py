@@ -670,6 +670,9 @@ class Instrumentador:
             self.pon(self.fin(st), "}" if st.kind in SALTOS else f"__viz::vz_fin({st.extent.end.line});{sale}}}")
         elif st.kind != K.NULL_STMT:
             self.partes(st)
+        elif cab and not self.en_macro(st) and self.raw[st.extent.start.offset:st.extent.start.offset + 1] == b";":      # while (…); también da vueltas, y puede no acabar
+            self.pon(st.extent.start.offset, "{" + cab)
+            self.pon(st.extent.start.offset + 1, "}")
 
     def instruccion(self, st, solo_pasos: bool = False) -> None:
         k = st.kind

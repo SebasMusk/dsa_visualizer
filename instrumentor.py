@@ -866,6 +866,7 @@ class CodeInstrumentor:
         self._long: Set[Tuple[int, int, int]] = set()      # the ones that are too long…
         self.turns_shown = 0                       # …and how many turns are shown of them. 0: there are none
         self._skipping: Optional[_Loop] = None     # its turns are running without being looked at…
+        self._hurry = False                        # …and there is no time left
         self._fast: Any = None                     # …with this hook
         self._light: Any = None                    # and this one, when nothing else is going to be shown
         self._lost_nodes: Dict[str, Any] = {}      # changes of the nodes in steps that are not there any more
@@ -888,7 +889,9 @@ class CodeInstrumentor:
         if frame.f_code.co_filename != self._FILENAME:
             return None
         if time.perf_counter() > self._deadline:
-            raise _Timeout()
+            if self._skipping is None:
+                raise _Timeout()
+            self._hurry = True                     # the hook of that loop knows how many turns there have been: it stops in its next line
         if self.truncated:
             return self._light
         name = frame.f_code.co_name
@@ -1188,7 +1191,7 @@ class CodeInstrumentor:
         def fast(frame, event, arg):
             nonlocal turns, events, at, failed, trouble, ran
             events += 1
-            late = not events & 511 and clock() > deadline
+            late = (self._hurry or not events & 511) and clock() > deadline
             if event == 'line' and not late:
                 line = frame.f_lineno
                 if unseen:
@@ -1210,7 +1213,8 @@ class CodeInstrumentor:
             loop.turns = turns
             self._skipping = self._fast = None
             self._close(turn if at == events - 1 else 0)
-            seen = any(n == loop.number for s in self.tracker.snapshots[-1:] for _, n, _ in s.metadata['__loops__'])
+            # Also if it has no step of its own, because nothing has changed in any turn, when that is what the time has gone on.
+            seen = any(n == loop.number for s in self.tracker.snapshots[-1:] for _, n, _ in s.metadata['__loops__']) or late and turns > TOO_MANY_TURNS
             self._record(frame, frame.f_lineno, self._out_len(), force=seen, skipped=(first or frame.f_code.co_firstlineno, loop.number) if seen else None)
             self._ran[id(frame)] = self._last_line = first
             if late:

@@ -10,6 +10,11 @@ NODO = "struct Nd { int v; Nd* s; };\n"
 CPP = {
     "nada cambia": ("int main(){\n int l=0,r=3;\n while(l<r){\n  int m=(l+r)/2;\n  if(m<2) l=m; else r=m;\n }\n cout<<l;\n}", 5, "cada vuelta lo deja todo como estaba, con l = 1 y r = 2"),
     "falta i++": ("int main(){\n vector<int> a{1,2,3}; int i=0; long long s=0;\n while(i<(int)a.size()){\n  s+=a[i];\n }\n cout<<s;\n}", 5, "la condición mira i y a, y dentro no cambian"),
+    "cambia, pero no se ve": ("int main(){\n int n=5,s=0;\n for(int i=INT_MIN;i<1<<n;i++){\n  for(int j=0;j<20;j++) s^=j;\n  s++;\n }\n cout<<s;\n}", 5, "no es infinito, pero da demasiadas vueltas: i va por -2.1"),
+    "podría cambiar": ("int main(){\n int n=5,x=10,s=0;\n while(x>0){\n  for(int j=0;j<20;j++) s^=j;\n  if(n>7) x--;\n }\n cout<<s;\n}", 5, "la condición mira x, y dentro no cambia: siempre vale 10"),
+    "en una línea": ("int main(){\n vector<int> e{0,1,2}; int x=0;\n while(x!=7) x=e[x];\n cout<<x;\n}", 5, "cada vuelta lo deja todo como estaba, con x = 0"),
+    "sin nada dentro": ("int main(){\n int x=0,y=5;\n while(x<y);\n cout<<x;\n}", 5, "cada vuelta lo deja todo como estaba, con x = 0 y y = 5"),
+    "sin nada dentro, y una función en la condición": ("struct R{ int m; int en(int x) const { return m*x; } };\nint main(){\n vector<R> v{{3},{2}};\n for(int i=0;i<5;i++){\n  while(v.size()>1&&v[1].en(i)<=v[0].en(i));\n }\n cout<<v.size();\n}", 7, "Este bucle va por la vuelta"),
     "do while": ("int main(){\n int n=10,k=0;\n do{\n  k++;\n }while(n>5);\n cout<<k;\n}", 7, "la condición mira n, y dentro no cambia: siempre vale 10"),
     "un for hacia el otro lado": ("int main(){\n int k=0;\n for(int i=0;i<5;i--){\n  k++;\n }\n cout<<k;\n}", 5, "i va hacia abajo"),
     "la cola no se vacía": ("int main(){\n vector<vector<int>> g{{1,2},{0,2},{0,1}}; queue<int> q; q.push(0); vector<int> d(3,-1); d[0]=0;\n while(!q.empty()){\n  int u=q.front(); q.pop();\n  for(int v:g[u]){\n   d[v]=d[u]+1;\n   q.push(v);\n  }\n }\n cout<<d[2];\n}", 5, "q crece más deprisa de lo que se vacía"),
@@ -27,6 +32,9 @@ CPP = {
 PYTHON = {
     "nada cambia": ("l, r = 0, 3\nwhile l < r:\n    m = (l + r) // 2\n    if m < 2: l = m\n    else: r = m\nprint(l)\n", 2, "cada vuelta lo deja todo como estaba, con l = 1 y r = 2"),
     "falta i += 1": ("a = [1, 2, 3]\ni = s = 0\nwhile i < len(a):\n    s += a[i]\nprint(s)\n", 3, "la condición mira i y a, y dentro no cambian"),
+    "cambia, pero no se ve": ("n, i = 3, -10 ** 9\nwhile i < 1 << n:\n    for b in range(20):\n        x = i >> b\n    i += 1\nprint(i)\n", 2, "no es infinito, pero da demasiadas vueltas: i va por -999."),
+    "en la función a la que llama": ("def sale(c):\n    t = 0\n    for i in range(5):\n        t += i * c\n    return t <= 50\nlo, hi = 0, 20\nwhile lo < hi:\n    c = (lo + hi + 1) % 2\n    if sale(c):\n        lo = c\n    else:\n        hi = c - 1\nprint(lo)\n", 7, "lo vuelve una y otra vez a los mismos valores"),
+    "sin nada que cambie": ("i, n = 0, 5\nwhile i <= n:\n    i += i & -i\nprint(i)\n", 2, "cada vuelta lo deja todo como estaba, con i = 0 y n = 5"),
     "la cola no se vacía": ("g = [[1, 2], [0, 2], [0, 1]]\nq = [0]\nd = [0] * 3\nwhile q:\n    u = q.pop(0)\n    for v in g[u]:\n        d[v] = d[u] + 1\n        q.append(v)\nprint(d)\n", 4, "q crece más deprisa de lo que se vacía"),
     "crece mientras se recorre": ("a = [1, 2]\nfor x in a:\n    a.append(x + 1)\nprint(len(a))\n", 2, "a crece mientras se recorre"),
     "los mismos valores": ("n = 5\nk = 0\nwhile n != 0:\n    n = 3 * n + 1 if n % 2 else n // 2\n    k += 1\nprint(k)\n", 3, "vuelve una y otra vez a los mismos valores"),

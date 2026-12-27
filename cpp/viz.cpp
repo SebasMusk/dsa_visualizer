@@ -613,6 +613,9 @@ void empieza(int linea, int id, int ini, int fin) {
     for (auto& [l, k] : marcos().back().vueltas) if (l == linea) { k = x.va; vueltas().assign(1, {l, k}); }      // for (x : v): por qué elemento va
   }
   ajusta();
+  static bool otra = false;              // se ha acabado el tiempo, y en una vuelta entera no ha habido ningún paso en el que contarlo: while (x < y);
+  if (t.cortar && otra) { va = linea; if (salta) sale_del_salto(); t.muere(sin_tiempo()); }
+  otra = t.cortar;
 }
 static void di_que_salta() {             // el paso que cuenta lo que se ha saltado
   const int linea = traza().saltado.first, ahora = va;
@@ -699,7 +702,7 @@ void paso(int linea, const char* llamada, bool detras) {
     decide(m, false); tras = m.linea ? m.linea : k > 1 ? marcos()[k - 2].linea : 0; m.linea = linea; m.roto = false;      // al entrar en una función, la que la llama
   }
   if (!ya_fallo && std::cin.fail()) no_ha_leido(tras, std::cin.eof());
-  if (t.cortar && !t.saltado.first) t.muere(sin_tiempo());      // lo que ha pasado en las vueltas que no se enseñan, sí se cuenta
+  if (t.cortar && !t.saltado.first) { dentro = false; t.muere(sin_tiempo()); }      // lo que ha pasado en las vueltas que no se enseñan, sí se cuenta. Aquí todo está en su sitio, y se puede decir qué bucles daban vueltas
   ++t.cuenta[bucles().empty() ? 1 : std::min<long>(bucles().back().mayor, VUELTAS)];
   if (t.pasos >= t.max || t.total > (32u << 20)) { t.acabada = true; t.escribe("{\"truncada\":true}\n"); t.vuelca(); ajusta(); return; }
   if (!t.charla) { std::cout.flush(); fflush(stdout); }           // si alguien le contesta, vaciarla es cosa suya

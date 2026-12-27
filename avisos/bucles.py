@@ -11,7 +11,7 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 _TEXTO = r'"(?:\\.|[^"\\\n])*"|' + r"'(?:\\.|[^'\\\n])*'" + r"|//[^\n]*|/\*.*?\*/"
-_ANTES = 12                                                               # cuántos pasos de los de antes del salto se miran: son todos del bucle
+_ANTES = 400                                                              # cuántos pasos de los de antes del salto se miran, como mucho
 
 
 def _num(n: float) -> str:
@@ -82,12 +82,51 @@ def _fin_de_frase(codigo: str, i: int) -> int:
     return _cierra(codigo, k) if codigo[k:k + 1] == "{" else _fin_de_frase(codigo, k)
 
 
+def _entero(t: Dict[str, Any], linea: int) -> str:
+    """Ese bucle de C++, desde su paréntesis hasta el final. Vacío si no se encuentra."""
+    codigo = _limpio(t, linea)
+    m = re.search(r"\b(?:for|while|do)\b", codigo)
+    abre = codigo.find("{" if m and m[0] == "do" else "(", m.end()) if m else -1
+    if abre < 0:
+        return ""
+    k = _cierra(codigo, abre)
+    if codigo[abre] == "(":
+        i = re.compile(r"\s*").match(codigo, k + 1).end()                 # type: ignore[union-attr]
+        k = _cierra(codigo, i) if codigo[i:i + 1] == "{" else _fin_de_frase(codigo, i)
+    return codigo[abre:max(k, abre)]
+
+
+def _de_python(t: Dict[str, Any], linea: int) -> List[Any]:
+    return [x for x in ast.walk(ast.parse("\n".join(t["codigo"]))) if isinstance(x, (ast.For, ast.While)) and x.lineno == linea]
+
+
+def _se_toca(t: Dict[str, Any], linea: int, n: str) -> bool:
+    """¿Hay algo en ese bucle que le dé otro valor a esa variable, aunque puede que no se llegue a hacer?"""
+    if t["lenguaje"] == "python":
+        return any(isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store) and x.id == n.split(".")[0] for b in _de_python(t, linea) for x in ast.walk(b))
+    x, dentro = re.escape(n), _entero(t, linea)
+    return not dentro or re.search(rf"\b{x}\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)?=(?!=))|(?:\+\+|--|>>|&)\s*{x}\b", dentro) is not None
+
+
+def _los_suyos(t: Dict[str, Any], i: int) -> List[Dict[str, Any]]:
+    """Los pasos que son del bucle del que se salta algo en el paso `i`, y de las funciones a las que llama: los de justo antes."""
+    ps, linea = t["pasos"], t["pasos"][i]["salta"][0]
+    hasta = max((b.end_lineno or linea for b in _de_python(t, linea)), default=linea) if t["lenguaje"] == "python" else linea + _entero(t, linea).count("\n")
+    nivel, j = ps[i].get("nivel", 0), i
+    while j and i - j < _ANTES and (ps[j - 1].get("nivel", 0) > nivel or not ps[j - 1]["linea"] or linea <= ps[j - 1]["linea"] <= hasta):      # la 0: al acabar una vuelta
+        j -= 1
+    return ps[j:i]
+
+
 def _numero(x: str, vale: Dict[str, Any], t: Dict[str, Any]) -> Optional[float]:
     """Lo que vale un trozo de la condición, si es un número, una variable, una constante o el tamaño de algo."""
     x = re.sub(r"^\(\s*(?:int|long long|ll|double)\s*\)\s*", "", x.strip())
     if x.startswith("sqrt "):
         n = _numero(x[5:], vale, t)
         return int(max(n, 0) ** .5) if n is not None else None
+    if m := re.fullmatch(r"\(?\s*([^()<]+?)\s*<<\s*([^()<]+?)\s*\)?", x):
+        n, k = _numero(m[1], vale, t), _numero(m[2], vale, t)
+        return int(n) << int(k) if n is not None and k is not None and 0 <= k < 64 else None
     if m := re.fullmatch(r"(.+?)\s*([+-])\s*(\d+)", x):
         n = _numero(m[1], vale, t)
         return n + int(m[2] + m[3]) if n is not None else None
@@ -131,15 +170,17 @@ class _Bucle:
     """El bucle en el que estaba al acabársele el tiempo."""
 
     def __init__(self, t: Dict[str, Any], linea: int, vueltas: int, antes: Dict[str, Any], luego: Dict[str, Any], pasos: List[Dict[str, Any]], salto: Dict[str, Any]) -> None:
-        self.t, self.linea, self.vueltas, self.antes, self.luego = t, linea, vueltas, antes, luego
+        self.t, self.linea, self.vueltas, self.antes, self.luego, self.pasos = t, linea, vueltas, antes, luego, pasos
         self.cond = condicion(t, linea)
         self.pasan: Dict[str, List[Any]] = {}                             # lo que ha ido valiendo cada una en las vueltas que se han visto
         iguales = sum(x == [linea, True] for x in salto.get("si", [])) if t["lenguaje"] == "python" else 0
         for p in pasos if iguales < 3 else []:                            # si no, en las últimas que se han visto no ha cambiado nada
             for n, v in p.get("cambia", {}).items():
                 self.pasan.setdefault(n, []).append(v)
-        # En C++, al cortarlo, lo que estaba en un registro se ve como estaba antes: si iba cambiando, es que ha seguido cambiando.
-        self.cambian = {n for n, v in luego.items() if antes.get(n) != v or any(x != v for x in self.pasan.get(n, []))}
+        # En C++, al cortarlo, lo que estaba en un registro se ve como estaba antes: si iba cambiando, es que ha seguido cambiando. Eso, por las últimas vueltas: a lo mejor
+        # las primeras sí hacían algo.
+        self.ultimos = pasos[-12:]
+        self.cambian = {n for n, v in luego.items() if antes.get(n) != v or iguales < 3 and any(p["cambia"][n] != v for p in self.ultimos if n in p.get("cambia", {}))}
         nombres = re.findall(r"[A-Za-z_]\w*(?:(?:\.|->)[A-Za-z_]\w*\b(?!\s*\())*", re.sub(r"\b(?:int|long|ll|double|not|and|or|len|true|false|size_t|nullptr|NULL|None)\b", " ", self.cond or ""))
         self.clave = {n: k for n in dict.fromkeys(nombres) if (k := _clave(n, luego))}      # las variables que mira la condición, y cómo se llaman en la traza
         self.cortas = [n for n, k in self.clave.items() if k.endswith(n.replace("->", ".")) and (isinstance(luego[k], (int, float)) or isinstance(luego[k], str) and len(luego[k]) < 20)]
@@ -158,7 +199,9 @@ class _Bucle:
         if self.cond is None:
             return None
         llama = re.search(r"\w\s*\((?!\s*\))", re.sub(r"\b(?:len|int|abs|min|max|and|or|not)\s*\(", " ", self.cond))      # lo que diga una función suya, no se sabe
-        if self.clave and not llama and not any(k in self.cambian for k in self.clave.values()):
+        # Si se han visto varias vueltas enteras, no han cambiado. Si no, hay que mirar el programa.
+        seguro = any(sum(p["linea"] == self.linea or any(x[0] == self.linea for x in p.get("si", ())) for p in ps) > 2 and not any(k in p.get("cambia", {}) for p in ps for k in self.clave.values()) for ps in (self.ultimos, self.pasos))
+        if self.clave and not llama and not any(k in self.cambian for k in self.clave.values()) and (seguro or not any(_se_toca(self.t, self.linea, n) for n in self.clave)):
             n, *otras = self.clave
             return "este bucle no acaba: la condición mira " + (f"{_y([n, *otras])}, y dentro no cambian" if otras else f"{n}, y dentro no cambia" + (f": siempre vale {self.luego[self.clave[n]]}" if n in self.cortas else ""))
         return None
@@ -182,15 +225,17 @@ class _Bucle:
         """i < n, con i cada vez más lejos de n, o tan lejos que no llega."""
         trozos = re.split(r"&&|\band\b", self.cond or "")
         for trozo in trozos:
-            m = re.fullmatch(r"\s*\(?\s*([^<>=!()]+(?:\(\))?)\s*(<=|>=|<|>|!=)\s*([^<>=!]+?)\s*\)?\s*", trozo)
+            m = re.fullmatch(r"\s*\(?\s*([^<>=!()]+(?:\(\))?)\s*(<=|>=|<(?!<)|>(?!>)|!=)\s*((?:[^<>=!]|<<)+?)\s*\)?\s*", trozo)
             for a, op, b in ((m[1].strip(), m[2], m[3].strip()), (m[3].strip(), {"<": ">", ">": "<", "<=": ">=", ">=": "<="}.get(m[2], m[2]), m[1].strip())) if m else ():
                 cuadrado = re.fullmatch(r"(?:1LL\s*\*\s*)?([\w.]+)\s*\*\s*\1", a)
                 a = cuadrado[1] if cuadrado else a
                 de, hasta, tope = _numero(a, self.antes, self.t), _numero(a, self.luego, self.t), _numero(b, self.luego, self.t)
                 if de is None or hasta is None or tope is None or self.clave.get(a) not in self.cambian or _numero(b, self.antes, self.t) != tope:
                     continue
+                ve = self.pasan.get(self.clave[a], [])
+                if len(ve) > 2 and all(isinstance(x, (int, float)) for x in ve) and not (all(x < y for x, y in zip(ve, ve[1:])) or all(x > y for x, y in zip(ve, ve[1:]))):
+                    continue                                              # unas veces sube y otras baja: no se sabe adónde va
                 if de == hasta:                                           # estaba en un registro: según iba
-                    ve = self.pasan.get(self.clave[a], [])
                     hasta = round(de + self.vueltas * (ve[-1] - ve[0]) / (len(ve) - 1)) if len(ve) > 2 and len(set(ve)) == len(ve) else de
                 tope = max(tope, 0) ** .5 if cuadrado else tope
                 paso = (hasta - de) / self.vueltas
@@ -228,6 +273,8 @@ class _Bucle:
                 n += self.vueltas
             if n < fin and not de <= ahora <= hasta:
                 return _en_otra(ahora, de, i, n, fin)
+            if de != self.linea and self.vueltas > 1000 * max(fin - n, 1):      # le quedan cinco vueltas, y el de dentro lleva un millón: es el de dentro
+                continue
             if fin - n > max(50, 2 * n):
                 return {"linea": de, "mensaje": f"este bucle no es infinito, pero da demasiadas vueltas: {i} va por {_num(n)} y tiene que llegar a {_num(fin)}"}
             if n < fin and not otro:
@@ -270,7 +317,7 @@ def del_bucle(t: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         antes.update(p.get("cambia", {}))
         for n in p.get("quita", []):
             antes.pop(n, None)
-    b = _Bucle(t, *ps[i]["salta"], antes, {**antes, **ps[i].get("cambia", {})}, ps[max(0, i - _ANTES):i], ps[i])
+    b = _Bucle(t, *ps[i]["salta"], antes, {**antes, **ps[i].get("cambia", {})}, _los_suyos(t, i), ps[i])
     dice = b.quieto() or b.crece() or b.compara() or b.da_vueltas() if b.vueltas >= 1000 else None
     if not dice or "no es infinito" in dice:
         lento = b.lento()
