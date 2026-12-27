@@ -160,8 +160,8 @@ class _Programa:
         if isinstance(p, ast.BinOp) and p.right is n and v == 1:
             self.pon(0, p, self.texto(p.left))
             return self.pon(1, n, "2")
-        fase = 0 if v in (0, 1) else 1
-        self.pon(fase, n, str(v + 1), *([str(v - 1)] if v or not isinstance(p, (ast.UnaryOp, ast.BinOp)) else []))
+        self.pon(0 if v in (0, 1) else 1, n, str(v + 1))
+        self.pon(0 if v == 1 else 1, n, *([str(v - 1)] if v or not isinstance(p, (ast.UnaryOp, ast.BinOp)) else []))
         if isinstance(p, ast.Assign) and p.value is n and v in (0, 1, -1) or isinstance(p, ast.List) and len(p.elts) == 1 and v == 0:      # mejor = 0, y no llega ninguno mayor
             self.pon(0, n, 'float("inf")', '-float("inf")')
 
@@ -459,8 +459,7 @@ def cambios(codigo: str) -> List[Retoque]:
     p.ordenes()
     p.guardas()
     vistos: Set[Tuple[int, int, str]] = set()
-    res = [r for r in p.van if (r[2:] not in vistos and not vistos.add(r[2:]))]      # type: ignore[func-returns-value]
-    return sorted(res, key=lambda r: r.fase)
+    return [r for r in sorted(p.van, key=lambda r: r.fase) if (r[2:] not in vistos and not vistos.add(r[2:]))]      # type: ignore[func-returns-value]
 
 
 def prepara(codigo: str, _: str = "") -> Tuple[List[Retoque], Corre]:

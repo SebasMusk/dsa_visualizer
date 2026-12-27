@@ -20,7 +20,7 @@ from cpp.instrumentar import BUCLES, FUNCIONES, NUMEROS, STRUCTS
 
 from . import Corre, Retoque
 
-_DELANTE = """static int vz_cual = [] { const char* p = getenv("VIZ_RETOQUE"); return p ? atoi(p) : -1; }(); static long long vz_van = 0, vz_tope = [] { const char* p = getenv("VIZ_TOPE"); return p ? atoll(p) : 1LL << 60; }(); """ \
+_DELANTE = """#include "viz.hpp"\nstatic int vz_cual = [] { const char* p = getenv("VIZ_RETOQUE"); return p ? atoi(p) : -1; }(); static long long vz_van = 0, vz_tope = [] { const char* p = getenv("VIZ_TOPE"); return p ? atoll(p) : 1LL << 60; }(); """ \
            """static struct vz_dice { ~vz_dice() { if (getenv("VIZ_CUENTA")) fprintf(stderr, "\\nVIZ_VAN %lld\\n", vz_van); } } vz_dira; """ \
            """static inline bool vz_es(int k) { if (++vz_van > vz_tope) _Exit(9); return k == vz_cual; }\n#line 1 "main.cpp"\n"""
 _LETRAS = {TK.CHAR_S, TK.CHAR_U, TK.SCHAR, TK.UCHAR}
@@ -371,7 +371,7 @@ class _Programa:
                     while de.kind == TK.CONSTANTARRAY:
                         de = de.get_array_element_type().get_canonical()
                     como = "suelta" if t.kind in NUMEROS else "array" if t.kind == TK.CONSTANTARRAY and de.kind in NUMEROS else "varias" if t.kind == TK.CONSTANTARRAY else "lista" if re.match(r"(?:std::)?(?:__\w+::)?vector<", t.spelling) else \
-                        "clear" if re.match(r"(?:std::)?(?:__\w+::)?(?:unordered_)?(?:multi)?(?:map|set|basic_string|deque)<", t.spelling) else ""
+                        "clear" if re.match(r"(?:std::)?(?:__\w+::)?(?:unordered_)?(?:multi)?(?:map|set|basic_string|deque)<|(?:std::)?string$", t.spelling) else ""
                     m = re.search(rb"=\s*([^=,;]+)$", self.raw[v.location.offset:v.extent.end.offset])
                     if como:
                         self.fuera.append((v.spelling, como, m[1].decode(errors="replace").strip() if m and como == "suelta" else "0", v.extent.end.offset, len(self.raw) if cuerpo is None else cuerpo.extent.end.offset))
@@ -570,7 +570,8 @@ class _Programa:
             m = re.fullmatch(r"(\d{1,3})([uUlL]*)", self.texto(c))
             if m and not re.search(rb"\b(?:array|bitset|get)\s*<[^;(){}]*$", self.raw[max(0, c.extent.start.offset - 80):c.extent.start.offset]):
                 v = int(m[1])
-                self.pon(0 if v < 2 else 1, c, f"{v + 1}{m[2]}", f"{v - 1}{m[2]}")
+                self.pon(0 if v < 2 else 1, c, f"{v + 1}{m[2]}")
+                self.pon(0 if v == 1 else 1, c, f"{v - 1}{m[2]}")
             return
         if k == K.CHARACTER_LITERAL and self.texto(c) in self.letras:
             return self.pon(1, c, *(x for x in self.letras if x != self.texto(c)))
@@ -699,7 +700,7 @@ def _cuantos_indices(tipo: str) -> Tuple[int, str]:
         if not m:
             break
         s, n = m[1] + (m[2] if m.re.groups > 1 else ""), n + 1
-    return (n + 1, "char") if re.match(r"(?:std::)?(?:__\w+::)?basic_string<", s) else (n, s)
+    return (n + 1, "char") if re.match(r"(?:std::)?(?:__\w+::)?basic_string<|(?:std::)?string$", s) else (n, s)      # en un Mac se llama std::string
 
 
 def _con_todo(p: _Programa, quita: Set[int]) -> Tuple[str, List[Tuple[int, int, int]]]:
@@ -765,7 +766,7 @@ def prepara(codigo: str, entrada: str = "") -> Tuple[List[Retoque], Corre]:
             except ErrorDeCompilacion as e:
                 if intento == 7:
                     raise
-                malos = _malos(inst.fallos(todo), en) if intento < 5 else set()      # si no se sabe cuál es, los de esa línea; y si tampoco, los menos probables, y todos
+                malos = _malos(inst.fallos("//" + todo[2:]), en) if intento < 5 else set()      # sin el #include de delante. Si no se sabe cuál es, los de esa línea; y si tampoco, los menos probables, y todos
                 malos = malos or {k for k, (r, _) in enumerate(p.van) if r.linea == e.linea or analizado.encode()[:r.ini].count(b"\n") + 1 == e.linea} - quita
                 quita |= malos if malos and intento < 6 else {k for k, (r, _) in enumerate(p.van) if r.fase} if intento < 6 else set(range(len(p.van)))
     letra = _letras(analizado)
@@ -788,6 +789,7 @@ def prepara(codigo: str, entrada: str = "") -> Tuple[List[Retoque], Corre]:
 
 def _sin_repetir(van: List[Tuple[Retoque, List[_Pieza]]]) -> List[Tuple[Retoque, List[_Pieza]]]:
     vistos: Set[Tuple[int, int, str]] = set()
+    van = sorted(van, key=lambda x: x[0].fase)
     return [x for x in van if (x[0][2:] not in vistos and not vistos.add(x[0][2:]))]      # type: ignore[func-returns-value]
 
 

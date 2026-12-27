@@ -11,14 +11,14 @@ let de, turno = 0;
 const di = (...trozos) => $('l-dice').replaceChildren(...trozos);
 const boton = (texto, clase, hace) => Object.assign(document.createElement('button'), {type: 'button', className: clase, textContent: texto, onclick: hace});
 const casos = n => n === 1 ? 'sale lo que se espera' : 'pasan los ' + n + ' casos';
-/** Una línea en la que se puede arreglar, con un botón para ir y otro para ver cómo. */
-function sirve(x, i, n) {
+/** Un cambio: en qué línea, con un botón para ir y otro para ver cuál es. Delante va `nexo`, «O», «Y» o nada, y detrás lo que se consigue con él. */
+function cambio(x, nexo, consigue) {
   const fila = document.createElement('div'), como = document.createElement('pre'), ir = boton('línea ' + x.linea, 'enlace', () => { $('d-linea').close(); de.ve(x.linea); });
   const ve = boton('Ver el cambio', 'enlace', () => { como.hidden = !como.hidden; ve.textContent = como.hidden ? 'Ver el cambio' : 'Taparlo'; });
   const donde = {vuelta: ' algo más al empezar cada vuelta del bucle de la ', delante: ' algo más justo antes de la ', detras: ' algo más justo detrás de la '}[x.donde];
-  const frase = donde ? [i ? 'O con' : 'Con', donde, ir] : [i ? 'O cambiando' : 'Cambiando', ' algo pequeño en la ', ir];
+  const hace = donde ? 'con' : 'cambiando';
   const p = document.createElement('p');
-  p.append(...frase, ', ' + casos(n) + '. ', ve);
+  p.append(nexo ? nexo + ' ' + hace : hace[0].toUpperCase() + hace.slice(1), donde || ' algo pequeño en la ', ir, ', ' + consigue + '. ', ve);
   como.hidden = true;
   const pon = (clase, texto) => como.append(Object.assign(document.createElement('span'), {className: clase, textContent: texto + '\n'}));
   if (x.pon) pon('mas', '+ ' + x.pon);
@@ -38,9 +38,17 @@ async function abre() {
   } while (r.hay && !r.acaba);
   if (r.bien) return di('Con estos casos sale bien: no hay nada que buscar.');
   if (!r.hay) return di(r.fallo || (r.no_compila || {}).mensaje || r.falta || 'Este programa no sé cambiarlo.');
+  if (r.dos) {
+    di('Con uno solo no se arregla: son dos cosas.');
+    return $('l-sirven').replaceChildren(cambio(r.dos[0], '', 'pasan ' + r.dos[0].pasan + ' de los ' + r.casos + ' casos'), cambio(r.dos[1], 'Y además', casos(r.casos)));
+  }
+  if (r.mejora) {
+    di('Con ningún cambio pequeño ' + casos(r.casos) + ', pero con uno pasan más que ahora. Ahí hay algo mal, y puede que no sea lo único.');
+    return $('l-sirven').replaceChildren(cambio(r.mejora, '', 'pasan ' + r.mejora.pasan + ' de los ' + r.casos + ' casos, y ahora ' + r.mejora.pasaban));
+  }
   if (!r.sirven.length) return di('He probado ' + r.probados + ' cambios pequeños, y con ninguno ' + casos(r.casos) + '. Será algo que falta, o más de una cosa a la vez.');
   di();
-  $('l-sirven').replaceChildren(...r.sirven.map((x, i) => sirve(x, i, r.casos)));
+  $('l-sirven').replaceChildren(...r.sirven.map((x, i) => cambio(x, i ? 'O' : '', casos(r.casos))));
   const pocos = 'Con ' + (r.casos === 1 ? 'un solo caso' : 'tan pocos casos') + ' puede ser casualidad', hay = r.lineas - r.sirven.length;
   $('l-ojo').textContent = hay > 0 ? 'Y hay ' + (hay === 1 ? 'otra línea' : 'otras ' + hay + ' líneas') + ' en las que también valdría cambiar algo. ' + pocos + ': pon alguno más para saber cuál es.'
     : r.casos < 5 ? pocos + ': con más, es más seguro.' : r.sirven.length > 1 ? 'Basta con uno de ellos.' : '';

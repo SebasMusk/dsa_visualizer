@@ -364,6 +364,15 @@ class Navegador(unittest.TestCase):
         self.espera(p, "#estado", "Línea 3: ")
         p.click("#caso-linea")
         self.espera(p, "#l-sirven", "Cambiando algo pequeño en la línea 3, pasan los 2 casos.")
+        va = {"probados": 9, "hay": 9, "casos": 12, "sirven": [], "lineas": 0, "acaba": True}      # y con dos fallos a la vez, lo que cuente el servidor
+        uno, otro = {"linea": 3, "antes": "print(a[n])", "luego": "print(a[n - 1])", "pasan": 8, "pasaban": 5}, {"linea": 2, "pon": "a.sort()", "donde": "detras"}
+        for mas, dice in (({"dos": [uno, otro]}, "Cambiando algo pequeño en la línea 3, pasan 8 de los 12 casos. Ver el cambio- print(a[n])\n+ print(a[n - 1])\n"
+                                                 "Y además con algo más justo detrás de la línea 2, pasan los 12 casos. Ver el cambio+ a.sort()\n"),
+                          ({"mejora": uno}, "Cambiando algo pequeño en la línea 3, pasan 8 de los 12 casos, y ahora 5. Ver el cambio")):
+            p.click("#d-linea .dcab button")
+            p.route("**/api/linea", lambda r, _, mas=mas: r.fulfill(json={**va, **mas}))
+            p.click("#caso-linea")
+            self.espera(p, "#l-sirven", dice)
         self.assertEqual(self.errores, [])
 
     def test_cuanto_tarda(self):

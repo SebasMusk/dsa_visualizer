@@ -1,4 +1,5 @@
 """¿En qué línea está el fallo? Se prueban cambios pequeños, y se dice con cuál pasan todos los casos (retoques/)."""
+import random
 import re
 import unittest
 
@@ -95,6 +96,27 @@ class Retoques(unittest.TestCase):
                 self.assertEqual(busca(lenguaje, bien, [["1", "2"], ["4", "5"]]), {"bien": True})
                 r = busca(lenguaje, nada, [["1", "2"]])
                 self.assertEqual((r["sirven"], r["acaba"]), ([], True))
+
+    def test_dos_fallos_a_la_vez(self):
+        """Con ninguno pasan todos. Se parte del que hace que pasen más, y se busca el otro."""
+        azar = random.Random(3)
+        entradas = [f"{n} {azar.randint(1, 12)}\n{' '.join(str(azar.randint(1, 6)) for _ in range(n))}\n" for n in [1, 2, 3, 4, 5, 6] * 5]
+        dos = {"python": ("while s > k:", "mejor = max(mejor, r - l + 1)"), "cpp": ("while (s > k) s -= a[l++];", "mejor = max(mejor, r - l + 1);")}
+        for lenguaje in dos:
+            if lenguaje == "cpp" and falta():
+                continue
+            codigo = next(c for n, l, c, *_ in FALLOS if n == "de l a r hay r - l + 1" and l == lenguaje)
+            bueno = (H if lenguaje == "cpp" else "") + codigo.lstrip("\n")
+            casos = [[e, s["salida"]] for e, s in zip(entradas, salidas(lenguaje, bueno, entradas, 5.0))]
+            for otro, hace in ((("s > k", "s >= k"), "dos"), (("s > k", "s > k and s != 5 and s != 8" if lenguaje == "python" else "s > k && s != 5 && s != 8"), "mejora")):
+                with self.subTest(lenguaje=lenguaje, hace=hace):
+                    r = busca(lenguaje, bueno.replace("r - l + 1", "r - l").replace(*otro), casos, segundos=60)
+                    self.assertEqual((r["sirven"], r["acaba"]), ([], True))
+                    if hace == "dos":
+                        self.assertEqual(sorted(x["luego"] for x in r["dos"]), sorted(dos[lenguaje]))
+                        self.assertLess(r["dos"][0]["pasan"], len(casos))
+                    else:
+                        self.assertGreater(r["mejora"]["pasan"], r["mejora"]["pasaban"] + 1)
 
     def test_no_compila(self):
         for lenguaje, codigo in [("python", "n = int(input())\nprint(n\n")] + [("cpp", H + "int main() {\n  int n; cin >> n\n  cout << n;\n}\n")] * (not falta()):

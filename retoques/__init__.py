@@ -11,7 +11,7 @@ Los cambios los pone de_python.py, que los escribe uno a uno, y de_cpp.py, que l
 from __future__ import annotations
 
 import time
-from typing import Any, Callable, Dict, List, NamedTuple, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterator, List, NamedTuple, Optional, Sequence, Tuple
 
 from jueces import pega
 
@@ -58,35 +58,90 @@ def _se_ve(codigo: str, r: Retoque) -> Dict[str, Any]:
     return {"linea": r.linea, "antes": junta(antes), "luego": "" if junta(luego).strip() in (";", "pass") else junta(luego)}
 
 
-_ultima: Tuple[Any, ...] = ()                                             # lo que se estaba probando, para seguir por donde iba: (qué, los cambios, cómo se prueban, los casos, los que sirven)
+def _pasan(problema: str, casos: Sequence[Caso], corre: Corre, k: Optional[int]) -> int:
+    return sum(_va_bien(problema, c, corre(k, c[0])) for c in casos)
+
+
+def _prueba(lenguaje: str, codigo: str, casos: Sequence[Caso], problema: str) -> Iterator[Dict[str, Any]]:
+    """Cómo va, después de cada cosa que se prueba. Primero, de uno en uno. Si con ninguno pasan todos, a lo mejor hay dos fallos: con los que hacen que
+    pasen más casos que antes, se vuelve a empezar."""
+    if lenguaje == "python":
+        from .de_python import prepara
+    else:
+        from .de_cpp import prepara_en_su_estandar as prepara             # type: ignore[no-redef]
+    todos, corre = prepara(codigo, casos[0][0] if casos else "")          # type: Tuple[List[Retoque], Corre]
+    bien = [_va_bien(problema, c, corre(None, c[0])) for c in casos]
+    if all(bien):
+        yield {"bien": True}
+        return
+    casos = sorted(casos, key=lambda c: bien[casos.index(c)])             # primero, los que van mal: con casi todos los cambios siguen mal, y no hay que mirar más
+    malos, sirven, probados, hay = bien.count(False), [], 0, len(todos)   # type: int, List[Retoque], int, int
+
+    def va(**mas: Any) -> Dict[str, Any]:
+        primeros = {r.linea: r for r in reversed(sirven)}                 # de cada línea, el más probable
+        salen = sorted(primeros.values(), key=lambda r: (r.fase, sirven.index(r)))[:BASTAN]
+        return {"probados": probados, "hay": hay, "casos": len(casos), "sirven": [_se_ve(codigo, r) for r in salen], "lineas": len(primeros), "acaba": False, **mas}
+
+    for k, r in enumerate(todos):
+        if len(casos) >= SEGURO and (len({x.linea for x in sirven}) >= BASTAN or sirven and r.fase > todos[k - 1].fase):
+            break
+        if all(_va_bien(problema, c, corre(k, c[0])) for c in casos):
+            sirven.append(r)
+        probados = k + 1
+        yield va()
+    if sirven or len(casos) < 5 or malos < 2:
+        yield va(acaba=True)
+        return
+
+    mejoran: List[Tuple[int, int]] = []                                   # (cuántos pasan, con qué cambio)
+    hay += len(todos)
+    for k, r in enumerate(todos):
+        if any(_va_bien(problema, c, corre(k, c[0])) for c in casos[:min(malos, 4)]):
+            n = _pasan(problema, casos, corre, k)
+            mejoran += [(n, k)] if n > len(casos) - malos else []
+        probados += 1
+        yield va()
+    mejoran.sort(key=lambda x: (-x[0], x[1]))
+    primeros = [(n, todos[k]) for i, (n, k) in enumerate(mejoran) if all(todos[k].linea != todos[q].linea for _, q in mejoran[:i])][:4]
+    dos: List[Tuple[int, List[Dict[str, Any]]]] = []
+    for n, r in primeros if len(casos) >= SEGURO else []:
+        otro = r.en(codigo)
+        try:
+            mas, corre = prepara(otro, casos[0][0])
+        except Exception:                                                 # con el cambio puesto de verdad ya no se entiende: a por el siguiente
+            continue
+        hay += len(mas)
+        for k, s in enumerate(mas):
+            probados += 1
+            if all(_va_bien(problema, c, corre(k, c[0])) for c in casos):
+                baja = r.nuevo.count("\n") - codigo[r.ini:r.fin].count("\n")      # si el primero ha puesto una línea más, las de detrás se han corrido
+                dos.append((r.fase + s.fase, [{**_se_ve(codigo, r), "pasan": n}, {**_se_ve(otro, s), "linea": s.linea - (baja if s.linea > r.linea else 0)}]))
+                hay -= len(mas) - k - 1
+                break
+            yield va()
+    if dos:
+        yield va(dos=min(dos, key=lambda x: x[0])[1], acaba=True)
+        return
+    n, r = primeros[0] if primeros else (0, None)                         # type: ignore[assignment]
+    mejor = r is not None and n >= len(casos) - malos + max(2, len(casos) // 5)
+    yield va(acaba=True, **({"mejora": {**_se_ve(codigo, r), "pasan": n, "pasaban": len(casos) - malos}} if mejor else {}))
+
+
+_ultima: Tuple[Any, ...] = ()                                             # lo que se estaba probando, para seguir por donde iba
 
 
 def busca(lenguaje: str, codigo: str, casos: Sequence[Caso], problema: str = "", desde: int = 0, segundos: float = 3.0) -> Dict[str, Any]:
     """{"probados": por cuál va, "hay": cuántos son, "casos": cuántos tienen que pasar, "sirven": [{"linea", "antes", "luego"} o {"linea", "pon", "donde"}, …],
-    "lineas": en cuántas distintas hay alguno que sirve, "acaba"}. Se deja a los `segundos`: para seguir, otra vez con `desde`. {"bien": true} si no falla
-    ninguno."""
+    "lineas": en cuántas distintas hay alguno que sirve, "acaba"}. Si con ninguno pasan todos: "dos", dos cambios con los que sí, el primero con cuántos "pasan" solo
+    con él; o "mejora", uno con el que "pasan" más de los que "pasaban". {"bien": true} si no falla ninguno. Se deja a los `segundos`: para seguir, otra vez con
+    `desde` distinto de 0."""
     global _ultima
     codigo, t0 = codigo.replace("\r\n", "\n"), time.monotonic()
     que = (lenguaje, codigo, problema, [tuple(c) for c in casos])
-    if not _ultima or _ultima[0] != que or not desde:
-        if lenguaje == "python":
-            from .de_python import prepara
-        else:
-            from .de_cpp import prepara_en_su_estandar as prepara         # type: ignore[no-redef]
-        todos, corre = prepara(codigo, casos[0][0] if casos else "")      # type: Tuple[List[Retoque], Corre]
-        for k, c in enumerate(casos):
-            if not _va_bien(problema, c, corre(None, c[0])):
-                break
-        else:
-            return {"bien": True}
-        _ultima, desde = (que, todos, corre, [casos[k], *casos[:k], *casos[k + 1:]], []), 0      # primero, el que va mal: con casi todos los cambios sigue mal, y no hay que mirar más
-    _, todos, corre, casos, sirven = _ultima
-    acaba = lambda k: k >= len(todos) or len(casos) >= SEGURO and (len({r.linea for r in sirven}) >= BASTAN or bool(sirven) and todos[k].fase > todos[k - 1].fase)      # noqa: E731
-    k = desde
-    while not acaba(k) and time.monotonic() - t0 < segundos:
-        if all(_va_bien(problema, c, corre(k, c[0])) for c in casos):
-            sirven.append(todos[k])
-        k += 1
-    primeros = {r.linea: r for r in reversed(sirven)}                     # de cada línea, el más probable
-    salen = sorted(primeros.values(), key=lambda r: (r.fase, sirven.index(r)))[:BASTAN]
-    return {"probados": k, "hay": len(todos), "casos": len(casos), "sirven": [_se_ve(codigo, r) for r in salen], "lineas": len(primeros), "acaba": acaba(k)}
+    if not desde or not _ultima or _ultima[0] != que:
+        _ultima = (que, _prueba(lenguaje, codigo, [tuple(c) for c in casos], problema))
+    va: Dict[str, Any] = {}
+    for va in _ultima[1]:
+        if va.get("acaba") or time.monotonic() - t0 >= segundos:
+            break
+    return va
