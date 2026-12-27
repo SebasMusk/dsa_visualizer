@@ -1,10 +1,12 @@
 """¿En qué línea está el fallo? Se prueban cambios pequeños, y se dice con cuál pasan todos los casos (retoques/)."""
+import re
 import unittest
 
 from cpp import falta
 from retoques import busca
 from retoques.de_python import cambios
-from traza import NoCompila
+from tests.fallos import FALLOS
+from traza import NoCompila, salidas
 
 H = "#include <bits/stdc++.h>\nusing namespace std;\n"
 SALAS = [["5 8\n########\n#..#...#\n####.#.#\n#..#...#\n########\n", "3"], ["1 3\n.#.\n", "2"], ["2 2\n##\n##\n", "0"], ["3 3\n...\n.#.\n...\n", "1"]]
@@ -44,6 +46,21 @@ FALTA = {
 
 
 class Retoques(unittest.TestCase):
+    def test_los_fallos_de_siempre(self):
+        """En todos se encuentra cómo arreglarlo, y es de los que se enseñan: dejándolo como estaba, o como se dice ahí."""
+        junto = lambda x: re.sub(r"\s", "", x)      # noqa: E731
+        for nombre, lenguaje, codigo, bien, mal, entradas, espera in FALLOS:
+            if lenguaje == "cpp" and falta():
+                continue
+            with self.subTest(nombre, lenguaje=lenguaje):
+                bueno = (H if lenguaje == "cpp" else "") + codigo
+                casos = [[e, s["salida"]] for e, s in zip(entradas, salidas(lenguaje, bueno, entradas, 5.0))]
+                r = busca(lenguaje, bueno.replace(bien, mal), casos, segundos=60)
+                self.assertTrue(r["acaba"])
+                i = bueno.index(bien)
+                asi = espera or (bien.strip("} \n") if not mal.strip("} \n") else bueno[bueno.rfind("\n", 0, i) + 1:bueno.index("\n", i + len(bien) - 1)])
+                self.assertTrue(any(junto(asi) in junto(x.get("pon") or x["luego"]) for x in r["sirven"]), (asi, r["sirven"]))
+
     def test_lo_que_falta(self):
         for n, (lenguaje, codigo, casos, linea, pon, donde) in FALTA.items():
             if lenguaje == "python" or not falta():
@@ -71,13 +88,11 @@ class Retoques(unittest.TestCase):
                     self.assertIn(que, x.get("pon") or x["luego"])
 
     def test_si_no_hay_nada_que_buscar(self):
-        for lenguaje, bien, rompe, nada in (("python", "print(int(input()) + 1)\n", "print([1][int(input())])\n", "print('hola')\n"),
-                                            ("cpp", H + "int main() { int n; cin >> n; cout << n + 1; }\n", H + "int main() { int n; cin >> n; vector<int> v{1}; cout << v[n]; }\n", H + "int main() { cout << \"hola\"; }\n")):
+        for lenguaje, bien, nada in (("python", "print(int(input()) + 1)\n", "print('hola')\n"), ("cpp", H + "int main() { int n; cin >> n; cout << n + 1; }\n", H + "int main() { cout << \"hola\"; }\n")):
             if lenguaje == "cpp" and falta():
                 continue
             with self.subTest(lenguaje):
                 self.assertEqual(busca(lenguaje, bien, [["1", "2"], ["4", "5"]]), {"bien": True})
-                self.assertEqual(busca(lenguaje, rompe, [["0", "1"], ["3", "4"]]), {"rompe": True, "entrada": "3", "esperada": "4"})
                 r = busca(lenguaje, nada, [["1", "2"]])
                 self.assertEqual((r["sirven"], r["acaba"]), ([], True))
 

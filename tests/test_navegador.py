@@ -359,6 +359,11 @@ class Navegador(unittest.TestCase):
         self.espera(p, "#estado", "0 de 2 casos bien")
         p.click("#caso-linea")
         self.espera(p, "#l-dice", "con ninguno pasan los 2 casos")
+        p.click("#d-linea .dcab button")
+        self.escribe(p, "n = int(input())\na = sorted(map(int, input().split()))\nprint(a[n])\n")      # y si se rompe, también
+        self.espera(p, "#estado", "Línea 3: ")
+        p.click("#caso-linea")
+        self.espera(p, "#l-sirven", "Cambiando algo pequeño en la línea 3, pasan los 2 casos.")
         self.assertEqual(self.errores, [])
 
     def test_cuanto_tarda(self):

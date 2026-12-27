@@ -36,13 +36,14 @@ async function abre() {
     if (mio !== turno) return;
     if (r.hay && !r.acaba) di('Probando cambios pequeños: ' + r.probados + ' de ' + r.hay + '…');
   } while (r.hay && !r.acaba);
-  if (r.rompe) { $('d-linea').close(); return de.falla({falla: r}); }                     // se ve ese caso: ahí el mensaje ya dice la línea
   if (r.bien) return di('Con estos casos sale bien: no hay nada que buscar.');
   if (!r.hay) return di(r.fallo || (r.no_compila || {}).mensaje || r.falta || 'Este programa no sé cambiarlo.');
   if (!r.sirven.length) return di('He probado ' + r.probados + ' cambios pequeños, y con ninguno ' + casos(r.casos) + '. Será algo que falta, o más de una cosa a la vez.');
   di();
   $('l-sirven').replaceChildren(...r.sirven.map((x, i) => sirve(x, i, r.casos)));
-  $('l-ojo').textContent = r.casos < 5 ? 'Con ' + (r.casos === 1 ? 'un solo caso' : 'tan pocos casos') + ' puede ser casualidad: con más, es más seguro.' : r.sirven.length > 1 ? 'Basta con uno de ellos.' : '';
+  const pocos = 'Con ' + (r.casos === 1 ? 'un solo caso' : 'tan pocos casos') + ' puede ser casualidad', hay = r.lineas - r.sirven.length;
+  $('l-ojo').textContent = hay > 0 ? 'Y hay ' + (hay === 1 ? 'otra línea' : 'otras ' + hay + ' líneas') + ' en las que también valdría cambiar algo. ' + pocos + ': pon alguno más para saber cuál es.'
+    : r.casos < 5 ? pocos + ': con más, es más seguro.' : r.sirven.length > 1 ? 'Basta con uno de ellos.' : '';
 }
 /** `con`: lo mismo que Busca.montar, y además casos() → [[entrada, esperada], …], archivo(): el ejercicio que se está resolviendo, y ve(línea). */
 function montar(con) {

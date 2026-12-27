@@ -261,6 +261,11 @@ class Instrumentador:
             self.tu = None
         raise e
 
+    def fallos(self, src: str) -> List[int]:
+        """Todos los sitios de `src` en los que se queja: en qué bytes."""
+        tu = self.index.parse(self.ruta, [*self.args, POCAS_CUENTAS], unsaved_files=[(self.ruta, src)], options=self.opciones)
+        return [n.location.offset for d in tu.diagnostics if d.severity >= ci.Diagnostic.Error for n in (d, *d.children) if n.location.file and n.location.file.name == self.ruta]
+
     def _error(self, errores: Sequence[Any]) -> ErrorDeCompilacion:
         suyo = lambda x: x.location.file and x.location.file.name == self.ruta      # noqa: E731
         for d in errores:

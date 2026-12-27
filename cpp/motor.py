@@ -232,7 +232,8 @@ class Motor:
                 break
         return r
 
-    def ejecutar(self, exe: Path, entrada: str, max_pasos: int, limite: float, charla: Optional[Charla] = None, corta: Optional[Dict[str, str]] = None) -> Tuple[List[Dict[str, Any]], str, str, int]:
+    def ejecutar(self, exe: Path, entrada: str, max_pasos: int, limite: float, charla: Optional[Charla] = None, corta: Optional[Dict[str, str]] = None, espera: float = 3.0) -> Tuple[List[Dict[str, Any]], str, str, int]:
+        """`espera`: lo que se le da de más, a uno que lleva sondas, para que acabe por su cuenta y cuente hasta dónde ha llegado."""
         traza, sale, avisa = self.dir / "traza.jsonl", self.dir / "salida.txt", self.dir / "avisa"
         traza.write_bytes(b"")
         if avisa.exists():
@@ -247,7 +248,7 @@ class Motor:
                     charla.con_proceso(p, sale, lambda: sistema.despierta(p, avisa))
                     p.wait(limite + 3)
                 else:
-                    p.communicate(datos, limite + 3)
+                    p.communicate(datos, limite + espera)
                 fe.seek(0)
                 stderr, rc = fe.read().decode(errors="replace"), sistema.acaba(p.returncode)
             except subprocess.TimeoutExpired:

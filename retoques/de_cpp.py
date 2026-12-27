@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import re
 import shutil
-from typing import Any, Callable, Dict, List, NamedTuple, Optional, Set, Tuple
+import time
+from typing import Any, Callable, Dict, Iterable, List, NamedTuple, Optional, Set, Tuple
 
 from clang.cindex import CursorKind as K
 from clang.cindex import TypeKind as TK
@@ -22,31 +23,38 @@ from . import Corre, Retoque
 _DELANTE = """static int vz_cual = [] { const char* p = getenv("VIZ_RETOQUE"); return p ? atoi(p) : -1; }(); static long vz_van = 0, vz_tope = [] { const char* p = getenv("VIZ_TOPE"); return p ? atol(p) : 1L << 60; }(); """ \
            """static struct vz_dice { ~vz_dice() { if (getenv("VIZ_CUENTA")) fprintf(stderr, "\\nVIZ_VAN %ld\\n", vz_van); } } vz_dira; """ \
            """static inline bool vz_es(int k) { if (++vz_van > vz_tope) _Exit(9); return k == vz_cual; }\n#line 1 "main.cpp"\n"""
+_LETRAS = {TK.CHAR_S, TK.CHAR_U, TK.SCHAR, TK.UCHAR}
 _ENTEROS = NUMEROS - {TK.BOOL, TK.FLOAT, TK.DOUBLE, TK.LONGDOUBLE}
 _ENVUELVE = {K.UNEXPOSED_EXPR, K.PAREN_EXPR}
 _REFERENCIAS = {K.TYPE_REF, K.TEMPLATE_REF, K.NAMESPACE_REF}
-_COMPARA = {"<": ["<=", ">"], "<=": ["<", ">="], ">": [">=", "<"], ">=": [">", "<="], "==": ["!="], "!=": ["=="]}
-_CUENTAS = {"+": (0, ["-"]), "-": (0, ["+"]), "*": (1, ["+"]), "/": (1, ["%"]), "%": (1, ["/"])}
+_COMPARA = {"<": ["<=", ">"], "<=": ["<", ">="], ">": [">=", "<"], ">=": [">", "<="], "==": ["!=", "<=", ">="], "!=": ["=="]}
+_CUENTAS = {"+": (1, ["-"]), "-": (1, ["+"]), "*": (2, ["+"]), "/": (2, ["%"]), "%": (2, ["/"])}
 _PARECIDAS = {"min": "max", "max": "min", "lower_bound": "upper_bound", "upper_bound": "lower_bound", "min_element": "max_element", "max_element": "min_element", "ceil": "floor", "floor": "ceil", "front": "back", "back": "front",
               "push_back": "push_front", "push_front": "push_back", "pop_back": "pop_front", "pop_front": "pop_back"}
 _LETRA = rb"[A-Za-z_]\w*"
+_CAMBIA = r"\b{0}\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)?=(?!=))|(?:\+\+|--|>>)\s*{0}\b|&\s*{0}\b"      # ¿se le da otro valor a esta variable?
+_ESTE = "vz_es(\0)"                                                       # ¿toca este cambio?
+_SIN = f"{{ if (!{_ESTE}) ", " }"                                         # la orden, si no toca. Entre llaves: si detrás hay un else, que no se crea que es de este if
 
 
-class _Orden(NamedTuple):
-    """Un cambio que no es de una expresión, sino de una orden entera: `antes` y `luego` van a los lados. Con {k}, su número."""
+class _Pieza(NamedTuple):
+    """Uno de los sitios que toca un cambio. Si es una expresión, `nuevo` va en su lugar; si no, `antes` y `luego` van a los lados, con su número en \\0."""
     ini: int
     fin: int
-    antes: str
-    luego: str
+    nuevo: Optional[str]
+    antes: str = ""
+    luego: str = ""
 
 
 class _Programa:
     def __init__(self, inst: Any) -> None:
         self.inst, self.raw = inst, inst.raw
-        self.van: List[Tuple[Retoque, Optional[_Orden]]] = []
+        self.van: List[Tuple[Retoque, List[_Pieza]]] = []
         self.macros = self._macros()
         self.letras = sorted(set(re.findall(r"'(?:[^'\\\s]|\\.)'", self.raw.decode(errors="replace"))) - {r"'\n'"})[:6]
         self.casillas: Optional[List[Tuple[str, int, str, int, int]]] = None
+        self.quietas: Set[str] = set()                                    # las que son const
+        self.sies: Set[str] = set()                                       # y las bool
         self.fuera: Optional[List[Tuple[str, str, str, int, int]]] = None
         self.mod = next((c.spelling for c in inst.propios() if c.kind == K.VAR_DECL and re.search(rb"10{0,2}0{0,6}7\b|1e9\s*\+\s*7|998244353", self.raw[c.extent.start.offset:c.extent.end.offset])), "")
         for c in inst.propios():
@@ -58,6 +66,7 @@ class _Programa:
                         self.funcion(h)
             elif c.kind == K.VAR_DECL and not c.type.is_const_qualified() and "constexpr" not in self.texto(c):
                 self.declara(c)
+        self.sin_contar()
 
     def _macros(self) -> List[Tuple[int, int]]:
         """Dónde se usa alguna macro: de ahí para dentro, las posiciones no son de fiar."""
@@ -95,16 +104,26 @@ class _Programa:
         if self.en_macro(a) or self.en_macro(b - 1) and not any(q == b and a < p for p, q in self.macros) or b <= a:
             return
         antes = self.raw[a:b].decode(errors="replace")
-        self.van += [(Retoque(fase, c.extent.start.line, a, b, x), None) for x in nuevos if x != antes]
+        self.van += [(Retoque(fase, c.extent.start.line, a, b, x), [_Pieza(a, b, x)]) for x in nuevos if x != antes]
+
+    def un_si(self, fase: int, c: Any, nuevo: str) -> None:
+        """Algo que se mira, por otra cosa que se mira: a lo mejor es un puntero, y con ? : los dos lados tienen que ser lo mismo."""
+        a, b = self.de(c)
+        if not self.en_macro(a) and not self.en_macro(b - 1):
+            self.van.append((Retoque(fase, c.extent.start.line, a, b, nuevo), [_Pieza(a, b, f"bool({nuevo})")]))
 
     def orden(self, fase: int, linea: int, a: int, b: int, nuevo: str, antes: str, luego: str = "", pon: str = "", donde: str = "") -> None:
         """`nuevo`: cómo quedaría escrito; `antes` y `luego`, lo que se pone a los lados para que pase cuando toque."""
         if not self.en_macro(a):
-            self.van.append((Retoque(fase, linea, a, b, nuevo, pon, donde), _Orden(a, b, antes, luego)))
+            self.van.append((Retoque(fase, linea, a, b, nuevo, pon, donde), [_Pieza(a, b, None, antes, luego)]))
 
     def mas(self, c: Any) -> str:
         t = self.texto(c)
         return t if self.pela(c).kind in (K.DECL_REF_EXPR, K.MEMBER_REF_EXPR, K.ARRAY_SUBSCRIPT_EXPR, K.CALL_EXPR, K.INTEGER_LITERAL) and c.kind != K.PAREN_EXPR else f"({t})"
+
+    def de_aqui(self, d: Any) -> bool:
+        """¿Está escrito en el programa?"""
+        return d is not None and d.location.file is not None and d.location.file.name == self.inst.ruta
 
     def es_entero(self, c: Any) -> bool:
         return c.type.get_canonical().kind in _ENTEROS
@@ -114,7 +133,7 @@ class _Programa:
 
     def uno_mas_o_menos(self, fase: int, c: Any) -> None:
         p = self.pela(c)
-        if p.kind == K.INTEGER_LITERAL or not self.es_entero(c):
+        if p.kind == K.INTEGER_LITERAL or not self.es_entero(c) or c.type.get_canonical().kind in _LETRAS:      # 'a' + 1 ya no es una letra, y se escribe 98
             return
         hs = self.hijos(p)
         if p.kind == K.BINARY_OPERATOR and len(hs) == 2 and self.signo(*hs) in ("+", "-") and self.texto(hs[1]) == "1":
@@ -123,6 +142,7 @@ class _Programa:
 
     # ── Funciones y órdenes ───────────────────────────────────────────────────
     def funcion(self, f: Any) -> None:
+        self.esta = f
         cuerpo = next((h for h in f.get_children() if h.kind == K.COMPOUND_STMT), None)
         if cuerpo is None or not self.inst.es_llave(cuerpo) or re.search(r"\bconst(?:expr|eval)\b", self.raw[f.extent.start.offset:cuerpo.extent.start.offset].decode(errors="replace").split("(")[0]):
             return
@@ -138,7 +158,8 @@ class _Programa:
         def mira(c: Any) -> None:
             for h in c.get_children():
                 if h.kind == K.DECL_STMT or h.kind == K.VAR_DECL and c.kind == K.CXX_FOR_RANGE_STMT:
-                    grupos.append([(v, v.extent.end.offset, c.extent.end.offset) for v in (h.get_children() if h.kind == K.DECL_STMT else [h])])
+                    desde = 0 if h.kind == K.DECL_STMT else list(c.get_children())[-1].extent.start.offset      # en for (int v : g[u]), la v aún no está en g[u]
+                    grupos.append([(v, max(desde, v.extent.end.offset), c.extent.end.offset) for v in (h.get_children() if h.kind == K.DECL_STMT else [h])])
                     if c.kind in BUCLES:
                         grupos[1] += grupos[-1]
                 mira(h)
@@ -152,8 +173,33 @@ class _Programa:
         return {x: list(ys) for x, ys in res.items()}
 
     def bloque(self, b: Any, bucles: List[Any]) -> None:
-        for s in b.get_children():
+        ordenes = list(b.get_children())
+        for s in ordenes:
             self.una(s, bucles, True)
+        for s, t in zip(ordenes, ordenes[1:]):
+            if s.kind == t.kind == K.IF_STMT:
+                self.sin_else(s, t)
+        if any(self.se_llama(s) for s in ordenes):
+            self.sin_deshacer(ordenes)
+
+    def sin_else(self, s: Any, t: Any) -> None:
+        """if (…) … if (…) …: a lo mejor la segunda era solo para cuando no pasa la primera."""
+        hs, i, (a, b) = self.hijos(s), t.extent.start.offset, (s.extent.start.offset, s.extent.end.offset)
+        if len(hs) == 2 and hs[0].kind.is_expression() and not any(map(self.en_macro, (a, b - 1, i, *self.de(hs[0])))):
+            self.van.append((Retoque(1, t.extent.start.line, i, i, "else "), [_Pieza(a, a, None, "bool vz_si\0 = false; "), _Pieza(*self.de(hs[0]), None, "(vz_si\0 = bool(", "))"), _Pieza(i, i, None, f"if (!({_ESTE} && vz_si\0)) ")]))
+
+    def se_llama(self, s: Any) -> bool:
+        """¿Llama a la función en la que está?"""
+        return any(c.kind == K.CALL_EXPR and c.spelling == self.esta.spelling and self.esta.spelling for c in s.walk_preorder())
+
+    def sin_deshacer(self, ordenes: List[Any]) -> None:
+        """usada[i] = true; prueba(i + 1); y al volver había que dejarlo como estaba."""
+        for k, s in enumerate(ordenes):
+            t, luego = self.raw[s.extent.start.offset:self.inst.fin(s)].decode(errors="replace"), next((x for x in ordenes[k + 1:] if self.se_llama(x)), None)
+            m = re.fullmatch(r"([\w.]+(?:\[[^=;]*\]))\s*=\s*(true|1);|([\w.]+)\.(push|emplace)(_back)?\([^;]*\);", t)
+            if m and luego is not None:
+                c, i = f"{m[1]} = {'false' if m[2] == 'true' else '0'};" if m[1] else f"{m[3]}.pop{m[5] or ''}();", self.inst.fin(luego)
+                self.orden(1, luego.extent.end.line, i, i, " " + c, f" if ({_ESTE}) {c}", pon=c, donde="detras")
 
     def una(self, s: Any, bucles: List[Any], suelta: bool = False) -> None:
         """Una orden. `suelta`: va en un bloque, y se le puede poner algo delante."""
@@ -166,21 +212,29 @@ class _Programa:
             return self.una(hs[-1], bucles) if hs else None
         if k in (K.BREAK_STMT, K.CONTINUE_STMT) and fin_ok and bucles:
             otra = "continue;" if k == K.BREAK_STMT else "break;"
-            self.orden(0, s.extent.start.line, a, b, otra, f"{{ if (vz_es({{k}})) {otra} ", " }")
-            return self.orden(0, s.extent.start.line, a, b, ";", "if (!vz_es({k})) ")
+            self.orden(1, s.extent.start.line, a, b, otra, f"{{ if ({_ESTE}) {otra} ", " }")
+            return self.orden(1, s.extent.start.line, a, b, ";", *_SIN)
         if k == K.DECL_STMT:
             for h in hs:
-                if h.kind == K.VAR_DECL:
+                if h.kind in (K.VAR_DECL, K.UNEXPOSED_DECL):              # auto [a, b] = t[i];
                     self.declara(h)
             return
+        if k == K.RETURN_STMT and hs:
+            self.uno_mas_o_menos(1, hs[0])
         if k.is_expression():
+            t = self.raw[a:b].decode(errors="replace")
+            if re.match(r"(?:std::)?(?:ios\w*::sync|cin\.(?:tie|sync|exceptions)|cout\.(?:tie|sync))", t):
+                return
             if fin_ok:
-                t = self.raw[a:b].decode(errors="replace")
-                self.orden(2 if re.match(r"[\w.\[\]]+\s*=[^=]", t) else 1, s.extent.start.line, a, b, ";", "if (!vz_es({k})) ")
+                self.orden(2, s.extent.start.line, a, b, ";", *_SIN)
                 self.lee(s, a, b, t)
+                self.del_reves(s, a, b, t)
             return self.expresion(s)
         if k in BUCLES:
             cuerpo = hs[0] if k == K.DO_STMT else hs[-1] if hs else None
+            if k == K.WHILE_STMT:
+                self.un_igual(hs[0])
+                self.sin_avanzar(hs[0], cuerpo)
             for h in hs:
                 if h.kind == K.COMPOUND_STMT or h is cuerpo and not h.kind.is_expression():
                     self.una(h, [*bucles, s])
@@ -196,20 +250,100 @@ class _Programa:
                 self.guardas(cuerpo, [*bucles, s])
                 if not bucles:
                     self.sin_vaciar(cuerpo, s)
-            if not bucles and suelta:
-                self.sin_ordenar(s)
-            return
-        if k == K.IF_STMT and bucles and len(hs) > 1:                      # y con el primero bastaba
-            si = hs[1] if hs[0].kind != K.DECL_STMT else hs[2] if len(hs) > 2 else hs[1]
+            if k == K.FOR_STMT and len(hs) == 4:
+                self.otras_vueltas(s, hs, bucles)
+            if suelta and fin_ok:
+                self.y_al_acabar(s, cuerpo, b)
+                if not bucles:
+                    self.sin_ordenar(s)
+                    self.sin_empezar(s)
+            return self.uno_por_otro(s, cuerpo, a, b) if fin_ok and cuerpo is not None else None
+        if k == K.IF_STMT and len(hs) > 1 and hs[0].kind.is_expression():
+            si = hs[1]
             ordenes = list(si.get_children()) if si.kind == K.COMPOUND_STMT and self.inst.es_llave(si) else []
-            if ordenes and ordenes[-1].kind not in (K.BREAK_STMT, K.CONTINUE_STMT, K.RETURN_STMT, K.IF_STMT, *BUCLES):
+            if ordenes and ordenes[-1].kind not in (K.BREAK_STMT, K.CONTINUE_STMT, K.RETURN_STMT, K.IF_STMT, *BUCLES):      # y ahí había que dejarlo
                 i = si.extent.end.offset - 1
-                self.orden(1, ordenes[-1].extent.end.line, i, i, "break; ", "if (vz_es({k})) break; ", pon="break;", donde="detras")
+                for c in (["break;", "continue;"] if bucles else []) + (["return;"] if self.esta.result_type.kind == TK.VOID else []):
+                    self.orden(1, ordenes[-1].extent.end.line, i, i, c + " ", f"if ({_ESTE}) {c} ", pon=c, donde="detras")
+            self.sin_marcar(s, hs[0], si, b if fin_ok and suelta else 0)
+        if k in (K.IF_STMT, K.WHILE_STMT):
+            self.un_igual(hs[0])
         for h in hs:                                                      # if, switch, return, try…
             if h.kind.is_expression():
                 self.expresion(h)
             else:
                 self.una(h, bucles)
+
+    def un_igual(self, cond: Any) -> None:
+        """if (a = b)."""
+        for c in cond.walk_preorder():
+            hs = self.hijos(c)
+            if c.kind == K.BINARY_OPERATOR and len(hs) == 2 and self.signo(*hs) == "=":
+                self.pon(0, c, f"{self.texto(hs[0])} == {self.texto(hs[1])}")
+
+    def cambia(self, x: str, texto: str) -> bool:
+        return re.search(_CAMBIA.format(re.escape(x)), texto) is not None
+
+    def sin_avanzar(self, cond: Any, cuerpo: Any) -> None:
+        """while (i < n) { … }, y a la i no se le suma nada."""
+        dentro, i = self.texto(cond) + self.texto(cuerpo), cuerpo.extent.end.offset - 1
+        if cuerpo.kind == K.COMPOUND_STMT and self.inst.es_llave(cuerpo):
+            for x in dict.fromkeys(c.spelling for c in cond.walk_preorder() if c.kind == K.DECL_REF_EXPR and self.es_entero(c)):
+                for c in [] if self.cambia(x, dentro) else [f"{x}++;", f"{x}--;"]:
+                    self.al_final(cuerpo, i, c)
+
+    def al_final(self, bloque: Any, i: int, c: str, fase: int = 1) -> None:
+        """Una orden más, antes de la llave que lo cierra."""
+        ordenes = list(bloque.get_children())
+        self.orden(fase, ordenes[-1].extent.end.line if ordenes else bloque.extent.start.line, i, i, c + " ", f"if ({_ESTE}) {{ {c} }} ", pon=c, donde="detras")
+
+    def sin_contar(self) -> None:
+        """int cuantos = 0; y no cambia nunca."""
+        todo = self.raw.decode(errors="replace")
+        for x, tipo, _, desde, hasta in self._de_fuera():
+            if tipo != "suelta" or x in self.sies or self.cambia(x, todo[len(self.raw[:desde].decode(errors="replace")):]) or not re.search(rb"[={]\s*[01]\s*\}?$", self.raw[:desde]):
+                continue
+            for f in self.inst.propios():
+                for c in f.walk_preorder() if f.kind in FUNCIONES else ():
+                    if c.kind in (K.IF_STMT, *BUCLES) and desde <= c.extent.start.offset < hasta:
+                        for h in c.get_children():
+                            if h.kind == K.COMPOUND_STMT and self.inst.es_llave(h):
+                                suma = [y for y in [self.mueve(c)] if y and c.kind == K.CXX_FOR_RANGE_STMT] + re.findall(r"cin\s*>>\s*(\w+)\s*;", self.texto(h))[:1]
+                                for o in [f"{x}++;"] + [f"{x} += {y};" for y in suma]:
+                                    self.al_final(h, h.extent.end.offset - 1, o)
+
+    def sin_marcar(self, s: Any, cond: Any, si: Any, fin: int) -> None:
+        """if (!visto[v]) ve(v); y nadie apunta que ya se ha visto."""
+        van, sin = [cond], re.sub(r"\s", "", self.raw.decode(errors="replace"))
+        while van:
+            c = self.pela(van.pop())
+            hs, no = self.hijos(c), False
+            if c.kind == K.BINARY_OPERATOR and len(hs) == 2:
+                op = self.signo(*hs)
+                if op in ("&&", "||"):
+                    van += hs
+                    continue
+                if op != "==" or self.texto(hs[1]) not in ("0", "false"):
+                    continue
+                c, no = self.pela(hs[0]), True
+            elif c.kind == K.UNARY_OPERATOR and self.texto(c).startswith("!") and len(hs) == 1:
+                c, no = self.pela(hs[0]), True
+            if c.kind == K.CALL_EXPR and c.spelling == "operator bool":      # en un vector<bool>
+                c = next((x for x in c.walk_preorder() if x.kind == K.CALL_EXPR and x.spelling == "operator[]"), c)
+            if not (c.kind == K.ARRAY_SUBSCRIPT_EXPR or c.kind == K.CALL_EXPR and c.spelling == "operator[]") or c.type.get_canonical().get_pointee().kind == TK.INVALID and c.type.get_canonical().kind not in NUMEROS | {TK.RECORD}:
+                continue
+            e = self.texto(c)
+            if re.sub(r"\s", "", e) + "=" in sin.replace("==", ""):
+                continue
+            o = f"{e} = true;"
+            if no and si.kind == K.COMPOUND_STMT and self.inst.es_llave(si):
+                i = si.extent.start.offset + 1
+                self.orden(1, s.extent.start.line, i, i, " " + o, f" if ({_ESTE}) {{ {o} }}", pon=o, donde="detras")
+            elif no and si.kind.is_expression():
+                a, b = si.extent.start.offset, self.inst.fin(si)
+                self.orden(1, s.extent.start.line, a, b, f"{{ {o} {self.raw[a:b].decode(errors='replace')} }}", f"{{ if ({_ESTE}) {{ {o} }} ", " }")
+            elif not no and fin and re.search(r"\b(?:continue|return|break)\b[^;]*;\s*\}?$", self.raw[si.extent.start.offset:fin].decode(errors="replace")):
+                self.orden(1, s.extent.end.line, fin, fin, " " + o, f" if ({_ESTE}) {{ {o} }}", pon=o, donde="detras")
 
     def sin_vaciar(self, cuerpo: Any, bucle: Any) -> None:
         """while (t--) { … }: algo de fuera que en cada caso tenía que empezar otra vez."""
@@ -217,8 +351,8 @@ class _Programa:
         for x, tipo, empieza, desde, hasta in self._de_fuera():
             if desde <= bucle.extent.start.offset and i < hasta and re.search(rf"\b{x}\b", self.raw[desde:].decode(errors="replace")):
                 cada_una = f"for (auto& vz_x : {x}) vz_x = {{}};"
-                for c in {"suelta": [f"{x} = {empieza};"], "lista": [f"{x}.clear();", cada_una], "clear": [f"{x}.clear();"], "varias": [cada_una], "array": [f"memset({x}, 0, sizeof {x});"]}[tipo]:
-                    self.orden(1, bucle.extent.start.line, i, i, " " + c, f" if (vz_es({{k}})) {{ {c} }}", pon=c.replace("vz_x", "y"), donde="vuelta")
+                for c in {"suelta": [f"{x} = {empieza};"], "lista": [f"{x}.clear();", f"{x}.assign({x}.size(), {{}});"], "clear": [f"{x}.clear();"], "varias": [cada_una], "array": [f"memset({x}, 0, sizeof {x});"]}[tipo]:
+                    self.orden(1, bucle.extent.start.line, i, i, " " + c, f" if ({_ESTE}) {{ {c} }}", pon=c.replace("vz_x", "y"), donde="vuelta")
 
     def _de_fuera(self) -> List[Tuple[str, str, str, int, int]]:
         """Las variables que no son de ningún bucle: (nombre, de qué clase es, con qué empieza, desde dónde, hasta dónde)."""
@@ -231,6 +365,8 @@ class _Programa:
                     t = v.type.get_canonical()
                     if v.kind != K.VAR_DECL or t.is_const_qualified() or t.kind == TK.LVALUEREFERENCE:
                         continue
+                    if t.kind == TK.BOOL:
+                        self.sies.add(v.spelling)
                     de = t
                     while de.kind == TK.CONSTANTARRAY:
                         de = de.get_array_element_type().get_canonical()
@@ -245,7 +381,7 @@ class _Programa:
         """Lo que hay en la lista, ¿se puede comparar? Un struct, solo si dice cómo."""
         tipo = next((c.type.get_canonical().spelling for f in self.inst.propios() for c in f.walk_preorder() if c.kind == K.VAR_DECL and c.spelling == x), "")
         suyos = {c.spelling for c in self.inst.propios() if c.kind in STRUCTS}
-        return not suyos & set(re.findall(r"\w+", tipo)) or b"operator<" in self.raw.replace(b" ", b"")
+        return "complex<" not in tipo and (not suyos & set(re.findall(r"\w+", tipo)) or b"operator<" in self.raw.replace(b" ", b""))
 
     def sin_ordenar(self, bucle: Any) -> None:
         """Una lista que se recorre sin haberla ordenado."""
@@ -254,14 +390,92 @@ class _Programa:
         for x, tipo, _, desde, hasta in self._de_fuera():
             if tipo == "lista" and self.se_ordena(x) and desde <= a < hasta and re.search(rf"\b{x}\b", dentro) and not re.search(rf">>\s*{x}\b", dentro):
                 for c in (f"sort({x}.begin(), {x}.end());", f"sort({x}.rbegin(), {x}.rend());"):
-                    self.orden(1, bucle.extent.start.line, a, a, c + " ", f"if (vz_es({{k}})) {c} ", pon=c, donde="delante")
+                    self.orden(1, bucle.extent.start.line, a, a, c + " ", f"if ({_ESTE}) {c} ", pon=c, donde="delante")
+
+    def sin_empezar(self, bucle: Any) -> None:
+        """Una tabla que se va rellenando a partir de la primera casilla, y a la primera casilla no se le ha dado nada."""
+        a = bucle.extent.start.offset
+        dentro = self.raw[a:bucle.extent.end.offset].decode(errors="replace")
+        for x, cuantos, tipo, desde, hasta in sorted(set(self._casillas())):
+            if cuantos <= 2 and x not in self.quietas and tipo in ("int", "long long", "long", "bool", "double") and desde <= a < hasta and re.search(rf"\b{x}\[", dentro) and not re.search(rf">>\s*{x}\b", dentro) \
+                    and not re.search(rf"\b{x}(\[\s*0\s*\]){{{cuantos}}}\s*=[^=]", self.raw.decode(errors="replace")):
+                for c in ([f"{x}[0] = 1;", f"{x}[0] = 0;", f"{x}[1] = 1;", f"{x}[1] = 0;"] if cuantos == 1 else [f"{x}[0][0] = 1;", f"{x}[0][0] = 0;"]):
+                    self.orden(2, bucle.extent.start.line, a, a, c + " ", f"if ({_ESTE}) {c} ", pon=c, donde="delante")
+
+    def y_al_acabar(self, bucle: Any, cuerpo: Any, b: int) -> None:
+        """mejor = max(mejor, racha), en cada vuelta en que se corta. Y después de la última, también."""
+        a, van = bucle.extent.start.offset, [cuerpo] if cuerpo is not None else []
+        while van:
+            s = van.pop(0)
+            if s.kind in (K.COMPOUND_STMT, K.IF_STMT):
+                van += [h for h in s.get_children() if h.kind == K.COMPOUND_STMT or h.kind == K.IF_STMT or h.kind.is_expression()][1 if s.kind == K.IF_STMT else 0:]
+            t = self.raw[s.extent.start.offset:self.inst.fin(s)].decode(errors="replace")
+            if (s.kind == K.IF_STMT or s.kind.is_expression()) and "\n" not in t and len(t) < 100 and t.endswith((";", "}")) and not t.startswith(("cin", "++", "--")) and not re.search(r"\b(?:break|continue|return)\b|>>|^\w+(?:\+\+|--);", t) \
+                    and not any(self.de_aqui(c.referenced) and a <= c.referenced.location.offset < b for c in s.walk_preorder() if c.kind == K.DECL_REF_EXPR):
+                self.orden(1, bucle.extent.end.line, b, b, " " + t, f" if ({_ESTE}) {{ {t} }}", pon=t, donde="detras")
+
+    def otras_vueltas(self, s: Any, hs: List[Any], bucles: List[Any]) -> None:
+        """for (int j = 0; j < n; j++), dentro del de la i: a lo mejor era desde i, o solo hasta i. Y uno solo, a lo mejor era al revés."""
+        d, cond, paso, _ = hs
+        v = next((h for h in self.hijos(d) if h.kind == K.VAR_DECL), None) if d.kind == K.DECL_STMT else None
+        empieza = next((h for h in self.hijos(v) if h.kind.is_expression()), None) if v is not None else self.hijos(d)[1] if d.kind == K.BINARY_OPERATOR else None
+        lados = self.hijos(cond)
+        if empieza is None or v is not None and v.type.kind == TK.LVALUEREFERENCE or cond.kind != K.BINARY_OPERATOR or len(lados) != 2 or v is not None and len(self.hijos(d)) != 1:
+            return
+        op, j, hasta = self.signo(*lados), self.texto(lados[0]), lados[1]
+        for i in [x for x in map(self.mueve, bucles[-2:]) if x and x != j]:
+            if self.pela(empieza).kind == K.INTEGER_LITERAL:
+                self.pon(0, empieza, i, f"{i} + 1")
+            if self.pela(hasta).kind in (K.DECL_REF_EXPR, K.INTEGER_LITERAL) and op in ("<", "<="):
+                self.pon(1, hasta, i, f"{i} + 1")
+        self.uno_mas_o_menos(1, hasta)
+        p, sube = self.texto(paso), op in ("<", "<=")
+        if p in ((f"{j}++", f"++{j}", f"{j} += 1") if sube else (f"{j}--", f"--{j}", f"{j} -= 1")) and op in ("<", "<=", ">", ">="):
+            uno = {"<": " - 1", ">": " + 1"}.get(op, "")
+            piezas = [_Pieza(*self.de(empieza), (self.mas(hasta) if uno else self.texto(hasta)) + uno), _Pieza(*self.de(cond), f"{j} {'>=' if sube else '<='} {self.texto(empieza)}"), _Pieza(*self.de(paso), f"{j}{'--' if sube else '++'}")]
+            a, b = self.de(empieza)[0], self.de(paso)[1]
+            if not any(self.en_macro(q) for x in piezas for q in (x.ini, x.fin - 1)):
+                nuevo = f"{piezas[0].nuevo}{self.raw[piezas[0].fin:piezas[1].ini].decode(errors='replace')}{piezas[1].nuevo}{self.raw[piezas[1].fin:piezas[2].ini].decode(errors='replace')}{piezas[2].nuevo}"
+                self.van.append((Retoque(1, s.extent.start.line, a, b, nuevo), piezas))
+
+    def uno_por_otro(self, s: Any, cuerpo: Any, a: int, b: int) -> None:
+        """Dos bucles, uno dentro del otro, y era al revés: primero las monedas y luego cada cantidad."""
+        dentro = next(iter(cuerpo.get_children()), None) if cuerpo.kind == K.COMPOUND_STMT and len(list(cuerpo.get_children())) == 1 else cuerpo
+        if dentro is None or s.kind not in (K.FOR_STMT, K.CXX_FOR_RANGE_STMT) or dentro.kind not in (K.FOR_STMT, K.CXX_FOR_RANGE_STMT):
+            return
+        i, j = dentro.extent.start.offset, self.hijos(dentro)[-1].extent.start.offset
+        if any(a <= q < j for q, _ in self.macros):
+            return
+        uno, otro, hace = (self.raw[x:y].decode(errors="replace") for x, y in ((a, cuerpo.extent.start.offset), (i, j), (j, self.inst.fin(dentro))))
+        entre = self.raw[cuerpo.extent.start.offset:i].decode(errors="replace")
+        suyas = [v.spelling for d in s.get_children() for v in ([d] if d.kind == K.VAR_DECL else d.get_children() if d.kind == K.DECL_STMT and d is not cuerpo else []) if v.kind == K.VAR_DECL]
+        if "\n" not in uno.strip() + otro.strip() and "//" not in uno + otro and not any(re.search(rf"\b{re.escape(v)}\b", otro) for v in suyas if v):
+            self.orden(1, s.extent.start.line, a, j, otro.rstrip() + " " + entre + uno.rstrip() + " ", f"if ({_ESTE}) {{ {otro} {uno} {hace} }} else ")
+
+    def mueve(self, f: Any) -> str:
+        """La variable de un bucle, si es un número."""
+        d = next(iter(f.get_children()), None)
+        if f.kind == K.FOR_STMT and d is not None and d.kind == K.DECL_STMT:
+            return next((v.spelling for v in d.get_children() if v.kind == K.VAR_DECL and v.type.get_canonical().kind in _ENTEROS), "")
+        return d.spelling if f.kind == K.CXX_FOR_RANGE_STMT and d is not None and d.kind == K.VAR_DECL and d.type.get_canonical().kind in _ENTEROS else ""
+
+    def del_reves(self, s: Any, a: int, b: int, t: str) -> None:
+        """g[a].push_back(b), y en un grafo que no tiene sentidos hace falta también g[b].push_back(a)."""
+        m = re.fullmatch(r"([\w.]+)\[([^\[\]]+)\]\.(push_back|emplace_back|insert|emplace|push)\((.*)\);", t) or re.fullmatch(r"([\w.]+)\[([^\[\]]+)\]()\[([^\[\]]+)\]\s*(=\s*[^=].*);", t)
+        if not m:
+            return
+        g, i, llama, que = m[1], m[2], m[3], m[4]
+        for x in dict.fromkeys(y.strip() for y in re.split(r"[{},]", que) if y.strip() and y.strip() != i):
+            c = f"{g}[{x}].{llama}({re.sub(rf'(?<![\w.]){re.escape(x)}(?![\w.])', lambda _: i, que)});" if llama else f"{g}[{x}][{i}] {m[5]};"
+            if re.sub(r"\s", "", c) not in re.sub(r"\s", "", self.raw.decode(errors="replace")):
+                self.van.append((Retoque(1, s.extent.end.line, b, b, " " + c, c, "detras"), [_Pieza(a, b, None, "{ ", f" if ({_ESTE}) {c} }}")]))
 
     def lee(self, s: Any, a: int, b: int, t: str) -> None:
         """cin >> n >> m, al revés."""
         m = re.fullmatch(r"(cin\s*>>\s*)([\w\[\].]+)(\s*>>\s*)([\w\[\].]+)((?:\s*>>\s*[\w\[\].]+)*\s*;)", t)
         if m:
             nuevo = f"{m[1]}{m[4]}{m[3]}{m[2]}{m[5]}"
-            self.orden(0, s.extent.start.line, a, b, nuevo, f"if (vz_es({{k}})) {{ {nuevo} }} else ")
+            self.orden(0, s.extent.start.line, a, b, nuevo, f"if ({_ESTE}) {{ {nuevo} }} else ")
 
     def declara(self, v: Any) -> None:
         if v.type.is_const_qualified() or "constexpr" in self.raw[v.extent.start.offset:v.extent.end.offset].decode(errors="replace"):
@@ -271,29 +485,25 @@ class _Programa:
                 p = self.pela(h)
                 if p.kind == K.INTEGER_LITERAL and self.texto(p) in ("0", "1") and v.type.get_canonical().kind in (TK.INT, TK.LONG, TK.LONGLONG):      # mejor = 0, y no llega ninguno mayor
                     self.pon(0, p, "INT_MIN", "INT_MAX")
+                elif v.type.get_canonical().kind in _ENTEROS:
+                    self.uno_mas_o_menos(1, h)
                 self.expresion(h)
 
     def guardas(self, cuerpo: Any, bucles: List[Any]) -> None:
         """for (…) for (…) cuantas++; A lo mejor solo tocaba en algunas: if (g[i][j] != '.') continue;"""
         if any(h.kind in BUCLES for h in cuerpo.get_children()):
             return
-        mueven = []
-        for f in bucles:
-            d = next(iter(f.get_children()), None)
-            if f.kind == K.FOR_STMT and d is not None and d.kind == K.DECL_STMT:
-                mueven.append([v.spelling for v in d.get_children()][:1])
-            elif f.kind == K.CXX_FOR_RANGE_STMT and d is not None and d.kind == K.VAR_DECL and d.type.get_canonical().kind in _ENTEROS:
-                mueven.append([d.spelling])
+        mueven = [x for x in map(self.mueve, bucles) if x]
         if not mueven:
             return
         i = cuerpo.extent.start.offset + 1
         for x, cuantos, tipo, desde, hasta in sorted(self._casillas()):
             if cuantos > len(mueven) or cuantos > 2 or not desde <= i < hasta:
                 continue
-            e = f"{x}[{mueven[-1][0]}]" if cuantos == 1 else f"{x}[{mueven[-2][0]}][{mueven[-1][0]}]"
+            e = f"{x}[{mueven[-1]}]" if cuantos == 1 else f"{x}[{mueven[-2]}][{mueven[-1]}]"
             conds = [f"{e} {s} {t}" for t in self.letras for s in ("!=", "==")] if tipo == "char" else [e, "!" + e] if tipo in ("bool", "int", "long long") else []
             for c in conds:
-                self.orden(2, bucles[-1].extent.start.line, i, i, f" if ({c}) continue;", f" if (vz_es({{k}}) && ({c})) continue;", pon=f"if ({c}) continue;", donde="vuelta")
+                self.orden(2, bucles[-1].extent.start.line, i, i, f" if ({c}) continue;", f" if ({_ESTE} && ({c})) continue;", pon=f"if ({c}) continue;", donde="vuelta")
 
     def _casillas(self) -> List[Tuple[str, int, str, int, int]]:
         """Las listas y las tablas que se miran por posición: cuántos índices llevan, qué hay en cada casilla, y desde dónde hasta dónde existen."""
@@ -304,6 +514,8 @@ class _Programa:
                 for h in c.get_children():
                     if h.kind in (K.VAR_DECL, K.PARM_DECL, K.FIELD_DECL):
                         n, tipo = _cuantos_indices(h.type.get_canonical().spelling)
+                        if h.type.get_canonical().spelling.startswith("const "):
+                            self.quietas.add(h.spelling)
                         if n and h.spelling:
                             self.casillas.append((h.spelling, n, tipo, a if h.kind == K.FIELD_DECL else h.extent.end.offset, b))      # type: ignore[union-attr]
                     if h.kind in FUNCIONES | STRUCTS | BUCLES or h.kind in (K.COMPOUND_STMT, K.LAMBDA_EXPR, K.IF_STMT):
@@ -329,30 +541,40 @@ class _Programa:
             op = self.signo(*hs)
             self.cuenta(c, op, *hs)
             self.expresion(hs[0])
-            return self.expresion(hs[1])
+            m = re.fullmatch(r"(\d{1,3})([uUlL]*)", self.texto(hs[1])) if op in ("+", "-", "*", "/", "%") else None
+            if not m:
+                return self.expresion(hs[1])
+            v = int(m[1])
+            if op in ("+", "-") and v == 1:                               # m + 1, y era m
+                self.pon(0, c, self.texto(hs[0]))
+                return self.pon(1, hs[1], f"2{m[2]}")
+            return self.pon(1 if op in ("+", "-") else 2, hs[1], *(f"{x}{m[2]}" for x in (v + 1, v - 1) if x > 1 or x and op in ("+", "-")))      # por 1, o entre 1, no lo escribe nadie
         if k == K.COMPOUND_ASSIGNMENT_OPERATOR and len(hs) == 2:
             op, x, y = self.signo(*hs), *map(self.texto, hs)
             if op in ("+=", "-="):
-                self.pon(0, c, f"{x} {'-=' if op == '+=' else '+='} {y}", f"{x} = {y}")
+                self.pon(1, c, f"{x} {'-=' if op == '+=' else '+='} {y}", f"{x} = {y}")
             self.expresion(hs[0])
             return self.expresion(hs[1])
         if k == K.UNARY_OPERATOR and len(hs) == 1:
             t = self.texto(c)
-            if t.startswith("!"):
-                self.pon(0, c, self.texto(hs[0]))
+            if t.startswith("!="):                                        # en C++20, it != v.end() es !(it == v.end())
+                self.pon(1, hs[0], self.texto(hs[0]).replace("!=", "==", 1))
+            elif t.startswith("!"):
+                self.un_si(1, c, self.texto(hs[0]))
             elif t.startswith(("++", "--")) or t.endswith(("++", "--")):
                 self.pon(1, c, t.replace("++", "--") if "++" in t else t.replace("--", "++"))
                 return self.expresion(hs[0])
             return self.expresion(hs[0])
         if k == K.INTEGER_LITERAL:
             m = re.fullmatch(r"(\d{1,3})([uUlL]*)", self.texto(c))
-            if m:
-                self.pon(0, c, f"{int(m[1]) + 1}{m[2]}", *([f"{int(m[1]) - 1}{m[2]}"] if int(m[1]) else ["-1" + m[2]]))
+            if m and not re.search(rb"\b(?:array|bitset|get)\s*<[^;(){}]*$", self.raw[max(0, c.extent.start.offset - 80):c.extent.start.offset]):
+                v = int(m[1])
+                self.pon(0 if v < 2 else 1, c, f"{v + 1}{m[2]}", f"{v - 1}{m[2]}")
             return
         if k == K.CHARACTER_LITERAL and self.texto(c) in self.letras:
             return self.pon(1, c, *(x for x in self.letras if x != self.texto(c)))
         if k == K.CXX_BOOL_LITERAL_EXPR:
-            return self.pon(0, c, "false" if self.texto(c) == "true" else "true")
+            return self.pon(1, c, "false" if self.texto(c) == "true" else "true")
         if k == K.DECL_REF_EXPR:
             return self.pon(1, c, *list(dict.fromkeys(y for y, a, b in self.parientes.get(c.spelling, []) if a <= c.extent.start.offset < b))[:5])
         if k == K.ARRAY_SUBSCRIPT_EXPR and len(hs) == 2 or k == K.CALL_EXPR and c.spelling == "operator[]" and len(hs) == 3:
@@ -367,7 +589,12 @@ class _Programa:
             if m and len({x.strip() for x in m[1].split(",")}) == 1 and t.endswith(c.spelling):
                 self.pon(1, c, t[:-len(c.spelling)] + ("second" if c.spelling == "first" else "first"))
         if k == K.CONDITIONAL_OPERATOR and len(hs) == 3:
-            self.pon(0, c, f"{self.texto(hs[0])} ? {self.texto(hs[2])} : {self.texto(hs[1])}")
+            self.pon(1, c, f"{self.texto(hs[0])} ? {self.texto(hs[2])} : {self.texto(hs[1])}")
+        if k == K.UNEXPOSED_EXPR and len(hs) == 1 and c.type.get_canonical().kind in (TK.FLOAT, TK.DOUBLE, TK.LONGDOUBLE) and self.es_entero(hs[0]):      # la mitad de 5 no es 2
+            d = self.pela(hs[0])
+            lados = self.hijos(d)
+            if d.kind == K.BINARY_OPERATOR and len(lados) == 2 and self.signo(*lados) == "/":
+                self.pon(1, c, f"1.0 * {self.mas(lados[0])} / {self.mas(lados[1])}")
         if k == K.CXX_NEW_EXPR or k == K.INIT_LIST_EXPR and any(self.pela(h).kind == K.LAMBDA_EXPR for h in hs):
             return
         for h in hs:
@@ -377,22 +604,50 @@ class _Programa:
     def cuenta(self, c: Any, op: str, izq: Any, der: Any) -> None:
         x, y = self.texto(izq), self.texto(der)
         if op in _COMPARA:
-            self.pon(0, c, *(f"{x} {o} {y}" for o in _COMPARA[op]))
+            self.pon(0 if op not in ("==", "!=") else 1, c, f"{x} {_COMPARA[op][0]} {y}")
+            self.pon(1, c, *(f"{x} {o} {y}" for o in _COMPARA[op][1:] if op != "==" or self.es_entero(izq)))
+            if op not in ("==", "!=") and self.es_entero(izq):
+                self.uno_mas_o_menos(1, der)
         elif op in _CUENTAS and c.type.get_canonical().kind in NUMEROS:
             fase, otros = _CUENTAS[op]
-            self.pon(fase, c, *(f"{x} {o} {y}" for o in otros))
+            self.pon(fase, c, *(f"{x} {o} {y}" for o in otros if o != "%" or self.es_entero(izq) and self.es_entero(der)))
+            self.otro_orden(c, op, izq, der)
             if op == "-" and self.pela(der).kind != K.INTEGER_LITERAL:
                 self.pon(1, c, f"{self.mas(der)} - {self.mas(izq)}", *([f"abs({x} {op} {y})"] if c.type.get_canonical().kind in (TK.INT, TK.LONG, TK.LONGLONG, TK.DOUBLE) else []))
+            if op == "-" and self.pela(der).kind != K.INTEGER_LITERAL and self.es_entero(c):      # de l a r hay r - l + 1
+                self.pon(0, c, f"{x} - {y} + 1")
+                self.pon(1, c, f"{x} - {y} - 1")
             if op == "/" and self.es_entero(c):
                 self.pon(1, c, f"({x} + {self.mas(der)} - 1) / {y}")
+            if op == "%" and c.type.get_canonical().kind in (TK.INT, TK.LONG, TK.LONGLONG):      # en C++, -1 % 5 es -1
+                self.pon(1, c, f"({x} % {y} + {self.mas(der)}) % {y}")
         elif op in ("&&", "||"):
             self.pon(0, c, f"{x} {'||' if op == '&&' else '&&'} {y}")
-            self.pon(1, c, x, y)
+            self.un_si(1, c, x)
+            self.un_si(1, c, y)
         elif op == "=" and self.pela(izq).kind != K.DECL_REF_EXPR or op == "=" and x not in y:
+            if izq.type.get_canonical().kind in _ENTEROS:
+                self.uno_mas_o_menos(1, der)
             if izq.type.get_canonical().kind in NUMEROS and self.pela(der).kind != K.INTEGER_LITERAL:
                 self.pon(1, c, f"{x} += {y}", *(f"{x} = {f}<decltype({x} + 0)>({x}, {y})" for f in ("max", "min")))
             if self.mod and self.mod not in y and self.pela(der).kind in (K.BINARY_OPERATOR, K.CALL_EXPR) and izq.type.get_canonical().kind in _ENTEROS:
                 self.pon(1, der, f"({y}) % {self.mod}")
+
+    def otro_orden(self, c: Any, op: str, izq: Any, der: Any) -> None:
+        """l + r / 2 y (l + r) / 2."""
+        for x, dentro, z, primero in ((izq, der, None, True), (None, izq, der, False)):
+            p = self.pela(dentro)
+            hs = self.hijos(p)
+            if p.kind != K.BINARY_OPERATOR or len(hs) != 2:
+                continue
+            o, sin = self.signo(*hs), dentro.kind != K.PAREN_EXPR and self.texto(dentro) == self.texto(p)
+            a, b = map(self.texto, hs)
+            if primero and op in "+-" and o in ("*", "/", "%") and sin and (o != "%" or self.es_entero(c)):
+                self.pon(0 if o == "/" else 1, c, f"({self.texto(x)} {op} {a}) {o} {b}")
+            elif not primero and op in "+-" and o in ("*", "/", "%") and sin and (o != "%" or self.es_entero(c)):
+                self.pon(1, c, f"{a} {o} ({b} {op} {self.texto(z)})")
+            elif not primero and op in ("*", "/", "%") and o in ("+", "-"):
+                self.pon(1, c, f"{a} {o} {b} {op} {self.texto(z)}")
 
     def casilla(self, c: Any, base: Any, i: Any) -> None:
         if self.es_entero(i):
@@ -409,15 +664,21 @@ class _Programa:
         if f in _PARECIDAS and nombre is not None and c.type.get_canonical().kind != TK.VOID:
             i = t.find(f)
             if 0 <= i <= 60 and t[:i].count("(") == 0:
-                self.pon(0, c, t[:i] + _PARECIDAS[f] + t[i + len(f):])
+                self.pon(0 if f.endswith("_bound") else 1, c, t[:i] + _PARECIDAS[f] + t[i + len(f):])
         if f in ("sort", "stable_sort") and len(args) in (2, 3):
             a, b = c.extent.start.offset, self.inst.fin(c)
             if self.raw[b - 1:b] == b";":
                 otra = f"{t[:-1]}, greater<>());" if len(args) == 2 else re.sub(r",\s*(?:std::)?greater<\w*(?: \w+)?>\(\)\s*\)$", ");", t)
                 if otra != t:
-                    self.orden(0, c.extent.start.line, a, b, otra, f"if (vz_es({{k}})) {{ {otra} }} else ")
+                    self.orden(0, c.extent.start.line, a, b, otra, f"if ({_ESTE}) {{ {otra} }} else ")
         if f == "operator<<" and len(args) == 2 and self.pela(args[1]).kind in (K.DECL_REF_EXPR, K.BINARY_OPERATOR, K.ARRAY_SUBSCRIPT_EXPR, K.CALL_EXPR, K.MEMBER_REF_EXPR):      # contando desde 0, y se pedía desde 1
             self.uno_mas_o_menos(1, args[1])
+        if f in ("min", "max") or self.de_aqui(c.referenced):
+            recibe = [p.type for p in c.referenced.walk_preorder() if p.kind == K.PARM_DECL] if f not in ("min", "max") else []
+            for i, x in enumerate(args[1:] if f == "operator()" else args):
+                de_verdad = i < len(recibe) and recibe[i].kind == TK.LVALUEREFERENCE and not recibe[i].get_pointee().is_const_qualified()      # f(int& x): x + 1 no es ninguna variable
+                if not de_verdad and (recibe or x.kind != K.DECL_REF_EXPR):
+                    self.uno_mas_o_menos(1, x)
         for h in hs:
             p = self.pela(h)
             if p.kind == K.MEMBER_REF_EXPR and p.spelling == f:           # v.size(): la v
@@ -440,30 +701,37 @@ def _cuantos_indices(tipo: str) -> Tuple[int, str]:
     return (n + 1, "char") if re.match(r"(?:std::)?(?:__\w+::)?basic_string<", s) else (n, s)
 
 
-def _con_todo(p: _Programa, quita: Set[int]) -> str:
-    """El programa con todos los cambios dentro, cada uno con su número, y vz_es() para saber cuál toca."""
-    raw, cosas, abre, cierra, sueltas = p.raw, {}, {}, {}, []      # type: bytes, Dict[Tuple[int, int], List[Tuple[int, str]]], Any, Any, List[Tuple[int, int, str]]
-    for k, (r, o) in enumerate(p.van):
-        if k in quita:
-            continue
-        if o is None:
-            cosas.setdefault((r.ini, r.fin), []).append((k, r.nuevo))
-        else:
-            sueltas.append((o.ini, o.fin, o.antes.replace("{k}", str(k)), o.luego))
-    mete: List[Tuple[int, int, int, str]] = []                            # (dónde, ¿abre o cierra?, orden, texto)
-    for (a, b), alts in cosas.items():
-        elige = "".join(f"vz_es({k}) ? ({x}) : " for k, x in alts)
-        mete.append((a, 1, -b, f"({elige}("))
-        mete.append((b, 0, -a, "))"))
-    for i, (a, b, antes, luego) in enumerate(sueltas):                    # por fuera de las expresiones que empiecen en el mismo sitio
-        mete.append((a, 1, -10 ** 9 + i if a != b else -10 ** 9 - i, antes))
-        if luego:
-            mete.append((b, 0, 10 ** 9 - i, luego))
-    res, va = [], 0
-    for donde, _, _, x in sorted(mete, key=lambda q: q[:3]):
-        res += [raw[va:donde], x.encode()]
+def _con_todo(p: _Programa, quita: Set[int]) -> Tuple[str, List[Tuple[int, int, int]]]:
+    """El programa con todos los cambios dentro, cada uno con su número, y vz_es() para saber cuál toca. Y en qué bytes ha quedado cada uno: (desde, hasta, cuál)."""
+    expresiones: Dict[Tuple[int, int], List[Tuple[int, str]]] = {}
+    ordenes: List[Tuple[int, _Pieza]] = []
+    for k, (_, piezas) in enumerate(p.van):
+        for q in piezas if k not in quita else ():
+            if q.nuevo is None:
+                ordenes.append((k, q))
+            else:
+                expresiones.setdefault((q.ini, q.fin), []).append((k, q.nuevo))
+    mete: List[Tuple[int, int, int, List[Tuple[int, str]]]] = []          # (dónde, ¿abre o cierra?, orden, [(de cuál es, texto), …])
+    for (a, b), alts in expresiones.items():
+        mete.append((a, 1, -b, [(-1, "("), *((k, f"vz_es({k}) ? ({x}) : ") for k, x in alts), (-1, "(")]))
+        mete.append((b, 0, -a, [(-1, "))")]))
+    for i, (k, q) in enumerate(ordenes):                                  # por fuera de las expresiones que empiecen en el mismo sitio
+        mete.append((q.ini, 1, -10 ** 9 + i if q.ini != q.fin else -10 ** 9 - i, [(k, q.antes.replace("\0", str(k)))]))
+        if q.luego:
+            mete.append((q.fin, 0, 10 ** 9 - i, [(k, q.luego.replace("\0", str(k)))]))
+    res, van, en, va = [_DELANTE.encode()], len(_DELANTE), [], 0
+    for donde, _, _, textos in sorted(mete, key=lambda q: q[:3]):
+        for k, x in [(-1, p.raw[va:donde]), *((k, x.encode()) for k, x in textos)]:
+            res.append(x)
+            en += [(van, van + len(x), k)] if k >= 0 else []
+            van += len(x)
         va = donde
-    return _DELANTE + b"".join([*res, raw[va:]]).decode(errors="replace")
+    return b"".join([*res, p.raw[va:]]).decode(errors="replace"), en
+
+
+def _malos(donde: Iterable[int], en: List[Tuple[int, int, int]]) -> Set[int]:
+    """De quién es cada queja: del que esté escrito ahí o, si no hay ninguno, de nadie."""
+    return {k for i in donde for a, b, k in en if a <= i < b}
 
 
 def prepara_en_su_estandar(codigo: str, entrada: str = "") -> Tuple[List[Retoque], Corre]:
@@ -489,31 +757,35 @@ def prepara(codigo: str, entrada: str = "") -> Tuple[List[Retoque], Corre]:
         p.van = _sin_repetir(p.van)
         quita: Set[int] = set()
         for intento in range(8):
+            todo, en = _con_todo(p, quita)
             try:
-                exe = shutil.copy(m.compilar(delante + _con_todo(p, quita) + juez), m.dir / ("retoques" + (".exe" if str(m.dir)[1:2] == ":" else "")))
+                exe = shutil.copy(m.compilar(delante + todo + juez), m.dir / ("retoques" + (".exe" if str(m.dir)[1:2] == ":" else "")))
                 break
             except ErrorDeCompilacion as e:
-                malos = {k for k, (r, _) in enumerate(p.van) if r.linea == e.linea or analizado.encode()[:r.ini].count(b"\n") + 1 == e.linea} - quita
-                malos = {k for k in malos if p.van[k][0].pon} or malos      # primero se quita lo que se añade, que es lo que menos se sabe si se puede
                 if intento == 7:
                     raise
-                quita |= malos if malos and intento < 5 else {k for k, (r, _) in enumerate(p.van) if r.fase} if intento < 6 else set(range(len(p.van)))
+                malos = _malos(inst.fallos(todo), en) if intento < 5 else set()      # si no se sabe cuál es, los de esa línea; y si tampoco, los menos probables, y todos
+                malos = malos or {k for k, (r, _) in enumerate(p.van) if r.linea == e.linea or analizado.encode()[:r.ini].count(b"\n") + 1 == e.linea} - quita
+                quita |= malos if malos and intento < 6 else {k for k, (r, _) in enumerate(p.van) if r.fase} if intento < 6 else set(range(len(p.van)))
     letra = _letras(analizado)
     todos = [(k, r._replace(ini=letra(r.ini), fin=letra(r.fin))) for k, (r, _) in enumerate(p.van) if k not in quita]
     todos.sort(key=lambda x: x[1].fase)
-    tope = [0]                                                            # cuántas veces llama a vz_es() el programa sin cambiar, con cada entrada
+    tope, tarda = [3000000], [.2]                                         # cuántas veces se le deja llamar a vz_es() (eso son unos milisegundos), y cuánto se le espera: mucho más que al programa sin cambiar
 
     def hace(k: Optional[int], entrada: str) -> Dict[str, Any]:
-        env = {"VIZ_CUENTA": "1"} if k is None else {"VIZ_RETOQUE": str(todos[k][0]), "VIZ_TOPE": str(20 * max(tope) + 100000)}
+        env = {"VIZ_CUENTA": "1", "VIZ_TOPE": "200000000"} if k is None else {"VIZ_RETOQUE": str(todos[k][0]), "VIZ_TOPE": str(max(tope))}
+        t0 = time.monotonic()
         with m.cerrojo:
-            pasos, salida, stderr, rc = m.ejecutar(exe, entrada, 0, 2.0 if k is None else .5, None, env)
+            pasos, salida, stderr, rc = m.ejecutar(exe, entrada, 0, 2.0 if k is None else max(tarda), None, env, 0)
         if k is None:
-            tope.append(int((re.findall(r"VIZ_VAN (\d+)", stderr) or ["0"])[-1]))
+            van = re.findall(r"VIZ_VAN (\d+)", stderr)                    # si se rompe, no lo dice
+            tope.append(20 * int(van[-1] if van else 0))
+            tarda.append(min(20 * (time.monotonic() - t0), 1.0) if van else .3)
         return {"salida": salida, "error": {"tipo": "roto"} if rc or any("error" in x for x in pasos) else None}
     return [r for _, r in todos], hace
 
 
-def _sin_repetir(van: List[Tuple[Retoque, Optional[_Orden]]]) -> List[Tuple[Retoque, Optional[_Orden]]]:
+def _sin_repetir(van: List[Tuple[Retoque, List[_Pieza]]]) -> List[Tuple[Retoque, List[_Pieza]]]:
     vistos: Set[Tuple[int, int, str]] = set()
     return [x for x in van if (x[0][2:] not in vistos and not vistos.add(x[0][2:]))]      # type: ignore[func-returns-value]
 

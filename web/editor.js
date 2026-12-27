@@ -147,7 +147,7 @@ let ultima = null;                           // la última traza que ha llegado 
 let resuelto = {};                           // {codigo, e, dice}: el último programa que ha pasado todos los casos
 /** Cómo ha ido, en una línea. `cuenta`: cuántos casos salen bien y cuántos mal. `dice`: lo que hay que decir si va mal. `recien`: se acaba de ejecutar. */
 function dictamina(cuenta, dice, recien) {
-  $('caso-linea').hidden = !cuenta.mal || !!ultima.error || !!doc.juez;      // si se rompe, ya se sabe dónde
+  $('caso-linea').hidden = !cuenta.mal || !!doc.juez || !Casos.esperadas().some(x => x.trim());      // hay que saber qué tiene que salir
   const t = ultima, van = cuenta.bien + cuenta.mal, entrada = t.lectura || {}, noLee = Casos.noLee(t.lectura), frase = s => s[0].toUpperCase() + s.slice(1);
   if (t.error) {
     lineaMal = marca(ahora(t.error.linea), 'linea-mal', lineaMal);
