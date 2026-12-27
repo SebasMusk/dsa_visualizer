@@ -112,7 +112,8 @@ le contestan con `print()`. Ya viene uno puesto, el de adivinar un número, para
 falta. Y donde iba la entrada va lo que solo sabe él: el número escondido, por ejemplo.
 
 Para enseñárselo a alguien, el botón **⤓** descarga la animación en un archivo que se abre en
-cualquier navegador, sin instalar nada.
+cualquier navegador, sin instalar nada. Y si es en clase, con un proyector, amplía la página (⌘ o Ctrl con `+`) y pulsa
+**Casos**: se esconden la entrada y la salida esperada, y queda más sitio para el código.
 
 Las clases que se entregan en LeetCode también valen, sin `main`: pega tu `class Solution` y pon la
 entrada como sale en el enunciado, `nums = [2,7,11,15], target = 9`.
