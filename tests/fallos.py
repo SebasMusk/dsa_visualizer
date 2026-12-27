@@ -1493,4 +1493,69 @@ int main() {
 }
 ''', 'int j = W; j >= p; j--', 'int j = p; j <= W; j++',
      ['3 5\n2 3\n3 4\n4 5\n', '1 6\n2 5\n', '2 4\n1 1\n3 7\n', '3 10\n5 10\n4 40\n6 30\n', '2 3\n4 9\n5 1\n'], None),
+    ('cuenta habitaciones en todas las casillas, con la cola dentro', 'cpp', r'''
+int dx[] = {0,0,1,-1};
+int dy[] = {1,-1,0,0};
+
+int main() {
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+
+    int n, m;
+    cin >> n >> m;
+
+    vector<string> grid(n);
+
+    for (int i = 0; i < n; i++)
+        cin >> grid[i];
+    int rooms = 0;
+    queue<pair<int,int>> q ;
+
+    for (int i =0; i<n;i++){
+        for (int j = 0; j<m; j++){
+            if (grid[i][j] == '#') continue;
+            rooms++;
+            grid[i][j] = '#';
+            q.push({i,j});
+
+            while (!q.empty()){
+                auto [x,y] = q.front();
+                q.pop();
+                for (int d = 0; d <4; d++){
+                    int nx = x+ dx[d];
+                    int ny = y+dy[d];
+                    if ( nx >= 0 && nx < n && ny >= 0 && ny < m && grid[nx][ny] == '.'){
+                        grid[nx][ny] = '#';
+                        q.push({nx,ny});
+                    }
+                }
+            }
+        }
+    }
+    cout << rooms << "\n";
+    return 0;
+
+}
+''', "            if (grid[i][j] == '#') continue;\n", '',
+     ['5 8\n########\n#..#...#\n####.#.#\n#..#...#\n########\n', '1 3\n.#.\n', '2 2\n##\n##\n', '3 3\n...\n.#.\n...\n', '4 4\n.#.#\n#.#.\n.#.#\n#.#.\n'], None),
+    ('cuenta habitaciones en todas las casillas, con la cola dentro', 'python', '''
+from collections import deque
+n, m = map(int, input().split())
+g = [list(input()) for _ in range(n)]
+salas = 0
+for i in range(n):
+    for j in range(m):
+        if g[i][j] == "#": continue
+        salas += 1
+        g[i][j] = "#"
+        q = deque([(i, j)])
+        while q:
+            x, y = q.popleft()
+            for a, b in (x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1):
+                if 0 <= a < n and 0 <= b < m and g[a][b] == ".":
+                    g[a][b] = "#"
+                    q.append((a, b))
+print(salas)
+''', '        if g[i][j] == "#": continue\n', '',
+     ['5 8\n########\n#..#...#\n####.#.#\n#..#...#\n########\n', '1 3\n.#.\n', '2 2\n##\n##\n', '3 3\n...\n.#.\n...\n', '4 4\n.#.#\n#.#.\n.#.#\n#.#.\n'], "if g[i][j] == '#': continue"),
 ]

@@ -631,7 +631,7 @@ class _Programa:
 
     def guardas(self, cuerpo: Any, bucles: List[Any]) -> None:
         """for (…) for (…) cuantas++; A lo mejor solo tocaba en algunas: if (g[i][j] != '.') continue;"""
-        if any(h.kind in BUCLES for h in cuerpo.get_children()):
+        if next((h.kind in BUCLES for h in cuerpo.get_children()), True):      # for i: for j: …, se mira en el de dentro
             return
         mueven = [x for x in map(self.mueve, bucles) if x]
         if not mueven:

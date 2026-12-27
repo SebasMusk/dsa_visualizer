@@ -543,7 +543,7 @@ class _Programa:
                 x = self.texto(self._indices(n, True))
                 listas[x] = max(listas.get(x, 0), len(self._indices(n)))
         for n in ast.walk(self.arbol):
-            if not isinstance(n, ast.For) or n.body[0].lineno == n.lineno or any(isinstance(x, ast.For) for x in n.body):
+            if not isinstance(n, ast.For) or n.body[0].lineno == n.lineno or isinstance(n.body[0], (ast.For, ast.While)):
                 continue
             mueven, p = [], n
             while isinstance(p, ast.For):
