@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from .bucles import _cierra
 from .cual import nombra
 from .estado import Estado
-from .salida import _Codigo
+from .salida import _Codigo, _Origen
 
 _ESCRIBE = re.compile(r"\b(?:cout|printf|puts|putchar|print|write)\b")
 _ACABA = re.compile(r"\b(?:return|exit|quit|_Exit)\b")
@@ -30,7 +30,7 @@ class _Nada:
             for l, v in p.get("si", ()):
                 self.si.setdefault(l, []).append(v)
         self.han = {p.get("tras") or 0 for p in self.pasos} | set(self.si) | {l for p in self.pasos for l, _ in p.get("vueltas", ())}
-        self.funciones = self._funciones()
+        self.funciones, self.o = self._funciones(), _Origen(t, "", "")
 
     def _funciones(self) -> List[Tuple[str, int, int]]:
         """(cómo se llama, dónde empieza y dónde acaba), menos main."""
@@ -90,10 +90,12 @@ class _Nada:
                 if veces and all(veces) and si_no:
                     return f"va en el else, y la condición de la línea {i} se ha cumplido " + ("siempre" if len(veces) > 1 else ""), i
                 if veces and not any(veces) and not si_no:
-                    return f"la condición de la línea {i} no se " + ("cumple" if len(veces) == 1 else "ha cumplido nunca"), i
+                    con = self.o.con_que(self.c.condicion(i), i, False, len(self.pasos) - 1) if len(veces) == 1 else ""
+                    return f"la condición de la línea {i} no se " + ("cumple" + con if len(veces) == 1 else "ha cumplido nunca"), i
             elif i in self.si and re.search(r"\bwhile\b", self.lineas[i - 1]):
                 if not any(self.si[i]):
-                    return f"la condición del while de la línea {i} no se cumple ni la primera vez", i
+                    con = self.o.con_que(self.c.condicion(i, "while"), i, False, len(self.pasos) - 1) if len(self.si[i]) == 1 else ""
+                    return f"la condición del while de la línea {i} no se cumple ni la primera vez{con}", i
             elif not any(a < l <= b for l in self.han) and not any(l == i for p in self.pasos for l, _ in p.get("vueltas", ())):
                 vacia = self.vacia(i, hondo)
                 return f"el bucle de la línea {i} no da ninguna vuelta" + (f", porque {vacia}" if vacia else ""), i
@@ -105,12 +107,16 @@ def _su(dice: str, linea: int) -> str:
     return re.sub(rf"\b(?:la condición|el (bucle)) de la línea {linea}\b", lambda m: "su bucle" if m[1] else "su condición", dice)
 
 
-def por_que_no_escribe(t: Dict[str, Any], espera: str) -> Optional[Dict[str, Any]]:
-    """{"mensaje", "linea", "paso"}, como los de avisos/salida.py. None si ha escrito algo, si no se sabe por qué o si aún no hay nada que escriba."""
+def por_que_no_escribe(t: Dict[str, Any], espera: str, a_medias: bool = True) -> Optional[Dict[str, Any]]:
+    """{"mensaje", "linea", "paso"}, como los de avisos/salida.py. None si ha escrito algo o si no se sabe por qué. Si aún no hay nada que escriba,
+    puede que se esté escribiendo el programa (`a_medias`), y no se dice."""
     if t["error"] or t.get("truncada") or t["salida"].strip() or not espera.strip() or t.get("juez"):
         return None
     n = _Nada(t)
-    for linea in [i for i, l in enumerate(n.lineas, 1) if _ESCRIBE.search(l)][::-1]:
+    escriben = [i for i, l in enumerate(n.lineas, 1) if _ESCRIBE.search(l)]
+    if not escriben and not a_medias:
+        return {"mensaje": f"El programa no escribe nada: no hay ningún {'print' if n.py else 'cout'}"}
+    for linea in escriben[::-1]:
         if n.no_corre(linea):
             dice, lleva = n.por_que(linea) or ("", 0)
         else:                                                             # ha escrito, pero nada que se vea: print(*res)

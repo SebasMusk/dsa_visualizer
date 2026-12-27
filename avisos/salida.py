@@ -170,13 +170,13 @@ class _Codigo:
         n, l = rf"(?<![\w.]){re.escape(x)}\s*(?:\[[^=]*?\]\s*)*", self.limpio.split("\n")[linea - 1]
         return bool(re.search(rf"{n}(?:\+\+|--|[-+]=\s*1\b(?!\s*[*/%.<]))|(?:\+\+|--)\s*{n}|(?<![\w.])({re.escape(x)})\s*=\s*\1\s*[-+]\s*1\b(?!\s*[*/%.<])", l))
 
-    def condicion(self, linea: int) -> str:
-        """Lo que mira el if de esa línea."""
+    def condicion(self, linea: int, que: str = "if") -> str:
+        """Lo que mira el if, o el while, de esa línea."""
         if self.py:
-            m = re.match(r"\s*(?:el)?if\b(.*?):[^:\]]*$", self.lineas[linea - 1])
+            m = re.match(rf"\s*(?:el)?{que}\b(.*?):[^:\]]*$", self.lineas[linea - 1])
             return m[1].strip() if m else ""
         s = "\n".join(self.limpio.split("\n")[linea - 1:])
-        m = re.search(r"\bif\s*(\()", s)
+        m = re.search(rf"\b{que}\s*(\()", s)
         return s[m.end():_cierra(s, m.start(1))].strip() if m else ""
 
 
@@ -512,6 +512,15 @@ class _Origen:
                     return _sin_dobles(cond), cual[0]
         return "", False
 
+    def con_que(self, cond: str, linea: int, vale: bool, k: int) -> str:
+        """Lo que mira esa condición la última vez, hasta el paso k, que ha dado `vale`: «: n > 5, con n = 3»."""
+        n, j = self.lee_condicion(cond) if cond and len(cond) <= 40 else None, next((j for j in range(k, -1, -1) if [linea, vale] in self.pasos[j].get("si", [])), None)
+        r = self.de_una_cuenta(f": {cond}", n, Estado(self.t, j), linea, k, sola=False) if n is not None and j is not None else None
+        return r["mensaje"] if r else ""
+
+    def lee_condicion(self, cond: str) -> Optional[ast.AST]:
+        return _lee(cond if self.py else re.sub(r"!(?!=)", " not ", cond.replace("&&", " and ").replace("||", " or ")).strip(), self.py)
+
     def de_un_texto(self, que: str, linea: int, k: int, dato: str) -> Optional[Dict[str, Any]]:
         """cout << "NO", o cout << (ok ? "SI" : "NO"): lo que cuenta es la condición."""
         i = self.c.de_que_if(linea)
@@ -529,15 +538,15 @@ class _Origen:
                 return {"mensaje": f"{que}sale porque {nombra(self.escribe(x[1], n, sitio))} {'es' if isinstance(v, bool) else 'vale'} {vale}, " + ("y ese valor se lo da" if len(h) > 1 else "que no ha cambiado desde") + f" la línea {da}" + (f", en el paso {j + 1}" if len(h) > 1 else ""),      # type: ignore[arg-type, index]
                         "linea": da, "paso": j}
         if elige:                                                         # y si es una cuenta, cuánto vale lo que lleva
-            en_py = elige if self.py else re.sub(r"!(?!=)", " not ", elige.replace("&&", " and ").replace("||", " or "))
-            n, porque = _lee(en_py, self.py), f"{que}sale porque {corto(elige)} {'sí' if cumple else 'no'} se cumple"
+            n, porque = self.lee_condicion(elige), f"{que}sale porque {corto(elige)} {'sí' if cumple else 'no'} se cumple"
             j = self.devuelve(n.operand if isinstance(n, ast.UnaryOp) else n) if n is not None else None
             if j is not None:                                             # es_primo(n) ? "SI" : "NO"
                 llama = self.pasos[j]["llamada"]
                 return {"mensaje": f"{que}sale porque {corto(llama['texto'].split(' → ')[0])} devuelve {llama.get('valor') or 'eso'}, en el paso {j + 1}", "linea": self.pasos[j]["linea"], "paso": j}
             return (self.de_una_cuenta(porque, n, Estado(self.t, k), linea, k) if n is not None else None) or {"mensaje": porque, "linea": linea, "paso": k}
-        if vez is not None and i != linea:
-            return {"mensaje": f"{que}lo escribe la línea {linea}, porque la condición de la línea {i} {'sí' if vez else 'no'} se cumple", "linea": linea, "paso": k}
+        if vez is not None and i != linea and i is not None:
+            dice = f"{que}lo escribe la línea {linea}, porque la condición de la línea {i} {'sí' if vez else 'no'} se cumple"
+            return {"mensaje": dice + self.con_que(cond, i, vez, k), "linea": linea, "paso": k}
         escriben = [l for l in self.c.limpio.split("\n") if re.search(r"\bcout\b|\bprintf\b|\bputs\b|\bprint\s*\(|\bwrite\s*\(", l)]
         return {"mensaje": f"{que}lo escribe la línea {linea}", "linea": linea, "paso": k} if len(escriben) > 1 else None
 
@@ -572,8 +581,8 @@ class _Origen:
         j, da, _ = h[-1]
         return {"mensaje": f"{que}es {'la suma de' if suma else 'cuántos distintos hay en'} {corto(ast.unparse(x))}, " + (f"que sale de la línea {da}" if len({q[1] for q in h}) == 1 else f"y lo último que le cambia es de la línea {da}, en el paso {j + 1}"), "linea": da, "paso": j}
 
-    def de_una_cuenta(self, es: str, n: ast.AST, e: Estado, linea: int, k: int) -> Optional[Dict[str, Any]]:
-        """`es`: cómo empieza la frase, «El «7» es a + b»: con cuánto valen a y b."""
+    def de_una_cuenta(self, es: str, n: ast.AST, e: Estado, linea: int, k: int, sola: bool = True) -> Optional[Dict[str, Any]]:
+        """`es`: cómo empieza la frase, «El «7» es a + b»: con cuánto valen a y b. `sola`: si solo hay una variable, también quién le ha dado ese valor."""
         if self.py and isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "get" and n.args:
             x = self.valor(n.args[0], e)
             return {"mensaje": f"{es}: en {corto(ast.unparse(n.func.value))} no está {x!r}", "linea": linea, "paso": k} if isinstance(x, (int, str)) else None
@@ -594,7 +603,7 @@ class _Origen:
             return None
         cosas = [f"{nombra(x)} = {v}" for x, (v, _) in van.items()]
         es += ", con " + (", ".join(cosas[:-1]) + " y " if len(cosas) > 1 else "") + cosas[-1]
-        sitio = self.donde(next(iter(van.values()))[1], e) if len(van) == 1 else None
+        sitio = self.donde(next(iter(van.values()))[1], e) if len(van) == 1 and sola else None
         h_ = self.historia(*sitio, k) if sitio else []
         if h_ and sitio:                                                  # solo hay una: también, de dónde sale
             return self.de_una_variable(es, next(iter(van)), sitio, h_, k)
