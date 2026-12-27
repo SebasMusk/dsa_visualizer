@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import List
 
 AQUI = Path(__file__).resolve().parent
 VENV = AQUI / ".venv"
@@ -18,12 +19,26 @@ VENV = AQUI / ".venv"
 
 def prepara() -> None:
     """Si a este Python le falta libclang, sigue con el de la carpeta .venv."""
-    if os.name == "nt" or sys.prefix != sys.base_prefix or importlib.util.find_spec("clang"):      # en Windows, C++ va por WSL
+    if sys.prefix != sys.base_prefix or importlib.util.find_spec("clang"):
         return
-    suyo = VENV / "bin" / "python"
-    if suyo.exists() or instala():
-        sys.stdout.flush()
-        os.execv(str(suyo), [str(suyo), *sys.argv])
+    if suyo().exists() or instala():
+        sigue([str(suyo()), *sys.argv])
+
+
+def suyo() -> Path:
+    """El Python de la carpeta .venv."""
+    return VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+
+
+def sigue(orden: List[str]) -> None:
+    """Este proceso pasa a ser otro."""
+    sys.stdout.flush()
+    if os.name != "nt":
+        os.execv(orden[0], orden)
+    try:                                                 # en Windows, execv no espera a que acabe
+        raise SystemExit(subprocess.run(orden).returncode)
+    except KeyboardInterrupt:
+        raise SystemExit(0) from None
 
 
 def instala() -> bool:
@@ -39,7 +54,7 @@ def instala() -> bool:
     print("Instalando… Tarda unos segundos, y solo es esta vez.", flush=True)
     try:
         subprocess.run([sys.executable, "-m", "venv", str(VENV)], check=True)
-        subprocess.run([str(VENV / "bin" / "python"), "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "-r", str(AQUI / "requirements.txt")], check=True)
+        subprocess.run([str(suyo()), "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "-r", str(AQUI / "requirements.txt")], check=True)
         return True
     except (subprocess.CalledProcessError, OSError):
         if nueva:

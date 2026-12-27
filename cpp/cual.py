@@ -18,11 +18,13 @@ from avisos.cual import NOSE, Falla, corto, nombra, numero, se_sale
 from avisos.estado import Estado
 
 from .arreglos import SUFIJO
+from .sistema import WINDOWS
 
 _FUNCIONES = {K.FUNCTION_DECL, K.CXX_METHOD, K.CONSTRUCTOR, K.DESTRUCTOR, K.FUNCTION_TEMPLATE, K.CONVERSION_FUNCTION}
-_ANCHO = {TK.INT: 32, TK.LONG: 64, TK.LONGLONG: 64, TK.SHORT: 16}         # los que se pueden desbordar: con signo
+_LONG = 32 if WINDOWS else 64
+_ANCHO = {TK.INT: 32, TK.LONG: _LONG, TK.LONGLONG: 64, TK.SHORT: 16}         # los que se pueden desbordar: con signo
 _TIPO = {16: "un short", 32: "un int", 64: "un long long"}
-_SIN_SIGNO = {TK.UINT: 32, TK.ULONG: 64, TK.ULONGLONG: 64, TK.USHORT: 16, TK.UCHAR: 8, TK.BOOL: 1}
+_SIN_SIGNO = {TK.UINT: 32, TK.ULONG: _LONG, TK.ULONGLONG: 64, TK.USHORT: 16, TK.UCHAR: 8, TK.BOOL: 1}
 _ENTEROS = {*_ANCHO, *_SIN_SIGNO, TK.CHAR_S, TK.CHAR_U, TK.SCHAR, TK.INT128}
 _LETRAS = {TK.CHAR_S, TK.CHAR_U, TK.SCHAR, TK.UCHAR}
 _SIN_VALOR = (-0x55555556, -0x5555555555555556)                           # lo que hay en la memoria que nadie ha tocado: ver viz.cpp
@@ -34,8 +36,8 @@ _COMPARA = {"<": lambda a, b: a < b, ">": lambda a, b: a > b, "<=": lambda a, b:
 _CUENTA = {"+": lambda a, b: a + b, "-": lambda a, b: a - b, "*": lambda a, b: a * b, "&": lambda a, b: a & b, "|": lambda a, b: a | b, "^": lambda a, b: a ^ b}
 
 # Con qué falla cada cosa, y cómo se empieza a contarlo.
-_BUSCA = {"array": {"indice"}, "nulo": {"nulo"}, "fpe": {"cero"}, "desborda": {"cabe"}, "desplaza": {"desplaza"}, "segfault": {"indice", "nulo", "vacio"}, "trap": {"indice", "nulo", "vacio"},
-          "trampa": {"indice", "nulo", "vacio", "cero", "cabe"},
+_BUSCA = {"array": {"indice"}, "nulo": {"nulo", "indice", "vacio"}, "fpe": {"cero"}, "desborda": {"cabe"}, "desplaza": {"desplaza"}, "segfault": {"indice", "nulo", "vacio"}, "trap": {"indice", "nulo", "vacio"},
+          "trampa": {"indice", "nulo", "vacio", "cero", "cabe", "desplaza"},
           "fin": {"fin"}}
 _DICE = {"indice": "Índice fuera de rango. ", "nulo": "Has usado un puntero nulo. ", "cero": "División entre cero. ", "cabe": "Desbordamiento. ", "desplaza": "Desplazamiento de bits imposible. ", "vacio": "", "clave": "", "fin": ""}
 
@@ -379,7 +381,7 @@ class _Cuentas:
         if ancho and not -(1 << ancho - 1) <= r < 1 << ancho - 1:
             cuenta = self.texto(c) if c.kind != K.COMPOUND_ASSIGNMENT_OPERATOR else f"{self.texto(izq)} {op} {self.texto(der)}"
             tope = (1 << ancho - 1) - 1
-            return self.falla("cabe", c, f"{cuenta} da {numero(r)}, y en {_TIPO[ancho]} cabe hasta {numero(tope)}" + (": ¿long long?" if ancho == 32 else ""))
+            return self.falla("cabe", c, f"{cuenta} da {numero(r)}, y en {'un long, en Windows,' if tipo == TK.LONG and WINDOWS else _TIPO[ancho]} cabe hasta {numero(tope)}" + (": ¿long long?" if ancho == 32 else ""))
         return r
 
     def _UNARY_OPERATOR(self, c: Any) -> Any:

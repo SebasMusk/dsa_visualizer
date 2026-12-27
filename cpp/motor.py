@@ -5,11 +5,7 @@ import copy
 import json
 import os
 import re
-import resource
-import shutil
-import signal
 import subprocess
-import sys
 import tempfile
 import threading
 import time
@@ -28,44 +24,31 @@ from vistas import usos_cpp
 from vistas.hechos import Uso, sin_fallar
 from vistas.recorte import CABEN, Lista
 
-from .arreglos import SUFIJO, arregla
+from . import sistema
+from .arreglos import _TEXTO, SUFIJO, arregla
 from .cabeceras import AQUI, NO_SON_ERRORES, POCAS_CUENTAS, SE_RINDE, Compilador, taller
 from .instrumentar import ErrorDeCompilacion, Instrumentador
+from .sistema import falta
 
 MAX_SALIDA = 200_000
-PILA = 256 << 20
-
-
-def _dice(*orden: str) -> str:
-    """Lo que escribe una orden, o "" si falla."""
-    r = subprocess.run(orden, capture_output=True, text=True) if shutil.which(orden[0]) else None
-    return r.stdout.strip() if r is not None and r.returncode == 0 else ""
-
-
-def _compilador() -> str:
-    # En Mac, el de Apple aunque haya otro instalado: tiene que ser el que va con las cabeceras del sistema.
-    return os.environ.get("VIZ_CXX") or ("/usr/bin/clang++" if sys.platform == "darwin" else "clang++" if shutil.which("clang++") else "g++")
 
 
 def herramientas() -> Tuple[str, List[str]]:
     """(compilador, opciones) para esta máquina. VIZ_CXX elige otro compilador, y VIZ_OPCIONES añade opciones."""
-    extra = os.environ.get("VIZ_OPCIONES", "").split()
-    if sys.platform == "darwin":
-        dev, sdk = _dice("xcode-select", "-p"), _dice("xcrun", "--show-sdk-path")
-        for lib in (Path(dev) / "usr/lib/libclang.dylib", Path(dev) / "Toolchains/XcodeDefault.xctoolchain/usr/lib/libclang.dylib"):
-            if dev and lib.exists() and not ci.Config.loaded:      # la misma versión que las cabeceras del sistema
-                ci.Config.set_library_file(str(lib))
-                ci.Config.set_compatibility_check(False)
-                break
+    extra, cxx = os.environ.get("VIZ_OPCIONES", "").split(), sistema.compilador()
+    if not ci.Config.loaded:
+        suyo = sistema.libclang_de(cxx)                  # el de la misma versión que las cabeceras del sistema
+        if suyo:
+            ci.Config.set_library_file(suyo)
+            ci.Config.set_compatibility_check(False)
+            try:
+                ci.conf.lib
+            except ci.LibclangError:                     # no se deja cargar: el del paquete
+                ci.Config.library_file = None
+    if sistema.MAC:
+        sdk = sistema.dice("xcrun", "--show-sdk-path")
         extra = ["-stdlib=libc++", "-I", str(AQUI / "shim"), *(["-isysroot", sdk] if sdk else []), "-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST", *extra]
-    return _compilador(), extra
-
-
-def falta() -> Optional[str]:
-    """Qué hay que instalar para usar C++, o None si está todo."""
-    if sys.platform == "darwin" and not _dice("xcode-select", "-p"):      # /usr/bin/clang++ está siempre, pero solo avisa de que falta
-        return "Falta el compilador de C++. Instálalo con: xcode-select --install"
-    return None if shutil.which(_compilador()) else "Falta un compilador de C++. En Ubuntu o en WSL: sudo apt install clang"
+    return cxx, extra
 
 
 # ── Errores, en cristiano. Los de compilación están en errores.py ───────────
@@ -103,10 +86,25 @@ def primer_error(stderr: str) -> Optional[ErrorDeCompilacion]:
     return ErrorDeCompilacion(int(n.group(1)) if n else 0, m.group(3), 0, True)
 
 
+def _cual_de_ellas(linea: str) -> str:
+    """g++ para el programa y no dice cuál de sus comprobaciones ha fallado. Si en la línea solo cabe una, es esa."""
+    limpia = re.sub(_TEXTO, "", linea)
+    fuera = limpia
+    while "[" in fuera and re.search(r"\[[^\[\]]*\]", fuera):       # i - 1, en a[i - 1], no es lo que desborda
+        fuera = re.sub(r"\[[^\[\]]*\]", "", fuera)
+    caben = [q for q, hay in (("array", re.search(r"[\w\]]\s*\[", limpia)), ("fpe", re.search(r"[/%]", limpia)), ("desborda", re.search(r"[*+]|-(?!>)", fuera)),
+                              ("desplaza", re.search(r"\d\w*\s*<<", fuera)), ("sin_return", re.fullmatch(r"\s*\}\s*", limpia))) if hay]
+    return caben[0] if len(caben) == 1 else "trampa"
+
+
 def _al_ejecutar(que: str, stderr: str, linea: str = "") -> str:
     """`linea`: el código de la línea que ha fallado."""
     if que in ("nulo", "segfault", "trap") and re.search(r"\.(top|front|back|pop\w*)\(\)", linea) and "->" not in linea:
         return VACIO                                      # no todas las librerías lo comprueban
+    if que == "trap" and re.search(r"\w\s*\[", linea) and "->" not in linea:      # la de Mac no dice qué ha comprobado
+        que = "array"
+    if que == "trampa":
+        que = _cual_de_ellas(linea)
     if que == "nulo" and re.search(r"\b(?:prev|r?begin|r?end|max_element|min_element)\s*\(", linea) and "->" not in linea:
         que = "fin"
     if que == "fin":
@@ -133,18 +131,13 @@ def _al_ejecutar(que: str, stderr: str, linea: str = "") -> str:
             return "Se ha acabado la entrada: el programa intenta leer más de lo que hay"
         if "bad_alloc" in stderr or "length_error" in stderr:
             return "Pide más memoria de la que hay (¿tamaño negativo o enorme?)"
-        m = re.search(r"Assertion [`'](.+?)' failed", stderr) or re.search(r"Assertion failed: \((.+?)\), f", stderr)      # Linux, macOS
+        m = re.search(r"Assertion [`'](.+?)' failed", stderr) or re.search(r"Assertion failed: \((.+?)\), f", stderr) or re.search(r"Assertion failed: (.+), file .*, line \d", stderr)      # Linux, macOS, Windows
         if m:
             return f"No se cumple assert({m.group(1)})"
         m = re.search(r"(?:instance of '|exception of type )([\w:]*\w)", stderr)
         if m:
             return f"Excepción sin capturar: {m.group(1)}"
     return _AL_EJECUTAR.get(que, que)
-
-
-# Con qué señal muere un programa sin sondas, y lo que suele ser. Ver Motor.mide.
-_POR_QUE = {signal.SIGSEGV: "Suele ser un array que se queda pequeño, o demasiadas llamadas unas dentro de otras.", signal.SIGBUS: "Suele ser un array que se queda pequeño, o demasiadas llamadas unas dentro de otras.",
-            signal.SIGFPE: "Suele ser una división entre cero.", signal.SIGABRT: "Suele ser que pide más memoria de la que hay, o un .at() fuera de sitio.", signal.SIGKILL: "Pide más memoria de la que hay."}
 
 
 class Motor:
@@ -155,13 +148,7 @@ class Motor:
         if problema:
             raise RuntimeError(problema)
         self.cxx, self.extra = herramientas()
-        try:                                             # más pila para la recursión: los jueces dan 256 MB; macOS, 64 como mucho
-            blando, duro = resource.getrlimit(resource.RLIMIT_STACK)
-            tope = PILA if duro == resource.RLIM_INFINITY else min(PILA, duro)
-            if blando != resource.RLIM_INFINITY and blando < tope:
-                resource.setrlimit(resource.RLIMIT_STACK, (tope, duro))
-        except (ValueError, OSError):
-            pass
+        sistema.mucha_pila()
         self.dir = taller()
         self.cerrojo = threading.Lock()
         for self.std in [std] if std else ["c++20", "c++17"]:      # C++20 entiende casi todo lo anterior; un compilador viejo puede no tenerlo
@@ -183,19 +170,18 @@ class Motor:
         self.a_ciegas: List[str] = []                    # en qué funciones no se han podido poner sondas
         self.avisos: List[Aviso] = []                    # los despistes que se le han visto (ver avisos/)
         self.fijas: Dict[str, Any] = {}                  # cuánto vale cada constante
-        self.rapido = ""                                 # el último compilado sin sondas, para ver cuánto tarda
-        # En Linux, lld enlaza en la mitad de tiempo; si no está, se usa el enlazador normal.
-        self.enlaza = ["-fuse-ld=lld"] if self.con.es_clang and sys.platform != "darwin" and shutil.which("ld.lld") else []
-        if sys.platform == "darwin":                     # ahí setrlimit no pasa de 64 MB, pero el programa puede traer su propia pila
-            self.enlaza = [f"-Wl,-stack_size,{PILA:#x}"]
+        self.rapido, self.exe_rapido = "", self.dir      # el último compilado sin sondas, para ver cuánto tarda
+        self.enlaza = sistema.enlazador(self.con.es_clang)
 
     # ── pasos sueltos ─────────────────────────────────────────────────────────
     def compilar(self, codigo: str) -> Path:
-        src, exe = self.dir / "main.cpp", self.dir / "programa"
+        src, exe = self.dir / "main.cpp", sistema.para_programa(self.dir, "programa")
         src.write_text(codigo, encoding="utf-8")
         def compila():
             return self._compilador([*self.con.flags, str(src), str(self.con.objeto), *self.enlaza, "-o", str(exe)])
         r = compila()
+        if r.returncode and "requires target feature" in r.stderr:      # clang no hace caso de #pragma GCC target("avx2"): se le dice con opciones, y entonces no le valen las cabeceras ya compiladas
+            r = self._compilador([*self.con.sin_digerir, *_instrucciones(codigo), str(src), str(self.con.objeto), *self.enlaza, "-o", str(exe)])
         if r.returncode and ("main.cpp:" not in r.stderr or not self.con.objeto.exists()):   # no es cosa del programa: han borrado la caché, o el sistema se ha actualizado
             self.con.prepara()
             r = compila()
@@ -205,27 +191,29 @@ class Motor:
 
     def _compilador(self, opciones: Sequence[str]) -> "subprocess.CompletedProcess[str]":
         for deprisa in ([POCAS_CUENTAS], []) if self.con.es_clang else ([],):
-            r = subprocess.run([self.cxx, *deprisa, *opciones], capture_output=True, text=True, cwd=self.dir, env={**os.environ, "LC_ALL": "C"})      # g++ traduce sus mensajes al idioma del sistema
+            r = subprocess.run([self.cxx, *deprisa, *opciones], capture_output=True, encoding="utf-8", errors="replace", cwd=self.dir, env={**os.environ, "LC_ALL": "C"})      # g++ traduce sus mensajes al idioma del sistema
             if not r.returncode or SE_RINDE not in r.stderr:
                 break
         return r
 
     def ejecutar(self, exe: Path, entrada: str, max_pasos: int, limite: float, charla: Optional[Charla] = None, corta: Optional[Dict[str, str]] = None) -> Tuple[List[Dict[str, Any]], str, str, int]:
-        traza, sale = self.dir / "traza.jsonl", self.dir / "salida.txt"
+        traza, sale, avisa = self.dir / "traza.jsonl", self.dir / "salida.txt", self.dir / "avisa"
         traza.write_bytes(b"")
-        env = {"PATH": os.environ.get("PATH", ""), "VIZ_OUT": str(traza), "VIZ_MAX": str(max_pasos), "VIZ_TIMEOUT_MS": str(int(limite * 1000)),
-               "MALLOC_PERTURB_": "85", "MallocPreScribble": "1", "MallocScribble": "1",      # memoria nueva con 0xAA, liberada con 0x55
-               **({"VIZ_CHARLA": "1"} if charla else {}), **({"VIZ_SIN_RESTO": "1"} if self.suya else {}), **(corta or {})}
+        if avisa.exists():
+            avisa.unlink()
+        env = sistema.entorno({"VIZ_OUT": str(traza), "VIZ_MAX": str(max_pasos), "VIZ_TIMEOUT_MS": str(int(limite * 1000)),
+                               "MALLOC_PERTURB_": "85", "MallocPreScribble": "1", "MallocScribble": "1",      # memoria nueva con 0xAA, liberada con 0x55
+                               **({"VIZ_CHARLA": "1", "VIZ_AVISA": str(avisa)} if charla else {}), **({"VIZ_SIN_RESTO": "1"} if self.suya else {}), **(corta or {})})
         with open(sale, "wb") as fo, tempfile.TemporaryFile() as fe:
             p = subprocess.Popen([str(exe)], stdin=subprocess.PIPE, stdout=fo, stderr=fe, env=env, cwd=self.dir)
             try:
                 if charla:
-                    charla.con_proceso(p, sale)
+                    charla.con_proceso(p, sale, lambda: sistema.despierta(p, avisa))
                     p.wait(limite + 3)
                 else:
                     p.communicate(entrada.encode(), limite + 3)
                 fe.seek(0)
-                stderr, rc = fe.read().decode(errors="replace"), p.returncode
+                stderr, rc = fe.read().decode(errors="replace"), sistema.acaba(p.returncode)
             except subprocess.TimeoutExpired:
                 p.kill()
                 p.wait()
@@ -337,7 +325,7 @@ class Motor:
 
     def mide(self, codigo: str, entrada: str, limite: float) -> Dict[str, Any]:
         """Lo que tarda de verdad, sin sondas y con -O2: {"ms": lo que ha trabajado el procesador, "error"}."""
-        src, exe = self.dir / "rapido.cpp", self.dir / "rapido"
+        src = self.dir / "rapido.cpp"
         with self.cerrojo:
             entero, clase = codigo, leetcode.de_cpp(codigo, entrada)
             if clase:
@@ -348,20 +336,19 @@ class Motor:
             if entero != self.rapido:
                 self.rapido = ""
                 src.write_text(entero, encoding="utf-8")
+                exe = sistema.para_programa(self.dir, "rapido")
                 opciones = [x for x in self.extra if "HARDENING" not in x]
                 r = self._compilador(["-O2", "-w", *NO_SON_ERRORES, f"-std={self.std}", *opciones, str(src), *self.enlaza, "-o", str(exe)])
                 if r.returncode:
                     raise primer_error(r.stderr.replace("rapido.cpp", "main.cpp")) or ErrorDeCompilacion(0, r.stderr.strip()[-200:] or "el compilador no puede con él")
-                self.rapido = entero
-            antes = resource.getrusage(resource.RUSAGE_CHILDREN)
+                self.rapido, self.exe_rapido = entero, exe
             try:
-                p = subprocess.run([str(exe)], input=entrada.encode(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=self.dir, timeout=limite)
+                roto, ms = sistema.corre([str(self.exe_rapido)], entrada.encode(), limite, self.dir)
             except subprocess.TimeoutExpired:
                 return {"ms": None, "error": {"tipo": "timeout", "mensaje": f"Tarda más de {limite:g} segundos.", "linea": 0}}
-            ahora = resource.getrusage(resource.RUSAGE_CHILDREN)
-        if p.returncode < 0:
-            return {"ms": None, "error": {"tipo": "roto", "mensaje": _POR_QUE.get(-p.returncode, "El programa no llega al final."), "linea": 0}}
-        return {"ms": round((ahora.ru_utime + ahora.ru_stime - antes.ru_utime - antes.ru_stime) * 1000, 2), "error": None}
+        if roto:
+            return {"ms": None, "error": {"tipo": "roto", "mensaje": roto, "linea": 0}}
+        return {"ms": round(ms, 2), "error": None}
 
     def repite(self, codigo: str, entrada: str, limite: float = 3.0, charla: Optional[Charla] = None) -> Dict[str, Any]:
         """El último programa trazado, con otra entrada y sin dibujar nada: solo interesa qué escribe y si falla."""
@@ -370,6 +357,12 @@ class Motor:
         if rc == 77 and "LEETCODE falta" in stderr:
             return {"salida": "", "error": {"tipo": "entrada", "mensaje": self.falta, "linea": 0}}
         return a_traza(codigo, entrada, crudos, salida, stderr, rc, 0)
+
+
+def _instrucciones(codigo: str) -> List[str]:
+    """#pragma GCC target("avx2,bmi2") → -mavx2 -mbmi2"""
+    todas = [x.strip() for m in re.findall(r'^\s*#\s*pragma\s+GCC\s+target\s*(.*)', codigo, re.M) for t in re.findall(r'"([^"]*)"', m) for x in t.split(",")]
+    return [f"-m{x.replace('abm', 'lzcnt')}" for x in dict.fromkeys(todas) if x and not x.startswith("tune=")]
 
 
 def _falta_escribir(stderr: str, codigo: str) -> Optional[ErrorDeCompilacion]:

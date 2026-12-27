@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, ubuntu-26.04, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 8
     steps:
@@ -64,6 +64,22 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python3 contribuir.py corpus/*.${{ matrix.cuales }}
 
+  # En Windows, una de cada pocas: ahí compila g++, y tarda más.
+  corpus-windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python3 contribuir.py corpus/cses-1[6-9]*.cpp corpus/cf-*.cpp
+        shell: bash
+
   # En un Mac, solo las de C++ (en Python da igual dónde) y cuando acabe lo demás: a la vez, no hay Mac para todos y GitHub cancela al que espera.
   corpus-mac:
     needs: pruebas
@@ -85,9 +101,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, ubuntu-26.04, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45      # los Mac de GitHub van despacio
+    timeout-minutes: 60      # los Mac de GitHub van despacio, y Windows también
     steps:
       - uses: actions/checkout@v7
         with:

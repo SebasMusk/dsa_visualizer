@@ -56,7 +56,7 @@ Hace falta Python 3.9 o posterior. Para C++, además, un compilador:
 |---|---|
 | Mac | `xcode-select --install` |
 | Ubuntu o Debian | `sudo apt install clang python3-venv` |
-| Windows | Con [WSL](https://learn.microsoft.com/es-es/windows/wsl/install), igual que en Ubuntu |
+| Windows | `winget install BrechtSanders.WinLibs.POSIX.UCRT`, si no tienes ya un g++ de 64 bits: valen el de Code::Blocks, el de Dev-C++ y el de MSYS2 |
 
 ```
 git clone https://github.com/SebasMusk/dsa_visualizer
@@ -64,7 +64,7 @@ cd dsa_visualizer
 python3 app.py
 ```
 
-Se abre en el navegador. La primera vez pregunta si puede instalar lo único que necesita, libclang,
+En Windows, la última línea es `py app.py`. Se abre en el navegador. La primera vez pregunta si puede instalar lo único que necesita, libclang,
 en una carpeta `.venv` dentro del proyecto. Con `git pull` te llegan las soluciones nuevas del club.
 
 Si en un Mac cada cambio tarda más de medio segundo, es que macOS examina cada programa recién

@@ -52,7 +52,7 @@ def main(lenguaje: str) -> None:
         try:                                                 # calienta: cabeceras precompiladas y analizador
             trazar("cpp", "#include <bits/stdc++.h>\nusing namespace std;\nint main() { vector<int> v(1); }\n")
         except ImportError:                                  # el resto de la app, Python incluido, no necesita instalar nada
-            di({"fallo": "En Windows, C++ solo funciona dentro de WSL." if sys.platform == "win32" else "Para C++ falta un paquete: pip install -r requirements.txt"})
+            di({"fallo": "Para C++ falta un paquete: pip install -r requirements.txt"})
             return
         except Exception as e:
             di({"fallo": str(e)})

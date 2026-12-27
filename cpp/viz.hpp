@@ -16,6 +16,9 @@
 // depende de ellos está en viz.cpp, que se compila una vez: así cada edición tarda la mitad.
 #pragma once
 #include "viejo.hpp"
+#if __has_include(<malloc.h>)             // antes de cambiarle el nombre a malloc: así, si el programa la incluye, ya está leída
+#include <malloc.h>
+#endif
 
 // ── Archivos ──────────────────────────────────────────────────────────────────
 // En USACO y en algunos regionales se lee de «problema.in» y se escribe en «problema.out». Aquí no hay archivos:
@@ -128,6 +131,8 @@ bool dentro_de_funcion();                // hay una llamada abierta (no solo mai
 std::string sin_nombres(const std::string& json);           // {"x":3,"y":1} → {3,1}
 void sale(int linea, const std::string& valor, int ret, const std::string& nodo);
 void* vz_new(size_t n, bool varios = false);
+void* nueva(size_t n);
+void vieja(void* p) noexcept;
 void vz_delete(void* p) noexcept;
 
 // ── Qué es cada tipo ─────────────────────────────────────────────────────────

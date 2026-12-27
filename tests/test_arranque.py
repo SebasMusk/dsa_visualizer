@@ -16,7 +16,6 @@ class Terminal(io.StringIO):
         return True
 
 
-@unittest.skipIf(sys.platform == "win32", "en Windows va por WSL")
 class Arranque(unittest.TestCase):
     def prepara(self, responde=None, hay_clang=False, en_uno=False, con_venv=False, falla=False):
         """(con qué sigue, qué ha lanzado, si queda la carpeta .venv) al arrancar en un ordenador así."""
@@ -25,19 +24,19 @@ class Arranque(unittest.TestCase):
 
             def corre(orden, check):
                 ordenes.append(orden[1:3])
-                (venv / "bin").mkdir(parents=True, exist_ok=True)
-                (venv / "bin" / "python").touch()
+                arranque.suyo().parent.mkdir(parents=True, exist_ok=True)
+                arranque.suyo().touch()
                 if falla:
                     raise OSError
-            if con_venv:
-                corre(["", "", ""], True)
-                ordenes.clear()
             entrada = io.StringIO("") if responde is None else Terminal(responde)
-            with mock.patch.multiple(arranque, VENV=venv), mock.patch.object(arranque.importlib.util, "find_spec", lambda _: hay_clang or None), mock.patch.object(sys, "stdin", entrada), \
+            with mock.patch.multiple(arranque, VENV=venv, sigue=lanza), mock.patch.object(arranque.importlib.util, "find_spec", lambda _: hay_clang or None), mock.patch.object(sys, "stdin", entrada), \
                     mock.patch.object(sys, "stdout", io.StringIO()), mock.patch.object(sys, "prefix", "a" if en_uno else sys.base_prefix), \
-                    mock.patch.object(arranque.subprocess, "run", corre), mock.patch.object(arranque.os, "execv", lanza):
+                    mock.patch.object(arranque.subprocess, "run", corre):
+                if con_venv:
+                    corre(["", "", ""], True)
+                    ordenes.clear()
                 arranque.prepara()
-            sigue = lanza.call_args and lanza.call_args[0][0] == str(venv / "bin" / "python") and lanza.call_args[0][1][1:] == sys.argv
+                sigue = lanza.call_args and lanza.call_args[0][0] == [str(arranque.suyo()), *sys.argv]
             return sigue, len(ordenes), venv.exists()
 
     def test_si_ya_lo_tiene_no_hace_nada(self):

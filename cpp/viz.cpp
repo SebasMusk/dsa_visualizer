@@ -1,19 +1,7 @@
 // viz.cpp — la parte del trazador que no depende de los tipos del programa. Se compila una vez.
 #define VIZ_CPP
 #include "viz.hpp"
-#include <csignal>
-#include <fcntl.h>
-#include <sys/resource.h>
-#include <sys/time.h>
-#include <sys/ucontext.h>                // no <ucontext.h>: en macOS pide _XOPEN_SOURCE
-#include <unistd.h>
-#ifdef __APPLE__
-#include <malloc/malloc.h>
-static size_t cabe(void* p) { return malloc_size(p); }
-#else
-#include <malloc.h>
-static size_t cabe(void* p) { return malloc_usable_size(p); }
-#endif
+#include "sistema.hpp"
 
 // El producto de __int128 que avisa si se pasa. La pide el compilador, y en Linux con ARM no la trae nadie.
 extern "C" __attribute__((weak)) __int128 __muloti4(__int128 a, __int128 b, int* pasa) {
@@ -73,13 +61,9 @@ bool sin_iniciar(const void* p, size_t n, char clase) {
   auto todos = [&](unsigned char v) { for (size_t i = 0; i < std::min<size_t>(n, 8); ++i) if (b[i] != v) return false; return true; };
   return todos(0xAA) || todos(0xFE) || (clase == 'f' && todos(0xFF));
 }
-bool legible(const void* p, size_t n) {  // ¿se puede leer? write() falla con EFAULT en vez de romper el programa
-  static int fd[2] = {-1, -1};
-  if (fd[0] < 0) { if (pipe(fd)) return false; fcntl(fd[0], F_SETFL, O_NONBLOCK); fcntl(fd[1], F_SETFL, O_NONBLOCK); }
-  char c;
-  for (const char* q : {(const char*)p, (const char*)p + n - 1})
-    if (write(fd[1], q, 1) != 1 || read(fd[0], &c, 1) != 1) return false;
-  return true;
+bool legible(const void* p, size_t n) {  // ¿se puede leer?
+  const volatile char* q = (const char*)p;
+  return a_salvo([&] { (void)q[0], (void)q[n - 1]; });
 }
 // Los arrays de los concursos se declaran enormes: su cola, toda igual, se guarda una sola vez.
 void cola_repetida(std::string& o, const std::vector<size_t>& marcas, size_t base, size_t n) {
@@ -210,9 +194,25 @@ static std::set<const void*>& libres() { static auto& v = *new std::set<const vo
 static bool interno = false;
 struct Interno { const bool antes = interno; Interno() { interno = true; } ~Interno() { interno = antes; } };
 static bool liberada(const void* p) { return libres().count(p); }
+// Mirar una variable puede romper el programa sin que él haga nada mal: un puntero que aún señala a un objeto que ya no está, una clase sin
+// construir. Entonces se deja, y sigue como si nadie hubiera mirado.
+template <class F> static bool mira(F lee) {
+  const bool antes = interno;
+  if (a_salvo(lee)) return true;
+  interno = antes;
+  return false;
+}
+static bool valor(const Viva& e, std::string& val) {
+  bool sale = false;
+  if (mira([&] { sale = e.fn(val, e.p); })) return sale;
+  val = VZ_NADA;
+  return !*e.tipo && !*e.clase;          // una estructura que no se puede leer no se enseña
+}
 
 bool nodo(std::string& o, const void* p, size_t tam, size_t alinea, void (*fn)(std::string&, const void*), const char* clase) {
   static int sig = 0;
+  static bool probando = false;
+  if (probando) return true;
   const Interno _;
   if (!p) { o += "null"; return true; }
   if (sin_iniciar(&p, sizeof p, 'p') || (uintptr_t)p % alinea || !legible(p, tam)) { o += VZ_NADA; return true; }
@@ -220,6 +220,11 @@ bool nodo(std::string& o, const void* p, size_t tam, size_t alinea, void (*fn)(s
   auto it = nodos().find(p);
   if (it == nodos().end()) {
     if ((int)nodos().size() >= NODOS) { o += "\"…\""; return true; }
+    static std::string prueba; prueba.clear();
+    const int cabian = quedan; probando = true;          // ¿hay ahí uno, o es lo que quedó de otra cosa?
+    const bool vale = mira([&] { fn(prueba, p); });
+    probando = false; quedan = cabian;
+    if (!vale) { o += VZ_NADA; return true; }
     it = nodos().emplace(p, Nodo{++sig, fn, clase, ""}).first;
   }
   o += "{\"@\":" + std::to_string(it->second.id) + "}";
@@ -277,7 +282,10 @@ void* vz_new(size_t n, bool varios) {
   vz_reserva(p, n, varios, varios);
   return p;
 }
-void vz_delete(void* p) noexcept { vz_libera(p); free(p); }
+void vz_delete(void* p) noexcept { vz_libera(p); suelta(p); }
+// Para donde malloc no rellena la memoria: ver RELLENA en instrumentar.py.
+void* nueva(size_t n) { void* p = malloc(n ? n : 1); if (!p) throw std::bad_alloc(); return memset(p, 0xAA, std::min(n, RELLENA)); }
+void vieja(void* p) noexcept { suelta(p); }
 
 // ── La traza: un objeto JSON por línea ────────────────────────────────────────
 // El búfer es propio para que una señal lo pueda volcar en cualquier momento sin bloquearse.
@@ -298,7 +306,7 @@ struct Traza {
   int hondura[BUCLES] = {};              // y dentro de cuántos está, contándolo a él
   size_t total = 0, cap = 1 << 22; volatile size_t n = 0; char* buf;
   volatile sig_atomic_t cortar = 0; bool acabada = false, roto = false; long salida = 0;      // `roto`: el bucle que está acabando, acaba con un break
-  bool charla = false; timespec empezo{};      // un problema interactivo: alguien le contesta
+  bool charla = false; double empezo = 0;      // un problema interactivo: alguien le contesta
   size_t abierto = 0;                    // cuántas llamadas había en el último paso, si falta decir qué línea le sigue
   struct Visto { std::string valor; unsigned id = 0; };
   std::unordered_map<std::string, Visto> antes; std::unordered_set<std::string> dicha;
@@ -310,7 +318,6 @@ struct Traza {
     return false;
   }
   Traza();
-  static void alarma(long ms) { itimerval it{}; it.it_value.tv_sec = ms / 1000; it.it_value.tv_usec = ms % 1000 * 1000; setitimer(ITIMER_REAL, &it, nullptr); }
   void a_disco(const char* s, size_t t) { while (t) { ssize_t w = write(fd, s, t); if (w <= 0) return; s += w; t -= w; } }
   static long vuelta_que_salta();
   void vuelca() { a_disco(buf, n); n = 0; }
@@ -329,8 +336,8 @@ struct Traza {
     b[k++] = '}'; b[k++] = '\n';
     vuelca(); a_disco(b, k);
     static bool ya = false;              // la salida que el programa tenía pendiente, si se deja, y lo que quedaba por leer
-    if (!ya) { ya = true; alarma(150); std::cout.flush(); fflush(stdout); lo_que_sobra(*this); }
-    _exit(100);
+    if (!ya) { ya = true; alarma(150); std::cout.flush(); fflush(stdout); fflush(stderr); lo_que_sobra(*this); }
+    se_va(100);
   }
 };
 static void al_acabar();
@@ -362,50 +369,26 @@ static const char* motivo(const void* pc) {
 #endif
   }
 }
-// ¿Estaba dentro de una llamada al sistema, como read? Si es así, la señal lo ha pillado en la instrucción que la hace, o justo detrás.
-static bool estaba_en_read(void* ctx) {
-  const unsigned char* pc = nullptr; (void)ctx;
-#if defined(__APPLE__) && defined(__aarch64__)
-  pc = (const unsigned char*)((ucontext_t*)ctx)->uc_mcontext->__ss.__pc;
-#elif defined(__APPLE__) && defined(__x86_64__)
-  pc = (const unsigned char*)((ucontext_t*)ctx)->uc_mcontext->__ss.__rip;
-#elif defined(__linux__) && defined(__x86_64__)
-  pc = (const unsigned char*)((ucontext_t*)ctx)->uc_mcontext.gregs[REG_RIP];
-#elif defined(__linux__) && defined(__aarch64__)
-  pc = (const unsigned char*)((ucontext_t*)ctx)->uc_mcontext.pc;
-#endif
-  if (!pc) return true;                                 // no se sabe
-#if defined(__x86_64__)
-  return (pc[0] == 0x0f && pc[1] == 0x05) || (pc[-2] == 0x0f && pc[-1] == 0x05);
-#else
-  uint32_t i[2]; memcpy(i, pc - 4, sizeof i);
-  return (i[0] & 0xffe0001f) == 0xd4000001 || (i[1] & 0xffe0001f) == 0xd4000001;
-#endif
-}
 static bool parado = true;
 static const char* sin_tiempo() {
   if (hondo > 20000) return "honda";                    // una recursión sin fin tarda en llenar la pila
   if (!traza().charla) return "timeout";
-  timespec a, t; clock_gettime(CLOCK_MONOTONIC, &a); clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t);
-  const double van = (a.tv_sec - traza().empezo.tv_sec) + (a.tv_nsec - traza().empezo.tv_nsec) * 1e-9;
-  return parado && (t.tv_sec + t.tv_nsec * 1e-9) * 2 < van ? "espera" : "timeout";      // casi todo el rato ha estado parado, y no porque otros no le dejaran
+  return parado && trabajado() * 2 < reloj() - traza().empezo ? "espera" : "timeout";      // casi todo el rato ha estado parado, y no porque otros no le dejaran
 }
-static void senal(int s, siginfo_t* si, void* ctx) {
-  static volatile sig_atomic_t veces = 0; (void)ctx;
-  if (s == SIGALRM && !veces) { veces = 1; parado = estaba_en_read(ctx); traza().cortar = 1; deprisa = false; Traza::alarma(60); return; }     // primero, por las buenas
-  const char* que = "abort";
-  if (s == SIGALRM) que = sin_tiempo();
-  else if (s == SIGXFSZ) que = "output";
-  else if (s == SIGFPE) que = "fpe";
-  else if (s == SIGSEGV || s == SIGBUS) que = hondo > 2000 ? "pila" : (uintptr_t)si->si_addr < 65536 ? "nulo" : "segfault";
-  else if (s == SIGILL || s == SIGTRAP) {
-    const void* pc = si->si_addr;
-#if defined(__APPLE__) && defined(__aarch64__)
-    pc = (const void*)((ucontext_t*)ctx)->uc_mcontext->__ss.__pc;
-#endif
-    que = motivo(pc);
+static void suena(bool en_read) {
+  static volatile sig_atomic_t veces = 0;
+  if (veces) traza().muere(sin_tiempo());
+  veces = 1; parado = en_read; traza().cortar = 1; deprisa = false; alarma(60);      // primero, por las buenas
+}
+static void se_rompe(Rotura que, const void* donde) {
+  switch (que) {
+    case ABORTA: traza().muere("abort");
+    case CUENTA: traza().muere("fpe");
+    case PILA: traza().muere("pila");
+    case AJENA: traza().muere(hondo > 2000 ? "pila" : (uintptr_t)donde < 65536 ? "nulo" : "segfault");
+    case TRAMPA: traza().muere(motivo(donde));
+    case ESCRIBE: traza().muere("output");
   }
-  traza().muere(que);
 }
 size_t vz_bit(size_t n, size_t i) { if (i >= n) traza().muere("array"); return i; }
 void se_sale(const void* p, size_t tam, long long i) {
@@ -458,16 +441,13 @@ void vz_previo(const void* valor, size_t alinea) {
 }
 Traza::Traza() : buf((char*)malloc(cap)) {
   const char* p = getenv("VIZ_OUT");
-  fd = open(p ? p : "/dev/null", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+  if (p) fd = open(p, O_WRONLY | O_CREAT | O_TRUNC | O_BINARY, 0644);
   if (const char* m = getenv("VIZ_MAX")) max = atoi(m);
   if (const char* m = getenv("VIZ_VUELTAS")) vueltas = atol(m);
   if (const char* m = getenv("VIZ_LARGOS")) { std::istringstream s(m); for (int b; s >> b;) if (b > 0 && b < BUCLES) largo[b] = true; }
   if (const char* m = getenv("VIZ_MIRA")) { std::istringstream s(m); for (long k; s >> k;) mira.push_back(k); std::sort(mira.rbegin(), mira.rend()); if (!mira.empty()) proxima = mira.back(); }
-  static char alt[1 << 16]; stack_t ss{}; ss.ss_sp = alt; ss.ss_size = sizeof alt; sigaltstack(&ss, nullptr);
-  struct sigaction sa{}; sa.sa_sigaction = senal; sa.sa_flags = SA_ONSTACK | SA_NODEFER | SA_SIGINFO;
-  for (int s : {SIGSEGV, SIGABRT, SIGFPE, SIGALRM, SIGBUS, SIGXFSZ, SIGILL, SIGTRAP}) sigaction(s, &sa, nullptr);
-  struct rlimit rl{64u << 20, 64u << 20}; setrlimit(RLIMIT_FSIZE, &rl);            // imprimir sin parar
-  charla = getenv("VIZ_CHARLA"); clock_gettime(CLOCK_MONOTONIC, &empezo);
+  vigila();
+  charla = getenv("VIZ_CHARLA"); empezo = reloj();
   if (const char* t = getenv("VIZ_TIMEOUT_MS")) alarma(atol(t));
 }
 
@@ -756,10 +736,10 @@ void paso(int linea, const char* llamada, bool detras) {
         tapada = V[j].suelta && (V[j].marco == e.marco || V[j].marco == arriba) && V[j].nombre == e.nombre;
       for (size_t j = 0; j < V.size() && !tapada && !strcmp(e.tipo, "iter"); ++j)
         tapada = !V[j].suelta && V[j].nombre == e.nombre;                    // void f(int* a), con un array a: es el mismo, y ya se ve
-      if (tapada) { if (ptr) { val.clear(); quedan = CELDAS; e.fn(val, e.p); } continue; }      // no se enseña, pero sus nodos sí
+      if (tapada) { if (ptr) { val.clear(); quedan = CELDAS; valor(e, val); } continue; }      // no se enseña, pero sus nodos sí
       if (e.punt && !e.punt->nodo && (e.de == PARAMETRO || !e.punt->casilla)) {      // ordena(int* a, int n), y se la llama con ordena(v, n): a es v
         if (auto it = vistas.find(e.punt->lee(e.p)); it != vistas.end()) { otro_nombre(it->second, e); continue; }
-        if (e.punt->casilla) { val.clear(); quedan = CELDAS; if (e.fn(val, e.p) && principio) { otro_nombre(principio->nombre, e); continue; } }
+        if (e.punt->casilla) { val.clear(); quedan = CELDAS; if (valor(e, val) && principio) { otro_nombre(principio->nombre, e); continue; } }
       }
     } else if (auto [it, nueva] = vistas.emplace(e.datos, e.nombre); !nueva) {                      // la misma, pasada por referencia
       otro_nombre(it->second, e);
@@ -768,8 +748,8 @@ void paso(int linea, const char* llamada, bool detras) {
     cual[e.clave] = i;                   // si varias llamadas tienen una lista con el mismo nombre, la de la última
   }
   if (llamada && arriba && marcos().back().yo && marcos().back().campos && !marcos().back().son.count("this")) {      // d[1].une(a, b): el objeto no tiene nombre, pero está en una lista que sí
-    std::string k;
-    for (const Viva& v : V) if (v.donde && !v.suelta && v.donde(k, v.p, marcos().back().yo, *marcos().back().tipo, POS)) { es("this", v.nombre + "[" + k + "]"); break; }
+    std::string k; bool esta = false;
+    for (const Viva& v : V) if (v.donde && !v.suelta && mira([&] { esta = v.donde(k, v.p, marcos().back().yo, *marcos().back().tipo, POS); }) && esta) { es("this", v.nombre + "[" + k + "]"); break; }
   }
   static std::vector<const void*> ya_tienen; ya_tienen.clear();
   static std::vector<size_t> nacen; nacen.clear();             // las que se acaban de declarar y aún no valen nada
@@ -779,7 +759,7 @@ void paso(int linea, const char* llamada, bool detras) {
     const Viva e = V[i];
     val.clear(); quedan = CELDAS; largo = 0; letras = e.letras;
     if (const auto& m = pedidas(); !m.empty() && !e.suelta) if (auto q = m.find(e.nombre); q != m.end()) lejos = &q->second;
-    const bool sale = e.fn(val, e.p);
+    const bool sale = valor(e, val);
     letras = 0; lejos = nullptr;
     if (!sale) { cual.erase(e.clave); continue; }
     if (!*e.tipo && !*e.clase && val == VZ_NADA)
@@ -830,7 +810,9 @@ void paso(int linea, const char* llamada, bool detras) {
       antes = nodos().size();
       for (auto& [p, d] : nodos()) {
         if (!hechos.insert(d.id).second) continue;
-        val = "{\"t\":"; esc(val, d.clase); val += ",\"c\":"; quedan = 400; d.fn(val, p); val += '}';
+        val = "{\"t\":"; esc(val, d.clase); val += ",\"c\":"; quedan = 400;
+        if (!mira([&, p = p, fn = d.fn] { fn(val, p); })) continue;      // se queda como estaba
+        val += '}';
         if (val != d.antes) { con_coma(red); red += '"' + std::to_string(d.id) + "\":"; red += val; d.antes = val; }
       }
     }
@@ -932,7 +914,7 @@ void vz_frame::vz_entra(int linea) {
     if (const size_t punto = e.nombre.find('.'); punto != std::string::npos) {      // un struct llega campo a campo: a={3, 1}
       if (e.nombre.compare(0, punto, objeto) || objeto.empty()) { cierra(); if (i > args) x += ", "; objeto = e.nombre.substr(0, punto); x += objeto; }
       con_coma(campos);
-      if (e.suelta && strcmp(e.tipo, "iter") && strcmp(e.tipo, "ptr") && e.fn(v, e.p)) campos += recorta(v); else campos += "…";
+      if (e.suelta && strcmp(e.tipo, "iter") && strcmp(e.tipo, "ptr") && valor(e, v)) campos += recorta(v); else campos += "…";
       continue;
     }
     cierra();
@@ -941,7 +923,7 @@ void vz_frame::vz_entra(int linea) {
     if (!e.suelta) continue;
     if (!strcmp(e.tipo, "iter")) continue;
     if (!strcmp(e.tipo, "ptr")) { const void* q; memcpy(&q, e.p, sizeof q); if (!q) x += "=nullptr"; }
-    else if (e.fn(v, e.p)) { x += '='; x += recorta(v); }
+    else if (valor(e, v)) { x += '='; x += recorta(v); }
   }
   cierra();
   marcos().back().texto = x + ')';
@@ -976,4 +958,4 @@ vz_frame::~vz_frame() {
 void* __viz_malloc(size_t n) noexcept { void* p = malloc(n); if (p) { memset(p, 0xAA, std::min(n, __viz::RELLENA)); __viz::vz_reserva(p, n, false, true); } return p; }
 void* __viz_calloc(size_t n, size_t tam) noexcept { void* p = calloc(n, tam); if (p) __viz::vz_reserva(p, n * tam, false, true); return p; }
 void* __viz_realloc(void* p, size_t n) noexcept { __viz::vz_libera(p); void* q = realloc(p, n); if (q) __viz::vz_reserva(q, n, false, true); return q; }
-void __viz_free(void* p) noexcept { __viz::vz_libera(p); free(p); }
+void __viz_free(void* p) noexcept { __viz::vz_libera(p); __viz::suelta(p); }

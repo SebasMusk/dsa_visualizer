@@ -1,4 +1,5 @@
 """Problemas interactivos: el programa pregunta y un juez le contesta. Ver charla.py"""
+import sys
 import unittest
 
 from charla import JuezMal
@@ -151,10 +152,11 @@ class Cpp(_Situaciones, unittest.TestCase):
             self.assertEqual((mal, error), (None, None), cambios)
 
     def test_muchas_preguntas(self):
-        """Diez mil idas y vueltas tienen que caber de sobra en un segundo."""
+        """Diez mil idas y vueltas tienen que caber de sobra en un segundo. En Windows, donde lo menos que se espera es un milisegundo, unos cientos."""
+        veces = 300 if sys.platform == "win32" else 10000
         juez = "n = int(entrada)\nfor _ in range(n):\n    print(int(input()) * 2)\nassert input() == 'ya'\n"
-        codigo = "#include <iostream>\nint main() {\n    long long x = 1, s = 0;\n    for (int i = 0; i < 10000; i++) {\n        std::cout << i << std::endl;\n        std::cin >> x;\n        s += x;\n    }\n    std::cout << \"ya\" << std::endl;\n}\n"
-        self.assertIsNone(primer_fallo("cpp", codigo, [("10000", None)], 3.0, juez=juez))
+        codigo = "#include <iostream>\nint main() {\n    long long x = 1, s = 0;\n    for (int i = 0; i < " + str(veces) + "; i++) {\n        std::cout << i << std::endl;\n        std::cin >> x;\n        s += x;\n    }\n    std::cout << \"ya\" << std::endl;\n}\n"
+        self.assertIsNone(primer_fallo("cpp", codigo, [(str(veces), None)], 3.0, juez=juez))
 
 
 class EnElCorpus(unittest.TestCase):

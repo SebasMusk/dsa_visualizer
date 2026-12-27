@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import io
 import os
-import signal
 import subprocess
 import threading
 import time
@@ -233,8 +232,8 @@ class Charla:
         if self.hilo:
             self.hilo.join(self.limite + 1)
 
-    def con_proceso(self, p: subprocess.Popen, sale: Path) -> None:
-        """Un programa de C++, que ya está en marcha y va escribiendo en el archivo `sale`."""
+    def con_proceso(self, p: subprocess.Popen, sale: Path, despierta: Callable[[], None]) -> None:
+        """Un programa de C++, que ya está en marcha y va escribiendo en el archivo `sale`. `despierta` le pide que lo deje y diga dónde está."""
         f, queda = open(sale, "rb"), [b""]
 
         def linea() -> str:
@@ -250,7 +249,7 @@ class Charla:
                     return s.decode(errors="replace")
                 quieto = time.monotonic() - t0
                 if quieto > min(self.silencio, self.limite):
-                    p.send_signal(signal.SIGALRM)            # que diga dónde se ha quedado, y si es que espera algo
+                    despierta()                              # que diga dónde se ha quedado, y si es que espera algo
                     return ""
                 if quieto > .0005:
                     time.sleep(.0003)
@@ -269,5 +268,5 @@ class Charla:
             except OSError:
                 pass
             if self.mal and p.poll() is None:                # ya no hay nada que hacer
-                p.send_signal(signal.SIGALRM)
+                despierta()
         self._empieza(linea, contesta, lambda: os.stat(sale).st_size, acaba)

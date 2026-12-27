@@ -8,6 +8,7 @@ cualquiera que tengas abierta. El editor pregunta antes de usar lo que llega.
 from __future__ import annotations
 
 import json
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, Optional, Sequence
@@ -90,11 +91,15 @@ class _Manejador(BaseHTTPRequestHandler):
         self.dice(200)
 
 
+class _Servidor(ThreadingHTTPServer):
+    allow_reuse_address = sys.platform != "win32"        # ahí significa que dos programas pueden quedarse con el mismo puerto
+
+
 def abre(puertos: Sequence[int] = PUERTOS) -> Optional[ThreadingHTTPServer]:
     """Se pone a escuchar en segundo plano, o None si no hay ningún puerto libre."""
     for p in puertos:
         try:
-            s = ThreadingHTTPServer(("127.0.0.1", p), _Manejador)
+            s = _Servidor(("127.0.0.1", p), _Manejador)
         except OSError:
             continue
         threading.Thread(target=s.serve_forever, daemon=True).start()

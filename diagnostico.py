@@ -61,7 +61,7 @@ def mide(que: str, f: Callable[[], Any], cuenta: Callable[[Any], Any] = lambda x
 
 def orden(*partes: str) -> str:
     try:
-        r = subprocess.run(partes, capture_output=True, text=True, timeout=60)
+        r = subprocess.run(partes, capture_output=True, encoding="utf-8", errors="replace", timeout=60)
         return (r.stdout.strip() or r.stderr.strip()).split("\n")[0] or f"(nada, y sale con {r.returncode})"
     except (OSError, subprocess.TimeoutExpired) as e:
         return f"no: {e}"
@@ -82,7 +82,7 @@ def por_que_no(ci: Any, m: Any) -> None:
         tu = mide("  leerla", lambda: index.parse(str(base), ["-x", "c++-header", *args], options=0x40), quejas)
         if tu and mide("  guardarla", lambda: tu.save(str(pch)) or pch.stat().st_size, lambda n: f"{n >> 20} MB"):
             mide("  usarla", lambda: index.parse("prueba.cpp", ["-x", "c++", "-include-pch", str(pch), *args], unsaved_files=[("prueba.cpp", "std::vector<int> v;\nint main() {}\n")]), quejas)
-            dice("  y clang++, con esa misma", orden(m.cxx, "-x", "c++", "-include-pch", str(pch), *args, "-fsyntax-only", "/dev/null"))
+            dice("  y clang++, con esa misma", orden(m.cxx, "-x", "c++", "-include-pch", str(pch), *args, "-fsyntax-only", os.devnull))
         dice("  opciones", " ".join(args))
 
 
@@ -112,13 +112,13 @@ def mira() -> None:
     dice("Opciones", " ".join(extra) or "ninguna")
     dice("Caché", cabeceras._raiz())
     with tempfile.TemporaryDirectory() as d:
-        src, exe = Path(d) / "nada.cpp", Path(d) / "nada"
+        src, exe = Path(d) / "nada.cpp", Path(d) / ("nada.exe" if sys.platform == "win32" else "nada")
         src.write_text("int main() {}\n")
-        mide("Compilar un programa vacío", lambda: subprocess.run([cxx, *extra, str(src), "-o", str(exe)], capture_output=True, text=True), lambda r: r.stderr.strip()[:300])
+        mide("Compilar un programa vacío", lambda: subprocess.run([cxx, *extra, str(src), "-o", str(exe)], capture_output=True, encoding="utf-8", errors="replace"), lambda r: r.stderr.strip()[:300])
         for vez in ("primera", "segunda"):                # en un Mac, la primera vez el sistema lo examina
             mide(f"  ejecutarlo por {vez} vez", lambda: subprocess.run([str(exe)]), lambda r: "" if r.returncode == 0 else f"sale con {r.returncode}")
-        mide("  solo compilarlo", lambda: subprocess.run([cxx, *extra, "-c", str(src), "-o", f"{exe}.o"], capture_output=True, text=True), lambda r: r.stderr.strip()[:300])
-        mide("  solo enlazarlo", lambda: subprocess.run([cxx, *extra, f"{exe}.o", "-o", str(exe)], capture_output=True, text=True), lambda r: r.stderr.strip()[:300])
+        mide("  solo compilarlo", lambda: subprocess.run([cxx, *extra, "-c", str(src), "-o", f"{exe}.o"], capture_output=True, encoding="utf-8", errors="replace"), lambda r: r.stderr.strip()[:300])
+        mide("  solo enlazarlo", lambda: subprocess.run([cxx, *extra, f"{exe}.o", "-o", str(exe)], capture_output=True, encoding="utf-8", errors="replace"), lambda r: r.stderr.strip()[:300])
         mide("  el compilador, sin hacer nada", lambda: subprocess.run([cxx, "--version"], capture_output=True))
     m = mide("Preparar C++ (solo la primera vez es largo)", lambda: __import__("cpp.motor", fromlist=["x"]).motor())
     if m is None:

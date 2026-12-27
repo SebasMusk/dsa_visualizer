@@ -94,7 +94,7 @@ class Lectura(unittest.TestCase):
 
     def test_una_suma_que_desborda(self):
         t = trazar("cpp", H + "int main() {\n int s = 0;\n for (int x : {2000000000, 2000000000}) s += x;\n cout << s;\n}")
-        self.assertEqual((t["error"]["tipo"], t["error"]["linea"]), ("desborda", 5))
+        self.assertEqual((t["error"]["mensaje"][:15], t["error"]["linea"]), ("Desbordamiento.", 5))      # el tipo, con g++, es «trampa»
 
 
 if __name__ == "__main__":

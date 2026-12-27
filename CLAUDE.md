@@ -36,9 +36,12 @@ python3 -m vistas.aprender                   # cuánto aciertan las reglas y el 
   `web/colocar.js`, que no sabe de SVG.
 - **Lo que escribe una persona no se pierde nunca.** Va a `web/mios.js`; abrir otra cosa no lo pisa.
 - **Sin dependencias nuevas** salvo que no haya otra manera. Hoy solo hay una: `libclang`.
-- Tiene que funcionar en **Mac con Apple Silicon** y en Linux. Las cabeceras y las señales no son
-  iguales: lo comprueban las dos máquinas de `.github/workflows/comprobar.yml`. Lo que Apple no trae de
-  g++ (`bits/stdc++.h`, `pb_ds`, `__gcd`…) está en `cpp/shim/`.
+- Tiene que funcionar en **Mac con Apple Silicon**, en Linux y en Windows, con clang o con solo g++. Lo que
+  cada sistema hace a su manera (señales, procesos, archivos, qué compilador) está en `cpp/sistema.py` y
+  `cpp/sistema.hpp`, y en ningún otro sitio: lo comprueban las máquinas de `.github/workflows/comprobar.yml`. Lo
+  que Apple no trae de g++ (`bits/stdc++.h`, `pb_ds`, `__gcd`…) está en `cpp/shim/`.
+- **Mirar no rompe nada.** El trazador lee memoria que puede estar a medias o ser ya de otra cosa: siempre dentro
+  de `mira` (`cpp/viz.cpp`), que si se rompe vuelve atrás y deja que el programa siga.
 - `.github/workflows/` ejecuta código de cualquiera: siempre `pull_request`, nunca
   `pull_request_target`, y con permiso solo de lectura.
 - `app.py` ejecuta código, así que solo atiende a su propia página (dirección, origen y llave). No

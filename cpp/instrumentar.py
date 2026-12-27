@@ -9,9 +9,6 @@ from __future__ import annotations
 
 import ast
 import re
-import shutil
-import subprocess
-import sys
 from ctypes import c_double, c_int, c_longlong, c_void_p
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -22,6 +19,7 @@ from clang.cindex import TypeKind as TK
 
 from avisos.cpp import OPCIONES
 
+from . import sistema
 from .arreglos import _TEXTO
 from .cabeceras import AQUI, NO_SON_ERRORES, POCAS_CUENTAS, SE_RINDE, base_de_libclang, taller
 
@@ -54,6 +52,8 @@ LISTAS = set("std vector pair basic_string char allocator char_traits bool short
 LAMBDA_CON_NOMBRE = re.compile(r"\s*[=({]\s*(?:(?:std\s*::\s*)?function\s*<.*>\s*[({]\s*|\w*(?:combinator|fix|rec)\w*\s*(?:<.*>)?\s*[({]\s*)?$", re.S)
 MEMORIA = " ".join(f"void operator delete{c}(void* p{t}) noexcept {{ __viz::vz_delete(p); }}" for c in ("", "[]") for t in ("", ", std::size_t")) + \
           " void* operator new(std::size_t n) { return __viz::vz_new(n); } void* operator new[](std::size_t n) { return __viz::vz_new(n, true); } "
+# En Windows nadie rellena la memoria que se pide, ni la que se suelta (ver Motor.ejecutar), y así no se sabría qué está sin inicializar.
+RELLENA = "void* operator new(std::size_t n) { return __viz::nueva(n); } void operator delete(void* p) noexcept { __viz::vieja(p); } void operator delete(void* p, std::size_t) noexcept { __viz::vieja(p); } "
 _PIDE_MEMORIA = re.compile(rb"\bnew\b[^;]*\[|\b(?:malloc|calloc|realloc)\b|\bmake_unique\b|\*\s*\w+\s*=\s*new\b")
 
 
@@ -184,17 +184,23 @@ class ErrorDeCompilacion(Exception):
         self.linea, self.mensaje, self.columna, self.libreria, self.notas = linea, mensaje, columna, libreria, notas
 
 
-CLANG = "/usr/bin/clang" if sys.platform == "darwin" else "clang"
+CLANG = "/usr/bin/clang" if sistema.MAC else "clang"
+
+
+# Las instrucciones de Intel que trae g++ solo las entiende él. Así, bits/extc++.h no las busca.
+_SIN_SSE = ["-U__SSE__", "-U__SSE2__", "-U__SSE3__"]
 
 
 def cabeceras_propias() -> List[str]:
     """Dónde están stddef.h y compañía: las trae el compilador, no el paquete libclang."""
-    for orden, opcion in (([CLANG, "-print-resource-dir"], "-resource-dir"), (["g++", "-print-file-name=include"], "-isystem")):
-        if shutil.which(orden[0]):
-            ruta = subprocess.run(orden, capture_output=True, text=True).stdout.strip()
-            if ruta:
-                return [opcion, ruta]
-    return []
+    if sistema.WINDOWS:                                  # ahí libclang no encuentra ni las de la librería: se le dicen todas las carpetas
+        cxx = sistema.compilador()
+        return [f"--target={sistema.dice(cxx, '-dumpmachine').split('-')[0]}-w64-windows-gnu", "-nostdinc", *(x for d in sistema.donde_busca(cxx) for x in ("-isystem", d)), *_SIN_SSE]
+    suya = sistema.dice(CLANG, "-print-resource-dir")
+    if suya:
+        return ["-resource-dir", suya]
+    suya = sistema.dice("g++", "-print-file-name=include")
+    return ["-isystem", suya, *_SIN_SSE] if suya else []
 
 
 def letras_de(codigo: str) -> str:
@@ -230,9 +236,9 @@ class Instrumentador:
         self.a_fondo: List[str] = []                     # las líneas de lo que se calcula al compilar, si es mucho (ver POCAS_CUENTAS)
         self.ruta = str((donde or taller()) / "main.cpp")
         base = base_de_libclang(self.index, args, CLANG + "++")
-        self.args = ["-x", "c++", *(base or ["-include", "viejo.hpp"]), *args, *previo]
-        # Sin eso, se le pide que guarde el preámbulo: más lento, y solo le sirve mientras no cambien las primeras líneas.
-        self.opciones = 0 if base else 0x04 | 0x100 | 0x40 | 0x800
+        self.args = ["-x", "c++", *base, *args, *previo]
+        # Si no la ha podido guardar, se le pide que guarde el preámbulo: más lento, y solo le sirve mientras no cambien las primeras líneas.
+        self.opciones = 0 if "-include-pch" in base else 0x04 | 0x100 | 0x40 | 0x800
 
     # ── análisis ─────────────────────────────────────────────────────────────
     def analizar(self, src: str):
@@ -302,7 +308,7 @@ class Instrumentador:
             trozos += [self.raw[ultimo:pos], b" ", txt.encode()]       # el espacio, por si justo antes hay un nombre
             ultimo = pos
         trozos.append(self.raw[ultimo:])
-        memoria = MEMORIA if self.nodos and not self.nuevo_propio and len(self.sin) <= src.count("\n") else ""
+        memoria = "" if self.nuevo_propio else MEMORIA if self.nodos and len(self.sin) <= src.count("\n") else RELLENA if sistema.WINDOWS else ""
         letras = letras_de(src)
         return f'#include "viz.hpp"\n{memoria}\n{previo}' + (f'static const bool vzL = __viz::letras_de("{letras}");\n' if letras else "") + '#line 1 "main.cpp"\n' + b"".join(trozos).decode()
 

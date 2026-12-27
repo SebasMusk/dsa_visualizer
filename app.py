@@ -52,8 +52,8 @@ class Obrero:
         if self.p is not None and self.p.poll() is None:
             return None
         self.para()
-        self.p = subprocess.Popen([sys.executable, str(AQUI / "obrero.py"), self.lenguaje], cwd=AQUI, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                  text=True, encoding="utf-8")
+        self.p = subprocess.Popen([sys.executable, "-X", "utf8", str(AQUI / "obrero.py"), self.lenguaje], cwd=AQUI, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  encoding="utf-8")
         r = self.lee(60)
         return None if r.get("listo") else r.get("fallo") or "El trazador no arranca."
 
@@ -402,6 +402,8 @@ class Manejador(BaseHTTPRequestHandler):
 
 
 class Servidor(ThreadingHTTPServer):
+    allow_reuse_address = sys.platform != "win32"                # ahí significa que dos programas pueden quedarse con el mismo puerto
+
     def handle_error(self, request: Any, client_address: Any) -> None:
         if not isinstance(sys.exc_info()[1], ConnectionError):  # el navegador ha cortado: se ha cerrado la página, y ya está
             super().handle_error(request, client_address)

@@ -2,7 +2,9 @@
 
 Si encuentras un programa que se rompe al dibujarlo, añádelo aquí.
 """
+import platform
 import random
+import shutil
 import unittest
 
 from cpp import falta, motor
@@ -10,6 +12,16 @@ from traza import NoCompila, trazar
 
 H = '#include <bits/stdc++.h>\nusing namespace std;\n'
 BIEN = {}
+# Punteros que se han quedado señalando a donde ya hay otra cosa. El programa no los usa, así que mirarlos no puede romperlo
+BIEN['nodo borrado y reusado'] = (H + 'struct N{ int v; N* sig; string s; };\nint main(){\n N* l=new N{1,nullptr,"a"};\n delete l;\n long long* a=new long long[6];\n for(int i=0;i<6;i++) a[i]=1000*i+1;\n cout<<a[1];\n}', '', '1001')
+BIEN['list suelta reusada'] = (H + 'int main(){\n list<int>* l=new list<int>;\n l->push_back(3);\n delete l;\n long long* a=new long long[3];\n a[0]=1; a[1]=2; a[2]=3;\n cout<<a[1];\n}', '', '2')
+BIEN['malloc de una clase sin construir'] = (H + 'struct P{ int x; vector<int> v; list<int> l; };\nint main(){\n P* p=(P*)malloc(sizeof(P));\n p->x=3;\n cout<<p->x;\n new (p) P();\n p->v.push_back(3);\n cout<<p->v[0];\n}', '', '33')
+BIEN['reinterpret'] = (H + 'int main(){\n long long x[4]={1,2,3,4};\n list<int>* p=(list<int>*)x;\n string* s=(string*)x;\n map<int,int>* m=(map<int,int>*)x;\n int y=2;\n cout<<y;\n}', '', '2')
+BIEN['puntero a un list local que ya no está'] = (H + 'list<int>* f(){ list<int> v{1,2,3}; list<int>* p=&v; return p; }\nint g(int n){ long long b[20]; for(int i=0;i<20;i++) b[i]=i+n; return b[3]; }\nint main(){\n list<int>* p=f();\n cout<<g(5);\n int x=g(7);\n cout<<x;\n}', '', '810')
+BIEN['bits/extc++.h'] = ('#include <bits/extc++.h>\nusing namespace std;\nusing namespace __gnu_pbds;\nint main(){ tree<int,null_type,less<int>,rb_tree_tag,tree_order_statistics_node_update> t; t.insert(3); t.insert(5); cout<<t.order_of_key(5)<<*t.find_by_order(0); gp_hash_table<int,int> h; h[3]=4; cout<<h[3]; }','','134')
+BIEN['cabeceras de otros sistemas'] = ('#include <iostream>\n#include <malloc.h>\n#include <conio.h>\n#include <windows.h>\n#include <immintrin.h>\nusing namespace std;\nint main(){ int* p=(int*)malloc(8); p[1]=7; cout<<p[1]; free(p); }','','7')
+if platform.machine().lower() in ("x86_64", "amd64") and shutil.which("clang"):      # con solo g++ no se pueden dibujar
+    BIEN['#pragma GCC target'] = ('#pragma GCC target("avx2,bmi2,popcnt,tune=native")\n#include <bits/stdc++.h>\n#include <immintrin.h>\nusing namespace std;\nint main(){ int n; cin>>n; cout<<_mm_popcnt_u32(n); }','7','3')
 BIEN['define int ll'] = (H + '#define int long long\nsigned main(){ int n; cin>>n; int s=0; for(int i=1;i<=n;i++) s+=i; cout<<s<<endl; return 0; }','5','15')
 BIEN['macros first second'] = (H + '#define f first\n#define s second\n#define pb push_back\n#define all(x) x.begin(),x.end()\nint main(){ vector<pair<int,int>> v; v.pb({2,1}); v.pb({1,3}); sort(all(v)); for(auto p:v) cout<<p.f<<p.s; }','','1321')
 BIEN['vla'] = (H + 'int main(){ int n,m; cin>>n>>m; int a[n],g[n][m]; for(int i=0;i<n;i++){a[i]=i; for(int j=0;j<m;j++) g[i][j]=i*j;} int s=0; for(int i=0;i<n;i++) for(int j=0;j<m;j++) s+=g[i][j]+a[i]; cout<<s; }','3 4','30')
