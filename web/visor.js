@@ -987,8 +987,8 @@ function toca() {
   const espera = () => { reloj = setTimeout(() => { if (cur >= PASOS.length - 1) return para(); avanza(); if (tocando) espera(); }, (cur < LEIDO ? 150 : 600) / velocidad); };
   tocando = true; $('bplay').textContent = '⏸'; clearTimeout(reloj); espera();
 }
-function sobre() { para(); const d = PASOS[cur].nivel; let j = cur + 1; while (j < PASOS.length - 1 && PASOS[j].nivel > d) j++; ir(j, true); }
-function fuera() { para(); const d = PASOS[cur].nivel; if (!d) return; let j = cur + 1; while (j < PASOS.length - 1 && PASOS[j].nivel >= d) j++; ir(j, true); }
+function sobre() { para(); if (!PASOS.length) return; const d = PASOS[cur].nivel; let j = cur + 1; while (j < PASOS.length - 1 && PASOS[j].nivel > d) j++; ir(j, true); }
+function fuera() { para(); const d = PASOS.length && PASOS[cur].nivel; if (!d) return; let j = cur + 1; while (j < PASOS.length - 1 && PASOS[j].nivel >= d) j++; ir(j, true); }
 function ocultaCodigo() {
   const izq = $('left'), b = $('btoggle'), oculto = izq.hidden;
   izq.hidden = !oculto; $('main').classList.toggle('sin-codigo', !oculto);
@@ -1004,6 +1004,7 @@ const examen = () => Preguntas.examen({pasos: T.pasos, estados: PASOS, codigo: T
 function preguntame() {
   const b = $('bpregunta');
   para(); DUDA = null; OCUPADO = false;
+  if (!PASOS.length) return;
   if (EXAMEN) EXAMEN = null;
   else {
     EXAMEN = examen();

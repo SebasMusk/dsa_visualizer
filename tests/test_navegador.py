@@ -108,6 +108,15 @@ class Navegador(unittest.TestCase):
         self.assertIn("github.com", p.get_attribute("#f-enlace", "href"))
         self.assertEqual(self.errores, [])
 
+    def test_con_nada_dibujado(self):
+        """Nada más abrir la página, o si el programa no compila, los botones de la animación no hacen nada: no fallan."""
+        self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])
+        p = self.pagina(self.sirve(app.servidor(18805)))
+        p.evaluate("for (const b of ['bover', 'bout', 'bpregunta', 'bnext', 'bprev', 'bplay', 'bplay', 'bpregunta']) document.getElementById(b).click()")
+        for tecla in ("Shift+ArrowRight", "ArrowRight", "ArrowLeft"):
+            p.keyboard.press(tecla)
+        self.assertEqual(self.errores, [])
+
     def test_moverse_mientras_se_escribe(self):
         """Lo dibujado es de hace un momento: las marcas siguen a sus líneas aunque se escriba encima o se borren."""
         self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])
