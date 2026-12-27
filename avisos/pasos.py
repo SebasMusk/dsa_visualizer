@@ -75,6 +75,39 @@ def _binaria(t: Dict[str, Any], lineas: List[str]) -> Iterator[Aviso]:
         e.pasa(p)
 
 
+def _monticulo(t: Dict[str, Any], lineas: List[str]) -> Iterator[Aviso]:
+    """heapq.heappop(h), con una h que no es un montículo: lo que saca no es el menor."""
+    usan = {n: m for n, l in enumerate(lineas, 1) for m in [re.search(rf"\b(heappop|heappush|heappushpop|heapreplace)\s*\(\s*{_X}\s*[,)]", l)] if m and "heapify" not in l} if t["lenguaje"] == "python" else {}
+    if not usan:
+        return
+    e, quedan, vistas = Estado(t, 0), _CUANTAS, set()                     # type: Estado, int, set
+    for p in t["pasos"]:
+        for n in hechas(p):
+            k = e.nombre(usan[n][2]) if n in usan and n not in vistas and quedan > 0 else None
+            v = e.v.get(k) if k else None
+            if isinstance(v, list) and len(v) == (e.mide[k] or len(v)):   # type: ignore[index]
+                quedan -= 1
+                try:
+                    mal = any(v[i] < v[(i - 1) // 2] for i in range(1, len(v)))
+                except TypeError:
+                    mal = False
+                if mal:
+                    vistas.add(n)
+                    yield n, f"{usan[n][2]} no es un montículo, y {usan[n][1]} no lo arregla: antes de empezar, heapify({usan[n][2]})", None
+        e.pasa(p)
+
+
+def _objetos(t: Dict[str, Any], _: List[str]) -> Iterator[Aviso]:
+    """print(map(…)) escribe <map object at 0x7f…>, y no lo que lleva dentro."""
+    if t["lenguaje"] != "python":
+        return
+    m = re.search(r"<(?:(map|zip|filter|enumerate|generator|\w*iterator|range_iterator|itertools\.\w+) object[^>\n]*|(?:function|bound method|built-in (?:function|method)) ([\w.<>]+)[^>\n]*|(?:__main__\.)?([A-Za-z_]\w*) object at 0x[\da-f]+)>", t["salida"])
+    if m and _donde(t, m.start()):
+        f = (m[2] or "").split(".")[-1]
+        yield _donde(t, m.start()), "aquí se escribe el objeto, y no lo que lleva dentro: print(*…), o list(…)" if m[1] else f"a {f} le faltan los paréntesis: así no se la llama, y se escribe la función" if m[2] else \
+            f"aquí se escribe el objeto, y no lo que lleva dentro: un campo suyo, o un def __repr__(self) en la clase {m[3]}", None
+
+
 def _donde(t: Dict[str, Any], i: int) -> int:
     """Qué línea ha escrito la letra i de la salida."""
     return next((p.get("tras") or p["linea"] for p in t["pasos"] if p.get("salida", 0) > i), 0)
@@ -104,5 +137,5 @@ def de_los_pasos(t: Dict[str, Any], hay: List[Aviso]) -> List[Aviso]:
     if t["error"]:
         return []
     dicho = " ".join(dice or "" for _, dice, _ in hay)
-    miran = [_binaria, *([] if "la letra número" in dicho else [_no_se_ve]), *([] if re.search("(?:dado|darle) un valor", dicho) else [_basura])]
+    miran = [_binaria, _monticulo, _objetos, *([] if "la letra número" in dicho else [_no_se_ve]), *([] if re.search("(?:dado|darle) un valor", dicho) else [_basura])]
     return [a for mira in miran for a in mira(t, t["codigo"]) if a[0]]

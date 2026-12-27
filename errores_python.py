@@ -49,6 +49,7 @@ def _tipo(t: str) -> str:
 
 
 _ERRORES: List[Tuple[str, str]] = [
+    (r"(?:can only|must) assign (?:an )?iterable(?: to extended slice)?", "a un trozo de lista, a[i:j], se le da otra lista: a[i:j] = [x]"),
     (r"list assignment index out of range", "no se puede poner nada fuera de la lista: para añadir, append"),
     (r"(string|tuple|list|bytes|range object|array) index out of range", "índice fuera de rango"),
     (r"^index out of range$", "no se puede sacar nada: el montículo está vacío"),

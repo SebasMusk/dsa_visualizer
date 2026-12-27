@@ -286,6 +286,20 @@ def _letras(p: _Programa) -> Iterator[Aviso]:
             yield p.linea(m.start()), f"a un string se le suma la letra número {_recorta(p.codigo[m.start(1):m.end(1)])}, y no sus cifras: to_string(…)", None
 
 
+def _iguales(p: _Programa) -> Iterator[Aviso]:
+    """a = b; b = a; no las cambia: las dos se quedan con b. Y for (d = 2; d * d < n; d++), con n % d, no prueba la raíz."""
+    for m in re.finditer(r"([A-Za-z_][\w.]*(?:\[[^\[\];=]*\])*)\s*=\s*([A-Za-z_][\w.]*(?:\[[^\[\];=]*\])*)\s*;\s*([^;=]*?)\s*=\s*([^;=]*?)\s*;", p.limpio):
+        a, b, c, d = (re.sub(r"\s", "", x) for x in m.groups())
+        if a != b and (a, b) == (d, c) and p.empieza(m.start()):
+            yield p.linea(m.start(3)), f"{a} ya vale lo que {b}, y las dos se quedan igual: swap({a}, {b})", None
+    for m in re.finditer(r"\bfor\s*(\()[^;()]*\b(\w+)\s*=\s*[23]\s*;\s*(?:\2\s*\*\s*(?:1[lL]*\s*\*\s*)?\2\s*<\s*(\w+)|\2\s*<\s*(?:std\s*::\s*)?sqrtl?\s*\(\s*(\w+)\s*\))\s*;", p.limpio):
+        i, n = m[2], m[3] or m[4]
+        fin = p.cierra(m.start(1))
+        cuerpo = p.limpio[fin + 1:_fin_de_frase(p, fin + 1)]
+        if fin > 0 and re.search(rf"\b{n}\s*%\s*{i}\b", cuerpo) and not re.search(rf"(\w+)\s*\*\s*\1\s*==\s*{n}\b|\b{n}\s*==\s*(\w+)\s*\*\s*\2\b|\b{n}\s*/\s*(\w+)\s*[!=]=\s*\3\b|\b(\w+)\s*[!=]=\s*{n}\s*/\s*\4\b", p.limpio):
+            yield p.linea(m.start()), f"si {n} es un cuadrado, no llega a probar su raíz: con 25, no prueba el 5. {i} * {i} <= {n}", None
+
+
 def _ternarios(p: _Programa) -> Iterator[Aviso]:
     """cout << n % 2 ? "impar" : "par"; escribe un 1 o un 0."""
     for m in re.finditer(r"\b(?:cout|cerr)\s*<<([^;?{}]*)\?[^;]*:[^;]*;", p.limpio):
@@ -594,7 +608,7 @@ def _copias(p: _Programa) -> Iterator[Aviso]:
                 yield f.extent.start.line, f"{f.spelling} trabaja con una copia de {copia}, y fuera no cambia nada: ponle un &, …& {copia}", None
 
 
-_MIRA: Sequence[Callable[[_Programa], Iterator[Aviso]]] = (_division, _letras, _ternarios, _cifras, _entrada, _comparadores, _se_pierde, _rellenos, _ceros_delante, _dos_listas, _tapadas, _bucles, _se_mueve, _sin_signo, _sin_sitio, _varios, _copias)
+_MIRA: Sequence[Callable[[_Programa], Iterator[Aviso]]] = (_division, _letras, _iguales, _ternarios, _cifras, _entrada, _comparadores, _se_pierde, _rellenos, _ceros_delante, _dos_listas, _tapadas, _bucles, _se_mueve, _sin_signo, _sin_sitio, _varios, _copias)
 
 
 def de_cpp(tu: Any, ruta: str, codigo: str, a_medias: bool = False, sin_fallar: Callable[..., Any] = lambda f, *a, **k: f(*a)) -> List[Aviso]:

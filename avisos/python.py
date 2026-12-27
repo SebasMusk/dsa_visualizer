@@ -42,8 +42,9 @@ class _Programa:
         self.padre: Dict[ast.AST, ast.AST] = {h: n for n in self.nodos for h in ast.iter_child_nodes(n)}
         self.funciones = {n.name: n for n in self.arbol.body if isinstance(n, ast.FunctionDef)}
         self.suyos = {n.name for n in self.nodos if isinstance(n, (ast.FunctionDef, ast.ClassDef))} | {x.asname or x.name for n in self.nodos if isinstance(n, ast.ImportFrom) for x in n.names}
-        # El último que ha tenido cada variable que se ve.
+        # El último que ha tenido cada variable que se ve, y las que en algún momento han sido otra cosa que un texto.
         self.valores = {n[:-2] if n.endswith("[]") else n: v for p in t.get("pasos", []) for n, v in p.get("cambia", {}).items() if v not in (None, "", [], {})}
+        self.no_texto = {n for p in t.get("pasos", []) for n, v in p.get("cambia", {}).items() if not isinstance(v, str) or re.fullmatch(r"-?\d{16,}", v)}
 
     def funcion(self, n: ast.AST) -> ast.AST:
         """La función en la que está, o el programa entero."""
@@ -167,6 +168,21 @@ def _la_misma(p: _Programa) -> Iterator[Aviso]:
                 yield n.lineno, f"{b} es otra lista, pero con las mismas filas que {g}: para copiarlo entero, [f[:] for f in {g}]", None
 
 
+def _compartidas(p: _Programa) -> Iterator[Aviso]:
+    """dict.fromkeys(claves, []): la misma lista en todas. Y g.append(fila) en un bucle, con la fila de fuera: la misma en todas."""
+    for n in p.nodos:
+        if _es_metodo(n, ("fromkeys",)) and len(n.args) == 2 and _es_lista(n.args[1]) and isinstance(p.padre.get(n), ast.Assign) and _cambian_dentro(p, _nombre(p.padre[n].targets[0]), 1):      # type: ignore[attr-defined]
+            yield n.lineno, f"todas las claves llevan la misma lista: al cambiar una cambian todas. Con {{k: {_texto(n.args[1])} for k in …}} hay una de cada", None
+        if not (_es_metodo(n, ("append",)) and len(n.args) == 1 and isinstance(n.args[0], ast.Name)):
+            continue
+        g, fila, f = _nombre(n.func.value), n.args[0].id, p.funcion(n)
+        bucle = next((x for x in p.encima(n, f) if isinstance(x, _BUCLES)), None)
+        crea = [x for x in p.nodos if isinstance(x, ast.Assign) and _nombre(x.targets[0]) == fila and p.funcion(x) is f]
+        if g and g != fila and bucle is not None and len(p.pone(f, fila)) == 1 and len(crea) == 1 and _es_lista(crea[0].value) and not any(x is crea[0] for x in ast.walk(bucle)) and not _cambian_dentro(p, fila) \
+                and any(isinstance(x, ast.Subscript) for x in _cambian_dentro(p, g, 1)):
+            yield n.lineno, f"todas las filas son la misma lista, {fila}: al cambiar una cambian todas. Con {g}.append({fila}[:]) hay una de cada", None
+
+
 def _por_defecto(p: _Programa) -> Iterator[Aviso]:
     """def f(x, ya=[]): esa lista es la misma en todas las llamadas."""
     for f in p.nodos:
@@ -206,9 +222,57 @@ def _mientras_se_recorre(p: _Programa) -> Iterator[Aviso]:
 
 
 # ── Condiciones y cuentas ─────────────────────────────────────────────────────
+def _es_texto(p: _Programa, x: ast.AST) -> bool:
+    """¿Es siempre un texto? s[i], con s un texto; g[i][j], con g una lista de ellos; o la c de for c in s."""
+    v = p.valores.get(_nombre(x))
+    if isinstance(v, str):
+        return _nombre(x) not in p.no_texto
+    if not isinstance(x, ast.Subscript) or isinstance(x.slice, ast.Slice):
+        return False
+    v, dos = p.valores.get(_nombre(x.value)), isinstance(x.value, ast.Subscript) and not isinstance(x.value.slice, ast.Slice)
+    v = p.valores.get(_nombre(x.value.value)) if dos else v               # type: ignore[attr-defined]
+    return isinstance(v, str) and not dos and _nombre(x.value) not in p.no_texto or isinstance(v, list) and all(isinstance(y, str) and not re.fullmatch(r"-?\d{16,}", y) for y in v)
+
+
+def _no_son_iguales(p: _Programa) -> Iterator[Aviso]:
+    """if s[i] == 1, con s un texto: no lo es nunca. Y l == "fin", con l una línea de sys.stdin, tampoco: acaba en un salto de línea."""
+    de_stdin = {n.target.id: n for n in p.nodos if isinstance(n, ast.For) and isinstance(n.target, ast.Name) and _texto(n.iter) in ("sys.stdin", "stdin")}
+    for n in p.nodos:
+        if not (isinstance(n, ast.Compare) and len(n.ops) == 1 and isinstance(n.ops[0], (ast.Eq, ast.NotEq))):
+            continue
+        for x, k in ((n.left, n.comparators[0]), (n.comparators[0], n.left)):
+            if not isinstance(k, ast.Constant):
+                continue
+            if type(k.value) is int and 0 <= k.value <= 9 and _es_texto(p, x):
+                yield n.lineno, f"{_texto(x)} es un texto, y nunca es igual a un número: '{k.value}', con comillas, o int({_texto(x)})", None
+            if isinstance(k.value, str) and k.value and "\n" not in k.value and isinstance(x, ast.Name) and x.id in de_stdin and len(p.pone(p.arbol, x.id)) == 1 and any(q is n for q in ast.walk(de_stdin[x.id])):
+                yield n.lineno, f"{x.id} acaba en un salto de línea, y así nunca es igual: {x.id}.strip()", None
+
+
+def _no_devuelve(p: _Programa) -> Iterator[Aviso]:
+    """print(f(3)), con una f que no tiene ningún return: escribe None."""
+    for nombre, f in p.funciones.items():
+        suyos = [n for n in ast.walk(f) if p.funcion(n) is f]
+        if len(p.pone(p.arbol, nombre)) or f.decorator_list or sum(isinstance(n, ast.FunctionDef) and n.name == nombre for n in p.nodos) > 1 \
+                or any(isinstance(n, ast.Return) and n.value is not None or isinstance(n, (ast.Yield, ast.YieldFrom, ast.Raise)) for n in suyos):
+            continue
+        for c in p.nodos:
+            if _llama_a(c, nombre):
+                d = p.padre.get(c)
+                usa = _llama_a(d, "print", "str", "int", "max", "min", "sum", "len", "abs", "list", "sorted") and c in d.args or isinstance(d, (ast.BinOp, ast.UnaryOp, ast.AugAssign)) \
+                    or isinstance(d, ast.Compare) and not isinstance(d.ops[0], (ast.Is, ast.IsNot)) or isinstance(d, (ast.If, ast.While)) and d.test is c      # type: ignore[union-attr]
+                if usa:
+                    ultima = next((n for n in reversed(f.body) if isinstance(n, (ast.Assign, ast.Expr))), None)
+                    que = _nombre(ultima.targets[0]) if isinstance(ultima, ast.Assign) else _texto(ultima.value) if isinstance(ultima, ast.Expr) and not isinstance(ultima.value, (ast.Call, ast.Constant)) else ""
+                    yield c.lineno, f"{nombre}() no devuelve nada, y aquí se usa lo que da: le falta un return" + (f" {que}" if que and len(que) < 25 else ""), None
+
+
 def _condiciones(p: _Programa) -> Iterator[Aviso]:
     for n in p.nodos:
         if isinstance(n, ast.Compare):
+            if any(isinstance(o, (ast.Is, ast.IsNot)) and isinstance(c, (ast.List, ast.Dict, ast.Set, ast.Tuple)) for o, c in zip(n.ops, n.comparators)):
+                vacia = isinstance(n.comparators[0], (ast.List, ast.Dict, ast.Tuple)) and not getattr(n.comparators[0], "elts", getattr(n.comparators[0], "keys", 1))
+                yield n.lineno, "«is» mira si es el mismo objeto, y ese es uno nuevo: no lo es nunca. " + (f"Para ver si está vacía, not {_texto(n.left)}" if vacia else "Para ver si vale lo mismo, =="), None
             if any(isinstance(o, (ast.Is, ast.IsNot)) and isinstance(c, ast.Constant) and type(c.value) in (int, str, float) for o, c in zip(n.ops, n.comparators)):
                 yield n.lineno, "«is» mira si es el mismo objeto; para ver si vale lo mismo, ==", None
             lados: Sequence[ast.AST] = [] if isinstance(n.ops[0], (ast.Is, ast.IsNot, ast.In, ast.NotIn)) else [n.left, *n.comparators]
@@ -233,6 +297,10 @@ def _cuentas(p: _Programa) -> Iterator[Aviso]:
     def grande(x: ast.AST) -> bool:
         return any(isinstance(v, int) and abs(v) > _VALE_MUCHO or isinstance(v, str) and re.fullmatch(r"-?\d{17,}", v) is not None for v in (p.valores.get(_nombre(y)) for y in ast.walk(x) if isinstance(y, (ast.Name, ast.Attribute))))
     for n in p.nodos:
+        if isinstance(n, ast.BinOp) and isinstance(n.op, ast.Div) and isinstance(n.right, ast.Constant) and isinstance(n.left, ast.BinOp) and isinstance(n.left.op, ast.Pow) and _texto(n.left.right) == "1" and not re.search(r"\*\*\s*\(\s*1\s*/", p.lineas[n.lineno - 1]):
+            yield n.lineno, f"primero hace la potencia, y luego divide: {_texto(n.left.left)} ** (1 / {_texto(n.right)})", None
+        if _llama_a(n, "print") and "print" not in p.suyos and len(n.args) == 1 and any(k.arg == "sep" for k in n.keywords) and isinstance(p.valores.get(_nombre(n.args[0])), list):
+            yield n.lineno, f"sep va entre varias cosas, y esto es una sola lista: print(*{_texto(n.args[0])}, …)", None
         if isinstance(n, ast.BinOp) and isinstance(n.op, ast.BitXor) and isinstance(n.right, ast.Constant) and n.right.value in (2, 3) and not isinstance(n.left, ast.BinOp):
             yield n.lineno, f"en Python, ^ no es la potencia, sino el xor: {_texto(n.left)} ** {_texto(n.right)}", None
         if isinstance(n, ast.Call) and len(n.args) == 1 and isinstance(n.args[0], ast.BinOp):
@@ -259,6 +327,12 @@ def _sale(b: Sequence[ast.stmt]) -> bool:
     return isinstance(u, (ast.Return, ast.Break)) or isinstance(u, ast.If) and bool(u.orelse) and _sale(u.body) and _sale(u.orelse)
 
 
+def _no_prueba_la_raiz(p: _Programa, dentro: Sequence[ast.AST], n: str, d: str) -> bool:
+    """¿Busca un divisor d de n, y en ningún sitio mira aparte si es justo su raíz?"""
+    return any(isinstance(y, ast.BinOp) and isinstance(y.op, ast.Mod) and _texto(y.left) == n and _nombre(y.right) == d for y in dentro) \
+        and not re.search(rf"(\w+) \* \1 == {n}\b|\b{n} == (\w+) \* \2\b|\*\* 2 == {n}\b|\b{n} // (\w+) [!=]= \3\b|(\w+) [!=]= {n} // \4\b", _texto(p.arbol))
+
+
 def _bucles(p: _Programa) -> Iterator[Aviso]:
     for n in p.nodos:
         for b in (getattr(n, c, None) for c in ("body", "orelse")) if isinstance(n, ast.stmt) or n is p.arbol else []:
@@ -270,12 +344,20 @@ def _bucles(p: _Programa) -> Iterator[Aviso]:
         dentro = [x for q in n.body for x in ast.walk(q)]
         if n.orelse and not any(isinstance(x, (ast.Break, ast.Return)) for x in dentro) and any(isinstance(x, ast.If) for x in n.body):
             yield n.orelse[0].lineno, "este else es del bucle, no del if: se hace siempre al acabar. ¿Le falta sangría?", None
+        if isinstance(n, ast.While) and (m := re.match(r"(\w+) \* \1 < (\w+)$", _texto(n.test))) and _no_prueba_la_raiz(p, dentro, m[2], m[1]):
+            yield n.lineno, f"si {m[2]} es un cuadrado, no llega a probar su raíz: con 25, no prueba el 5. {m[1]} * {m[1]} <= {m[2]}", None
         if not isinstance(n, ast.For):
             continue
+        if isinstance(n.body[-1], ast.Return) and any(isinstance(x, ast.AugAssign) for x in n.body) and not any(isinstance(x, ast.Continue) for x in dentro):
+            yield n.body[-1].lineno, "este bucle no da más de una vuelta: el return está dentro, y se sale en la primera. ¿Le sobra sangría?", None
         if _sale(n.body) and any(isinstance(x, ast.If) and any(isinstance(y, ast.Return) for y in ast.walk(x)) for x in n.body) and not any(isinstance(x, ast.Continue) for x in dentro):
             yield n.body[-1].lineno, "este bucle no da más de una vuelta: siempre se sale en la primera. ¿Le sobra sangría al último return?", None
         if _llama_a(n.iter, "range") and "range" not in p.suyos:
             a = n.iter.args
+            hasta = re.fullmatch(r"int\((?:math\.)?sqrt\((\w+)\)\)|int\((\w+) \*\* (?:0\.5|\(1 / 2\))\)|(?:math\.)?isqrt\((\w+)\)", _texto(a[1])) if len(a) == 2 and _texto(a[0]) in ("2", "3") else None
+            x = next((g for g in hasta.groups() if g), "") if hasta else ""
+            if x and _no_prueba_la_raiz(p, dentro, x, _nombre(n.target)):
+                yield n.lineno, f"range no llega al último, que es la raíz de {x}: con 25, no prueba el 5. {_texto(a[1])} + 1", None
             if len(a) == 2 and _texto(a[1]) in ("0", "-1"):
                 yield n.lineno, f"range({_texto(a[0])}, {_texto(a[1])}) está vacío, porque va hacia arriba: range({_texto(a[0])}, {_texto(a[1])}, -1)", None
             if isinstance(n.target, ast.Name):
@@ -299,6 +381,24 @@ def _salta(p: _Programa, n: ast.For, i: str) -> Iterator[Aviso]:
 
 
 # ── Variables que no son la que parece ────────────────────────────────────────
+def _se_queda_dentro(p: _Programa) -> Iterator[Aviso]:
+    """def pon(a): a = a + [3]. Pasa a ser otra lista, que se pierde al salir. Y a = b; b = a no las cambia: las dos se quedan con b."""
+    for f in p.nodos:
+        if isinstance(f, ast.FunctionDef) and not any(isinstance(n, (ast.Return, ast.Yield, ast.YieldFrom, ast.Global, ast.Nonlocal)) and getattr(n, "value", 1) is not None for n in ast.walk(f)):
+            suyos = {a.arg for a in f.args.args}
+            u = f.body[-1]
+            x = _nombre(u.targets[0]) if isinstance(u, ast.Assign) and len(u.targets) == 1 else ""
+            if x in suyos and x != "self" and len(p.pone(f, x)) == 1 and p.lee(u, x) and isinstance(p.valores.get(x), list) | (isinstance(u.value, ast.BinOp) and isinstance(u.value.right, (ast.List, ast.ListComp))) | _llama_a(u.value, "sorted", "list"):      # type: ignore[attr-defined]
+                yield u.lineno, f"aquí {x} pasa a ser otra lista, solo de {f.name}(), y la de fuera no cambia: {x}[:] = …, o devuélvela con un return", None
+    for n in p.nodos:
+        for b in (getattr(n, c, None) for c in ("body", "orelse")):
+            for q, r in zip(b, b[1:]) if isinstance(b, list) else []:
+                if all(isinstance(z, ast.Assign) and len(z.targets) == 1 for z in (q, r)):
+                    a, c = _texto(q.targets[0]), _texto(q.value)
+                    if a != c and _texto(r.targets[0]) == c and _texto(r.value) == a and isinstance(q.value, (ast.Name, ast.Subscript, ast.Attribute)):
+                        yield r.lineno, f"{a} ya vale lo que {c}, y las dos se quedan igual. Para cambiarlas, {a}, {c} = {c}, {a}", None
+
+
 def _solo_de_la_funcion(p: _Programa) -> Iterator[Aviso]:
     """total = 0 fuera y total = x dentro de una función, sin global: son dos distintas, y la de dentro no la usa nadie."""
     for f in p.nodos:
@@ -446,7 +546,8 @@ def _con_salto(p: _Programa) -> Iterator[Aviso]:
                 break
 
 
-_MIRA: Sequence[Callable[[_Programa], Iterator[Aviso]]] = (_sueltas, _de_nada, _repetidas, _la_misma, _por_defecto, _sin_copiar, _mientras_se_recorre, _condiciones, _cuentas, _bucles, _solo_de_la_funcion, _sin_convertir, _de_donde_sale, _solo_una_vez, _con_salto)
+_MIRA: Sequence[Callable[[_Programa], Iterator[Aviso]]] = (_sueltas, _de_nada, _repetidas, _la_misma, _compartidas, _por_defecto, _sin_copiar, _mientras_se_recorre, _condiciones,
+                                                             _no_devuelve, _cuentas, _bucles, _se_queda_dentro, _solo_de_la_funcion, _sin_convertir, _no_son_iguales, _de_donde_sale, _solo_una_vez, _con_salto)
 
 
 def de_python(codigo: str, t: Dict[str, Any], a_medias: bool = False, sin_fallar: Callable[..., Any] = lambda f, *a, **k: f(*a)) -> List[Aviso]:
