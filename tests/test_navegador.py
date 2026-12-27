@@ -167,6 +167,29 @@ class Navegador(unittest.TestCase):
         self.assertEqual(p.evaluate("(c => [c.hasFocus(), c.getCursor().line, c.getCursor().ch])(document.querySelector('.CodeMirror').CodeMirror)"), [True, 2, 4])
         self.assertEqual(self.errores, [])
 
+    def test_de_donde_sale(self):
+        """Lo que sale no es lo que se espera: se dice qué variable es, y al pulsar «línea 4» o «paso 6» se va allí. También si solo se cambia lo que se espera."""
+        self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])
+        p = self.pagina(self.sirve(app.servidor(18818)))
+        p.click("#l-python")
+        self.escribe(p, "n = int(input())\nveces = 0\nfor i in range(n):\n    veces += 1\nprint(veces)\n")
+        p.fill("#entrada", "4")
+        self.espera(p, "#outtext", "4")
+        p.fill("#esperada", "2")
+        self.espera(p, "#estado", "El «4» es veces, y la línea 4 le suma 1 en todas las vueltas")
+        p.click("#estado button")
+        self.espera(p, "#outtext", "sin salida")
+        self.assertIn("veces += 1", p.text_content("#badge"))
+        p.fill("#esperada", "4")
+        self.espera(p, "#estado", "La salida coincide")
+        self.escribe(p, "n = int(input())\nm = 0\nfor i in range(n):\n    m = max(m, i * i)\nprint(m)\n")
+        self.espera(p, "#estado", "en el paso ")
+        dice = [b.text_content() for b in p.query_selector_all("#estado button")]
+        self.assertEqual(dice[0], "línea 4")
+        p.click("#estado button:nth-of-type(2)")
+        self.assertEqual("Paso " + p.text_content("#counter").split(" / ")[0], dice[1].replace("paso", "Paso"))
+        self.assertEqual(self.errores, [])
+
     def test_casos(self):
         """Varios casos con su salida esperada, un problema que llega de la extensión y volver a lo de antes."""
         self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])

@@ -24,6 +24,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import arranque
 import contribuir
 import recibidor
+from avisos.salida import por_que_no_es
 from generador import FORMAS, NO_SE, agranda, con_forma, deduce
 from js_renderer import WEB, archivos_js, html_de_traza
 from jueces import pega
@@ -118,6 +119,10 @@ def trazar(d: Dict[str, Any]) -> Dict[str, Any]:
     r = OBREROS[len_].traza(str(d.get("codigo", "")), entrada, bool(d.get("vivo")), casos, str(d.get("juez") or ""))
     if d.get("ejercicio") and "traza" in r and not d.get("juez"):
         juzga(d["ejercicio"], d.get("esperadas"), [entrada, *casos], [r["traza"], *r.get("casos", [])], r)
+    if "traza" in r and not d.get("juez") and (r.get("pegas") or [None])[0] is None:      # si no es lo que se espera, de dónde sale
+        origen = sin_fallar(por_que_no_es, r["traza"], str(d.get("esperada") or ""), entrada)
+        if origen:
+            r["traza"]["origen"] = origen
     return r
 
 

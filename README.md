@@ -78,7 +78,8 @@ cada pieza.
 ## Usar
 
 Escribe el código, pega la entrada del ejemplo y mira. Si pones también la salida que se espera,
-se comprueba con cada cambio; puedes tener varios casos a la vez. **Ejecutar** (⌘ o Ctrl + Intro)
+se comprueba con cada cambio, y si no coincide dice de dónde sale el primer dato que está mal: «el 40 es `rooms`, y la
+línea 22 le suma 1 en todas las vueltas, sin mirar nada antes». Al pulsar «línea 22» se va a ese momento. Puedes tener varios casos a la vez. **Ejecutar** (⌘ o Ctrl + Intro)
 enseña el programa desde el primer paso, y con las flechas del teclado avanzas y retrocedes. Si
 una estructura no se dibuja como debería, elige otro dibujo en el desplegable que tiene encima: la
 próxima vez se acordará. El botón **?** explica los colores.
@@ -157,7 +158,7 @@ otras personas, y te lo recuerda al abrirlas.
 | `lectura.py` | si el programa ha leído la entrada entera y, si no, en qué línea se ha quedado |
 | `cpp/` | el trazador de C++: mete sondas en el código con libclang y lo compila |
 | `instrumentor.py`, `tracker.py`, `errores_python.py` | el trazador de Python |
-| `avisos/` | por qué falla: qué trozo de la línea, por qué no acaba un bucle, y los despistes que no dan error |
+| `avisos/` | por qué falla: qué trozo de la línea, por qué no acaba un bucle, de dónde sale el dato que está mal y los despistes que no dan error |
 | `leetcode.py` | el juez de una clase `Solution` sin `main`; la parte de C++, en `cpp/leetcode.hpp` |
 | `vistas/` | qué dibujo le toca a cada variable |
 | `web/` | el editor, el visor y los dibujos, sin dependencias ni compilación |

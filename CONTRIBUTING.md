@@ -84,7 +84,8 @@ se detecta, el sitio es `vistas/hechos.py`, y sirve a la vez para C++ y Python.
 ## Añadir un aviso
 
 ¿Has perdido una tarde por un despiste que ni daba error ni se veía? Seguramente le pase a alguien más. Los avisos están en
-`avisos/`: `cpp.py`, `python.py` y, para lo que no acaba nunca, `bucles.py`. Una regla son unas pocas líneas que miran el código y dicen
+`avisos/`: `cpp.py`, `python.py` y, para lo que no acaba nunca, `bucles.py`. Lo que solo se puede sospechar cuando ya se sabe que la
+salida está mal, como una cuenta que se suma siempre, va en `salida.py`. Una regla son unas pocas líneas que miran el código y dicen
 en qué línea está y qué pasa:
 
 ```python

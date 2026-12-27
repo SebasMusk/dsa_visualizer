@@ -1,0 +1,87 @@
+"""Si la salida no es la que se espera, de dónde sale el primer dato que está mal: qué variable es, qué línea le dio ese valor y en qué paso."""
+import unittest
+
+from avisos.salida import por_que_no_es
+from cpp import falta
+from traza import trazar
+
+H = "#include <bits/stdc++.h>\nusing namespace std;\n"
+SALAS = "5 8\n########\n#..#...#\n####.#.#\n#..#...#\n########\n"
+CASOS = "2\n3\n1 2 3\n2\n10 20\n"
+
+# (Python, C++, entrada, lo que se espera, lo que se dice de los dos, y lo que pone en la línea a la que lleva)
+LOS_DOS = {
+    "una cuenta a la que le falta su if": (
+        "n, m = map(int, input().split())\ng = [list(input()) for _ in range(n)]\nsalas = 0\nfor i in range(n):\n    for j in range(m):\n        salas += 1\n        pila = [(i, j)]\n        while pila:\n            x, y = pila.pop()\n"
+        "            for a, b in (x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1):\n                if 0 <= a < n and 0 <= b < m and g[a][b] == '.':\n                    g[a][b] = '#'\n                    pila.append((a, b))\nprint(salas)\n",
+        "int main() {\n  int n, m;\n  cin >> n >> m;\n  vector<string> g(n);\n  for (auto& f : g) cin >> f;\n  int salas = 0;\n  queue<pair<int, int>> q;\n  for (int i = 0; i < n; i++) {\n    for (int j = 0; j < m; j++) {\n      salas++;\n      g[i][j] = '#';\n"
+        "      q.push({i, j});\n      while (!q.empty()) {\n        auto [x, y] = q.front();\n        q.pop();\n        if (x + 1 < n && g[x + 1][y] == '.') g[x + 1][y] = '#', q.push({x + 1, y});\n        if (y + 1 < m && g[x][y + 1] == '.') g[x][y + 1] = '#', q.push({x, y + 1});\n      }\n    }\n  }\n"
+        "  cout << salas << endl;\n}", SALAS, "3", "le suma 1 en todas las vueltas, sin mirar nada antes: ¿no debería ser solo en algunas?", "salas"),
+    "un if que no se cumple nunca": (
+        "n = int(input())\nmejor = 0\nfor x in map(int, input().split()):\n    if x > mejor:\n        mejor = x\nprint(mejor)\n",
+        "int main() {\n  int n;\n  cin >> n;\n  int mejor = 0;\n  for (int i = 0; i < n; i++) {\n    int x;\n    cin >> x;\n    if (x > mejor)\n      mejor = x;\n  }\n  cout << mejor << endl;\n}", "3\n-5 -2 -7\n", "-2", "no se ha cumplido nunca", "mejor = 0"),
+    "sigue con lo del caso anterior": (
+        "t = int(input())\ns = 0\nfor _ in range(t):\n    n = int(input())\n    for x in map(int, input().split()):\n        s += x\n    print(s)\n",
+        "int main() {\n  int t;\n  cin >> t;\n  int s = 0;\n  while (t--) {\n    int n;\n    cin >> n;\n    for (int i = 0; i < n; i++) {\n      int x;\n      cin >> x;\n      s += x;\n    }\n    cout << s << endl;\n  }\n}", CASOS, "6\n30\n", "al empezar este caso ya valía 6, de los anteriores", "s += x"),
+    "una casilla": (
+        "d = [0] * 5\nfor i in range(1, 5):\n    d[i] = d[i - 1] + 2\nprint(*d[1:])\n", "int main() {\n  vector<int> d(5);\n  for (int i = 1; i < 5; i++)\n    d[i] = d[i - 1] + 2;\n  for (int i = 1; i < 5; i++) cout << d[i] << ' ';\n}", "", "2 4 5 8", "El «6» es d[3], y ese valor se lo da la línea", "d[i] = d[i - 1] + 2"),
+    "a la que no se llega": (
+        "d = [-1] * 4\nfor i in 0, 2:\n    d[i] = i\nfor x in d:\n    print(x)\n", "int main() {\n  vector<int> d(4, -1);\n  for (int i = 0; i < 4; i += 2)\n    d[i] = i;\n  for (int x : d) cout << x << endl;\n}", "", "0 1 2 3", "El «-1» es d[1], que no ha cambiado desde la línea", "d"),
+    "una cuenta": ("a, b = 5, 7\nprint(a + b * 2)\n", "int main() {\n  int a = 5, b = 7;\n  cout << a + b * 2;\n}", "", "24", "El «19» es a + b * 2, con «a» = 5 y b = 7", "a + b * 2"),
+    "lo que devuelve una función": (
+        "def f(n):\n    r = 0\n    for i in range(n):\n        r += i * 2\n    return r\nprint(f(4))\n", "int f(int n) {\n  int r = 0;\n  for (int i = 0; i < n; i++)\n    r += i * 2;\n  return r;\n}\nint main() {\n  cout << f(4);\n}", "", "6", "El «12» es r: la línea", "r += i * 2"),
+    "un sí o un no": (
+        "ok = True\nfor x in 7, 2, 9:\n    if x < 5:\n        ok = False\nif ok:\n    print('SI')\nelse:\n    print('NO')\n", "int main() {\n  bool ok = true;\n  for (int x : {7, 2, 9})\n    if (x < 5)\n      ok = false;\n  cout << (ok ? \"SI\" : \"NO\");\n}", "", "SI", "El «NO» sale porque ok es ", "ok = "),
+    "guardada para el final": (
+        "res = []\nfor i in range(3):\n    r = i * 3\n    res.append(str(r))\nprint('\\n'.join(res))\n", "int main() {\n  vector<int> res;\n  for (int i = 0; i < 3; i++) {\n    int r = i * 3;\n    res.push_back(r);\n  }\n  for (int x : res) cout << x << endl;\n}", "", "0 3 7", "El «6» es r", "r = i * 3"),
+}
+# Los mismos datos, escritos de otra manera: (lenguaje, programa, lo que se espera, lo que se dice)
+COMO = [
+    ("python", "v = [3, 1, 2]\nprint(sorted(v))\n", "1 2 3", "con corchetes y comas: print(*lista)"),
+    ("python", "for x in 1, 2, 3:\n    print(x, end='')\n", "1 2 3", "pegados: falta un espacio"),
+    ("python", "print('Yes')\n", "YES", "con otras mayúsculas: se espera «YES»"),
+    ("python", "print(*[1, 2, 3][::-1])\n", "1 2 3", "al revés"),
+    ("python", "print(3 * 10 ** 9 + 28)\n", "7", "le falta el % 1000000007"),
+    ("cpp", "int main() {\n  double x = 3e7;\n  cout << x;\n}", "30000000", "escrito con una e"),
+    ("cpp", "int main() {\n  double x = 1.234565;\n  cout << x;\n}", "1.234565", "Faltan decimales: cout << fixed"),
+    ("cpp", "int main() {\n  long long x = 1307674368000;\n  int y = x;\n  cout << y;\n}", "1307674368000", "cortada para que quepa en un int"),
+]
+
+
+class Salida(unittest.TestCase):
+    def dice(self, lenguaje, codigo, entrada, espera):
+        codigo = H + codigo if lenguaje == "cpp" else codigo
+        t = trazar(lenguaje, codigo, entrada)
+        self.assertIsNone(t["error"])
+        r = por_que_no_es(t, espera, entrada)
+        self.assertIsNotNone(r, t["salida"])
+        return r, codigo.split("\n"), t
+
+    def test_los_dos_lenguajes(self):
+        for n, (py, cpp, entrada, espera, dice, linea) in LOS_DOS.items():
+            for lenguaje, codigo in [("python", py)] + [("cpp", cpp)] * (not falta()):
+                with self.subTest(n, lenguaje=lenguaje):
+                    r, lineas, t = self.dice(lenguaje, codigo, entrada, espera)
+                    self.assertIn(dice, r["mensaje"])
+                    self.assertIn(linea, lineas[r["linea"] - 1])
+                    self.assertIn(f"línea {r['linea']}", r["mensaje"] + f" línea {r['linea']}" * (n in ("una cuenta", "sigue con lo del caso anterior")))
+                    self.assertLess(r["paso"], len(t["pasos"]))
+
+    def test_como_se_escribe(self):
+        for lenguaje, codigo, espera, dice in COMO:
+            if lenguaje == "python" or not falta():
+                with self.subTest(codigo):
+                    self.assertIn(dice, self.dice(lenguaje, codigo, "", espera)[0]["mensaje"])
+
+    def test_no_se_inventa_nada(self):
+        """Una multiplicación que va creciendo no es una cuenta a la que le falte un if, y sumar entre todas las vueltas no es olvidarse de empezar otra vez."""
+        r, _, _ = self.dice("python", "n = int(input())\np = 1\nfor _ in range(n):\n    a, b = map(int, input().split())\n    p *= a + b\nprint(p)\n", "2\n1 2\n3 4\n", "7")
+        self.assertNotIn("¿", r["mensaje"])
+        r, _, _ = self.dice("python", "f = [1, 0, 0, 0]\nfor i in range(1, 4):\n    f[3] += f[0]\nprint(f[3])\n", "", "7")
+        self.assertNotIn("¿", r["mensaje"])
+        r, _, _ = self.dice("python", "n = 0\nfor x in 4, 5, 6:\n    if x % 2 == 0:\n        n += 1\nprint(n)\n", "", "1")
+        self.assertNotIn("¿", r["mensaje"])
+        self.assertIn("le ha sumado 1 2 veces", r["mensaje"])
+        t = trazar("python", "print(7)\n")
+        self.assertIsNone(por_que_no_es(t, "7"))
+        self.assertIsNone(por_que_no_es(t, ""))
