@@ -6,7 +6,7 @@
 const Casos = (() => {
 'use strict';
 const $ = id => document.getElementById(id), {esc, corta} = Visor.util, MAXIMO = 9;
-let lista = [{entrada: '', esperada: ''}], cual = 0, dio = [], avisa = () => {}, muestra = '';
+let lista = [{entrada: '', esperada: ''}], cual = 0, dio = [], avisa = () => {}, muestra = '', alPlegar = () => {};
 
 /** null si coinciden, dato a dato; si no, el primero que falla: {da, espera}. Los decimales, con un margen de una millonésima. */
 function compara(da, espera) {
@@ -54,6 +54,7 @@ function leida(l) {
 function pinta() {
   const vs = lista.map((_, i) => veredicto(i)), v = vs[cual], [lee, como] = leida(dio[cual] && dio[cual].lectura);
   $('leida').textContent = lee; $('leida').className = v.bien ? '' : como; $('leida').title = noLee(dio[cual] && dio[cual].lectura);
+  $('caso-pliega').className = $('leida').className;                             // plegado, que se note que ahí hay algo que mirar
   $('pestanas').innerHTML = lista.map((_, i) => {
     const b = vs[i].bien, dice = b === null ? '' : b ? ': bien' : ': ' + vs[i].texto;
     return '<button type="button" role="tab" data-i="' + i + '" aria-selected="' + (i === cual) + '" class="' + (b === null ? '' : b ? 'bien' : 'falla') + '" title="' + esc('Caso ' + (i + 1) + dice) + '">' + (i + 1) + (b === null ? '' : b ? ' ✓' : ' ✗') + '</button>';
@@ -61,6 +62,13 @@ function pinta() {
   $('caso-menos').hidden = lista.length < 2; $('caso-mas').hidden = lista.length >= MAXIMO;
   for (const id of ['veredicto', 'v-juez']) { $(id).textContent = $(id).title = v.texto; $(id).className = v.bien === null ? '' : v.bien ? 'bien' : 'falla'; }      // si es interactivo, lo dice su juez
   return vs;
+}
+/** Esconde la entrada y la salida esperada, para que quepa más código, o las vuelve a enseñar. Los números de los casos se ven siempre. */
+function pliega(si) {
+  if ($('cajas').hidden === si) return;
+  $('cajas').hidden = si; $('caso-pliega').setAttribute('aria-expanded', String(!si));
+  $('caso-pliega').title = si ? 'Ver la entrada y la salida esperada' : 'Esconder la entrada y la salida esperada, y dejar más sitio al código';
+  alPlegar(si);
 }
 function ve(i) { cual = i; $('entrada').value = lista[i].entrada; $('esperada').value = lista[i].esperada; pinta(); }
 /** Al pegar el ejemplo de un enunciado con sus títulos, cada cosa va a su caja; si trae varios, cada uno a su caso. Lo que ya hubiera escrito no se pisa. */
@@ -82,9 +90,11 @@ function pegan(e) {
   e.preventDefault(); ve(esta(suyos[0])); avisa(true);
 }
 
-/** `deMuestra`: la entrada del programa con el que se empieza, que no la ha escrito nadie. */
-function montar(alCambiar, deMuestra) {
+/** `deMuestra`: la entrada del programa con el que se empieza, que no la ha escrito nadie. `plegado`: si la última vez se quedó así. */
+function montar(alCambiar, deMuestra, plegado, cambiaDeSitio) {
   avisa = alCambiar; muestra = deMuestra;
+  pliega(plegado); alPlegar = cambiaDeSitio;
+  $('caso-pliega').onclick = () => pliega(!$('cajas').hidden);
   $('entrada').oninput = () => { lista[cual].entrada = $('entrada').value; delete lista[cual].hallado; dio[cual] = null; pinta(); avisa(true); };
   $('esperada').oninput = () => {
     const juez = dio[cual] && typeof dio[cual].pega === 'string';
@@ -93,7 +103,7 @@ function montar(alCambiar, deMuestra) {
   };
   $('entrada').onpaste = $('esperada').onpaste = pegan;
   $('pestanas').onclick = e => { const b = e.target.closest('button'); if (b && +b.dataset.i !== cual) { ve(+b.dataset.i); avisa(true); } };
-  $('caso-mas').onclick = () => { lista.push({entrada: '', esperada: ''}); ve(lista.length - 1); $('entrada').focus(); avisa(true); };
+  $('caso-mas').onclick = () => { pliega(false); lista.push({entrada: '', esperada: ''}); ve(lista.length - 1); $('entrada').focus(); avisa(true); };
   $('caso-menos').onclick = () => { lista.splice(cual, 1); dio.splice(cual, 1); ve(Math.min(cual, lista.length - 1)); avisa(true); };
 }
 /** Cambia todos los casos. Acepta lo que haya guardado en el navegador, aunque esté mal. */
@@ -119,12 +129,12 @@ function mete(c) {
     if (lista.length >= MAXIMO) { const sobra = lista.findIndex(x => x.hallado), j = sobra < 0 ? lista.length - 1 : sobra; lista.splice(j, 1); dio.splice(j, 1); }
     i = lista.push({entrada: c.entrada, esperada: c.esperada, hallado: true}) - 1;
   }
-  ve(i);
+  pliega(false); ve(i);
 }
 /** Rellena la salida que se espera en el caso que se ve. */
 function espera(texto) { $('esperada').value = texto; $('esperada').oninput(); }
 /** Qué tiene de malo lo que sale con el caso que se ve, o '' si está bien o no se sabe. */
 const falla = () => { const v = veredicto(cual); return v.bien === false ? v.texto : ''; };
-return {montar, pon, recibe, cuenta, compara, espera, mete, falla, noLee, actual: () => lista[cual], todos: () => lista, entrada: () => lista[cual].entrada, otras: () => lista.filter((_, i) => i !== cual).map(c => c.entrada),
+return {montar, pliega, pon, recibe, cuenta, compara, espera, mete, falla, noLee, actual: () => lista[cual], todos: () => lista, entrada: () => lista[cual].entrada, otras: () => lista.filter((_, i) => i !== cual).map(c => c.entrada),
         esperadas: () => [lista[cual], ...lista.filter((_, i) => i !== cual)].map(c => c.esperada)};
 })();

@@ -42,10 +42,10 @@ div.CodeMirror span.CodeMirror-matchingbracket{color:var(--verde);outline:1px so
 #ejercicio #e-prueba{background:var(--verde);color:#0d0d0d;font-weight:600;border-radius:5px;padding:4px 12px;text-decoration:none}#ejercicio #e-prueba:hover{background:#00cc6e;color:#0d0d0d}#ejercicio #e-prueba:disabled{opacity:.5}
 #ejercicio p{flex:1 1 100%;color:#cfcfcf;padding:2px 0 3px}#e-calcula{font-size:12.5px}
 #caja-entrada{background:var(--panel);border-top:1px solid var(--borde);padding:7px 8px 8px;flex-shrink:0}
-#casos{display:flex;align-items:center;gap:6px;margin-bottom:6px;min-height:26px}#casos .sec-title{margin:0 4px 0 0}#pestanas{display:flex;gap:4px;overflow-x:auto}
+#casos{display:flex;align-items:center;gap:6px;min-height:26px}#casos #caso-pliega{background:none;border:0;color:var(--gris);font:12px var(--sans);padding:5px 4px 5px 0;margin-right:2px}#casos #caso-pliega:hover{color:#e6e6e6}#casos #caso-pliega.ojo[aria-expanded=false]{color:var(--naranja)}#caso-pliega::after{content:'';display:inline-block;width:5px;height:5px;margin:0 2px 3px 7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}#caso-pliega[aria-expanded=false]::after{margin-bottom:1px;transform:rotate(-45deg)}#pestanas{display:flex;gap:4px;overflow-x:auto}
 #casos button{background:#1e1e1e;border:1px solid #333;border-radius:4px;color:#c9c9c9;font:12.5px/1 var(--mono);padding:5px 9px;cursor:pointer;white-space:nowrap}#casos button:hover{background:#2a2a2a}
 #casos button[aria-selected=true]{border-color:#7a7a7a;color:#fff;background:#2c2c2c}#casos .bien,#cajas .bien{color:var(--verde)}#casos .falla,#cajas .falla{color:var(--rosa)}#casos #caso-menos,#casos #caso-busca,#casos #caso-mide,#casos #caso-linea{font-family:var(--sans)}#casos #caso-linea{border-color:#3f7d5f;color:#8ff0c0}#casos{flex-wrap:wrap}#caso-busca{margin-left:auto}
-#cajas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:8px}#cajas label{display:block;min-width:0}#cajas .sec-title{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;white-space:nowrap}#cajas .sec-title button{flex:none;line-height:1.2}#veredicto,#v-juez{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis}#caja-espera:has(#esperada:not(:placeholder-shown)) #juez-pon{display:none}
+#cajas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:8px;margin-top:6px}#cajas label{display:block;min-width:0}#cajas .sec-title{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;white-space:nowrap}#cajas .sec-title button{flex:none;line-height:1.2}#veredicto,#v-juez{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis}#caja-espera:has(#esperada:not(:placeholder-shown)) #juez-pon{display:none}
 #caja-juez{min-width:0}#caja-juez .CodeMirror{height:112px;background:#121212;border:1px solid var(--borde);border-radius:4px;font:12.5px/1.4 var(--mono)}#cajas .enlace{font-size:12.5px;margin:0}
 #entrada.pide{border-color:var(--naranja)}#leida{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;color:#8f8f8f}#leida.ojo{color:var(--naranja)}
 #entrada,#esperada{width:100%;height:78px;resize:vertical;background:#121212;border:1px solid var(--borde);border-radius:4px;padding:6px 8px;font:13px/1.45 var(--mono);color:var(--texto);display:block}
@@ -95,6 +95,12 @@ dialog input:not([type=checkbox]),dialog select{width:100%;background:#101010;bo
 #ficha>.b,.fila .b{min-height:42px;justify-content:center}.fila{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}
 #f-hecha code{color:var(--verde);font:14px var(--mono)}#f-texto{background:#101010;border:1px solid var(--borde);border-radius:6px;padding:12px;max-height:300px;overflow:auto;font:12.5px/1.5 var(--mono)}
 
+/* Con poca altura (un proyector, o la página ampliada para que se lea desde el fondo), lo que manda es el código y el dibujo. */
+@media(max-height:660px) and (min-width:761px){
+  #cab{padding-block:6px}#cab h1 span{display:none}#badge{min-height:38px}#app{gap:6px;padding-bottom:6px}
+  #entrada,#esperada{height:56px}#caja-juez .CodeMirror{height:80px}#meta-wrap{max-height:70px;padding-block:5px}#caja-entrada{padding-block:4px 6px}
+  #outwrap{height:50px}#ctrl{min-height:44px;padding-block:1px}#left{overflow:hidden auto}
+}
 @media(max-width:900px){#cab{flex-wrap:wrap}#cab h1 span{display:none}}
 @media(max-width:760px){
   #cab{gap:8px;padding:10px 8px}#cab .b,.dcab .b{padding:0 10px}.seg button{padding:0 11px}#d-ejemplos h2{flex:1 1 100%}

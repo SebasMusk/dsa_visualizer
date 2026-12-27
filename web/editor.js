@@ -122,7 +122,7 @@ function recibe(r, vivo, suyas) {            // `suyas`: las líneas del program
   lineaMal = marca(0, 'linea-mal', lineaMal); $('entrada').classList.remove('pide'); marcaOjo([]);
   const viejo = si => $('app').classList.toggle('viejo', si);                  // lo que se ve es de la última versión que corrió
   if (r.fallo) { viejo(true); return di(r.fallo, 'mal'); }
-  if (r.falta) { viejo(true); $('entrada').classList.add('pide'); return di(r.falta, 'ojo'); }      // una clase de LeetCode sin nada que darle
+  if (r.falta) { viejo(true); $('entrada').classList.add('pide'); Casos.pliega(false); return di(r.falta, 'ojo'); }      // una clase de LeetCode sin nada que darle
   if (r.juez_mal) { viejo(true); return di(r.juez_mal, 'mal'); }
   if (r.no_compila) {
     const {mensaje, original} = r.no_compila, linea = ahora(r.no_compila.linea, suyas), aMedias = vivo && cm.hasFocus() && Math.abs(linea - 1 - cm.getCursor().line) <= 1;
@@ -573,7 +573,7 @@ Casos.montar(ejecutar => {
   if (!ultima || enVuelo || $('app').classList.contains('viejo')) return;
   delete ultima.origen; dictamina(Casos.cuenta());                              // solo ha cambiado lo que se espera…
   if (Casos.falla()) cambia();                                                  // …y si no es lo que sale, hay que mirar por qué
-}, CASOS[0].entrada);
+}, CASOS[0].entrada, recuerda('casos', 'si') === 'no', plegado => { guarda('casos', plegado ? 'no' : 'si'); cm.refresh(); if (cmJuez) cmJuez.refresh(); });
 $('caja-entrada').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ejecuta(); } };
 cm.on('change', cambia);
 cm.getWrapperElement().addEventListener('mouseover', e => {      // al pasar por una de esas líneas, por qué está marcada
