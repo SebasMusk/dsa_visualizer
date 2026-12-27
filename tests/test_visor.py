@@ -3,6 +3,7 @@ import json
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -55,6 +56,14 @@ class Visor(unittest.TestCase):
                 if d.get("senales") and v in r["vistas"]:
                     with self.subTest(n, variable=v):
                         self.assertEqual(r["vistas"][v], d.get("vista") or con_reglas(v, d["senales"]))
+
+    def test_una_recursion_que_no_acaba(self):
+        """Con mil llamadas a medias cada paso las miraba todas desde cada una, y la página se quedaba pensando."""
+        t = trazar("python", "memoria = {0: 0, 1: 1}\ndef fib(n):\n    if n not in memoria:\n        memoria[n] = fib(n - 1) + fib(n + 2)\n    return memoria[n]\nprint(fib(7))\n")
+        self.assertEqual(t["error"]["tipo"], "RecursionError")
+        t0 = time.monotonic()
+        self.assertEqual(dibuja({"fib": t})["fib"]["mal"], [])
+        self.assertLess(time.monotonic() - t0, 20)                        # tardaba tres minutos
 
     def test_grafos(self):
         """Grafos de formas variadas: ningún nodo encima de otro ni fuera del dibujo."""

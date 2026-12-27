@@ -73,12 +73,15 @@ const casillaDe = (w, largo) => { const k = w.k < 0 ? w.k + largo : w.k; return 
 /** Las funciones que se llaman a sí mismas con un sitio de alguna de estas estructuras, y con qué cuentas se sabe cuál es: {lineas, en: ['u'], sola}. De la que está
  * corriendo o, si no hay ninguna, de la última que corrió: los pasos en los que entraron las llamadas que siguen a medias, de dentro afuera,
  * y los de las que ya han acabado desde que se la llamó desde fuera. */
+const LLAMADAS = new WeakMap();              // de cada animación, por estructura, qué función entra en cada paso: con mil llamadas a medias se pregunta miles de veces
 function recursion(nombres, infoDe, p, pasos) {
   const entra = q => q.llamada && q.llamada.tipo === 'entra', cabe = (f, q) => q.linea >= f.lineas[0] && q.linea <= f.lineas[1], largo = f => f.lineas[1] - f.lineas[0];
-  const de = j => entra(pasos[j]) ? nombres.flatMap(n => infoDe(n, pasos[j]).llaman || []).filter(f => cabe(f, pasos[j])).sort((a, b) => largo(a) - largo(b))[0] : undefined;      // las que reciben otra no cuentan
-  const seguidas = j => {                     // la que entró en el paso j y, detrás, las que la han ido llamando, mientras sean de la misma función
+  if (!LLAMADAS.has(pasos)) LLAMADAS.set(pasos, {});
+  const cada = LLAMADAS.get(pasos)[nombres] = LLAMADAS.get(pasos)[nombres] || [];
+  const de = j => j in cada ? cada[j] : cada[j] = entra(pasos[j]) ? nombres.flatMap(n => infoDe(n, pasos[j]).llaman || []).filter(f => cabe(f, pasos[j])).sort((a, b) => largo(a) - largo(b))[0] : undefined;      // las que reciben otra no cuentan
+  const seguidas = (j, cuantas = Infinity) => {      // la que entró en el paso j y, detrás, las que la han ido llamando, mientras sean de la misma función
     const res = [];
-    for (let f; j >= 0; j = pasos[j].fuera) { const g = de(j); if (g && f && g !== f) break; if (g) { f = g; res.push(j); } }
+    for (let f; j >= 0 && res.length < cuantas; j = pasos[j].fuera) { const g = de(j); if (g && f && g !== f) break; if (g) { f = g; res.push(j); } }
     return res;
   };
   const abiertas = seguidas(p.abre);
@@ -86,7 +89,7 @@ function recursion(nombres, infoDe, p, pasos) {
   for (let j = p.i; !ultima.length && j >= 0; j--) ultima = de(j) ? seguidas(j) : [];
   if (!ultima.length) return null;
   const f = de(ultima[0]), raiz = ultima[ultima.length - 1], sin = new Set(abiertas), entran = (desde = raiz) => { const res = []; for (let j = desde; j <= p.i; j++) if (de(j) === f) res.push(j); return res; };
-  return {f, abiertas, hechas: entran().filter(j => !sin.has(j)), entran, madre: j => seguidas(j)[1], sitio: j => f.en.map(e => evalua(e, pasos[j])),
+  return {f, abiertas, hechas: entran().filter(j => !sin.has(j)), entran, madre: j => seguidas(j, 2)[1], sitio: j => f.en.map(e => evalua(e, pasos[j])),
           fin: () => { let j = raiz; while (j < p.i && pasos[j + 1].nivel >= pasos[raiz].nivel) j++; return j; },
           viva: abiertas.length > 0 || !!p.llamada && p.nivel === pasos[raiz].nivel};
 }
@@ -370,17 +373,19 @@ function cambios(hl, panel, v, antes, inf, dibujo) {
   else if (panel.tipo === 'rejilla' && antes.length === v.length) v.forEach((f, r) => Array.from(f).forEach((x, c) => { if (!antes[r] || !igual(x, antes[r][c])) pon(hl, 'updated', [r, c]); }));
 }
 
+const LEJOS = 40;                             // cuántas llamadas hacia fuera se mira: en una recursión que no acaba hay mil, y ninguna dice nada
 /** Los resaltados de un panel. `antes`: su valor en el paso anterior, si se veía igual. `infoEn(n, p)`: lo que se sabe de una variable en ese paso. */
 function de(panel, p, antes, dibujo, pasos, infoEn) {
   const hl = enUnPaso(panel, p, antes, dibujo, pasos, (n, x = p) => infoEn(n, x)), donde = ['current', 'casilla', 'labels'];
   // Dentro de una función que no toca esta estructura se sigue viendo por dónde va quien la ha llamado: la arista que mira Kruskal, mientras corre busca(a).
-  for (let q = pasos[p.quien]; q && !donde.some(r => hl[r]); q = pasos[q.quien]) {
-    const suyo = enUnPaso(panel, q, undefined, dibujo, pasos, (n, x = q) => infoEn(n, x));
+  for (let q = pasos[p.quien], lejos = 0; q && lejos < LEJOS && !donde.some(r => hl[r]); q = pasos[q.quien], lejos++) {
+    const suyo = enUnPaso(panel, q, undefined, dibujo, pasos, (n, x = q) => infoEn(n, x), true);
     for (const r of donde) if (suyo[r]) { hl[r] = suyo[r]; hl.de = q.i; }
   }
   return hl;
 }
-function enUnPaso(panel, p, antes, dibujo, pasos, infoDe) {
+/** `quien`: es para saber por dónde va el que la ha llamado; las llamadas a medias ya están puestas. */
+function enUnPaso(panel, p, antes, dibujo, pasos, infoDe, quien = false) {
   const {nombre, tipo, valor: v} = panel, inf = infoDe(nombre), hl = JSON.parse(JSON.stringify(p.resalta[nombre] || {})), cambio = antes !== undefined && antes !== v;
   if (cambio) cambios(hl, panel, v, antes, inf, dibujo);
   if (deClaves(panel)) enMapa(hl, v, inf, p, cambio, pasos);
@@ -391,7 +396,7 @@ function enUnPaso(panel, p, antes, dibujo, pasos, infoDe) {
     const claves = new Set(dibujo.nodos(v, inf, p.vars));
     if (tipo === 'bipartito') enParejas(hl, claves, nombre, inf, p, pasos, infoDe); else enGrafo(hl, claves, panel, p, pasos, infoDe);
   }
-  if (inf.llaman && !dibujo.nodos) enCasillas(hl, v, nombre, p, pasos, infoDe, dibujo.arbol);
+  if (inf.llaman && !dibujo.nodos && !quien) enCasillas(hl, v, nombre, p, pasos, infoDe, dibujo.arbol);
   if (dibujo.indices || tipo === 'mapa') for (const [n, x] of Object.entries(p.vars)) {       // los iteradores que apuntan aquí dentro
     if (!Cuentas.esIterador(x) || x['@'][0] !== nombre || x['@'][1] === null) continue;
     const k = Array.isArray(v) ? Cuentas.sitio(v, x['@'][1]) : x['@'][1];
