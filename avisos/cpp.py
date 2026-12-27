@@ -377,6 +377,18 @@ def _ceros_delante(p: _Programa) -> Iterator[Aviso]:
             yield p.linea(m.end() + otra.start()), f"{v} ya empieza con {m[2]} ceros, y push_back añade detrás de ellos: vector<…> {v}; sin el ({m[2]})", None
 
 
+_LISTA = r"((?:[A-Za-z_]\w*\s*(?:\[(?:[^\[\];]|\[[^\[\];]*\])*\]\s*)*(?:\.|->)\s*)+)"      # a., g[i]., yo->hijos.
+
+
+def _dos_listas(p: _Programa) -> Iterator[Aviso]:
+    """sort(a.begin(), b.end()): del principio de una al final de otra."""
+    for m in re.finditer(rf"[({{]\s*{_LISTA}c?(r?)begin\s*\(\s*\)\s*(?:[-+][^,;()]*)?,\s*{_LISTA}c?r?end\s*\(\s*\)|\(\s*(?:std\s*::\s*)?r?begin\s*\(\s*([\w.]+)\s*\)\s*,\s*(?:std\s*::\s*)?r?end\s*\(\s*([\w.]+)\s*\)", p.limpio):
+        a, b = (re.sub(r"\s", "", x) for x in ((m[1], m[3]) if m[1] else (m[4], m[5])))
+        if a != b:
+            una, otra = (re.sub(r"(?:\.|->)$", "", x) for x in (a, b))
+            yield p.linea(m.start()), f"Va del principio de {una} al final de {otra}, que es otra lista: ¿{a}{m[2] or ''}end()?" if m[1] else f"Va del principio de {una} al final de {otra}, que es otra lista: ¿end({una})?", None
+
+
 _CAMBIA = r"\s*(?:\[[^;]*?\]\s*)*(?:(?:\.|->)\w+\s*)*(?:(?:[-+*/%|&^]|<<|>>)?=(?!=)|\+\+|--)|\s*(?:\[[^;]*?\]\s*)*(?:\.|->)\s*(?:push|emplace|insert|resize|assign|clear|pop|erase|swap|begin|data|set|reset|flip|append|reserve)"
 
 
@@ -553,7 +565,7 @@ def _copias(p: _Programa) -> Iterator[Aviso]:
                 yield f.extent.start.line, f"{f.spelling} trabaja con una copia de {copia}, y fuera no cambia nada: ponle un &, …& {copia}", None
 
 
-_MIRA: Sequence[Callable[[_Programa], Iterator[Aviso]]] = (_division, _letras, _entrada, _comparadores, _se_pierde, _rellenos, _ceros_delante, _tapadas, _bucles, _se_mueve, _sin_signo, _sin_sitio, _varios, _copias)
+_MIRA: Sequence[Callable[[_Programa], Iterator[Aviso]]] = (_division, _letras, _entrada, _comparadores, _se_pierde, _rellenos, _ceros_delante, _dos_listas, _tapadas, _bucles, _se_mueve, _sin_signo, _sin_sitio, _varios, _copias)
 
 
 def de_cpp(tu: Any, ruta: str, codigo: str, a_medias: bool = False, sin_fallar: Callable[..., Any] = lambda f, *a, **k: f(*a)) -> List[Aviso]:
