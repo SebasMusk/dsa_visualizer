@@ -58,9 +58,9 @@ class Programa:
         self.hay[bloque][nombre] = tipo
         return nombre
 
-    def una(self, *tipos, tocar=False):
+    def una(self, *tipos, tocar=False, menos=()):
         """Una variable de esos tipos. None si no hay."""
-        hay = [n for b in self.hay for n, t in b.items() if t in tipos and not (tocar and n in self.fijas)]
+        hay = [n for b in self.hay for n, t in b.items() if t in tipos and n not in menos and not (tocar and n in self.fijas)]
         return self.azar.choice(hay) if hay else None
 
     # ── Expresiones ───────────────────────────────────────────────────────────
@@ -117,10 +117,14 @@ class Programa:
         return f"({x[0]}) % 1000", f"resto({x[1]})"
 
     def llama(self, f):
-        nombre, tipos, _ = f
-        args = []
+        """Si cambia lo que recibe, cada cosa, una vez: con toca(b, b), alargar una lista mientras se recorre la otra no acabaría nunca. None si no hay bastantes."""
+        nombre, tipos, pura = f
+        args, van = [], []
         for t in tipos:
-            v = self.una(t, tocar=not f[2]) if t != "numero" else None
+            v = self.una(t, tocar=not pura, menos=() if pura else van) if t != "numero" else None
+            if v is None and t != "numero" and not pura:
+                return None
+            van.append(v)
             args.append((v, v) if v else self.numero(0) if t == "numero" else {"lista": ("{4, 2, 7}", "[4, 2, 7]"), "tabla": ("{{1, 2, 3}, {4, 5, 6}, {7, 8, 9}}", "[[1, 2, 3], [4, 5, 6], [7, 8, 9]]"), "punto": ("Punto(1, 2)",) * 2}[t])
         return tuple(f"{nombre}({', '.join(x[i] for x in args)})" for i in (0, 1))
 
@@ -168,9 +172,9 @@ class Programa:
             hay += [(f"{s}.insert({y[0]});", f"{s}.add({y[1]})"), (f"{s}.erase({j});", f"{s}.discard({j})")]
         if p:
             hay += [(f"{p}.x = {y[0]};", f"{p}.x = {y[1]}"), (f"{p}.mueve({y[0]}, {j});", f"{p}.mueve({y[1]}, {j})")]
-        cambian = [f for f in self.funciones if not f[2] and all(t == "numero" or self.una(t, tocar=True) for t in f[1])]
-        if cambian and self.vueltas < 9:
-            f = self.llama(a.choice(cambian))
+        cambian = [f for f in self.funciones if not f[2]]
+        f = self.llama(a.choice(cambian)) if cambian and self.vueltas < 9 else None
+        if f:
             hay += [(f[0] + ";", f[1])] * 3
         return a.choice(hay) if hay else self.declara()
 

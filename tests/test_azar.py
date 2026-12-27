@@ -32,7 +32,8 @@ class Azar(unittest.TestCase):
             if nombre:
                 aqui = e.nombre(nombre)
                 hay = palabras(e.v[aqui]) if aqui else [y for c in ("x", "y") for y in palabras(e.v.get(e.nombre(f"{nombre}.{c}")))]
-                self.assertEqual(hay, vale.split(), f"{nombre}, detrás de la línea {p.get('tras')} de\n{codigo}")
+                mide = e.mide.get(aqui) if aqui else None              # de una lista muy larga solo viaja el principio
+                self.assertEqual(hay[:mide or None], vale.split()[:len(hay) if mide else None], f"{nombre}, detrás de la línea {p.get('tras')} de\n{codigo}")
         return [x.split() for x in t["salida"].splitlines()]
 
     def test_lo_mismo_en_los_dos_y_lo_que_se_ve_es_verdad(self):
