@@ -122,6 +122,13 @@ class Salida(unittest.TestCase):
                 with self.subTest(codigo):
                     self.assertIn(dice, self.dice(lenguaje, codigo, "", espera)[0]["mensaje"])
 
+    def test_sin_decimales(self):
+        r, _, _ = self.dice("python", "n = int(input())\ns = sum(map(int, input().split()))\nprint(s // n)\n", "2\n1 2", "1.5")
+        self.assertEqual((r["mensaje"], r["linea"]), ("Se espera con decimales, y // los tira: s / n", 3))
+        if not falta():
+            r, _, _ = self.dice("cpp", "int main() {\n  int n, s = 0;\n  cin >> n;\n  for (int i = 0; i < n; i++) { int x; cin >> x; s += x; }\n  cout << s / n;\n}", "2\n1 2", "1.5")
+            self.assertEqual((r["mensaje"], r["linea"]), ("Se espera con decimales, y entre dos enteros, / los tira: (double) s / n", 7))
+
     def test_con_texto_de_mas(self):
         """«Dame n: 6» en lugar de «6». Lo que escribe input("…") también cuenta."""
         r, _, _ = self.dice("python", 'n = int(input("Dame n: "))\nprint("El doble es", 2 * n)\n', "3", "6")

@@ -776,6 +776,14 @@ def por_que_no_es(t: Dict[str, Any], espera: str, entrada: str = "") -> Optional
     da = t["salida"]
     if t["error"] or t.get("truncada") or not da.strip() or not espera.strip() or re.match(r"\s*\[", espera) or len(da.split()) == len(espera.split()) and all(map(_igual, da.split(), espera.split())):
         return None
+    van = [(p, q) for p, q in zip(da.split(), espera.split()) if not _igual(p, q)]
+    if van and len(da.split()) == len(espera.split()) and all(re.fullmatch(r"-?\d+", p) and "." in q and _numerico(q) and int(float(q)) == int(p) for p, q in van):
+        c = _Codigo(t)
+        s = c.limpio if c.py else re.sub(r"^[ \t]*#[^\n]*", "", c.limpio, flags=re.M)      # <bits/stdc++.h> no es una división
+        for m in list(re.finditer(r"([\w.]+(?:\[[^\]]*\]|\(\))*)\s*" + ("//" if c.py else r"(?<![/*])/(?![/*=])") + r"\s*([\w.]+(?:\[[^\]]*\]|\(\))*)", s))[-1:]:      # cout << s / n, y la media de 1 y 2 es 1.5
+            linea = s.count("\n", 0, m.start()) + 1
+            return {"mensaje": "Se espera con decimales, y " + (f"// los tira: {m[1]} / {m[2]}" if c.py else f"entre dos enteros, / los tira: (double) {m[1]} / {m[2]}"), "linea": linea,
+                    "paso": next((k for k, p in enumerate(t["pasos"]) if p.get("tras") == linea), len(t["pasos"]) - 1)}
     como = _como_se_escribe(da, espera, t["lenguaje"] != "cpp")
     if como:
         return {"mensaje": como}
