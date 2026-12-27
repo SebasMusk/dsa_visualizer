@@ -99,7 +99,6 @@ _VE: List[Tuple[str, str, _Dice]] = [
     ("misleading-indentation", r"previous '(\w+)'", "por la sangría parece del {0} de arriba, pero no lo es: faltan las llaves"),
     ("for-loop-analysis", r"variables? (.+?) used in loop condition not modified", _no_cambia),
     ("unreachable-code-loop-increment", r"", "este bucle no da más de una vuelta: siempre se sale en la primera"),
-    ("unreachable-code", r"", "aquí no se llega nunca: antes ya se ha salido"),
     ("implicit-fallthrough", r"", "al case de arriba le falta un break: después sigue con este"),
     ("shift-count-overflow", r"", "ese desplazamiento no cabe en un int: 1LL << …"),
     ("literal-conversion", r"out of range value from '[^']+' to '([^']+)'", "ese número no cabe en un {0}"),
@@ -137,6 +136,23 @@ _VE: List[Tuple[str, str, _Dice]] = [
 ]
 
 
+def _no_se_llega(p: "_Programa", d: Any) -> Optional[str]:
+    """code will never be executed. Si es por lo que hay en un if, el analizador señala un número o un true de la condición: con `if (false)`, o `if (x && 0)`, se quita
+    un trozo adrede."""
+    letra = lambda i: len(p.codigo.encode()[:i].decode(errors="replace"))      # noqa: E731
+    nota = next((q for q in d.children if q.location.file), None)
+    if nota is not None:
+        k = letra(nota.location.offset)
+        ifs = [(m.end() - 1, p.cierra(m.end() - 1)) for m in re.finditer(r"\b(?:if|while)\s*(?:constexpr\s*)?\(", p.limpio[:k])]
+        condicion = next((p.limpio[a + 1:b] for a, b in reversed(ifs) if k < b), "0")
+        return None if re.search(r"(?:^|&&|\|\||[(!])\s*(?:true|false|0|1)\s*(?:$|&&|\|\||\))", condicion) else "aquí no se entra nunca: lo que lo decide da siempre lo mismo"
+    antes = p.limpio[:letra(d.location.offset)]
+    if re.search(r"\bwhile\s*\(\s*(?:false|0)\s*\)\s*\{?[^;{}]*$", antes):
+        return None
+    sale = re.search(r"\b(?:return|break|continue|throw|goto|exit|_Exit|abort|terminate)\b[^;]*;[\s}]*[^;{}]*$", antes)
+    return "aquí no se llega nunca" + (": antes ya se ha salido" if sale else "")
+
+
 def _del_analizador(p: "_Programa", a_medias: bool) -> Iterator[Aviso]:
     """De lo que se queja el analizador, lo que suele ser un fallo. Lo que está dentro de una macro se cuenta donde se usa."""
     lineas = p.codigo.split("\n")
@@ -145,6 +161,11 @@ def _del_analizador(p: "_Programa", a_medias: bool) -> Iterator[Aviso]:
         if que == "return-type" and a_medias:                             # aún no lo ha escrito
             continue
         linea = lineas[n - 1] if 0 < n <= len(lineas) else ""
+        if que == "unreachable-code":
+            dice_ = _no_se_llega(p, d)
+            if dice_:
+                yield n, dice_, None
+            continue
         for opcion, patron, dice in _VE:
             m = re.search(patron, d.spelling) if opcion == que else None
             if m:

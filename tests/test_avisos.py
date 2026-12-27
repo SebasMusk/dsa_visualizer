@@ -45,6 +45,8 @@ CPP = {
     "solo una vuelta": ("bool f(vector<int> v){\n for(int i=0;i<(int)v.size();i++){\n  if(v[i]==3) return true;\n  else return false;\n }\n return false;\n}\nint main(){ cout<<f({1,3}); }", 4, "más de una vuelta"),
     "falta un break": ("int main(){\n int x=1;\n switch(x){\n  case 1: cout<<1;\n  case 2: cout<<2; break;\n }\n}", 7, "le falta un break"),
     "detrás de un return": ("int f(int x){\n return x;\n cout<<3;\n}\nint main(){ cout<<f(1); }", 5, "no se llega nunca"),
+    "if (2 > 3)": ("int main(){\n int x=1;\n if(x>0&&2>3) x=2;\n cout<<x;\n}", 5, "no se entra nunca"),
+    "un trozo quitado adrede": ("const bool DEPURA=false;\nint main(){\n int x=1;\n if(false) cout<<x;\n if(DEPURA) cout<<x;\n while(0) cout<<x;\n if(1) x=2; else x=3;\n cout<<x;\n}", 0, ""),
     "función sin paréntesis": ("void f(){ cout<<1; }\nint main(){\n f;\n}", 5, "le faltan los paréntesis"),
     # Los que hay que buscar
     "media entre enteros": ("int main(){\n int a=7,b=2;\n double x=(a+b)/b;\n cout<<x;\n}", 5, "tira los decimales antes de guardarlo"),
