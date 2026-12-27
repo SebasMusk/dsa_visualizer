@@ -230,6 +230,8 @@ class _Programa:
             for h in hs:
                 if h.kind in (K.VAR_DECL, K.UNEXPOSED_DECL):              # auto [a, b] = t[i];
                     self.declara(h)
+                    if suelta and fin_ok and h.kind == K.VAR_DECL:
+                        self.con_que_empieza(h, b)
             return
         if k == K.RETURN_STMT and hs:
             self.uno_mas_o_menos(1, hs[0])
@@ -271,6 +273,7 @@ class _Programa:
                 if not bucles:
                     self.sin_ordenar(s)
                     self.sin_empezar(s)
+                self.el_de_dentro_fuera(s, a)
             return self.uno_por_otro(s, cuerpo, a, b) if fin_ok and cuerpo is not None else None
         if k == K.IF_STMT and len(hs) > 1 and hs[0].kind.is_expression():
             si = hs[1]
@@ -512,6 +515,9 @@ class _Programa:
         if empieza is None or v is not None and v.type.kind == TK.LVALUEREFERENCE or cond.kind != K.BINARY_OPERATOR or len(lados) != 2 or v is not None and len(self.hijos(d)) != 1:
             return
         op, j, hasta = self.signo(*lados), self.texto(lados[0]), lados[1]
+        for i in [x for x in map(self.mueve, bucles[-1:]) if x and re.search(rf"\b{x}\b", self.texto(empieza)) and "*" in self.texto(empieza)]:
+            if self.texto(paso) in (f"{j}++", f"++{j}", f"{j} += 1"):     # los múltiplos van de i en i
+                self.pon(1, paso, f"{j} += {i}")
         for i in [x for x in map(self.mueve, bucles[-2:]) if x and x != j]:
             if self.pela(empieza).kind == K.INTEGER_LITERAL:
                 self.pon(0, empieza, f"{i} + 1", i)
@@ -531,6 +537,25 @@ class _Programa:
             if not any(self.en_macro(q) for x in piezas for q in (x.ini, x.fin - 1)):
                 nuevo = f"{piezas[0].nuevo}{self.raw[piezas[0].fin:piezas[1].ini].decode(errors='replace')}{piezas[1].nuevo}{self.raw[piezas[1].fin:piezas[2].ini].decode(errors='replace')}{piezas[2].nuevo}"
                 self.van.append((Retoque(1, s.extent.start.line, a, b, nuevo), piezas))
+
+    def el_de_dentro_fuera(self, s: Any, a: int) -> None:
+        """for i, for j, for k: d[i][j] = min(d[i][j], d[i][k] + d[k][j]), y el de la k iba el primero."""
+        van, cabezas, c = [], [], s
+        while c is not None and c.kind in (K.FOR_STMT, K.CXX_FOR_RANGE_STMT):
+            cuerpo = self.hijos(c)[-1]
+            cabezas.append(self.raw[c.extent.start.offset:cuerpo.extent.start.offset].decode(errors="replace"))
+            van.append((c, cuerpo))
+            solo = list(cuerpo.get_children()) if cuerpo.kind == K.COMPOUND_STMT else [cuerpo]
+            c = solo[0] if len(solo) == 1 else None
+        if len(van) != 3 or any("//" in x or "\n" in x.strip() for x in cabezas) or any(a <= q < van[2][1].extent.start.offset for q, _ in self.macros):
+            return
+        suyas = [v.spelling for c, _ in van[:2] for v in c.walk_preorder() if v.kind == K.VAR_DECL and v.extent.start.offset < van[2][0].extent.start.offset]
+        if any(re.search(rf"\b{re.escape(v)}\b", cabezas[2]) for v in suyas if v):
+            return
+        uno, dos, tres = (x.strip() for x in cabezas)
+        entre = [self.raw[c.extent.start.offset:(van[i + 1][0] if i < 2 else cuerpo).extent.start.offset].decode(errors="replace")[len(x):] for i, ((c, cuerpo), x) in enumerate(zip(van, (uno, dos, tres)))]
+        hace = self.raw[van[2][1].extent.start.offset:self.inst.fin(van[2][0])].decode(errors="replace")
+        self.orden(1, s.extent.start.line, a, van[2][1].extent.start.offset, tres + entre[0] + uno + entre[1] + dos + entre[2], f"if ({_ESTE}) {{ {tres} {uno} {dos} {hace} }} else ")
 
     def uno_por_otro(self, s: Any, cuerpo: Any, a: int, b: int) -> None:
         """Dos bucles, uno dentro del otro, y era al revés: primero las monedas y luego cada cantidad."""
@@ -572,10 +597,25 @@ class _Programa:
             nuevo = f"{m[1]}{m[4]}{m[3]}{m[2]}{m[5]}"
             self.orden(0, s.extent.start.line, a, b, nuevo, f"if ({_ESTE}) {{ {nuevo} }} else ")
             luego = self.raw[b:].decode(errors="replace")                 # se numeran desde 1, y las casillas, desde 0
-            indices = [x for x in re.findall(r">>\s*([A-Za-z_]\w*)\s*(?=>>|;)", t) if re.search(rf"\[\s*{x}\s*\]", luego)]
+            enteras = {c.spelling for c in s.walk_preorder() if c.kind == K.DECL_REF_EXPR and self.es_entero(c) and c.type.get_canonical().kind not in _LETRAS}
+            indices = [x for x in re.findall(r">>\s*([A-Za-z_]\w*)\s*(?=>>|;)", t) if x in enteras and re.search(rf"\[\s*{x}\s*\]", luego)]
             if indices:
                 c = ", ".join(f"{x}--" for x in indices) + ";"
                 self.orden(1, s.extent.start.line, b, b, " " + c, f" if ({_ESTE}) {{ {c} }}", pon=c, donde="detras")
+
+    def con_que_empieza(self, v: Any, fin: int) -> None:
+        """vector<int> dist(n); empieza con ceros, y tenía que empezar con -1, con 1 o con infinito."""
+        t, x = self.texto(v), v.spelling
+        m = re.search(rf"\b{re.escape(x)}\(([^(),{{}}]+)\)$", t) if x else None
+        dentro = re.search(rf"\b{re.escape(x)}\([^(),{{}}]+,\s*(?:std::)?vector<[^<>]+>\(([^(),{{}}]+)\)\)$", t) if x and not m else None
+        q, tipo = m or dentro, re.sub(r"\bstd::|\b__\w+::", "", v.type.get_canonical().spelling)
+        if not q or not re.match(rf"{'' if m else 'vector<'}vector<(?:int|long long|long|double)[,>]", tipo):
+            return
+        a = v.extent.start.offset + len(t[:q.end(1)].encode())
+        for z in ("-1", "1", "1e9"):
+            c = f"{x}.assign({x}.size(), {z});" if m else f"for (auto& vz_f : {x}) vz_f.assign(vz_f.size(), {z});"
+            if not self.en_macro(a):
+                self.van.append((Retoque(1, v.extent.start.line, a, a, f", {z}"), [_Pieza(fin, fin, None, "", f" if ({_ESTE}) {{ {c} }}")]))
 
     def declara(self, v: Any) -> None:
         if v.type.is_const_qualified() or "constexpr" in self.raw[v.extent.start.offset:v.extent.end.offset].decode(errors="replace"):
@@ -655,6 +695,10 @@ class _Programa:
                 self.pon(1, c, f"{x} {'-=' if op == '+=' else '+='} {y}", f"{x} = {y}")
                 if y != "1" and self.es_entero(hs[0]):                    # se pedía cuántos, y no cuánto suman
                     self.pon(2, c, f"{x} {op} 1")
+                m = re.fullmatch(r"(\w+)\[(\w+)\]", y) if op == "+=" else None
+                de = re.search(rf"\b{m[2]}\s*=\s*([A-Za-z_]\w*)\s*;[^;]*;[^;]*$", self.raw[:c.extent.start.offset].decode(errors="replace").rsplit("for", 1)[-1].split(")")[0]) if m else None
+                if m and de:                                              # una ventana de k: entra a[i], y sale a[i - k]
+                    self.pon(1, c, f"{x} += {y} - {m[1]}[{m[2]} - {de[1]}]")
             self.expresion(hs[0])
             return self.expresion(hs[1])
         if k == K.UNARY_OPERATOR and len(hs) == 1:
@@ -673,6 +717,11 @@ class _Programa:
                 v = int(m[1])
                 self.pon(0 if v < 2 else 1, c, f"{v + 1}{m[2]}")
                 self.pon(0 if v == 1 else 1, c, f"{v - 1}{m[2]}")
+                if v == 1 and re.search(rb"[{,]\s*(-?)\s*$", self.raw[max(0, c.extent.start.offset - 20):c.extent.start.offset]):      # dx[] = {0, 0, 1, 1}
+                    a = c.extent.start.offset
+                    menos = re.search(rb"-\s*$", self.raw[max(0, a - 20):a])
+                    if not menos:
+                        self.pon(1, c, "-1")
             return
         if k == K.CHARACTER_LITERAL and self.texto(c) in self.letras:
             return self.pon(1, c, *(x for x in self.letras if x != self.texto(c)))
@@ -707,6 +756,10 @@ class _Programa:
     def cuenta(self, c: Any, op: str, izq: Any, der: Any) -> None:
         x, y = self.texto(izq), self.texto(der)
         if op in _COMPARA:
+            m = re.fullmatch(r"(\w+)\[[^\[\]]+\]", x) if op == "==" and y in ("0", "1") else None
+            todo = self.raw.decode(errors="replace") if m else ""
+            if m and re.search(rf"(?<!\w){m[1]}\[[^\[\];]*\]\s*(?:\+\+|\+=)|\+\+\s*{m[1]}\[", todo) and not re.search(rf"(?<!\w){m[1]}\[[^\[\];]*\]\s*(?:--|-=)|--\s*{m[1]}\[", todo):
+                self.pon(1, c, f"--{x} == {y}")                           # se cuenta cuántos le faltan, y no se le resta ninguno
             self.pon(0 if op not in ("==", "!=") else 1, c, f"{x} {_COMPARA[op][0]} {y}")
             self.pon(1, c, *(f"{x} {o} {y}" for o in _COMPARA[op][1:] if op != "==" or self.es_entero(izq)))
             if op not in ("==", "!=") and self.es_entero(izq):
@@ -737,7 +790,7 @@ class _Programa:
             if izq.type.get_canonical().kind in _ENTEROS:
                 self.uno_mas_o_menos(1, der)
             literal = self.pela(der).kind in (K.INTEGER_LITERAL, K.CXX_BOOL_LITERAL_EXPR, K.CHARACTER_LITERAL)
-            if izq.type.get_canonical().kind == TK.BOOL and not literal:      # ok = a[i] < a[i + 1]; en cada vuelta, y se queda con la última
+            if izq.type.get_canonical().kind == TK.BOOL and not literal and not re.search(r"(?<![=!<>])=(?!=)", y):      # ok = a[i] < a[i + 1]; en cada vuelta, y se queda con la última
                 z = f"({y})" if re.search(r"\|\||\?", y) else y
                 self.pon(0, c, f"{x} = {x} && {z}", f"{x} = {x} || {y}")
             elif izq.type.get_canonical().kind in NUMEROS and not literal:

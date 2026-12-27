@@ -1255,4 +1255,242 @@ for c in s:
 print(t)
 ''', 't += 1', 't = 1',
      ['banana\n', 'xyz\n', 'aeiou\n', 'programacion\n', 'a\n', 'zzz\n'], 't += 1'),
+    ('Floyd con la k dentro', 'cpp', '''
+int main() {
+    int n, m;
+    cin >> n >> m;
+    const int INF = 1e9;
+    vector<vector<int>> d(n, vector<int>(n, INF));
+    for (int i = 0; i < n; i++) d[i][i] = 0;
+    while (m--) {
+        int a, b, w;
+        cin >> a >> b >> w;
+        d[a][b] = min(d[a][b], w);
+        d[b][a] = min(d[b][a], w);
+    }
+    for (int k = 0; k < n; k++)
+        for (int i = 0; i < n; i++)
+            for (int j = 0; j < n; j++)
+                d[i][j] = min(d[i][j], d[i][k] + d[k][j]);
+    int s = 0;
+    for (auto& f : d) for (int x : f) s = max(s, x);
+    cout << s;
+}
+''', '    for (int k = 0; k < n; k++)\n        for (int i = 0; i < n; i++)\n            for (int j = 0; j < n; j++)\n', '    for (int i = 0; i < n; i++)\n        for (int j = 0; j < n; j++)\n            for (int k = 0; k < n; k++)\n',
+     ['5 4\n1 0 1\n3 2 6\n0 3 2\n4 1 5\n', '5 4\n4 3 9\n1 4 1\n0 1 2\n2 4 1\n', '7 6\n3 4 5\n1 0 3\n6 2 4\n2 0 3\n5 1 2\n4 5 7\n', '6 5\n0 1 5\n5 2 8\n4 2 6\n1 2 4\n3 1 2\n', '7 6\n3 2 1\n4 3 9\n1 2 2\n0 3 1\n6 1 1\n5 1 6\n', '6 5\n5 0 6\n4 0 7\n3 1 9\n2 0 9\n1 5 8\n', '4 3\n1 3 6\n0 2 3\n2 3 7\n', '6 5\n1 3 8\n5 0 5\n4 2 5\n2 0 1\n0 3 1\n'], 'for (int k = 0; k < n; k++) for (int i = 0; i < n; i++) for (int j'),
+    ('Floyd con la k dentro', 'python', '''
+n, m = map(int, input().split())
+INF = 10 ** 9
+d = [[INF] * n for _ in range(n)]
+for i in range(n):
+    d[i][i] = 0
+for _ in range(m):
+    a, b, w = map(int, input().split())
+    d[a][b] = min(d[a][b], w)
+    d[b][a] = min(d[b][a], w)
+for k in range(n):
+    for i in range(n):
+        for j in range(n):
+            d[i][j] = min(d[i][j], d[i][k] + d[k][j])
+print(max(map(max, d)))
+''', 'for k in range(n):\n    for i in range(n):\n        for j in range(n):\n            d', 'for i in range(n):\n    for j in range(n):\n        for k in range(n):\n            d',
+     ['5 4\n1 0 1\n3 2 6\n0 3 2\n4 1 5\n', '5 4\n4 3 9\n1 4 1\n0 1 2\n2 4 1\n', '7 6\n3 4 5\n1 0 3\n6 2 4\n2 0 3\n5 1 2\n4 5 7\n', '6 5\n0 1 5\n5 2 8\n4 2 6\n1 2 4\n3 1 2\n', '7 6\n3 2 1\n4 3 9\n1 2 2\n0 3 1\n6 1 1\n5 1 6\n', '6 5\n5 0 6\n4 0 7\n3 1 9\n2 0 9\n1 5 8\n', '4 3\n1 3 6\n0 2 3\n2 3 7\n', '6 5\n1 3 8\n5 0 5\n4 2 5\n2 0 1\n0 3 1\n'], 'for k in range(n): for i in range(n): for j in range(n):'),
+    ('los múltiplos, de uno en uno', 'cpp', '''
+int main() {
+    int n;
+    cin >> n;
+    vector<bool> p(n + 1, true);
+    int c = 0;
+    for (int i = 2; i <= n; i++) {
+        if (!p[i]) continue;
+        c++;
+        for (int j = 2 * i; j <= n; j += i) p[j] = false;
+    }
+    cout << c;
+}
+''', 'j += i', 'j++',
+     ['10\n', '30\n', '2\n', '1\n', '7\n', '50\n'], None),
+    ('los múltiplos, de uno en uno', 'python', '''
+n = int(input())
+p = [True] * (n + 1)
+c = 0
+for i in range(2, n + 1):
+    if p[i]:
+        c += 1
+        for j in range(2 * i, n + 1, i):
+            p[j] = False
+print(c)
+''', 'n + 1, i)', 'n + 1)',
+     ['10\n', '30\n', '2\n', '1\n', '7\n', '50\n'], None),
+    ('la tabla empezaba en 1', 'cpp', '''
+int main() {
+    int n;
+    cin >> n;
+    vector<int> a(n);
+    for (int& x : a) cin >> x;
+    vector<int> dp(n, 1);
+    for (int i = 0; i < n; i++)
+        for (int j = 0; j < i; j++)
+            if (a[j] < a[i]) dp[i] = max(dp[i], dp[j] + 1);
+    cout << *max_element(dp.begin(), dp.end());
+}
+''', 'dp(n, 1)', 'dp(n)',
+     ['5\n1 3 2 4 5\n', '1\n7\n', '4\n4 3 2 1\n', '6\n1 2 9 3 4 5\n', '3\n5 5 5\n'], None),
+    ('las distancias empezaban en -1', 'cpp', '''
+int main() {
+    int n, m;
+    cin >> n >> m;
+    vector<vector<int>> g(n);
+    while (m--) {
+        int a, b;
+        cin >> a >> b;
+        g[a].push_back(b);
+        g[b].push_back(a);
+    }
+    vector<int> dist(n, -1);
+    queue<int> q;
+    q.push(0);
+    dist[0] = 0;
+    while (!q.empty()) {
+        int u = q.front();
+        q.pop();
+        for (int v : g[u]) if (dist[v] < 0) dist[v] = dist[u] + 1, q.push(v);
+    }
+    for (int x : dist) cout << x << " ";
+}
+''', 'dist(n, -1)', 'dist(n)',
+     ['6 6\n0 1\n0 2\n1 3\n2 3\n3 4\n4 5\n', '3 1\n0 1\n', '1 0\n', '4 3\n0 1\n1 2\n2 3\n', '5 4\n0 2\n2 4\n4 1\n1 3\n'], None),
+    ('no va hacia un lado', 'cpp', '''
+int main() {
+    int n, m;
+    cin >> n >> m;
+    vector<string> g(n);
+    for (auto& f : g) cin >> f;
+    int dx[] = {1, -1, 0, 0}, dy[] = {0, 0, 1, -1};
+    int c = 0;
+    for (int i = 0; i < n; i++) for (int j = 0; j < m; j++) {
+        if (g[i][j] != '.') continue;
+        c++;
+        queue<pair<int, int>> q;
+        q.push({i, j});
+        g[i][j] = '#';
+        while (!q.empty()) {
+            auto [x, y] = q.front();
+            q.pop();
+            for (int k = 0; k < 4; k++) {
+                int a = x + dx[k], b = y + dy[k];
+                if (a < 0 || b < 0 || a >= n || b >= m || g[a][b] != '.') continue;
+                g[a][b] = '#';
+                q.push({a, b});
+            }
+        }
+    }
+    cout << c;
+}
+''', '{0, 0, 1, -1}', '{0, 0, 1, 1}',
+     ['3 5\n..#..\n#...#\n..#..\n', '4 4\n#..#\n..#.\n.#..\n....\n', '2 3\n..#\n#..\n', '1 5\n.#.#.\n', '5 5\n....#\n###..\n....#\n.####\n.....\n', '3 3\n..#\n.#.\n#..\n'], 'dy[] = {0, 0, -1, 1}'),
+    ('no va hacia un lado', 'python', '''
+n, m = map(int, input().split())
+g = [list(input()) for _ in range(n)]
+D = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+c = 0
+for i in range(n):
+    for j in range(m):
+        if g[i][j] != ".":
+            continue
+        c += 1
+        pila = [(i, j)]
+        g[i][j] = "#"
+        while pila:
+            x, y = pila.pop()
+            for dx, dy in D:
+                a, b = x + dx, y + dy
+                if 0 <= a < n and 0 <= b < m and g[a][b] == ".":
+                    g[a][b] = "#"
+                    pila.append((a, b))
+print(c)
+''', '(0, 1), (0, -1)]', '(0, 1), (0, 1)]',
+     ['3 5\n..#..\n#...#\n..#..\n', '4 4\n#..#\n..#.\n.#..\n....\n', '2 3\n..#\n#..\n', '1 5\n.#.#.\n', '5 5\n....#\n###..\n....#\n.####\n.....\n', '3 3\n..#\n.#.\n#..\n'], '(0, -1), (0, 1)]'),
+    ('no va hacia arriba', 'python', '''
+n, m = map(int, input().split())
+g = [list(input()) for _ in range(n)]
+D = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+c = 0
+for i in range(n):
+    for j in range(m):
+        if g[i][j] != ".":
+            continue
+        c += 1
+        pila = [(i, j)]
+        g[i][j] = "#"
+        while pila:
+            x, y = pila.pop()
+            for dx, dy in D:
+                a, b = x + dx, y + dy
+                if 0 <= a < n and 0 <= b < m and g[a][b] == ".":
+                    g[a][b] = "#"
+                    pila.append((a, b))
+print(c)
+''', '(1, 0), (-1, 0)', '(1, 0), (1, 0)',
+     ['3 5\n..#..\n#...#\n..#..\n', '4 4\n#..#\n..#.\n.#..\n....\n', '2 3\n..#\n#..\n', '1 5\n.#.#.\n', '5 5\n....#\n###..\n....#\n.####\n.....\n', '3 3\n..#\n.#.\n#..\n'], '(-1, 0), (1, 0)'),
+    ('mueve el puntero que no es', 'python', '''
+n, k = map(int, input().split())
+a = sorted(map(int, input().split()))
+i, j = 0, n - 1
+hay = "NO"
+while i < j:
+    s = a[i] + a[j]
+    if s == k:
+        hay = "SI"
+        break
+    if s < k:
+        i += 1
+    else:
+        j -= 1
+print(hay)
+''', '        i += 1\n    else:\n        j -= 1', '        j -= 1\n    else:\n        i += 1',
+     ['4 9\n1 4 5 7\n', '3 20\n1 2 3\n', '5 6\n1 2 3 4 5\n', '2 5\n2 3\n', '4 3\n1 2 8 9\n'], 'if s > k:'),
+    ('no resta el grado', 'cpp', '''
+int main() {
+    int n, m;
+    cin >> n >> m;
+    vector<vector<int>> g(n);
+    vector<int> faltan(n);
+    while (m--) { int a, b; cin >> a >> b; g[a].push_back(b); faltan[b]++; }
+    queue<int> q;
+    for (int i = 0; i < n; i++) if (faltan[i] == 0) q.push(i);
+    int c = 0;
+    while (!q.empty()) {
+        int u = q.front(); q.pop(); c++;
+        for (int v : g[u]) if (--faltan[v] == 0) q.push(v);
+    }
+    cout << (c == n ? "SI" : "NO");
+}
+''', '--faltan[v] == 0', 'faltan[v] == 0',
+     ['3 2\n0 1\n1 2\n', '3 3\n0 1\n1 2\n2 0\n', '4 4\n0 1\n0 2\n1 3\n2 3\n', '2 0\n', '5 5\n0 1\n1 2\n2 3\n3 1\n3 4\n'], None),
+    ('de la ventana no sale ninguno', 'python', '''
+n, k = map(int, input().split())
+a = list(map(int, input().split()))
+s = sum(a[:k])
+mejor = s
+for i in range(k, n):
+    s += a[i] - a[i - k]
+    mejor = max(mejor, s)
+print(mejor)
+''', 'a[i] - a[i - k]', 'a[i]',
+     ['5 2\n1 5 3 4 1\n', '3 3\n1 2 3\n', '4 1\n4 9 2 7\n', '6 3\n1 1 9 1 1 1\n', '5 4\n5 4 3 2 1\n'], None),
+    ('la mochila, hacia arriba', 'cpp', '''
+int main() {
+    int n, W;
+    cin >> n >> W;
+    vector<int> dp(W + 1);
+    while (n--) {
+        int p, v;
+        cin >> p >> v;
+        for (int j = W; j >= p; j--) dp[j] = max(dp[j], dp[j - p] + v);
+    }
+    cout << dp[W];
+}
+''', 'int j = W; j >= p; j--', 'int j = p; j <= W; j++',
+     ['3 5\n2 3\n3 4\n4 5\n', '1 6\n2 5\n', '2 4\n1 1\n3 7\n', '3 10\n5 10\n4 40\n6 30\n', '2 3\n4 9\n5 1\n'], None),
 ]

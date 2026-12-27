@@ -156,6 +156,8 @@ class _Programa:
                 desde = f"{self.texto(n.args[0])}, " if len(n.args) == 2 else ""
                 self.pon(0, n, f"range({i} + 1, {hasta})", f"range({i}, {hasta})")
                 self.pon(1, n, f"range({desde}{i})", f"range({desde}{i} + 1)")
+            if len(n.args) == 2 and isinstance(n.args[0], ast.BinOp) and "*" in self.texto(n.args[0]) and re.search(rf"\b{i}\b", self.texto(n.args[0])):      # los múltiplos van de i en i
+                self.pon(1, n, f"range({self.texto(n.args[0])}, {hasta}, {i})")
 
     def un_numero(self, n: Any) -> None:
         p, v = self.padre.get(n), n.value
@@ -166,6 +168,8 @@ class _Programa:
         if isinstance(p, ast.BinOp) and p.right is n and v == 1:
             self.pon(0, p, self.texto(p.left))
             return self.pon(1, n, "2")
+        if v == 1 and isinstance(p, (ast.Tuple, ast.List)):               # (0, 1), (0, 1): una de las dos era hacia el otro lado
+            self.pon(1, n, "-1")
         self.pon(0 if v in (0, 1) else 1, n, str(v + 1))
         self.pon(0 if v == 1 else 1, n, *([str(v - 1)] if v or not isinstance(p, (ast.UnaryOp, ast.BinOp)) else []))
         if isinstance(p, ast.Assign) and p.value is n and v in (0, 1, -1) or isinstance(p, ast.List) and len(p.elts) == 1 and v == 0:      # mejor = 0, y no llega ninguno mayor
@@ -246,6 +250,7 @@ class _Programa:
                 self.entre(1, n.target, n.value, "+=" if isinstance(n.op, ast.Add) else "-=", ["-=" if isinstance(n.op, ast.Add) else "+=", "="])
                 if not isinstance(n.value, (ast.Constant, ast.List, ast.JoinedStr)):      # se pedía cuántos, y no cuánto suman
                     self.pon(2, n.value, "1")
+                self.la_ventana(n)
             elif isinstance(n, ast.Assign) and len(n.targets) == 1:
                 d, v = n.targets[0], n.value
                 if isinstance(d, ast.Tuple) and len(d.elts) == 2 and isinstance(v, ast.Call):      # n, m = map(int, input().split())
@@ -273,6 +278,13 @@ class _Programa:
                 if mod and mod not in self.texto(n.value) and isinstance(n.value, ast.BinOp):
                     self.pon(1, n.value, f"({self.texto(n.value)}) % {mod}")
                 self.uno_mas_o_menos(1, n.value)
+
+    def la_ventana(self, n: Any) -> None:
+        """s += a[i], para i desde k: entra a[i], y sale a[i - k]."""
+        m = re.fullmatch(r"(\w+)\[(\w+)\]", self.texto(n.value)) if isinstance(n.op, ast.Add) else None
+        f = next((f for f in self.fuera(n) if isinstance(f, ast.For) and m and self.texto(f.target) == m[2]), None)
+        if m and f is not None and isinstance(f.iter, ast.Call) and self.texto(f.iter.func) == "range" and len(f.iter.args) == 2 and isinstance(f.iter.args[0], ast.Name):
+            self.pon(1, n.value, f"{self.texto(n.value)} - {m[1]}[{m[2]} - {f.iter.args[0].id}]")
 
     def a_las_raices(self, n: Any, d: Any, v: Any) -> None:
         """p[a] = b, y tenía que ser p[find(a)] = find(b)."""
@@ -324,6 +336,17 @@ class _Programa:
             if s.lineno == s.end_lineno and (isinstance(s, _SENCILLAS) or isinstance(s, ast.If)) and not re.search(r"\binput\(|\+= 1$|\b(?:break|continue|return)\b", self.texto(s)):
                 self.detras(bucle, self.texto(s))
 
+    def el_de_dentro_fuera(self, s: Any) -> None:
+        """for i, for j, for k: d[i][j] = min(d[i][j], d[i][k] + d[k][j]), y el de la k iba el primero."""
+        van = [s]
+        while len(van) < 4 and isinstance(van[-1], ast.For) and len(van[-1].body) == 1 and isinstance(van[-1].body[0], ast.For) and van[-1].body[0].lineno == van[-1].lineno + 1:
+            van.append(van[-1].body[0])
+        if len(van) != 3 or van[2].body[0].lineno == van[2].lineno or {x.id for f in van[:2] for x in ast.walk(f.target) if isinstance(x, ast.Name)} & {x.id for x in ast.walk(van[2].iter) if isinstance(x, ast.Name)}:
+            return
+        uno, dos, tres = (self.lineas[f.lineno - 1].strip() for f in van)
+        a, b = self.empieza[s.lineno - 1], self.empieza[van[2].lineno] - 1
+        self.van.append(Retoque(1, s.lineno, a, b, "\n".join(" " * f.col_offset + x for f, x in zip(van, (tres, uno, dos)))))
+
     def uno_por_otro(self, s: Any) -> None:
         """Dos bucles, uno dentro del otro, y era al revés: primero las monedas y luego cada cantidad."""
         x = s.body[0]
@@ -340,6 +363,7 @@ class _Programa:
         for k, s in enumerate(bloque):
             if isinstance(s, (ast.For, ast.While)):
                 self.uno_por_otro(s)
+                self.el_de_dentro_fuera(s)
                 self.y_al_acabar(s)
             if isinstance(s, _SENCILLAS):
                 self.del_reves(s)
@@ -374,6 +398,10 @@ class _Programa:
             if bloque is n.body:
                 self.sin_marcar(n)
                 self.y_si_no(n)
+                m = re.match(r"(\w+)(\[[^\[\]]+\]) == [01]\b", self.texto(n.test))      # se cuenta cuántos le faltan, y no se le resta ninguno
+                if m and re.search(rf"\b{m[1]}\[[^\[\]]*\] \+= 1", self.codigo) and not re.search(rf"\b{m[1]}\[[^\[\]]*\] -= 1", self.codigo):
+                    i = self.empieza[n.lineno - 1]
+                    self.van.append(Retoque(1, n.lineno, i, i, f"{' ' * n.col_offset}{m[1]}{m[2]} -= 1\n", f"{m[1]}{m[2]} -= 1", "delante"))
             elif len(bloque) == 1 and isinstance(ultima, ast.Assign) and isinstance(ultima.value, ast.Constant) and n.body[-1].end_lineno < ultima.lineno - 1:      # else: ok = True
                 self.van.append(Retoque(1, ultima.lineno, self.empieza[n.body[-1].end_lineno] - 1, self.empieza[ultima.end_lineno] - 1, ""))
         if isinstance(n, (ast.For, ast.While)) and isinstance(ultima, ast.If) and ultima.orelse and dentro:
