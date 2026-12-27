@@ -4,11 +4,11 @@ Si encuentras un programa que se rompe al dibujarlo, añádelo aquí.
 """
 import platform
 import random
-import shutil
 import sys
 import unittest
 
 from cpp import falta, motor
+from cpp.sistema import dice
 from traza import NoCompila, trazar
 
 H = '#include <bits/stdc++.h>\nusing namespace std;\n'
@@ -22,7 +22,7 @@ BIEN['puntero a un list local que ya no está'] = (H + 'list<int>* f(){ list<int
 BIEN['bits/extc++.h'] = ('#include <bits/extc++.h>\nusing namespace std;\nusing namespace __gnu_pbds;\nint main(){ tree<int,null_type,less<int>,rb_tree_tag,tree_order_statistics_node_update> t; t.insert(3); t.insert(5); cout<<t.order_of_key(5)<<*t.find_by_order(0); gp_hash_table<int,int> h; h[3]=4; cout<<h[3]; }','','134')
 BIEN['M_PI'] = ('#include <cmath>\n#include <cstdio>\nint main(){ printf("%.3f", 2 * M_PI); }','','6.283')
 BIEN['cabeceras de otros sistemas'] = ('#include <iostream>\n#include <malloc.h>\n#include <conio.h>\n#include <windows.h>\n#include <immintrin.h>\nusing namespace std;\nint main(){ int* p=(int*)malloc(8); p[1]=7; cout<<p[1]; free(p); }','','7')
-if platform.machine().lower() in ("x86_64", "amd64") and shutil.which("clang") and sys.platform != "win32":      # con solo g++ no se pueden dibujar
+if platform.machine().lower() in ("x86_64", "amd64") and int(dice("clang", "-dumpversion").split(".")[0] or 0) >= 18 and sys.platform != "win32":      # con solo g++ no se pueden dibujar
     BIEN['#pragma GCC target'] = ('#pragma GCC target("avx2,bmi2,popcnt,tune=native")\n#include <bits/stdc++.h>\n#include <immintrin.h>\nusing namespace std;\nint main(){ int n; cin>>n; cout<<_mm_popcnt_u32(n); }','7','3')
 BIEN['define int ll'] = (H + '#define int long long\nsigned main(){ int n; cin>>n; int s=0; for(int i=1;i<=n;i++) s+=i; cout<<s<<endl; return 0; }','5','15')
 BIEN['macros first second'] = (H + '#define f first\n#define s second\n#define pb push_back\n#define all(x) x.begin(),x.end()\nint main(){ vector<pair<int,int>> v; v.pb({2,1}); v.pb({1,3}); sort(all(v)); for(auto p:v) cout<<p.f<<p.s; }','','1321')
@@ -132,7 +132,9 @@ class Cpp(unittest.TestCase):
         """Solo se usa C++23 cuando un programa lo necesita, y si algo de antes ya no vale en C++23, se vuelve."""
         de_23 = H + "struct Matriz { int d[9]; int& operator[](int i, int j) { return d[3 * i + j]; } };\nint main() {\n Matriz m{};\n m[1, 2] = 5;\n cout << m[1, 2] << byteswap(1u);\n}\n"
         de_antes = H + "int& el_mismo(int&& x) { return x; }\nint main() {\n cout << el_mismo(7);\n}\n"
-        self.assertEqual(motor().std, "c++20")
+        if not motor()._pasa_a("c++23"):
+            self.skipTest("este compilador no tiene C++23")
+        motor()._pasa_a("c++20")
         for codigo, sale, std in ((de_23, "516777216", "c++23"), (de_antes, "7", "c++20"), (de_23, "516777216", "c++23"), (H + "int main() { cout << 1; }\n", "1", "c++23")):
             t = trazar("cpp", codigo)
             self.assertEqual((t["error"], t["salida"], motor().std), (None, sale, std))

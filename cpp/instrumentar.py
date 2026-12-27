@@ -186,7 +186,7 @@ class ErrorDeCompilacion(Exception):
 
 
 
-# Las instrucciones de Intel que trae g++ solo las entiende él. Así, bits/extc++.h no las busca.
+# Las instrucciones de Intel que trae cada compilador (immintrin.h) solo las entiende él. Así, bits/extc++.h no las busca.
 _SIN_SSE = ["-U__SSE__", "-U__SSE2__", "-U__SSE3__"]
 
 
@@ -196,8 +196,8 @@ def cabeceras_propias() -> List[str]:
     if sistema.WINDOWS:                                  # ahí libclang no encuentra ni las de la librería: se le dicen todas las carpetas
         return [f"--target={sistema.dice(cxx, '-dumpmachine').split('-')[0]}-w64-windows-gnu", "-nostdinc", *(x for d in sistema.donde_busca(cxx) for x in ("-isystem", d)), *_SIN_SSE]
     suya = sistema.dice(cxx, "-print-resource-dir") or sistema.dice("clang", "-print-resource-dir")
-    if suya:
-        return ["-resource-dir", suya]
+    if suya:                                             # /usr/lib/llvm-14/lib/clang/14.0.0
+        return ["-resource-dir", suya, *([] if ci.Config.library_file or Path(suya).name.split(".")[0] == str(sistema.version_de_libclang()) else _SIN_SSE)]
     suya = sistema.dice("g++", "-print-file-name=include")
     return ["-isystem", suya, *_SIN_SSE] if suya else []
 

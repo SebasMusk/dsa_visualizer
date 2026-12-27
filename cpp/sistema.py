@@ -267,16 +267,21 @@ def enlazador(es_clang: bool) -> List[str]:
     return ["-fuse-ld=lld"] if es_clang and shutil.which("ld.lld") else []      # enlaza en la mitad de tiempo
 
 
+def version_de_libclang() -> int:
+    """La del paquete de Python."""
+    try:
+        return int(version("libclang").split(".")[0])
+    except (PackageNotFoundError, ValueError):
+        return 0
+
+
 def libclang_de(cxx: str) -> Optional[str]:
     """El libclang que va con ese clang++. En Linux, si es más nuevo que el del paquete de Python: sus cabeceras (immintrin.h…) solo las entiende él."""
     if MAC:
         dev = dice("xcode-select", "-p")
         return next((str(f) for f in (Path(dev) / "usr/lib/libclang.dylib", Path(dev) / "Toolchains/XcodeDefault.xctoolchain/usr/lib/libclang.dylib") if dev and f.exists()), None)
-    m = re.search(r"clang version (\d+)", dice(cxx, "--version"))
-    try:
-        if not m or int(m[1]) <= int(version("libclang").split(".")[0]):
-            return None
-    except (PackageNotFoundError, ValueError):
+    m, suya = re.search(r"clang version (\d+)", dice(cxx, "--version")), version_de_libclang()
+    if not m or not suya or int(m[1]) <= suya:
         return None
     suyas = Path(dice(cxx, "-print-resource-dir")).resolve().parents      # /usr/lib/llvm-21/lib/clang/21
     for d in (suyas[1], suyas[2] / "lib64", Path("/usr/lib64")) if len(suyas) > 2 else ():

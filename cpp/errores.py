@@ -258,7 +258,7 @@ def _sin_declarar(e, c: _Codigo, x: str) -> _Pista:
     if re.match(r"__m\d+[id]?$|_(?:mm\d*|tzcnt|lzcnt|popcnt\d*|pdep|pext|bzhi|bextr|bls\w+|rdtsc)_?", x):
         if not any(re.match(r"\s*#\s*include\s*<\w*intrin\.h>", t) for t in c.lineas):
             return e.linea, f"para usar «{x}» falta #include <immintrin.h>"
-        return e.linea, f"«{x}» solo se puede dibujar si tienes también clang" if platform.machine().lower() in ("x86_64", "amd64") else f"«{x}» es de los procesadores de Intel y de AMD, y el de este ordenador es otro: aquí no se puede probar"
+        return e.linea, f"«{x}» solo se puede dibujar si tienes clang 18 o uno más nuevo" if platform.machine().lower() in ("x86_64", "amd64") else f"«{x}» es de los procesadores de Intel y de AMD, y el de este ordenador es otro: aquí no se puede probar"
     if "unknown type name" in e.mensaje and re.search(rf"^\s*{re.escape(x)}\s*(?:<<|>>|=|\[|\.|\(|\+\+|--|[-+*/]=)", l):
         return e.linea, "esto ha quedado fuera de una función: ¿sobra una «}» más arriba?"
     hay = c.donde(x, e.linea)
