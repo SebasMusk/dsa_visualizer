@@ -868,4 +868,391 @@ def f(n):
 print(f(int(input())))
 ''', 'n <= 1', 'n == 1',
      ['5\n', '1\n', '3\n'], None),
+    ('escribe NO y sigue', 'cpp', r'''
+int main() {
+    int n;
+    cin >> n;
+    vector<int> a(n);
+    for (int& x : a) cin >> x;
+    for (int i = 1; i < n; i++) {
+        if (a[i] < a[i - 1]) {
+            cout << "NO\n";
+            return 0;
+        }
+    }
+    cout << "YES\n";
+}
+''', '            return 0;\n', '',
+     ['3\n1 3 2\n', '3\n1 2 3\n', '4\n4 3 2 1\n', '1\n7\n'], None),
+    ('escribe NO en una línea y sigue', 'cpp', r'''
+int main() {
+    int n, x;
+    cin >> n;
+    for (int i = 0; i < n; i++) {
+        cin >> x;
+        if (x < 0) { cout << "NO\n"; return 0; }
+    }
+    cout << "YES\n";
+}
+''', '{ cout << "NO\\n"; return 0; }', 'cout << "NO\\n";',
+     ['3\n1 -3 2\n', '3\n1 2 3\n', '4\n-4 -3 -2 -1\n', '1\n7\n'], None),
+    ('un break solo sale del bucle', 'cpp', r'''
+void resuelve() {
+    int n;
+    cin >> n;
+    vector<int> a(n);
+    for (int& x : a) cin >> x;
+    for (int i = 1; i < n; i++) {
+        if (a[i] < a[i - 1]) {
+            cout << "NO\n";
+            return;
+        }
+    }
+    cout << "YES\n";
+}
+int main() {
+    int t;
+    cin >> t;
+    while (t--) resuelve();
+}
+''', 'return;', 'break;',
+     ['2\n3\n1 3 2\n3\n1 2 3\n', '1\n4\n4 3 2 1\n', '1\n1\n7\n'], None),
+    ('la racha no vuelve a empezar', 'cpp', r'''
+int main() {
+    int n;
+    cin >> n;
+    int racha = 0, mejor = 0;
+    for (int i = 0; i < n; i++) {
+        int x;
+        cin >> x;
+        if (x == 1) racha++;
+        else racha = 0;
+        mejor = max(mejor, racha);
+    }
+    cout << mejor << "\n";
+}
+''', '        else racha = 0;\n', '',
+     ['5\n1 1 0 1 1\n', '3\n0 0 1\n', '4\n1 1 1 1\n', '6\n1 0 1 1 0 1\n'], None),
+    ('escribe en cada vuelta', 'cpp', r'''
+int main() {
+    int n;
+    cin >> n;
+    long long s = 0;
+    for (int i = 0; i < n; i++) {
+        int x;
+        cin >> x;
+        s += x;
+    }
+    cout << s << "\n";
+}
+''', '    }\n    cout << s << "\\n";', '        cout << s << "\\n";\n    }',
+     ['3\n1 2 3\n', '1\n5\n', '2\n4 4\n'], '}\n    cout << s << "\\n";'),
+    ('escribe NO y sigue', 'python', '''
+n = int(input())
+a = list(map(int, input().split()))
+for i in range(1, n):
+    if a[i] < a[i - 1]:
+        print("NO")
+        exit()
+print("YES")
+''', '        exit()\n', '',
+     ['3\n1 3 2\n', '3\n1 2 3\n', '4\n4 3 2 1\n', '1\n7\n'], None),
+    ('un break solo sale del bucle', 'python', '''
+def resuelve():
+    n = int(input())
+    a = list(map(int, input().split()))
+    for i in range(1, n):
+        if a[i] < a[i - 1]:
+            print("NO")
+            return
+    print("YES")
+for _ in range(int(input())):
+    resuelve()
+''', 'return', 'break',
+     ['2\n3\n1 3 2\n3\n1 2 3\n', '1\n4\n4 3 2 1\n', '1\n1\n7\n'], None),
+    ('el else era del for', 'python', '''
+n = int(input())
+for d in range(2, n):
+    if n % d == 0:
+        print("no")
+        break
+else:
+    print("primo")
+''', 'else:\n    print("primo")', '    else:\n        print("primo")',
+     ['7\n', '9\n', '4\n', '2\n', '25\n'], 'else:\n    print("primo")'),
+    ('la racha no vuelve a empezar', 'python', '''
+n = int(input())
+racha = mejor = 0
+for x in map(int, input().split()):
+    if x == 1:
+        racha += 1
+    else:
+        racha = 0
+    mejor = max(mejor, racha)
+print(mejor)
+''', '    else:\n        racha = 0\n', '',
+     ['5\n1 1 0 1 1\n', '3\n0 0 1\n', '4\n1 1 1 1\n', '6\n1 0 1 1 0 1\n'], None),
+    ('cada vuelta pisa lo que se sabía', 'cpp', '''
+int main() {
+    int n;
+    cin >> n;
+    vector<int> a(n);
+    for (int& x : a) cin >> x;
+    bool ok = true;
+    for (int i = 1; i < n; i++) {
+        if (a[i] < a[i - 1]) ok = false;
+    }
+    cout << (ok ? "YES" : "NO") << endl;
+}
+''', 'ok = false;\n', 'ok = false;\n        else ok = true;\n',
+     ['4\n1 3 2 5\n', '3\n1 2 3\n', '4\n4 3 2 1\n', '3\n1 3 2\n', '2\n5 6\n'], 'if (a[i] < a[i - 1]) ok = false;'),
+    ('cada vuelta pisa lo que se sabía', 'python', '''
+n = int(input())
+a = list(map(int, input().split()))
+ok = True
+for i in range(1, n):
+    if a[i] < a[i - 1]:
+        ok = False
+print("YES" if ok else "NO")
+''', 'ok = False\n', 'ok = False\n    else:\n        ok = True\n',
+     ['4\n1 3 2 5\n', '3\n1 2 3\n', '4\n4 3 2 1\n', '3\n1 3 2\n', '2\n5 6\n'], 'ok = False'),
+    ('se queda con la última comparación', 'python', '''
+n = int(input())
+a = list(map(int, input().split()))
+ok = True
+for i in range(1, n):
+    if a[i] < a[i - 1]:
+        ok = False
+print("YES" if ok else "NO")
+''', '    if a[i] < a[i - 1]:\n        ok = False\n', '    ok = a[i] >= a[i - 1]\n',
+     ['4\n1 3 2 5\n', '3\n1 2 3\n', '4\n4 3 2 1\n', '3\n1 3 2\n', '2\n5 6\n'], 'ok = ok and a[i] >= a[i - 1]'),
+    ('las casillas empiezan en 0', 'cpp', '''
+int main() {
+    int n, m;
+    cin >> n >> m;
+    vector<vector<int>> g(n);
+    while (m--) {
+        int a, b;
+        cin >> a >> b;
+        a--, b--;
+        g[a].push_back(b);
+        g[b].push_back(a);
+    }
+    vector<bool> visto(n);
+    function<void(int)> dfs = [&](int u) {
+        visto[u] = true;
+        for (int v : g[u]) if (!visto[v]) dfs(v);
+    };
+    int c = 0;
+    for (int i = 0; i < n; i++) if (!visto[i]) c++, dfs(i);
+    cout << c;
+}
+''', '        a--, b--;\n', '',
+     ['6 6\n1 2\n1 3\n2 4\n3 4\n4 5\n5 6\n', '3 1\n1 2\n', '1 0\n', '4 3\n1 2\n2 3\n3 4\n', '5 4\n1 3\n3 5\n5 2\n2 4\n'], None),
+    ('las casillas empiezan en 0', 'python', '''
+n, m = map(int, input().split())
+g = [[] for _ in range(n)]
+for _ in range(m):
+    a, b = map(int, input().split())
+    a -= 1
+    b -= 1
+    g[a].append(b)
+    g[b].append(a)
+visto = [False] * n
+def dfs(u):
+    visto[u] = True
+    for v in g[u]:
+        if not visto[v]:
+            dfs(v)
+c = 0
+for i in range(n):
+    if not visto[i]:
+        c += 1
+        dfs(i)
+print(c)
+''', '    a -= 1\n    b -= 1\n', '',
+     ['6 6\n1 2\n1 3\n2 4\n3 4\n4 5\n5 6\n', '3 1\n1 2\n', '1 0\n', '4 3\n1 2\n2 3\n3 4\n', '5 4\n1 3\n3 5\n5 2\n2 4\n'], 'a, b = a - 1, b - 1'),
+    ('no la saca nadie de la cola', 'cpp', '''
+int main() {
+    int n, m;
+    cin >> n >> m;
+    vector<vector<int>> g(n + 1);
+    while (m--) {
+        int a, b;
+        cin >> a >> b;
+        g[a].push_back(b);
+        g[b].push_back(a);
+    }
+    vector<int> dist(n + 1, -1);
+    queue<int> q;
+    q.push(1);
+    dist[1] = 0;
+    while (!q.empty()) {
+        int u = q.front();
+        q.pop();
+        for (int v : g[u]) {
+            if (dist[v] == -1) {
+                dist[v] = dist[u] + 1;
+                q.push(v);
+            }
+        }
+    }
+    for (int i = 1; i <= n; i++) cout << dist[i] << " ";
+}
+''', '        q.pop();\n', '',
+     ['6 6\n1 2\n1 3\n2 4\n3 4\n4 5\n5 6\n', '3 1\n1 2\n', '1 0\n', '4 3\n1 2\n2 3\n3 4\n', '5 4\n1 3\n3 5\n5 2\n2 4\n'], None),
+    ('no la saca nadie de la cola', 'python', '''
+from collections import deque
+n, m = map(int, input().split())
+g = [[] for _ in range(n + 1)]
+for _ in range(m):
+    a, b = map(int, input().split())
+    g[a].append(b)
+    g[b].append(a)
+dist = [-1] * (n + 1)
+q = deque([1])
+dist[1] = 0
+while q:
+    u = q.popleft()
+    for v in g[u]:
+        if dist[v] == -1:
+            dist[v] = dist[u] + 1
+            q.append(v)
+print(*dist[1:])
+''', 'q.popleft()', 'q[0]',
+     ['6 6\n1 2\n1 3\n2 4\n3 4\n4 5\n5 6\n', '3 1\n1 2\n', '1 0\n', '4 3\n1 2\n2 3\n3 4\n', '5 4\n1 3\n3 5\n5 2\n2 4\n'], 'u = q.popleft()'),
+    ('une los dos, y no sus raíces', 'cpp', '''
+vector<int> p;
+int find(int x) { return p[x] == x ? x : p[x] = find(p[x]); }
+int main() {
+    int n, m;
+    cin >> n >> m;
+    p.resize(n + 1);
+    iota(p.begin(), p.end(), 0);
+    int c = n;
+    while (m--) {
+        int a, b;
+        cin >> a >> b;
+        if (find(a) != find(b)) {
+            p[find(a)] = find(b);
+            c--;
+        }
+    }
+    cout << c;
+}
+''', 'p[find(a)] = find(b)', 'p[a] = b',
+     ['5 4\n1 2\n1 3\n2 4\n3 4\n', '4 3\n1 2\n1 3\n1 4\n', '3 0\n', '4 4\n2 1\n2 3\n2 4\n1 4\n', '5 7\n3 1\n4 2\n1 2\n1 3\n4 2\n4 1\n5 2\n', '3 7\n1 2\n2 1\n2 1\n1 3\n3 2\n1 3\n1 3\n', '4 3\n2 1\n3 2\n2 3\n', '4 3\n2 4\n3 1\n3 2\n', '4 3\n3 1\n3 2\n1 3\n', '5 2\n3 5\n3 4\n'], None),
+    ('une los dos, y no sus raíces', 'python', '''
+n, m = map(int, input().split())
+p = list(range(n + 1))
+def find(x):
+    while p[x] != x:
+        x = p[x]
+    return x
+c = n
+for _ in range(m):
+    a, b = map(int, input().split())
+    if find(a) != find(b):
+        p[find(a)] = find(b)
+        c -= 1
+print(c)
+''', 'p[find(a)] = find(b)', 'p[a] = b',
+     ['5 4\n1 2\n1 3\n2 4\n3 4\n', '4 3\n1 2\n1 3\n1 4\n', '3 0\n', '4 4\n2 1\n2 3\n2 4\n1 4\n', '5 7\n3 1\n4 2\n1 2\n1 3\n4 2\n4 1\n5 2\n', '3 7\n1 2\n2 1\n2 1\n1 3\n3 2\n1 3\n1 3\n', '4 3\n2 1\n3 2\n2 3\n', '4 3\n2 4\n3 1\n3 2\n', '4 3\n3 1\n3 2\n1 3\n', '5 2\n3 5\n3 4\n'], None),
+    ('mira la casilla antes de saber si existe', 'cpp', '''
+int n, m;
+vector<string> g;
+void dfs(int x, int y) {
+    if (x < 0 || y < 0 || x >= n || y >= m || g[x][y] == '#') return;
+    g[x][y] = '#';
+    dfs(x + 1, y); dfs(x - 1, y); dfs(x, y + 1); dfs(x, y - 1);
+}
+int main() {
+    cin >> n >> m;
+    g.resize(n);
+    for (auto& f : g) cin >> f;
+    int c = 0;
+    for (int i = 0; i < n; i++) for (int j = 0; j < m; j++) if (g[i][j] == '.') c++, dfs(i, j);
+    cout << c;
+}
+''', "x < 0 || y < 0 || x >= n || y >= m || g[x][y] == '#'", "g[x][y] == '#' || x < 0 || y < 0 || x >= n || y >= m",
+     ['3 4\n....\n.##.\n....\n', '1 1\n.\n', '2 2\n#.\n.#\n', '3 3\n.#.\n###\n.#.\n'], None),
+    ('mira la casilla antes de saber si existe', 'python', '''
+import sys
+sys.setrecursionlimit(10000)
+n, m = map(int, input().split())
+g = [list(input()) for _ in range(n)]
+def dfs(x, y):
+    if x < 0 or y < 0 or x >= n or y >= m or g[x][y] == "#":
+        return
+    g[x][y] = "#"
+    dfs(x + 1, y); dfs(x - 1, y); dfs(x, y + 1); dfs(x, y - 1)
+c = 0
+for i in range(n):
+    for j in range(m):
+        if g[i][j] == ".":
+            c += 1
+            dfs(i, j)
+print(c)
+''', 'x < 0 or y < 0 or x >= n or y >= m or g[x][y] == "#"', 'g[x][y] == "#" or x < 0 or y < 0 or x >= n or y >= m',
+     ['3 4\n....\n.##.\n....\n', '1 1\n.\n', '2 2\n#.\n.#\n', '3 3\n.#.\n###\n.#.\n'], None),
+    ('guarda la misma lista, y luego la cambia', 'python', '''
+n = int(input())
+res = []
+def pon(i, sol):
+    if i == n:
+        res.append(sol[:])
+        return
+    for x in 0, 1:
+        sol.append(x)
+        pon(i + 1, sol)
+        sol.pop()
+pon(0, [])
+for r in res:
+    print(*r)
+''', 'sol[:]', 'sol',
+     ['2\n', '1\n', '3\n'], None),
+    ('de 0 a n - 1, y era de 1 a n', 'cpp', '''
+int main() {
+    int n;
+    cin >> n;
+    long long f = 1;
+    for (int i = 1; i <= n; i++) f *= i;
+    cout << f;
+}
+''', 'int i = 1; i <= n', 'int i = 0; i < n',
+     ['3\n', '5\n', '1\n', '0\n', '4\n', '2\n'], None),
+    ('de 0 a n - 1, y era de 1 a n', 'python', '''
+n = int(input())
+for i in range(1, n + 1):
+    print(i * i, end=" ")
+''', 'range(1, n + 1)', 'range(n)',
+     ['3\n', '5\n', '1\n', '4\n', '2\n'], None),
+    ('no actualiza el mejor', 'cpp', '''
+int main() {
+    int n;
+    cin >> n;
+    int mejor = -1, en = 0;
+    for (int i = 0; i < n; i++) { int x; cin >> x; if (x > mejor) { mejor = x; en = i; } }
+    cout << en;
+}
+''', 'mejor = x; en = i;', 'en = i;',
+     ['3\n1 9 4\n', '2\n1 3\n', '2\n2 2\n', '5\n1 5 2 9 3\n', '4\n9 1 2 3\n', '6\n1 2 6 4 5 3\n'], 'mejor = x;'),
+    ('los dos se quedan con lo mismo', 'cpp', '''
+int main() {
+    int a, b;
+    cin >> a >> b;
+    if (a > b) { int t = a; a = b; b = t; }
+    cout << a << " " << b;
+}
+''', 'int t = a; a = b; b = t;', 'a = b; b = a;',
+     ['3 1\n', '1 3\n', '2 2\n', '5 2\n', '7 7\n', '9 1\n'], 'swap(a, b);'),
+    ('dice que hay, y se pedía cuántos', 'python', '''
+s = input()
+t = 0
+for c in s:
+    if c in "aeiou":
+        t += 1
+print(t)
+''', 't += 1', 't = 1',
+     ['banana\n', 'xyz\n', 'aeiou\n', 'programacion\n', 'a\n', 'zzz\n'], 't += 1'),
 ]

@@ -95,6 +95,10 @@ class _Programa:
             elif isinstance(n, ast.BoolOp):
                 for x, y in zip(n.values, n.values[1:]):
                     self.entre(0, x, y, "and" if isinstance(n.op, ast.And) else "or", ["or" if isinstance(n.op, ast.And) else "and"])
+                usa = {y.id for x in ast.walk(n.values[0]) if isinstance(x, ast.Subscript) for y in ast.walk(x.slice) if isinstance(y, ast.Name)}
+                if any(isinstance(x, ast.Compare) and not any(isinstance(y, ast.Subscript) for y in ast.walk(x)) and any(isinstance(o, (ast.Lt, ast.LtE, ast.Gt, ast.GtE)) for o in x.ops)
+                       and usa & {y.id for y in ast.walk(x) if isinstance(y, ast.Name)} for x in n.values[1:]):      # g[x][y] == "#" or x < 0: mira la casilla antes de saber si existe
+                    self.pon(0, n, f" {'and' if isinstance(n.op, ast.And) else 'or'} ".join(map(self.texto, [*n.values[1:], n.values[0]])))
                 if len(n.values) == 2:                                    # de dos condiciones, sobra una
                     self.pon(1, n, *map(self.texto, n.values))
             elif isinstance(n, ast.UnaryOp) and isinstance(n.op, ast.Not):
@@ -140,6 +144,8 @@ class _Programa:
         if not isinstance(p, ast.For) or p.iter is not n:
             return
         hasta = self.texto(n.args[-1] if len(n.args) < 3 else n.args[1])
+        if len(n.args) == 1:                                              # de 0 a n - 1, y era de 1 a n
+            self.pon(1, n, f"range(1, {self.mas(n.args[0])} + 1)")
         if len(n.args) == 3:
             self.pon(1, n, f"reversed({self.texto(n)})")
         else:
@@ -202,6 +208,8 @@ class _Programa:
             for x in n.args:
                 if isinstance(x, (ast.Name, ast.BinOp, ast.Call, ast.Subscript)) and self.texto(x)[-1:] != '"':
                     self.uno_mas_o_menos(1, x)
+        if f in ("append", "add") and len(n.args) == 1 and isinstance(n.args[0], ast.Name) and re.search(rf"(?<![\w.]){n.args[0].id}(?:\.(?:pop|append|remove|sort|reverse)\(|\[[^\]]*\]\s*=[^=])", self.codigo) and f == "append":
+            self.pon(0, n.args[0], f"{n.args[0].id}[:]")                  # la guarda, y luego la sigue cambiando
         if f == "pop" and not n.args:
             self.van.append(Retoque(1, n.end_lineno, self.de(n)[1] - 1, self.de(n)[1] - 1, "0"))
         elif f == "pop" and len(n.args) == 1 and isinstance(n.args[0], ast.Constant) and n.args[0].value == 0:
@@ -236,6 +244,8 @@ class _Programa:
                     self.un_bloque(n, bloque)
             if isinstance(n, ast.AugAssign) and isinstance(n.op, (ast.Add, ast.Sub)):
                 self.entre(1, n.target, n.value, "+=" if isinstance(n.op, ast.Add) else "-=", ["-=" if isinstance(n.op, ast.Add) else "+=", "="])
+                if not isinstance(n.value, (ast.Constant, ast.List, ast.JoinedStr)):      # se pedía cuántos, y no cuánto suman
+                    self.pon(2, n.value, "1")
             elif isinstance(n, ast.Assign) and len(n.targets) == 1:
                 d, v = n.targets[0], n.value
                 if isinstance(d, ast.Tuple) and len(d.elts) == 2 and isinstance(v, ast.Call):      # n, m = map(int, input().split())
@@ -245,13 +255,33 @@ class _Programa:
                     dentro = not isinstance(self.padre.get(n), ast.Module)
                     if not isinstance(v, (ast.Constant, ast.JoinedStr, ast.Lambda)):
                         self.uno_mas_o_menos(1, v)
-                    self.pon(1, n, *([f"{x} += {y}", f"{x} = max({x}, {y})", f"{x} = min({x}, {y})"] if dentro and not isinstance(v, ast.Constant) and x not in y else []))
+                    si_no = isinstance(v, (ast.Compare, ast.BoolOp)) or isinstance(v, ast.UnaryOp) and isinstance(v.op, ast.Not)
+                    if dentro and si_no and x not in y:                   # ok = a[i] < a[i + 1] en cada vuelta, y se queda con la última
+                        self.pon(0, n, f"{x} = {x} and {y}" if not isinstance(v, ast.BoolOp) else f"{x} = {x} and ({y})", f"{x} = {x} or {y}")
+                    else:
+                        self.pon(1, n, *([f"{x} += {y}", f"{x} = max({x}, {y})", f"{x} = min({x}, {y})"] if dentro and not isinstance(v, ast.Constant) and x not in y else []))
+                    if dentro and isinstance(v, ast.Constant) and v.value == 1 and type(v.value) is int:      # hay = 1, y eran cuántos
+                        self.pon(1, n, f"{x} += 1")
+                    self.a_las_raices(n, d, v)
+                if isinstance(d, ast.Tuple) and all(isinstance(x, ast.Name) for x in d.elts) and "input" in self.texto(v):      # se numeran desde 1, y las casillas, desde 0
+                    indices = [x.id for x in d.elts if isinstance(x, ast.Name) and re.search(rf"\[\s*{x.id}\s*\]", self.codigo[self.de(n)[1]:])]
+                    if indices:
+                        self.detras(n, f"{', '.join(indices)} = {', '.join(x + ' - 1' for x in indices)}")
                     if mod and mod not in y and isinstance(v, (ast.BinOp, ast.Call)):
                         self.pon(1, v, f"({y}) % {mod}")
             elif isinstance(n, ast.Return) and n.value is not None:
                 if mod and mod not in self.texto(n.value) and isinstance(n.value, ast.BinOp):
                     self.pon(1, n.value, f"({self.texto(n.value)}) % {mod}")
                 self.uno_mas_o_menos(1, n.value)
+
+    def a_las_raices(self, n: Any, d: Any, v: Any) -> None:
+        """p[a] = b, y tenía que ser p[find(a)] = find(b)."""
+        if not isinstance(d, ast.Subscript) or not isinstance(d.value, ast.Name) or not isinstance(v, ast.Name):
+            return
+        i = d.slice.value if type(d.slice).__name__ == "Index" else d.slice
+        for f in ast.walk(self.arbol):
+            if isinstance(i, ast.Name) and isinstance(f, ast.FunctionDef) and len(f.args.args) == 1 and f is not self.funcion_de(n) and any(isinstance(x, ast.Subscript) and isinstance(x.value, ast.Name) and x.value.id == d.value.id for x in ast.walk(f)):
+                self.pon(1, n, f"{d.value.id}[{f.name}({i.id})] = {f.name}({v.id})")
 
     def detras(self, s: Any, orden: str, fase: int = 1) -> None:
         """Una línea más, justo detrás de otra."""
@@ -337,21 +367,76 @@ class _Programa:
         ultima = bloque[-1]
         if isinstance(n, ast.If) and ultima.lineno > n.lineno:
             if not isinstance(ultima, (ast.Break, ast.Continue, ast.Return, ast.Raise, ast.If, ast.For, ast.While)):      # y ahí había que dejarlo
-                for c in (["break", "continue"] if self.fuera(n) else []) + (["return"] if self.funcion_de(n) is not None else []):
+                for c in (["break", "continue"] if self.fuera(n) else []) + (["return"] if self.funcion_de(n) is not None else ["exit()"] if self.escribe(ultima) else []):
                     self.detras(ultima, c)
+            elif isinstance(ultima, ast.Break) and len(bloque) > 1 and self.escribe(bloque[-2]):      # escribe el NO, sale del bucle, y luego escribe también el SI
+                self.pon(1, ultima, "exit()" if self.funcion_de(n) is None else "return")
             if bloque is n.body:
                 self.sin_marcar(n)
+                self.y_si_no(n)
+            elif len(bloque) == 1 and isinstance(ultima, ast.Assign) and isinstance(ultima.value, ast.Constant) and n.body[-1].end_lineno < ultima.lineno - 1:      # else: ok = True
+                self.van.append(Retoque(1, ultima.lineno, self.empieza[n.body[-1].end_lineno] - 1, self.empieza[ultima.end_lineno] - 1, ""))
+        if isinstance(n, (ast.For, ast.While)) and isinstance(ultima, ast.If) and ultima.orelse and dentro:
+            self.else_del_bucle(n, ultima)
         if isinstance(n, ast.While) and dentro:                           # while i < n: …, y a la i no se le suma nada
             cambian = {x.id for s in bloque for x in ast.walk(s) if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store)}
             for x in dict.fromkeys(x.id for y in ast.walk(n.test) if isinstance(y, ast.Compare) for x in (y.left, *y.comparators) if isinstance(x, ast.Name)):
                 for c in [] if x in cambian else [f"{x} += 1", f"{x} -= 1"]:
                     self.detras(ultima, c)
+            self.sin_sacar(n)
+        if isinstance(n, ast.If) and bloque is n.body and self.fuera(n) and ultima.lineno > n.lineno:
+            self.sin_guardar(n, ultima)
         if isinstance(n, (ast.For, ast.While, ast.If)) and dentro:
             self.sin_contar(n, bloque)
         if isinstance(n, (ast.Module, ast.FunctionDef)):
             self.sin_ordenar(bloque)
         if dentro and len(bloque) > 1:
             self.muda(bloque[-1], n.col_offset - bloque[-1].col_offset)      # y la última, fuera
+
+    @staticmethod
+    def escribe(s: Any) -> bool:
+        return isinstance(s, ast.Expr) and isinstance(s.value, ast.Call) and isinstance(s.value.func, ast.Name) and s.value.func.id == "print"
+
+    def sin_sacar(self, n: Any) -> None:
+        """while q: u = q[0], y no la saca nadie."""
+        q = n.test if isinstance(n.test, ast.Name) else n.test.left.args[0] if isinstance(n.test, ast.Compare) and isinstance(n.test.left, ast.Call) and n.test.left.args else n.test.args[0] if isinstance(n.test, ast.Call) and n.test.args else None
+        if not isinstance(q, ast.Name) or re.search(rf"\b{q.id}\.(?:pop|popleft|remove|clear)\(|heappop\(\s*{q.id}\b|del {q.id}\[|\b{q.id}\s*=", "".join(map(self.texto, n.body))):
+            return
+        for x in ast.walk(n):
+            if isinstance(x, ast.Subscript) and isinstance(x.value, ast.Name) and x.value.id == q.id and re.fullmatch(r"\w+\[\s*(?:0|-1)\s*\]", self.texto(x)):
+                monton = re.search(rf"\b(heapq\.)?heappush\(\s*{q.id}\b", self.codigo)
+                primera = "-" not in self.texto(x)
+                self.pon(0, x, f"{monton[1] or ''}heappop({q.id})" if monton and primera else f"{q.id}.popleft()" if primera and "deque" in self.codigo else f"{q.id}.pop({'0' if primera else ''})")
+
+    def sin_guardar(self, n: Any, ultima: Any) -> None:
+        """if x > mejor: en = i, y a mejor no le da nadie el nuevo valor."""
+        c, bucle = n.test, self.fuera(n)[0]
+        if not isinstance(c, ast.Compare) or len(c.ops) != 1 or not isinstance(c.ops[0], (ast.Lt, ast.LtE, ast.Gt, ast.GtE)) or isinstance(ultima, (ast.Break, ast.Continue, ast.Return)):
+            return
+        se_dan = {x.id for s in ast.walk(bucle) for x in ast.walk(s) if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store)}
+        for v, otro in ((c.left, c.comparators[0]), (c.comparators[0], c.left)):
+            if isinstance(v, ast.Name) and v.id not in se_dan and not isinstance(otro, ast.Constant) and v.id not in {x.id for x in ast.walk(otro) if isinstance(x, ast.Name)}:
+                self.detras(ultima, f"{v.id} = {self.texto(otro)}")
+
+    def y_si_no(self, n: Any) -> None:
+        """if x == 1: racha += 1, y cuando no, la racha tenía que volver a empezar."""
+        if n.orelse or not self.fuera(n) or n.body[0].lineno == n.lineno:
+            return
+        for s in n.body:
+            x = s.target if isinstance(s, ast.AugAssign) and isinstance(s.op, ast.Add) else s.targets[0] if isinstance(s, ast.Assign) and isinstance(s.value, ast.BinOp) and self.texto(s.value.left) == self.texto(s.targets[0]) else None
+            valen = [y.value.value for y in ast.walk(self.arbol) if isinstance(y, ast.Assign) and y.lineno < n.lineno and isinstance(y.value, ast.Constant) and y.value.value in (0, 1) and any(isinstance(t, ast.Name) and t.id == x.id for t in y.targets)] \
+                if isinstance(x, ast.Name) else []
+            if valen and isinstance(x, ast.Name):
+                i, sangria, c = self.empieza[n.end_lineno] - 1, " " * n.col_offset, f"{x.id} = {valen[-1]}"
+                self.van.append(Retoque(1, n.end_lineno, i, i, f"\n{sangria}else:\n{sangria}    {c}", f"else: {c}", "detras"))
+
+    def else_del_bucle(self, bucle: Any, s: Any) -> None:
+        """El else era del for, que es cuando no ha habido ningún break, y no del if."""
+        i = next((l for l in range(s.body[-1].end_lineno + 1, s.orelse[0].lineno + 1) if re.match(r"\s*else\s*:", self.lineas[l - 1])), 0)
+        cuanto = s.col_offset - bucle.col_offset
+        if i and cuanto > 0 and any(isinstance(x, ast.Break) for x in s.body):
+            ls = self.lineas[i - 1:s.end_lineno]
+            self.van.append(Retoque(0, i, self.empieza[i - 1], self.empieza[s.end_lineno] - 1, "\n".join(x[cuanto:] if not x[:cuanto].strip() else x for x in ls)))
 
     def funcion_de(self, n: Any) -> Any:
         p = self.padre.get(n)
@@ -469,14 +554,17 @@ def prepara(codigo: str, _: str = "") -> Tuple[List[Retoque], Corre]:
     except SyntaxError:
         corre(codigo, "")                                                 # lanza NoCompila, con lo que le pasa
         raise
+    cuelga: List[Any] = []
     tarda = [.05]                                                         # cuánto se le deja: si con un cambio tarda mucho más que el programa, es que ya no acaba
 
     def hace(k: Optional[int], entrada: str) -> Dict[str, Any]:
         try:
-            r = corre(codigo if k is None else todos[k].en(codigo), entrada, 1.0 if k is None else min(max(tarda), 1.0))
+            r = corre(codigo if k is None else todos[k].en(codigo), entrada, (.2 if cuelga else 1.0) if k is None else min(max(tarda), 1.0))
         except NoCompila:
             return {"salida": "", "error": {"tipo": "SyntaxError"}}
         if k is None:
+            if (r["error"] or {}).get("tipo") == "TimeoutError":          # con los demás casos ya no hace falta esperar tanto para saberlo
+                cuelga.append(k)
             tarda.append(.05 + len(entrada) * 5e-6 if r["error"] else 20 * (r["ms"] or 0) / 1000)      # si se rompe, no se sabe lo que habría tardado
         return r
     return todos, hace

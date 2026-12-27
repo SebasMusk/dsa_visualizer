@@ -799,4 +799,9 @@ def por_que_no_es(t: Dict[str, Any], espera: str, entrada: str = "") -> Optional
     if k is None:
         return None
     antes = t["pasos"][k - 1].get("salida", 0) if k else 0
+    ya = escrito(datos[i - 1][0]) if i == len(b) and not _numerico(dato) and not _numerico(b[-1]) else None
+    de, a = (t["pasos"][q].get("tras", 0) if q is not None else 0 for q in (ya, k))
+    if de and a and de != a:                                              # escribe el NO y, como no acaba ahí, luego también el SI
+        return {"mensaje": f"Sobra el «{corto(dato)}» de la línea {a}: la línea {de} ya había escrito la respuesta. ¿No tenía que acabar ahí" + (", con un return" if t["lenguaje"] == "cpp" or t["pasos"][ya].get("nivel") else ", con exit()") + "?",
+                "linea": de, "paso": ya}
     return _Origen(t, entrada, b[i] if i < len(b) else "").dice(dato, k, sum(antes <= p for p, _ in datos[:i]))

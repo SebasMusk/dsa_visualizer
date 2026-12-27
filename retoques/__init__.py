@@ -70,7 +70,9 @@ def _prueba(lenguaje: str, codigo: str, casos: Sequence[Caso], problema: str, un
     else:
         from .de_cpp import prepara_en_su_estandar as prepara             # type: ignore[no-redef]
     todos, corre = prepara(codigo, casos[0][0] if casos else "")          # type: Tuple[List[Retoque], Corre]
-    bien = [_va_bien(problema, c, corre(None, c[0])) for c in casos]
+    dan = [corre(None, c[0]) for c in casos]
+    bien = [_va_bien(problema, c, r) for c, r in zip(casos, dan)]
+    cuelga = any((r["error"] or {}).get("tipo") in ("timeout", "TimeoutError") for r in dan)      # que acabe y además salgan todos bien es más difícil que sea casualidad, y probar los demás cambios tarda
     if all(bien):
         yield {"bien": True}
         return
@@ -83,7 +85,7 @@ def _prueba(lenguaje: str, codigo: str, casos: Sequence[Caso], problema: str, un
         return {"probados": probados, "hay": hay, "casos": len(casos), "sirven": [_se_ve(codigo, r) for r in salen], "lineas": len(primeros), "acaba": False, **mas}
 
     for k, r in enumerate(todos):
-        if len(casos) >= SEGURO and (len({x.linea for x in sirven}) >= BASTAN or sirven and r.fase > todos[k - 1].fase):
+        if len(casos) >= (5 if cuelga else SEGURO) and (len({x.linea for x in sirven}) >= BASTAN or sirven and r.fase > todos[k - 1].fase):
             break
         if all(_va_bien(problema, c, corre(k, c[0])) for c in casos):
             sirven.append(r)

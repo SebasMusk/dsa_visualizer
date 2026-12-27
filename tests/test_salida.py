@@ -148,6 +148,16 @@ class Salida(unittest.TestCase):
         r, _, _ = self.dice("cpp", "int main() {\n  int n;\n  string s;\n  cin >> n >> s;\n  cout << n;\n}", "3 hola\n4 adios\n", "7")      # quedan líneas enteras: es otra cosa
         self.assertNotIn("lee", r)
 
+    def test_sigue_despues_de_la_respuesta(self):
+        py = "a = [1, 3, 2]\nfor i in range(1, 3):\n    if a[i] < a[i - 1]:\n        print('NO')\nprint('YES')\n"
+        r, _, _ = self.dice("python", py, "", "NO")
+        self.assertEqual((r["mensaje"], r["linea"]), ("Sobra el «YES» de la línea 5: la línea 4 ya había escrito la respuesta. ¿No tenía que acabar ahí, con exit()?", 4))
+        r, _, _ = self.dice("python", "def f():\n    " + py.replace("\n", "\n    ") + "\nf()\n", "", "NO")
+        self.assertIn("acabar ahí, con un return?", r["mensaje"])
+        if not falta():
+            r, _, _ = self.dice("cpp", 'int main() {\n  vector<int> a = {1, 3, 2};\n  for (int i = 1; i < 3; i++)\n    if (a[i] < a[i - 1]) cout << "NO\\n";\n  cout << "YES\\n";\n}', "", "NO")
+            self.assertEqual((r["mensaje"], r["linea"]), ("Sobra el «YES» de la línea 7: la línea 6 ya había escrito la respuesta. ¿No tenía que acabar ahí, con un return?", 6))
+
     def test_no_se_inventa_nada(self):
         """Una multiplicación que va creciendo no es una cuenta a la que le falte un if, y sumar entre todas las vueltas no es olvidarse de empezar otra vez."""
         r, _, _ = self.dice("python", "n = int(input())\np = 1\nfor _ in range(n):\n    a, b = map(int, input().split())\n    p *= a + b\nprint(p)\n", "2\n1 2\n3 4\n", "7")

@@ -106,6 +106,12 @@ class _Programa:
         antes = self.raw[a:b].decode(errors="replace")
         self.van += [(Retoque(fase, c.extent.start.line, a, b, x), [_Pieza(a, b, x)]) for x in nuevos if x != antes]
 
+    def pon_otro(self, fase: int, c: Any, nuevos: Dict[str, str]) -> None:
+        """{lo que se enseña: lo que se compila}. Para que max(a, b) valga aunque uno sea long long y el otro no."""
+        a, b = self.de(c)
+        if not self.en_macro(a) and not self.en_macro(b - 1):
+            self.van += [(Retoque(fase, c.extent.start.line, a, b, x), [_Pieza(a, b, y)]) for x, y in nuevos.items()]
+
     def un_si(self, fase: int, c: Any, nuevo: str) -> None:
         """Algo que se mira, por otra cosa que se mira: a lo mejor es un puntero, y con ? : los dos lados tienen que ser lo mismo."""
         a, b = self.de(c)
@@ -138,7 +144,8 @@ class _Programa:
         hs = self.hijos(p)
         if p.kind == K.BINARY_OPERATOR and len(hs) == 2 and self.signo(*hs) in ("+", "-") and self.texto(hs[1]) == "1":
             return self.pon(fase, c, self.texto(hs[0]), self.texto(hs[0]) + (" - 1" if self.signo(*hs) == "+" else " + 1"))
-        self.pon(fase, c, f"{self.mas(c)} + 1", f"{self.mas(c)} - 1")
+        t = self.texto(p) if p.kind == K.BINARY_OPERATOR and len(hs) == 2 and self.signo(*hs) in _CUENTAS else self.mas(c)      # n - i - 1 no necesita paréntesis
+        self.pon(fase, c, f"{t} + 1", f"{t} - 1")
 
     # ── Funciones y órdenes ───────────────────────────────────────────────────
     def funcion(self, f: Any) -> None:
@@ -179,6 +186,11 @@ class _Programa:
         for s, t in zip(ordenes, ordenes[1:]):
             if s.kind == t.kind == K.IF_STMT:
                 self.sin_else(s, t)
+            elif s.kind.is_expression() and t.kind.is_expression():       # a = b; b = a; no los cambia: los dos se quedan con lo de b
+                m = re.fullmatch(r"([\w.]+(?:\[[^=;]*\])*)\s*=\s*([\w.]+(?:\[[^=;]*\])*)", self.texto(s))
+                if m and re.sub(r"\s", "", self.texto(t)) == re.sub(r"\s", "", f"{m[2]}={m[1]}") and not self.en_macro(s.extent.start.offset):
+                    a, b, c, d = s.extent.start.offset, self.inst.fin(s), t.extent.start.offset, self.inst.fin(t)
+                    self.van.append((Retoque(0, s.extent.start.line, a, d, f"swap({m[1]}, {m[2]});"), [_Pieza(a, b, None, f"if ({_ESTE}) swap({m[1]}, {m[2]}); else ", ""), _Pieza(c, d, None, *_SIN)]))
         if any(self.se_llama(s) for s in ordenes):
             self.sin_deshacer(ordenes)
 
@@ -235,6 +247,7 @@ class _Programa:
             if k == K.WHILE_STMT:
                 self.un_igual(hs[0])
                 self.sin_avanzar(hs[0], cuerpo)
+                self.sin_sacar(hs[0], cuerpo)
             for h in hs:
                 if h.kind == K.COMPOUND_STMT or h is cuerpo and not h.kind.is_expression():
                     self.una(h, [*bucles, s])
@@ -254,6 +267,7 @@ class _Programa:
                 self.otras_vueltas(s, hs, bucles)
             if suelta and fin_ok:
                 self.y_al_acabar(s, cuerpo, b)
+                self.fuera_del_bucle(s, cuerpo, b)
                 if not bucles:
                     self.sin_ordenar(s)
                     self.sin_empezar(s)
@@ -263,8 +277,17 @@ class _Programa:
             ordenes = list(si.get_children()) if si.kind == K.COMPOUND_STMT and self.inst.es_llave(si) else []
             if ordenes and ordenes[-1].kind not in (K.BREAK_STMT, K.CONTINUE_STMT, K.RETURN_STMT, K.IF_STMT, *BUCLES):      # y ahí había que dejarlo
                 i = si.extent.end.offset - 1
-                for c in (["break;", "continue;"] if bucles else []) + (["return;"] if self.esta.result_type.kind == TK.VOID else []):
+                for c in (["break;", "continue;"] if bucles else []) + (["return;"] if self.esta.result_type.kind == TK.VOID else ["return 0;"] if self.esta.spelling == "main" and self.escribe(ordenes[-1]) else []):
                     self.orden(1, ordenes[-1].extent.end.line, i, i, c + " ", f"if ({_ESTE}) {c} ", pon=c, donde="detras")
+            self.y_sigue(si, ordenes)
+            self.sin_guardar(hs[0], si, bucles)
+            if len(hs) == 3 and hs[2].kind != K.IF_STMT and fin_ok:       # if (…) ok = false; else ok = true;
+                m = re.search(rb"\belse\b", self.raw[self.inst.fin(si):hs[2].extent.start.offset])
+                a2, b2 = hs[2].extent.start.offset, self.inst.fin(hs[2])
+                if m and re.fullmatch(r"\{?\s*\w+\s*=\s*(?:true|false|\d+)\s*;\s*\}?", self.raw[a2:b2].decode(errors="replace")) and not self.en_macro(a2):
+                    self.van.append((Retoque(1, hs[2].extent.start.line, self.inst.fin(si), b2, ""), [_Pieza(a2, b2, None, *_SIN)]))
+            if len(hs) == 2 and bucles and fin_ok:
+                self.y_si_no(s, si, b)
             self.sin_marcar(s, hs[0], si, b if fin_ok and suelta else 0)
         if k in (K.IF_STMT, K.WHILE_STMT):
             self.un_igual(hs[0])
@@ -273,6 +296,61 @@ class _Programa:
                 self.expresion(h)
             else:
                 self.una(h, bucles)
+
+    def escribe(self, s: Any) -> bool:
+        return re.search(r"\b(?:cout|printf|puts|putchar)\b", self.texto(s)) is not None
+
+    def y_sigue(self, si: Any, ordenes: List[Any]) -> None:
+        """if (a[i] < 0) cout << "NO"; y al acabar el bucle escribe también el "SI". O con un break, que solo sale del bucle."""
+        acaba = "return;" if self.esta.result_type.kind == TK.VOID else "return 0;" if self.esta.spelling == "main" else ""
+        if acaba and si.kind.is_expression() and self.escribe(si) and self.raw[self.inst.fin(si) - 1:self.inst.fin(si)] == b";":
+            a, b = si.extent.start.offset, self.inst.fin(si)
+            self.orden(1, si.extent.start.line, a, b, f"{{ {self.raw[a:b].decode(errors='replace')} {acaba} }}", "{ ", f" if ({_ESTE}) {acaba} }}")
+        elif acaba and len(ordenes) > 1 and ordenes[-1].kind == K.BREAK_STMT and self.escribe(ordenes[-2]):
+            a, b = ordenes[-1].extent.start.offset, self.inst.fin(ordenes[-1])
+            self.orden(1, ordenes[-1].extent.start.line, a, b, acaba, f"{{ if ({_ESTE}) {acaba} ", " }")
+
+    def sin_guardar(self, cond: Any, si: Any, bucles: List[Any]) -> None:
+        """if (x > mejor) en = i; y a mejor no le da nadie el nuevo valor."""
+        c = self.pela(cond)
+        lados = self.hijos(c)
+        if not bucles or c.kind != K.BINARY_OPERATOR or len(lados) != 2 or self.signo(*lados) not in ("<", ">", "<=", ">="):
+            return
+        dentro, mueven = self.texto(bucles[-1]), {self.mueve(b) for b in bucles}
+        for v, otro in (lados, lados[::-1]):
+            x, o = self.texto(self.pela(v)), self.texto(otro)
+            if self.pela(v).kind == K.DECL_REF_EXPR and x not in mueven and not v.type.is_const_qualified() and self.pela(otro).kind != K.INTEGER_LITERAL and not self.cambia(x, dentro) and x not in o:
+                t = f"{x} = {o};"
+                if si.kind == K.COMPOUND_STMT and self.inst.es_llave(si):
+                    self.al_final(si, si.extent.end.offset - 1, t)
+                elif si.kind.is_expression() and self.raw[self.inst.fin(si) - 1:self.inst.fin(si)] == b";":
+                    a, b = si.extent.start.offset, self.inst.fin(si)
+                    self.orden(1, si.extent.start.line, a, b, f"{{ {self.raw[a:b].decode(errors='replace')} {t} }}", "{ ", f" if ({_ESTE}) {{ {t} }} }}")
+
+    def y_si_no(self, s: Any, si: Any, b: int) -> None:
+        """if (a[i]) racha++; y cuando no, la racha tenía que volver a empezar."""
+        t, antes = self.texto(si), self.raw[:s.extent.start.offset].decode(errors="replace")
+        if si.kind != K.COMPOUND_STMT and not si.kind.is_expression():
+            return
+        for x in dict.fromkeys(m[1] or m[2] for m in re.finditer(r"(?<![\w.>\]])([A-Za-z_]\w*)\s*(?:\+\+|\+=|=\s*\1\s*\+)|\+\+\s*([A-Za-z_]\w*)\b(?!\s*[\[.])", t)):
+            valen = re.findall(rf"(?<![\w.]){x}\s*=\s*([01])\s*[;,]", antes)
+            if valen:
+                c = f"{x} = {valen[-1]};"
+                self.orden(1, s.extent.end.line, b, b, " else " + c, f" else if ({_ESTE}) {c}", pon="else " + c, donde="detras")
+
+    def fuera_del_bucle(self, bucle: Any, cuerpo: Any, b: int) -> None:
+        """Escribe lo que lleva en cada vuelta, y solo tenía que hacerlo al final."""
+        ordenes = list(cuerpo.get_children()) if cuerpo is not None and cuerpo.kind == K.COMPOUND_STMT and self.inst.es_llave(cuerpo) else []
+        if len(ordenes) < 2 or not ordenes[-1].kind.is_expression() or not self.escribe(ordenes[-1]):
+            return
+        s, a = ordenes[-1], bucle.extent.start.offset
+        i, j = s.extent.start.offset, self.inst.fin(s)
+        t, previa = self.raw[i:j].decode(errors="replace"), self.inst.fin(ordenes[-2])
+        if any(map(self.en_macro, (i, j - 1, b - 1))) or any(self.de_aqui(c.referenced) and a <= c.referenced.location.offset < b for c in s.walk_preorder() if c.kind == K.DECL_REF_EXPR):
+            return
+        sangria = re.search(rb"[ \t]*$", self.raw[:a])[0].decode()        # type: ignore[index]
+        nuevo = self.raw[j:b].decode(errors="replace") + "\n" + sangria + t
+        self.van.append((Retoque(1, s.extent.start.line, previa, b, nuevo), [_Pieza(i, j, None, *_SIN), _Pieza(b, b, None, "", f" if ({_ESTE}) {{ {t} }}")]))
 
     def un_igual(self, cond: Any) -> None:
         """if (a = b)."""
@@ -283,6 +361,17 @@ class _Programa:
 
     def cambia(self, x: str, texto: str) -> bool:
         return re.search(_CAMBIA.format(re.escape(x)), texto) is not None
+
+    def sin_sacar(self, cond: Any, cuerpo: Any) -> None:
+        """while (!q.empty()) { int u = q.front(); … }, y no la saca nadie."""
+        for x in dict.fromkeys(re.findall(r"\b(\w+)\s*\.\s*(?:empty|size)\s*\(", self.texto(cond))):
+            if cuerpo.kind != K.COMPOUND_STMT or not self.inst.es_llave(cuerpo) or re.search(rf"\b{x}\s*\.\s*(?:pop|erase|clear)", self.texto(cuerpo)):
+                continue
+            s = next((s for s in cuerpo.get_children() if re.search(rf"\b{x}\s*\.\s*(?:front|top|back)\s*\(", self.texto(s))), None)
+            if s is not None and self.raw[self.inst.fin(s) - 1:self.inst.fin(s)] == b";":
+                de_atras = "_back" if re.search(rf"\b{x}\s*\.\s*back\s*\(", self.texto(s)) else "_front" if re.search(rf"\b(?:vector|deque)\b[^;]*\b{x}\b", self.raw.decode(errors="replace")) else ""
+                c, b = f"{x}.pop{de_atras}();", self.inst.fin(s)
+                self.orden(0, s.extent.end.line, b, b, " " + c, f" if ({_ESTE}) {c}", pon=c, donde="detras")
 
     def sin_avanzar(self, cond: Any, cuerpo: Any) -> None:
         """while (i < n) { … }, y a la i no se le suma nada."""
@@ -430,6 +519,11 @@ class _Programa:
                 self.pon(1, hasta, i, f"{i} + 1")
         self.uno_mas_o_menos(1, hasta)
         p, sube = self.texto(paso), op in ("<", "<=")
+        if self.texto(empieza) == "0" and op == "<":
+            piezas = [_Pieza(*self.de(empieza), "1"), _Pieza(*self.de(cond), f"{j} <= {self.texto(hasta)}")]
+            if not any(self.en_macro(q) for x in piezas for q in (x.ini, x.fin - 1)):
+                nuevo = "1" + self.raw[piezas[0].fin:piezas[1].ini].decode(errors="replace") + str(piezas[1].nuevo)
+                self.van.append((Retoque(1, s.extent.start.line, piezas[0].ini, piezas[1].fin, nuevo), piezas))
         if p in ((f"{j}++", f"++{j}", f"{j} += 1") if sube else (f"{j}--", f"--{j}", f"{j} -= 1")) and op in ("<", "<=", ">", ">="):
             uno = {"<": " - 1", ">": " + 1"}.get(op, "")
             piezas = [_Pieza(*self.de(empieza), (self.mas(hasta) if uno else self.texto(hasta)) + uno), _Pieza(*self.de(cond), f"{j} {'>=' if sube else '<='} {self.texto(empieza)}"), _Pieza(*self.de(paso), f"{j}{'--' if sube else '++'}")]
@@ -477,6 +571,11 @@ class _Programa:
         if m:
             nuevo = f"{m[1]}{m[4]}{m[3]}{m[2]}{m[5]}"
             self.orden(0, s.extent.start.line, a, b, nuevo, f"if ({_ESTE}) {{ {nuevo} }} else ")
+            luego = self.raw[b:].decode(errors="replace")                 # se numeran desde 1, y las casillas, desde 0
+            indices = [x for x in re.findall(r">>\s*([A-Za-z_]\w*)\s*(?=>>|;)", t) if re.search(rf"\[\s*{x}\s*\]", luego)]
+            if indices:
+                c = ", ".join(f"{x}--" for x in indices) + ";"
+                self.orden(1, s.extent.start.line, b, b, " " + c, f" if ({_ESTE}) {{ {c} }}", pon=c, donde="detras")
 
     def declara(self, v: Any) -> None:
         if v.type.is_const_qualified() or "constexpr" in self.raw[v.extent.start.offset:v.extent.end.offset].decode(errors="replace"):
@@ -554,6 +653,8 @@ class _Programa:
             op, x, y = self.signo(*hs), *map(self.texto, hs)
             if op in ("+=", "-="):
                 self.pon(1, c, f"{x} {'-=' if op == '+=' else '+='} {y}", f"{x} = {y}")
+                if y != "1" and self.es_entero(hs[0]):                    # se pedía cuántos, y no cuánto suman
+                    self.pon(2, c, f"{x} {op} 1")
             self.expresion(hs[0])
             return self.expresion(hs[1])
         if k == K.UNARY_OPERATOR and len(hs) == 1:
@@ -624,16 +725,46 @@ class _Programa:
             if op == "%" and c.type.get_canonical().kind in (TK.INT, TK.LONG, TK.LONGLONG):      # en C++, -1 % 5 es -1
                 self.pon(1, c, f"({x} % {y} + {self.mas(der)}) % {y}")
         elif op in ("&&", "||"):
+            self.primero_mira(c, op)
             self.pon(0, c, f"{x} {'||' if op == '&&' else '&&'} {y}")
             self.un_si(1, c, x)
             self.un_si(1, c, y)
         elif op == "=" and self.pela(izq).kind != K.DECL_REF_EXPR or op == "=" and x not in y:
+            m = re.fullmatch(r"(\w+)\[(\w+)\]", x)
+            for f in [f.spelling for f in self.inst.propios() if m and f.kind == K.FUNCTION_DECL and f.spelling != self.esta.spelling and f.result_type.kind in _ENTEROS and re.fullmatch(r"\w+", y) and not y.isdigit()
+                      and len(list(f.get_arguments())) == 1 and self.es_entero(next(iter(f.get_arguments()))) and re.search(rf"\b{m[1]}\s*\[", self.texto(f))]:
+                self.pon(1, c, f"{m[1]}[{f}({m[2]})] = {f}({y})")         # type: ignore[index]
             if izq.type.get_canonical().kind in _ENTEROS:
                 self.uno_mas_o_menos(1, der)
-            if izq.type.get_canonical().kind in NUMEROS and self.pela(der).kind != K.INTEGER_LITERAL:
-                self.pon(1, c, f"{x} += {y}", *(f"{x} = {f}<decltype({x} + 0)>({x}, {y})" for f in ("max", "min")))
+            literal = self.pela(der).kind in (K.INTEGER_LITERAL, K.CXX_BOOL_LITERAL_EXPR, K.CHARACTER_LITERAL)
+            if izq.type.get_canonical().kind == TK.BOOL and not literal:      # ok = a[i] < a[i + 1]; en cada vuelta, y se queda con la última
+                z = f"({y})" if re.search(r"\|\||\?", y) else y
+                self.pon(0, c, f"{x} = {x} && {z}", f"{x} = {x} || {y}")
+            elif izq.type.get_canonical().kind in NUMEROS and not literal:
+                self.pon(1, c, f"{x} += {y}")
+                self.pon_otro(1, c, {f"{x} = {f}({x}, {y})": f"{x} = {f}<decltype({x} + 0)>({x}, {y})" for f in ("max", "min")})
+            elif izq.type.get_canonical().kind in _ENTEROS and y == "1":  # hay = 1, y eran cuántos
+                self.pon(1, c, f"{x} += 1")
             if self.mod and self.mod not in y and self.pela(der).kind in (K.BINARY_OPERATOR, K.CALL_EXPR) and izq.type.get_canonical().kind in _ENTEROS:
                 self.pon(1, der, f"({y}) % {self.mod}")
+
+    def primero_mira(self, c: Any, op: str) -> None:
+        """g[x][y] == '#' || x < 0 || …: mira la casilla antes de saber si existe."""
+        lados, van = [], [c]
+        while van:
+            h = van.pop()
+            hs = self.hijos(h)
+            if h.kind == K.BINARY_OPERATOR and len(hs) == 2 and self.signo(*hs) == op:
+                van += hs[::-1]
+            else:
+                lados.append(h)
+        ts = [self.texto(h) for h in lados]
+        usa = set(re.findall(r"\w+", " ".join(re.findall(r"\[([^\[\]]*)\]", ts[0]))))
+        if usa and any("[" not in t and re.search(r"[<>]", t) and usa & set(re.findall(r"\w+", t)) for t in ts[1:]):
+            a, b = self.de(c)
+            if not self.en_macro(a) and not self.en_macro(b - 1):
+                nuevo = f" {op} ".join([*ts[1:], ts[0]])
+                self.van.append((Retoque(0, c.extent.start.line, a, b, nuevo), [_Pieza(a, b, f"bool({nuevo})")]))
 
     def otro_orden(self, c: Any, op: str, izq: Any, der: Any) -> None:
         """l + r / 2 y (l + r) / 2."""
@@ -773,18 +904,20 @@ def prepara(codigo: str, entrada: str = "") -> Tuple[List[Retoque], Corre]:
     letra = _letras(analizado)
     todos = [(k, r._replace(ini=letra(r.ini), fin=letra(r.fin))) for k, (r, _) in enumerate(p.van) if k not in quita]
     todos.sort(key=lambda x: x[1].fase)
-    tope, tarda = [3000000], [.2]                                         # cuántas veces se le deja llamar a vz_es() (eso son unos milisegundos), y cuánto se le espera: mucho más que al programa sin cambiar
+    tope, tarda, cuelga = [3000000], [.2], []                             # cuántas veces se le deja llamar a vz_es() (eso son unos milisegundos), y cuánto se le espera: mucho más que al programa sin cambiar
 
     def hace(k: Optional[int], entrada: str) -> Dict[str, Any]:
         env = {"VIZ_CUENTA": "1", "VIZ_TOPE": "200000000"} if k is None else {"VIZ_RETOQUE": str(todos[k][0]), "VIZ_TOPE": str(max(tope))}
         t0 = time.monotonic()
         with m.cerrojo:
-            pasos, salida, stderr, rc = m.ejecutar(exe, entrada, 0, 2.0 if k is None else max(tarda), None, env, 0)
+            pasos, salida, stderr, rc = m.ejecutar(exe, entrada, 0, (.3 if cuelga else 2.0) if k is None else max(tarda), None, env, 0)
+        no_acaba = rc in (9, -9) or any(x.get("error") == "timeout" for x in pasos)
         if k is None:
             van = re.findall(r"VIZ_VAN (\d+)", stderr)                    # si se rompe, no lo dice
             tope.append(20 * int(van[-1] if van else 0))
             tarda.append(min(20 * (time.monotonic() - t0), 1.0) if van else .3)
-        return {"salida": salida, "error": {"tipo": "roto"} if rc or any("error" in x for x in pasos) else None}
+            cuelga.extend([k] * no_acaba)                                 # con los demás casos ya no hace falta esperar tanto para saberlo
+        return {"salida": salida, "error": {"tipo": "timeout" if no_acaba else "roto"} if rc or any("error" in x for x in pasos) else None}
     return [r for _, r in todos], hace
 
 
