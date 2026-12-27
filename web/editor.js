@@ -143,6 +143,7 @@ function recibe(r, vivo, suyas) {            // `suyas`: las líneas del program
   dictamina(Casos.recibe({salida: t.salida, error: t.error, juez: t.juez, lectura: t.lectura}, r.casos, r.pegas), dice, true);
 }
 let ultima = null;                           // la última traza que ha llegado del programa abierto
+let resuelto = {};                           // {codigo, e, dice}: el último programa que ha pasado todos los casos
 /** Cómo ha ido, en una línea. `cuenta`: cuántos casos salen bien y cuántos mal. `dice`: lo que hay que decir si va mal. `recien`: se acaba de ejecutar. */
 function dictamina(cuenta, dice, recien) {
   const t = ultima, van = cuenta.bien + cuenta.mal, entrada = t.lectura || {}, noLee = Casos.noLee(t.lectura), frase = s => s[0].toUpperCase() + s.slice(1);
@@ -156,6 +157,7 @@ function dictamina(cuenta, dice, recien) {
     const porque = !Casos.falla() ? '' : noLee ? ': ' + noLee : entrada.sobra ? ', y queda entrada sin leer' : t.origen ? '. ' + t.origen.mensaje : '';      // si es el caso que se ve
     di(conOjo((dice || (van === 1 ? (t.juez ? 'Al juez no le vale: ' + t.juez.mal : 'La salida no es la esperada') : cuenta.bien + ' de ' + van + ' casos bien')) + porque), 'mal');
   } else if (recien && doc.ejercicio && doc.ejercicio.intento && doc.ejercicio.archivo && van) {
+    if (!$('e-prueba').hidden && resuelto.codigo === cm.getValue() && resuelto.e === doc.ejercicio) return di(resuelto.dice, 'bien');      // sigue siendo la misma: ya está dicho
     if (!$('e-prueba').hidden) return di((van > 1 ? 'Los ' + van + ' casos, bien' : t.juez ? 'El juez lo da por bueno' : 'La salida coincide') + '. Pulsa «Comprobar» para probarla con más', 'bien');
     haSalido(doc.ejercicio); di(van > 1 ? 'Resuelto: los ' + van + ' casos, bien' : t.juez ? 'Resuelto: el juez lo da por bueno' : 'Resuelto: la salida coincide', 'bien');
   }
@@ -289,7 +291,7 @@ $('e-prueba').onclick = async () => {
   $('e-prueba').disabled = false;
   if (doc.ejercicio !== e || cm.getValue() !== codigo) return;                  // ha seguido escribiendo, o ha abierto otra cosa
   if (r.fallo || r.no_compila || r.falta || r.juez_mal) return recibe(r, false, lineas());
-  if (!r.falla) { haSalido(e); return di('Resuelto: ' + r.probados + ' casos, todos bien', 'bien'); }
+  if (!r.falla) { haSalido(e); resuelto = {codigo, e, dice: 'Resuelto: ' + r.probados + ' casos, todos bien'}; return di(resuelto.dice, 'bien'); }
   Casos.mete(r.falla); apunta();
   avisa = 'Con este caso no sale';
   lanza(true);

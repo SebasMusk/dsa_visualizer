@@ -301,6 +301,9 @@ class Navegador(unittest.TestCase):
         p.click("#caso-menos")
         p.click("#e-prueba")
         self.espera(p, "#estado", "casos, todos bien")
+        p.click("#b-ejecuta")                                # y no lo pisa lo que llegue después con el mismo programa
+        p.wait_for_timeout(1500)
+        self.assertIn("casos, todos bien", p.text_content("#estado"))
 
         p.click("#caso-mas")                                 # qué debería salir con otra entrada lo dice la solución
         p.fill("#entrada", "3\n3 1\n")
