@@ -581,8 +581,8 @@ class _SinValor(_Cuentas):
         self.tocadas: set = set()                                         # las que cambian en esa línea: lo que valen después no se sabe
 
     def de_la_traza(self, v: Any, tipo: Any) -> Any:
-        que = tipo.get_canonical().kind
-        return (NOSE if que in _LETRAS or que == TK.POINTER else _NADIE) if v == "¿?" else super().de_la_traza(v, tipo)
+        que = tipo.get_canonical().kind                                   # char s[100]; scanf("%s", s): pasar el array entero no es leer lo que hay
+        return (NOSE if que in _LETRAS or que in (TK.POINTER, TK.CONSTANTARRAY, TK.INCOMPLETEARRAY, TK.RECORD) else _NADIE) if v == "¿?" else super().de_la_traza(v, tipo)
 
     def lee(self, x: str, tipo: Any) -> Any:
         return NOSE if x in self.tocadas else super().lee(x, tipo)

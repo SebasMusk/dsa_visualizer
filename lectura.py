@@ -41,7 +41,7 @@ def _lo_que_sobra(texto: str) -> Dict[str, Any]:                 # {}: se ha leÃ
 _DE = r"(?:cin|fin|in|is|input|infile)"
 _LEE = rf"\b(?:{_DE}\s*(?:>>|\.)|f?scanf|getline)"
 _CONDICION = re.compile(r"\b(?:while|if|for)\s*\((?:[^()]|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))*?" + _LEE + r"|\breturn\b[^;]*" + _LEE + r"|" + _LEE + r"[^;]*(?:\?|&&|\|\|)")
-_PREGUNTA = re.compile(rf"!\s*(?:std::)?{_DE}\b|\b{_DE}\s*\.\s*(?:eof|fail|good|bad|clear|ignore|peek|rdstate|exceptions)\b|\bEOF\b|\bfeof\b|\b(?:while|if)\s*\(\s*(?:std::)?{_DE}\s*[)&|]")
+_PREGUNTA = re.compile(rf"!\s*(?:std::)?{_DE}\b|\b{_DE}\s*\.\s*(?:eof|fail|good|bad|clear|ignore|peek|rdstate|exceptions)\b|\bEOF\b|\bistream(?:buf)?_iterator\b|\bfeof\b|\b(?:while|if)\s*\(\s*(?:std::)?{_DE}\s*[)&|]")
 
 
 def de_cpp(lee: Dict[str, Any], codigo: str, entrada: str, roto: bool = False) -> Optional[Dict[str, Any]]:
