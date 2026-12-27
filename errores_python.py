@@ -143,7 +143,8 @@ def _de_la_tabla(mensaje: str) -> str:
 
 def _parecido(n: str, nombres: Iterable[str]) -> str:
     """Si es otro mal escrito, cuál."""
-    p = difflib.get_close_matches(n, sorted(x for x in nombres if x != n and not x.startswith("__")), 1, .75)
+    otros = sorted(x for x in nombres if x != n and not x.startswith("__"))
+    p = [x for x in otros if x.lower() == n.lower()] or difflib.get_close_matches(n, otros, 1, .75)
     return f": ¿querías decir «{p[0]}»?" if p else ""
 
 

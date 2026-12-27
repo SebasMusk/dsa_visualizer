@@ -18,6 +18,7 @@ body{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidd
 .inter input:checked{background:#0b8f52}.inter input:checked::after{left:18px;background:#fff}
 
 #estado{display:flex;align-items:center;max-width:46%;padding:0 12px;border-radius:4px;background:var(--panel);color:var(--gris);font:500 13px/1.25 var(--sans);overflow:hidden}
+#estado button{all:unset;cursor:pointer;text-decoration:underline;text-underline-offset:3px}#estado button:hover{color:#fff}#estado button:focus-visible{outline:2px solid currentColor;outline-offset:2px;border-radius:2px}
 #estado.bien{color:var(--verde)}#estado.mal{color:var(--rosa)}#estado.ojo{color:var(--naranja)}
 #left{width:var(--izq,45%)}
 .CodeMirror{flex:1;min-height:120px;height:auto;background:#1c1c1c;color:var(--texto);border-radius:6px 6px 0 0;font:13.5px/1.5 var(--mono)}

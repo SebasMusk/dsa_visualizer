@@ -54,6 +54,7 @@ esos cambios y `linea`, la siguiente que va a correr. Se cuentan desde 1. Si una
 | `linea` | la línea que va a correr ahora. 0 si no se sabe. En una llamada, la de la función |
 | `salida` | cuántos caracteres de `salida` se han escrito ya |
 | `cambia` | `{variable: valor nuevo}` |
+| `mide` | cuántos elementos tienen las de `cambia` que no han viajado enteras, si no son los `n` de siempre: `{"cola": 2}` cuando `cola`, que ha llegado a tener 100, tiene 2 |
 | `orden` | de los mapas de `cambia` que guardan el orden (un `OrderedDict`), sus claves tal como están: `{variable: [clave, …]}`. Un objeto de JSON no lo conserva en todas partes |
 | `tras` | la línea que ha hecho esos cambios. Es la que ha corrido antes *en esa misma función*: al volver de una llamada, la línea que llamó |
 | `vuelven` | de las que hay en `cambia`, las que en realidad no han cambiado: se vuelven a ver al terminar una función que tenía otra con el mismo nombre |
@@ -151,7 +152,7 @@ las vueltas por nodos que no se dibujan van en un solo paso.
 |---|---|
 | `tipo` | `list`, `tuple_list`, `structs`, `weighted_adj`, `set`, `map`, `deque`, `stack`, `heap`, `str`, `ptr`, `iter`, `tuple`, o `""` si es un número |
 | `clase` | struct o clase a la que pertenece: `UF` |
-| `n` | tamaño real, si se ha recortado |
+| `n` | tamaño real, si se ha recortado. Si cambia, el mayor: en cada paso, `mide` |
 | `casillas` | de una lista enorme, qué casillas son las que han viajado, si no son las primeras |
 | `niveles` | de un árbol de segmentos enorme, qué niveles se dibujan: `[0, 14, 15, 16, 17]`. En los demás cada nodo tiene un solo hijo con algo, y no pasa nada nuevo |
 | `mapas` | `true` si cada fila es un mapa, como en `map<int, int> g[N]`. Llega como una lista de parejas: `[[vecino, peso], …]` |
@@ -219,6 +220,9 @@ Las listas de las que salen quedan con la vista `oculta`: en el visor se pueden 
 `error` es `null` o `{"tipo", "mensaje", "linea"}`, y `original` si el mensaje es una traducción. El último
 paso enseña cómo estaba todo al fallar, con las variables de la función que ha fallado. `truncada` es `true` si el programa dio más
 pasos de los que caben (1500): el resto se ejecuta, pero no se dibuja.
+
+Si se sabe qué trozo de la línea ha fallado, el mensaje también lo dice: «Índice fuera de rango. a[i + 1]: i + 1 vale 5, y «a» tiene 5 (del 0 al 4)»
+(`avisos/cual.py` en Python y `cpp/cual.py` en C++).
 
 Si el programa se ha pasado de tiempo en un bucle, o ha llenado la pila, el mensaje dice por qué si se sabe, y `linea` es la del bucle o la
 de la llamada (`avisos/bucles.py`).

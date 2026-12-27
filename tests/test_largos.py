@@ -26,6 +26,31 @@ def final(t):
     return res
 
 
+class Encogen(unittest.TestCase):
+    """Una lista que pasa de 64 y luego se queda en menos: se ve lo que hay, y no lo que llegó a haber."""
+
+    def test_colas_pilas_y_vectores(self):
+        casos = [("cpp", H + "int main() {\n%s q;\nfor (int i = 0; i < 90; i++) q.%s(i);\nwhile (q.size() > 2) q.%s();\ncout << q.size();\n}\n" % x, y)
+                 for x, y in ((("queue<int>", "push", "pop"), [88, 89]), (("stack<int>", "push", "pop"), [0, 1]), (("vector<int>", "push_back", "pop_back"), [0, 1]), (("deque<int>", "push_back", "pop_front"), [88, 89]))]
+        casos += [("cpp", H + "int main() {\nvector<int> q(90, 5);\nq[80] = 1;\nq.resize(3);\nq.push_back(7);\n}\n", [5, 5, 5, 7]),
+                  ("python", "from collections import deque\nq = deque()\nfor i in range(90):\n    q.append(i)\nwhile len(q) > 2:\n    q.popleft()\nprint(len(q))\n", [88, 89]),
+                  ("python", "q = [5] * 90\nq[80] = 1\ndel q[3:]\nq.append(7)\n", [5, 5, 5, 7])]
+        for lenguaje, codigo, queda in casos:
+            if lenguaje in LENGUAJES:
+                with self.subTest(codigo):
+                    t = trazar(lenguaje, codigo)
+                    self.assertEqual(final(t)["q"], queda)
+                    self.assertEqual(t["variables"]["q"].get("n", 90), 90)
+                    if "n" in t["variables"]["q"]:                        # si no ha viajado entera, se dice cuánto mide en cada paso
+                        self.assertEqual([p["mide"]["q"] for p in t["pasos"] if "q" in p.get("mide", ())][-1], len(queda))
+
+    def test_de_un_array_solo_lo_que_se_usa(self):
+        for lenguaje in LENGUAJES:
+            t = trazar(lenguaje, "a = [0] * 200\nfor i in range(5):\n    a[i] = i\n" if lenguaje == "python" else H + "int a[200];\nint main() {\nfor (int i = 0; i < 5; i++)\na[i] = i;\n}\n")
+            largos = {len(p["cambia"]["a"]) for p in t["pasos"] if "a" in p.get("cambia", {})}
+            self.assertEqual((t["variables"]["a"]["n"], len(largos), max(largos) < 10, [p for p in t["pasos"] if "mide" in p]), (200, 1, True, []))
+
+
 class Bucles(unittest.TestCase):
     def en_los_dos(self, python, cpp, entrada="", **k):
         for lenguaje in LENGUAJES:

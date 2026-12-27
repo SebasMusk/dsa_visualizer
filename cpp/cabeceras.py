@@ -93,6 +93,7 @@ def guardado(clave: Sequence[object], hace: Callable[[Path], None], vale: Callab
 # ── Para compilar ─────────────────────────────────────────────────────────────
 # Con C++20, clang intenta hacer ya al compilar un «vector<int> g[200005];» global, casilla a casilla: más de un segundo para nada. Con esto se
 # rinde antes. A los programas que de verdad calculan mucho al compilar, con constexpr, hay que quitárselo.
+NO_SON_ERRORES = ["-Wno-error=parentheses", "-Wno-register"]      # 1 < x < 5 y register int i: clang los da por error, y con el g++ de los jueces compilan
 POCAS_CUENTAS = "-fconstexpr-steps=20000"
 SE_RINDE = "maximum step limit"                           # lo que dice cuando no le basta
 
@@ -104,7 +105,7 @@ class Compilador:
         self.cxx = cxx
         version = subprocess.run([cxx, "--version"], capture_output=True, text=True).stdout
         self.es_clang = "clang" in version.lower()
-        self.base = [f"-std={std}", "-O0", "-g0", "-w", "-Wno-narrowing", "-fno-omit-frame-pointer", "-DONLINE_JUDGE", "-D_GLIBCXX_ASSERTIONS", *extra]
+        self.base = [f"-std={std}", "-O0", "-g0", "-w", "-Wno-narrowing", *NO_SON_ERRORES, "-fno-omit-frame-pointer", "-DONLINE_JUDGE", "-D_GLIBCXX_ASSERTIONS", *extra]
         self.clave = [shutil.which(cxx), version, self.base, *((AQUI / f).read_bytes() for f in (*SONDAS, "cabeceras.py"))]
         self.prepara()
 

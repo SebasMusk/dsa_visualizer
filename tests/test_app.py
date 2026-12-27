@@ -176,7 +176,7 @@ class Servidor(unittest.TestCase):
             c = "#include <bits/stdc++.h>\nusing namespace std;\nint a[1000];\nint main() {\n  int n;\n  cin >> n;\n  for (int i = 0; i < n; i++)\n    cin >> a[i];\n  cout << *max_element(a, a + n);\n}\n"
             self.assertLess(mide(c, 900, "cpp")["ms"], 200)
             r = mide(c, 200000, "cpp")["error"]                            # con las sondas se sabe dónde
-            self.assertEqual((r["linea"], r["mensaje"]), (8, "Índice fuera del array"))
+            self.assertEqual((r["linea"], r["mensaje"]), (8, "Índice fuera de rango"))
             self.assertEqual(mide("#include <iostream>\nint main() { int n; std::cin >> n; for (volatile int i = 1; i;) i = 1; }\n", 8, "cpp")["error"]["tipo"], "timeout")
             self.assertEqual(mide("int main() { retrn 0; }\n", 8, "cpp")["no_compila"]["linea"], 1)
             clase = "class Solution {\npublic:\n    int mayor(vector<int>& nums) {\n        int m = nums[0];\n        for (int x : nums) m = max(m, x);\n        return m;\n    }\n};\n"

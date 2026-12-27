@@ -716,9 +716,9 @@ void paso(int linea, const char* llamada, bool detras) {
 
   // Se enseñan las estructuras de todas las funciones abiertas, y las variables sueltas
   // solo de la que está corriendo (más las globales y los punteros de main).
-  static std::string cambia, vuelven, quita, nuevas, red, alias, son, eran, val, fila;
+  static std::string cambia, mide, vuelven, quita, nuevas, red, alias, son, eran, val, fila;
   static std::unordered_map<const void*, std::string> vistas; static std::unordered_map<std::string, size_t> cual;
-  for (std::string* s : {&cambia, &vuelven, &quita, &nuevas, &red, &alias, &son, &eran}) s->clear();
+  for (std::string* s : {&cambia, &mide, &vuelven, &quita, &nuevas, &red, &alias, &son, &eran}) s->clear();
   vistas.clear(); cual.clear();
   const int arriba = (int)marcos().size();
   auto& V = vivas();
@@ -812,6 +812,7 @@ void paso(int linea, const char* llamada, bool detras) {
     con_coma(cambia); esc(cambia, e.clave); cambia += ':'; cambia += val;
     if (*e.tipo || *e.clase) {
       const size_t n = largo, m = ancho;
+      if (n) { con_coma(mide); esc(mide, e.clave); mide += ':' + std::to_string(n); }
       fila.assign(e.clave).append("|").append(e.tipo).append("|").append(e.clase).append("|").append(std::to_string(n)).append("|").append(std::to_string(m));
       if (t.dicha.insert(fila).second) {
         con_coma(nuevas); esc(nuevas, e.clave); nuevas += ":["; esc(nuevas, e.tipo); nuevas += ','; esc(nuevas, e.clase);
@@ -871,6 +872,7 @@ void paso(int linea, const char* llamada, bool detras) {
   if (!son.empty()) l += ",\"son\":{" + son + "}";
   if (!eran.empty()) l += ",\"eran\":[" + eran + "]";
   if (!cambia.empty()) l += ",\"cambia\":{" + cambia + "}";
+  if (!mide.empty()) l += ",\"mide\":{" + mide + "}";
   if (!vuelven.empty()) l += ",\"vuelven\":[" + vuelven + "]";
   if (!quita.empty()) l += ",\"quita\":[" + quita + "]";
   if (!red.empty()) l += ",\"nodos\":{" + red + "}";
@@ -912,7 +914,7 @@ void sale(int linea, const std::string& valor, int ret, const std::string& nodo)
   const std::string s = llamada("sale", m.texto + " → " + valor, ret, mas);
   paso(linea, s.c_str());
 }
-vz_frame::vz_frame(const char* n) : fin((const char*)__builtin_frame_address(1)), ligera(deprisa) {
+vz_frame::vz_frame(const char* n) : fin((const char*)__builtin_frame_address(1)), ligera(deprisa), vuelve(va) {
   ++hondo;
   if (ligera) { desde = INT_MIN; hasta = INT_MAX; return; }
   marcos().push_back({n}); args = vivas().size();
@@ -963,6 +965,7 @@ vz_frame::~vz_frame() {
     cierra(n, true);
   }
   --hondo;
+  va = vuelve;                           // lo que falle ahora es de la línea que llamaba
   if (ligera) { if (salta && bucles()[salta - 1].marco == hondo) ajusta(); return; }
   marcos().pop_back();
   if (!nodos().empty()) olvida(fin - (8 << 20), fin, false);       // nodos que vivían en la pila de lo ya terminado

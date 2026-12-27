@@ -101,7 +101,7 @@ class _Situaciones:
     def test_se_rompe(self):
         mal, error, _ = self.queda(("2" + self.FIN_CUENTA, "(lo - 1)" + self.FIN_CUENTA))
         self.assertIsNone(mal)
-        self.assertEqual((error["mensaje"].lower(), error["linea"]), ("división entre cero", self.LINEA_M))
+        self.assertEqual((error["mensaje"].lower(), error["linea"]), ("división entre cero. lo - 1 vale 0", self.LINEA_M))
 
     def test_los_dos_esperan(self):
         mal, error, _ = self.queda(self.LEE_DOS)

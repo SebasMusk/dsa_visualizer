@@ -152,6 +152,21 @@ class Navegador(unittest.TestCase):
         self.espera(p, "#outtext", "14")
         self.assertEqual((p.evaluate(marcadas), self.errores), ([], []))
 
+    def test_ir_al_fallo(self):
+        """En el mensaje, «Línea 3» se puede pulsar: lleva a esa línea y, si es la que ha fallado, al paso en el que ha sido."""
+        self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])
+        p = self.pagina(self.sirve(app.servidor(18817)))
+        p.click("#l-python")
+        self.escribe(p, "a = [3, 1]\nfor i in range(3):\n    print(a[i])\nprint(0)\n")
+        p.click("#b-ejecuta")
+        self.espera(p, "#counter", "1 / ")
+        self.espera(p, "#estado", "i vale 2, y «a» tiene 2 (del 0 al 1)")
+        p.click("#estado button")
+        cuenta = p.text_content("#counter").split(" / ")
+        self.assertEqual(cuenta[0], cuenta[1])
+        self.assertEqual(p.evaluate("(c => [c.hasFocus(), c.getCursor().line, c.getCursor().ch])(document.querySelector('.CodeMirror').CodeMirror)"), [True, 2, 4])
+        self.assertEqual(self.errores, [])
+
     def test_casos(self):
         """Varios casos con su salida esperada, un problema que llega de la extensión y volver a lo de antes."""
         self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])

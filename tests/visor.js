@@ -80,7 +80,6 @@ for (const [nombre, traza] of process.argv[2] === '--dibujos' ? [] : Object.entr
   if (vv) r.tabla = [vv.valor.nombres, ...vv.valor.filas.map(p => vv.valor.nombres.map(n => p.vars[n]))];
   r.llamadas = pasos.filter(p => p.llamada).map(p => Visor.util.seLee(p.llamada));
   r.vistas = Visor.vistas();
-  r.pista = Visor.pista();
   r.valores = Visor.valores(pasos.length - 1, 200);
   if (traza.contesta) {                       // lo que se pregunta si se va contestando así: 'bien' o 'mal'
     const E = Visor.examen();

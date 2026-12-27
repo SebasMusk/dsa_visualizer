@@ -217,7 +217,7 @@ class _Bucle:
 
     def lento(self) -> Optional[Dict[str, Any]]:
         """De los for que cuentan en los que está, el de más fuera al que le falta casi todo; si a ninguno, el de más fuera."""
-        otro = None
+        otro, ahora = None, self.t["error"]["linea"]
         for de, hasta, i, tope in _que_cuentan(self.t):
             if not de <= self.linea <= hasta:
                 continue
@@ -226,6 +226,8 @@ class _Bucle:
                 return None
             if de == self.linea and self.antes.get(_clave(i, self.antes) or "") == n:      # estaba en un registro
                 n += self.vueltas
+            if n < fin and not de <= ahora <= hasta:
+                return _en_otra(ahora, de, i, n, fin)
             if fin - n > max(50, 2 * n):
                 return {"linea": de, "mensaje": f"este bucle no es infinito, pero da demasiadas vueltas: {i} va por {_num(n)} y tiene que llegar a {_num(fin)}"}
             if n < fin and not otro:
@@ -235,6 +237,26 @@ class _Bucle:
     def va_por(self) -> str:
         seguras = [self.vale(n) for n in self.cortas if self.clave[n] not in self.cambian or self.antes.get(self.clave[n]) != self.luego[self.clave[n]]]
         return f"este bucle va por la vuelta {_num(self.vueltas)} y no ha acabado" + (f", con {_y(seguras[:3])}" if seguras else "")
+
+
+def _en_otra(ahora: int, de: int, i: str, n: float, fin: float) -> Dict[str, Any]:
+    """Se le ha acabado el tiempo dentro de una función a la que llama el bucle: puede que sea ella la que no acaba."""
+    return {"linea": ahora, "mensaje": f"se ha acabado el tiempo aquí, en la vuelta con {i} = {_num(n)} del bucle de la línea {de}, que tiene que llegar a {_num(fin)}"}
+
+
+def de_uno_de_fuera(t: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Estaba dentro de una función, y de lo que no se ve solo ha llegado por dónde iba el for que la llama."""
+    ps, vale = t["pasos"], {}
+    for p in ps:
+        for n in p.get("quita", []):
+            vale.pop(n, None)
+        vale.update(p.get("cambia", {}))
+    ultimo = next((p for p in reversed(ps[:-1]) if not p.get("nivel")), None)
+    for de, hasta, i, tope in _que_cuentan(t) if ultimo else ():
+        if de <= max(ultimo["linea"], ultimo.get("tras", 0)) <= hasta and not de <= t["error"]["linea"] <= hasta and i in ps[-1].get("cambia", {}):
+            n, fin = _numero(i, vale, t), _numero(tope, vale, t)
+            return _en_otra(t["error"]["linea"], de, i, n, fin) if n is not None and fin is not None and n < fin else None
+    return None
 
 
 def del_bucle(t: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -320,7 +342,7 @@ def por_que_no_acaba(t: Dict[str, Any]) -> None:
         dice = del_bucle(t)
         if "falta" in t.get("lectura", {}) and (not dice or de_la_entrada(t, dice)):
             return
-        dice = dice or de_la_recursion(t) or repite_cuentas(t)
+        dice = dice or de_la_recursion(t) or repite_cuentas(t) or de_uno_de_fuera(t)
     elif que in ("pila", "honda", "RecursionError"):
         dice = de_la_recursion(t)
     else:

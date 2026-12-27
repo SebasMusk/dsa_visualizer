@@ -23,9 +23,9 @@ de Sevilla (CAUS).
 - **Aunque precalcules un millón.** De un bucle largo se ven las primeras vueltas, y luego «⋯ 999 980 vueltas más,
   de golpe». De un `cnt[1000001]`, solo las casillas que tocas, y de un árbol de segmentos con `4 * N`, los nodos por
   los que pasas.
-- **Los errores, explicados.** «v[i+1]: i+1 vale 5, y v tiene 5». Índices, desbordamientos,
-  punteros nulos o variables sin inicializar, en su línea y en castellano. Y si un bucle no acaba, por qué: «la
-  condición mira `i`, y dentro no cambia», «`q` crece más deprisa de lo que se vacía», «repite cuentas: `f(3)` se ha calculado ya 87 veces».
+- **Los errores, explicados.** En su línea, en castellano y con números: «`v[i + 1]`: `i + 1` vale 5, y `v` tiene 5 (del 0 al 4)»,
+  «`p->sig` es nulo», «`a * b` da 10.000.000.000, y en un `int` no cabe», «`x` es None, porque `f()` no devuelve nada». Y si un
+  bucle no acaba, por qué: «la condición mira `i`, y dentro no cambia», «`q` crece más deprisa de lo que se vacía», «repite cuentas: `f(3)` se ha calculado ya 87 veces».
 - **Los despistes, también.** Lo que compila y no falla, pero no hace lo que parece: `if (x = 5)`, el `;` detrás del `for`,
   un `scanf("%d")` para un `long long`, `getline` justo después de `cin >>`, `1/2 * b * h`, `[[0] * m] * n` o un `n = input()` sin
   `int`. Marca la línea y dice qué pasa.
@@ -157,6 +157,7 @@ otras personas, y te lo recuerda al abrirlas.
 | `lectura.py` | si el programa ha leído la entrada entera y, si no, en qué línea se ha quedado |
 | `cpp/` | el trazador de C++: mete sondas en el código con libclang y lo compila |
 | `instrumentor.py`, `tracker.py`, `errores_python.py` | el trazador de Python |
+| `avisos/` | por qué falla: qué trozo de la línea, por qué no acaba un bucle, y los despistes que no dan error |
 | `leetcode.py` | el juez de una clase `Solution` sin `main`; la parte de C++, en `cpp/leetcode.hpp` |
 | `vistas/` | qué dibujo le toca a cada variable |
 | `web/` | el editor, el visor y los dibujos, sin dependencias ni compilación |

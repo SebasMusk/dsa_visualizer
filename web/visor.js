@@ -246,7 +246,7 @@ function expandir(t) {
   const conMapas = Object.entries(t.variables || {}).filter(([, d]) => d.mapas).map(([n]) => n);      // en map<int, int> g[N], g[a][b] es lo que hay en la clave b
   const enormes = Object.entries(t.variables || {}).filter(([, d]) => d.n);      // de las que solo ha viajado una parte: cuánto miden y, si no son las primeras, qué casillas son
   return t.pasos.map((p, i) => {
-    for (const [n, d] of p.cambia ? enormes : []) if (Array.isArray(p.cambia[n])) Object.defineProperties(p.cambia[n], {largo: {value: d.n, configurable: true}, casillas: {value: d.casillas, configurable: true}});
+    for (const [n, d] of p.cambia ? enormes : []) if (p.cambia[n] && typeof p.cambia[n] === 'object') Object.defineProperties(p.cambia[n], {largo: {value: (p.mide || {})[n] ?? d.n, configurable: true}, casillas: {value: d.casillas, configurable: true}});
     for (const n of p.cambia ? conMapas : []) for (const f of Object.values(p.cambia[n] || {})) if (Array.isArray(f)) Object.defineProperty(f, 'mapa', {value: true, configurable: true});
     for (const [n, claves] of Object.entries(p.orden || {})) if (p.cambia[n]) Object.defineProperty(p.cambia[n], 'orden', {value: claves, configurable: true});      // JavaScript pondría los números de menor a mayor
     if (p.cambia || p.quita) {
@@ -458,7 +458,7 @@ function paneles(p) {
     if (usadas.has(nombre)) continue;
     const tipo = vistaDe(nombre, v, p);
     if (!tipo || tipo === 'oculta') continue;
-    const n = info(nombre).n, visto = Array.isArray(v) ? v.length : typeof v === 'object' ? Object.keys(v).length : 0;
+    const n = v && v.largo, visto = Array.isArray(v) ? v.length : typeof v === 'object' ? Object.keys(v).length : 0;
     res.push({nombre, titulo: info(nombre).recuerda ? 'Lo que recuerda ' + info(nombre).recuerda : /^(this|self)\./.test(nombre) ? deQuien(nombre, p) : nombre, tam: n && n > visto && CELDAS.has(tipo) ? info(nombre).casillas ? visto + ' de sus ' + n + ' casillas' : 'los ' + visto + ' primeros de ' + n : '', tipo, valor: loQuePinta(tipo, nombre, v, p) || v, crudo: v, ancho: !!info(nombre).recuerda});
   }
   if (Object.keys(p.nodos).length) res.push({nombre: '__nodos', titulo: tituloNodos(p.nodos), tipo: 'nodos', valor: p.nodos, fijo: true});
@@ -892,7 +892,7 @@ function pintaSalida(p, prev) {
   for (const [o, dice] of (juez && juez.dice) || []) if (o <= n) { suyo(o); h += '<span class="ojuez">' + esc(dice.replace(/^(?=.)/gm, '← ')) + '</span>'; }      // un problema interactivo: lo que le contestan
   suyo(n);
   if (!n && !h.includes('ojuez')) h = mal ? '' : '<span class="oph">' + (p.fin ? '(el programa no ha escrito nada)' : '(sin salida todavía)') + '</span>';
-  if (mal) h += (n > 0 && !S.slice(0, n).endsWith('\n') ? '\n' : '') + '<span class="oerr">✖ ' + esc(mal) + (pista() ? '. ' + esc(pista()) : '') + '</span>';
+  if (mal) h += (n > 0 && !S.slice(0, n).endsWith('\n') ? '\n' : '') + '<span class="oerr">✖ ' + esc(mal) + '</span>';
   pre.innerHTML = h; pre.scrollTop = pre.scrollHeight;
 }
 /** Cómo se llama en la traza lo que el código llama `n` en el paso `p`. `antes`: cómo estaba todo. */
@@ -946,26 +946,6 @@ function pintaRotulo(p) {
 }
 
 // ── Moverse por la traza ──────────────────────────────────────────────────────
-/** Si el programa ha fallado por un índice, cuál ha sido: «v[i+1]: i+1 vale 5, y v tiene 5 (del 0 al 4)». Lo dice la línea que falla y cómo estaba todo. */
-function pista() {
-  const e = T && T.error;
-  if (!e || !e.linea || !/índice|fuera de la lista/i.test(e.mensaje)) return '';
-  const van = PASOS.slice(0, -1), p = van.reverse().find(q => q.linea === e.linea) || van[0], codigo = T.codigo[e.linea - 1] || '';
-  if (!p) return '';
-  for (const [n, inf] of Object.entries(INFO)) for (const [es, lineas] of inf.accesos || []) {
-    let v = p.vars[n], hasta = [n.replace(/\[\]$/, ''), ...(inf.alias || [])].find(m => new RegExp('(^|\\W)' + m.replace(/\W/g, '\\$&') + '\\s*\\[').test(codigo)) || n;
-    if (!lineas.includes(e.linea) || !v) continue;
-    for (const x of es) {
-      if (!Array.isArray(v) && typeof v !== 'string') break;
-      const k = evalua(x, p), largo = v === p.vars[n] ? Math.max(v.length, inf.n || 0) : v.length, atras = p.py ? -largo : 0;
-      if (!esEntero(k)) break;
-      if (k >= largo || k < atras) return hasta + '[' + x + ']: ' + (x === String(k) ? '' : x + ' vale ' + k + ', y ') + hasta + (largo ? ' tiene ' + largo + (largo > 1 ? ' (del 0 al ' + (largo - 1) + ')' : '') : ' está vacía');
-      v = v[k < 0 ? k + largo : k]; hasta += '[' + x + ']';
-    }
-  }
-  const vacia = Object.keys(p.vars).find(n => Array.isArray(p.vars[n]) && !p.vars[n].length && new RegExp('(^|\\W)' + n.replace(/\W/g, '\\$&') + '\\s*\\[').test(codigo));
-  return vacia ? vacia + ' está vacía' : '';
-}
 /** Los paneles de un paso: los de las variables y, delante, los que no salen de ninguna. */
 function todos(i, W) {
   let lista = paneles(PASOS[i]);
@@ -1186,7 +1166,7 @@ function miniatura(traza, svg, W) {
   return !!mejor;
 }
 
-return {dibujo, montar, prepara, mira, cargar, ir, vistas, opciones, pista, miniatura, parar: para, colorea, examina, valores, modoValores, pasoEn,
+return {dibujo, montar, prepara, mira, cargar, ir, vistas, opciones, miniatura, parar: para, colorea, examina, valores, modoValores, pasoEn,
         examen, lupa: p => { const l = lupa(p); return l && [Lupa.escribe(l.trozos, 0, String, String), l.fin]; }, decision,
         elegidas: () => ({...ELEGIDAS}), cargarElegidas: e => { ELEGIDAS = {...e}; ir(cur); }, paso: () => cur, pasos: () => PASOS, dibujos: () => [...DIBUJOS.values()],
         util: {RC, BASE, CELDA, GRIS, ARISTA, esEntero, esSimple, esTupla, igual, esc, corta, listaDeEnteros, tinta, texto, papel, tienePapel, etiqueta, esPonderada, evalua, activos, estrena, justoAntes, rotulador, sitioRotulo, seLee}};

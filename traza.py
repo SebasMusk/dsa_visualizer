@@ -18,6 +18,8 @@ from typing import Any, Dict, List, Optional, Sequence, Set
 import lectura
 from avisos import elige
 from avisos.bucles import por_que_no_acaba
+from avisos.cual import de_los_nombres
+from avisos.cual import de_python as cual_falla
 from avisos.python import de_python as mira_despistes
 from charla import Charla
 from errores_python import explica
@@ -97,6 +99,8 @@ def se_llama(pasos: List[Dict[str, Any]], ahora: Dict[str, Any], info: Dict[str,
                     p[c] = [b if k == a else k for k in p[c]]
             if "son" in p:
                 p["son"] = {k: b if v == a else b[:len(v) - len(a)] if a.startswith(v + ".") and b.endswith(a[len(v):]) else v for k, v in p["son"].items()}      # this.t era de this: ahora es de bit
+            if a in p.get("mide", ()):
+                p["mide"][b] = p["mide"].pop(a)
             if "cambia" in p:
                 p["cambia"] = {b if k == a else k: v for k, v in p["cambia"].items()}
                 for v in p["cambia"].values():
@@ -140,6 +144,8 @@ def nombra(traza: Dict[str, Any]) -> None:
     for p in traza["pasos"]:
         if "son" in p:
             p["son"] = {k: pone.get(v + MARCA, v) for k, v in p["son"].items()}
+        if "mide" in p:
+            p["mide"] = {pone.get(k, k): v for k, v in p["mide"].items()}
         if "cambia" in p:
             p["cambia"] = {pone.get(k, k): v for k, v in p["cambia"].items()}
             for v in p["cambia"].values():       # un iterador lleva dentro el nombre de la estructura
@@ -178,6 +184,8 @@ def desde_snapshots(snaps: Sequence[Snapshot], codigo: Sequence[str] = (), salid
         cambia = {k: v for k, v in ahora.items() if antes.get(k) != texto[k] or k in m.get("__fresh__", ())}
         if cambia:
             p["cambia"] = cambia
+            if m.get("__sizes__"):
+                p["mide"] = {k: n for k, n in m["__sizes__"].items() if k in cambia}
         quita = [k for k in antes if k not in ahora]
         if quita:
             p["quita"] = quita
@@ -235,6 +243,7 @@ def desde_snapshots(snaps: Sequence[Snapshot], codigo: Sequence[str] = (), salid
     nombra(traza)
     sin_fallar(espera_a_la_libreria, traza)
     _recorta_colas(traza)
+    _cuanto_mide(traza)
     completa(traza, sin_fallar(usos_python.usos, "\n".join(codigo), si_falla={}), consejero)
     return traza
 
@@ -296,6 +305,7 @@ def _recorta_colas(traza: Dict[str, Any], minimo: int = 64) -> None:
         for n, v in p.get("cambia", {}).items():
             if isinstance(v, list) and len(v) > minimo:
                 listas.setdefault(n, []).append(v)
+                p.setdefault("mide", {}).setdefault(n, len(v))
     enes = [v for p in traza["pasos"] for k, v in p.get("cambia", {}).items() if k in ("n", "N") and isinstance(v, int) and 0 < v <= 120]
     for n, vs in listas.items():
         util = max(enes) + 1 if enes else 1
@@ -306,11 +316,22 @@ def _recorta_colas(traza: Dict[str, Any], minimo: int = 64) -> None:
             util = max(util, k - 1 if k < len(v) else k)          # si no se repite, no es cola
         if all(isinstance(f, str) for v in vs for f in v) and vs[-1][-1] == "":       # [""] * 1005: las filas que nunca se leen
             util = 1 + max((i for v in vs for i, f in enumerate(v) if f), default=0)
+        if util < max(map(len, vs)):
+            d = traza["variables"].setdefault(n, {})
+            d["n"] = max(p["mide"][n] for p in traza["pasos"] if n in p.get("mide", ()))
         for v in vs:
             if util < len(v):
-                traza["variables"].setdefault(n, {}).setdefault("n", len(v))
-                traza["variables"][n]["cola"] = v[-1]
+                d["cola"] = v[-1]
                 del v[util:]
+
+
+def _cuanto_mide(traza: Dict[str, Any]) -> None:
+    """De las que no han viajado enteras se sabe lo que miden, `n`. Una cola o un vector cambian de tamaño: ahí, lo que mide en cada paso, si es otra cosa."""
+    for p in traza["pasos"]:
+        tam = p.pop("mide", {})
+        otro = {n: k for n, v in p.get("cambia", {}).items() if isinstance(v, (list, dict)) and "n" in traza["variables"].get(n, ()) and (k := tam.get(n, len(v))) != traza["variables"][n]["n"]}
+        if otro:
+            p["mide"] = otro
 
 
 def trazar_python(codigo: str, entrada: str = "", max_pasos: int = 1500, limite: float = 8.0, consejero: Optional[Consejero] = None,
@@ -331,7 +352,7 @@ def trazar_python(codigo: str, entrada: str = "", max_pasos: int = 1500, limite:
     t = desde_snapshots(tracker.snapshots, codigo.split("\n"), ins.output, entrada, sorted(ins.alias), consejero, ins.renames, ins._far)
     lee = None if charla or juez else sin_fallar(lectura.de_python, codigo, ins.short, e, ins.unread, ins.last)
     if e:
-        dice = explica(e["type"], e["msg"], _nombres(codigo), _linea(codigo, e["line"]))
+        dice = _explica(e, codigo)
         if lee and lee.get("falta") == e["line"] and e["type"] != "EOFError" and not (e["type"] == "StopIteration" and "stdin" not in codigo):
             dice = explica("EOFError", "EOF when reading a line")
         t["error"] = {"tipo": "entrada", "mensaje": dice, "linea": 0} if e["type"] == "FaltaEntrada" else {"tipo": e["type"], "mensaje": dice, "linea": e["line"] or 0, **({"original": f"{e['type']}: {e['msg']}"} if dice != e["msg"] else {})}
@@ -352,6 +373,7 @@ def trazar_cpp(codigo: str, entrada: str = "", max_pasos: int = 1500, limite: fl
     """`casillas`: el mismo programa otra vez, y de esas listas también lo que hay en esas posiciones."""
     from cpp import ErrorDeCompilacion, motor
     from cpp import explica as por_que
+    from cpp.cual import cual
     try:
         t, usos = motor().trazar(codigo, entrada, max_pasos, limite, a_medias, charla) if casillas is None else motor().con_casillas(codigo, entrada, casillas, max_pasos, limite, charla)
     except ErrorDeCompilacion as e:
@@ -361,6 +383,9 @@ def trazar_cpp(codigo: str, entrada: str = "", max_pasos: int = 1500, limite: fl
     t["avisos"] = motor().avisos
     t["codigo"] = lineas(t["codigo"])
     nombra(t)
+    _cuanto_mide(t)
+    if t["error"]:
+        sin_fallar(cual, t, motor().mirado)
     sin_fallar(espera_a_la_libreria, t)
     completa(t, usos, consejero)
     lee = t.pop("lee", None)
@@ -430,10 +455,22 @@ def prueba(lenguaje: str, codigo: str, entradas: Sequence[str], limite: float = 
                 res.append({"salida": "", "error": {"tipo": "entrada", "mensaje": str(falta), "linea": 0}})
                 continue
             err = ins.error_info
-            res.append({"salida": ins.output, "error": {"tipo": err["type"], "mensaje": explica(err["type"], err["msg"], _nombres(codigo), _linea(codigo, err["line"])), "linea": err["line"] or 0} if err else None})
+            res.append({"salida": ins.output, "error": {"tipo": err["type"], "mensaje": _explica(err, codigo), "linea": err["line"] or 0} if err else None})
         if charla:
             charla.apunta(res[-1], lenguaje)
     return res
+
+
+def _explica(e: Dict[str, Any], codigo: str) -> str:
+    """Un error de Python, en castellano y, si se sabe, con qué trozo de la línea ha sido."""
+    nombres = sin_fallar(de_los_nombres, e, codigo, si_falla="") if e.get("line") else ""
+    if nombres:
+        return nombres
+    dice, cual = explica(e["type"], e["msg"], _nombres(codigo), _linea(codigo, e["line"])), sin_fallar(cual_falla, e, codigo, si_falla="")
+    if not cual:
+        return dice
+    solo = e["type"] in ("KeyError", "AttributeError", "ValueError") or e["type"] == "TypeError" and "operand" not in e["msg"] and "not supported between" not in e["msg"]
+    return cual if solo else f"{dice.split(':')[0] if e['type'] == 'IndexError' else dice}. {cual}"
 
 
 def _linea(codigo: str, n: Optional[int]) -> str:
@@ -479,7 +516,7 @@ def corre(codigo: str, entrada: str = "", limite: float = 2.0) -> Dict[str, Any]
     except SyntaxError as e:
         raise NoCompila(e.lineno or 0, explica("SyntaxError", e.msg, (), _linea(codigo, e.lineno)), e.msg) from None
     e = r["error"] or r["overflowed"] and {"type": "grande", "msg": f"Escribe más de {ENTRADA_GRANDE // 10 ** 6} MB.", "line": 0}
-    return {"salida": r["stdout"], "ms": r["elapsed"], "error": {"tipo": e["type"], "mensaje": explica(e["type"], e["msg"], _nombres(codigo), _linea(codigo, e["line"])), "linea": e["line"] or 0} if e else None}
+    return {"salida": r["stdout"], "ms": r["elapsed"], "error": {"tipo": e["type"], "mensaje": _explica(e, codigo), "linea": e["line"] or 0} if e else None}
 
 
 def mide(lenguaje: str, codigo: str, entrada: str, limite: float = 2.0) -> Dict[str, Any]:

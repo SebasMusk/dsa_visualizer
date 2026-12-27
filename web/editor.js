@@ -31,7 +31,21 @@ async function pide(ruta, datos) {
   return r.json();
 }
 const punto = (...frases) => frases.filter(Boolean).map((f, i, v) => i + 1 < v.length && !/[?!.]$/.test(f) ? f + '.' : f).join(' ');      // una detrás de otra
-function di(texto, clase) { const e = $('estado'); e.textContent = texto; e.className = clase || ''; e.title = texto; }
+/** El mensaje de arriba. Donde pone «línea 7» o «paso 12», se puede pulsar para ir. Si es la línea que ha fallado, también al paso en el que ha sido. */
+function di(texto, clase) {
+  const e = $('estado'), dentro = document.createElement('span');
+  dentro.append(...texto.split(/(l[ií]nea \d+|paso \d+)/i).map((t, i) => i % 2 ? Object.assign(document.createElement('button'), {type: 'button', textContent: t}) : t));
+  e.replaceChildren(dentro); e.className = clase || ''; e.title = texto;
+}
+$('estado').onclick = ev => {
+  const dice = ev.target.matches('button') ? ev.target.textContent : '', n = dice ? +dice.match(/\d+/)[0] : 0, vale = ultima && !$('app').classList.contains('viejo'), {origen, error} = vale ? ultima : {};
+  if (/^paso/i.test(dice)) { if (vale) { Visor.parar(); Visor.ir(n - 1); } return; }
+  const l = n;
+  if (!l || l > cm.lineCount()) return;
+  if (error && l === ahora(error.linea)) Visor.ir(ultima.pasos.length - 1);
+  else if (origen && origen.linea && l === ahora(origen.linea)) { Visor.parar(); Visor.ir(origen.paso); }
+  cm.focus(); cm.setCursor(l - 1, cm.getLine(l - 1).search(/\S|$/)); cm.scrollIntoView(null, 80);
+};
 
 // ── Las líneas del programa que se ve ─────────────────────────────────────────
 // Mientras se escribe, lo dibujado es de hace un momento: puede haber líneas de más, de menos o cambiadas de sitio.
@@ -96,7 +110,7 @@ async function lanza(vivo) {
   enVuelo = true;
   const tarda = setTimeout(() => di('Calculando…'), 700), codigo = cm.getValue(), suyas = lineas(), e = doc.ejercicio;
   let r;
-  try { r = await pide('/api/trazar', {lenguaje, codigo, entrada: Casos.entrada(), casos: Casos.otras(), vivo, juez: doc.juez, ...(e ? {ejercicio: {titulo: e.titulo, problema: e.problema}, esperadas: Casos.esperadas()} : {})}); }
+  try { r = await pide('/api/trazar', {lenguaje, codigo, entrada: Casos.entrada(), esperada: Casos.actual().esperada, casos: Casos.otras(), vivo, juez: doc.juez, ...(e ? {ejercicio: {titulo: e.titulo, problema: e.problema}, esperadas: Casos.esperadas()} : {})}); }
   catch (e) { r = {fallo: 'El visualizador no responde. ¿Sigue abierto en la terminal?'}; }
   clearTimeout(tarda);
   enVuelo = false;
@@ -135,11 +149,11 @@ function dictamina(cuenta, dice, recien) {
   if (t.error) {
     lineaMal = marca(ahora(t.error.linea), 'linea-mal', lineaMal);
     const yaLoDice = t.error.linea === entrada.falta && !entrada.pone && !entrada.grande;
-    di(conOjo((t.error.linea ? 'Línea ' + t.error.linea + ': ' : '') + punto(t.error.mensaje, noLee && !yaLoDice ? frase(noLee) : Visor.pista()), ahora(t.error.linea)), ['timeout', 'TimeoutError', 'entrada'].includes(t.error.tipo) ? 'ojo' : 'mal');
+    di(conOjo((t.error.linea ? 'Línea ' + t.error.linea + ': ' : '') + punto(t.error.mensaje, noLee && !yaLoDice && frase(noLee)), ahora(t.error.linea)), ['timeout', 'TimeoutError', 'entrada'].includes(t.error.tipo) ? 'ojo' : 'mal');
     if (t.error.original) $('estado').title += '\n' + t.error.original;
   } else if (t.truncada) di(conOjo(punto(noLee && frase(noLee), 'Se ven los ' + t.pasos.length + ' primeros pasos: prueba con una entrada más pequeña')), 'ojo');
   else if (cuenta.mal) {
-    const porque = !Casos.falla() ? '' : noLee ? ': ' + noLee : entrada.sobra ? ', y queda entrada sin leer' : '';      // si es el caso que se ve
+    const porque = !Casos.falla() ? '' : noLee ? ': ' + noLee : entrada.sobra ? ', y queda entrada sin leer' : t.origen ? '. ' + t.origen.mensaje : '';      // si es el caso que se ve
     di(conOjo((dice || (van === 1 ? (t.juez ? 'Al juez no le vale: ' + t.juez.mal : 'La salida no es la esperada') : cuenta.bien + ' de ' + van + ' casos bien')) + porque), 'mal');
   } else if (recien && doc.ejercicio && doc.ejercicio.intento && doc.ejercicio.archivo && van) {
     if (!$('e-prueba').hidden) return di((van > 1 ? 'Los ' + van + ' casos, bien' : t.juez ? 'El juez lo da por bueno' : 'La salida coincide') + '. Pulsa «Comprobar» para probarla con más', 'bien');
@@ -550,7 +564,9 @@ $('b-ejecuta').onclick = ejecuta;
 Casos.montar(ejecutar => {
   if (ejecutar) return cambia();
   apunta(); pintaCalcula();
-  if (ultima && !enVuelo && !$('app').classList.contains('viejo')) dictamina(Casos.cuenta());      // solo ha cambiado lo que se espera
+  if (!ultima || enVuelo || $('app').classList.contains('viejo')) return;
+  delete ultima.origen; dictamina(Casos.cuenta());                              // solo ha cambiado lo que se espera…
+  if (Casos.falla()) cambia();                                                  // …y si no es lo que sale, hay que mirar por qué
 });
 $('caja-entrada').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ejecuta(); } };
 cm.on('change', cambia);

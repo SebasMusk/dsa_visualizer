@@ -5,7 +5,8 @@
 //   vz_frame una llamada a una función
 //   vz_step  antes de cada instrucción: apunta lo que haya cambiado
 //   vz_fin   detrás de la última de un bloque, y al empezar cada vuelta de un for: igual, pero aún no se sabe qué línea sigue
-//   vz_linea al volver al principio de un bucle: lo que cambie ahora es cosa de esa línea
+//   vz_otra  al acabar una vuelta: lo que cambie ahora, y lo que falle, es cosa de la línea del bucle, que vuelve a mirar su condición
+//   vz_linea al empezar otra, si su condición se cumple
 //   vz_vuelta  al empezar cada vuelta de un for (x : v), para saber por qué elemento va, y vz_acaba al salir
 //   vz_if    antes de un if, y vz_si al entrar en él
 //   vz_ret   alrededor de lo que devuelve un return, y vz_sale antes de salir sin devolver nada
@@ -442,7 +443,7 @@ struct vz_var {
 };
 struct vz_global { template <class T> vz_global(const char* n, const T& x) { apunta(n, x, 0, ""); } };
 struct vz_frame {
-  size_t args = 0; const char* fin; const bool ligera;      // `ligera`: ha empezado cuando nadie mira
+  size_t args = 0; const char* fin; const bool ligera; const int vuelve;      // `ligera`: ha empezado cuando nadie mira. `vuelve`: por qué línea iba quien la ha llamado
   explicit vz_frame(const char* n);
   void vz_entra(int linea);                             // con los parámetros ya apuntados
   void vz_sale();                                       // sin devolver nada, y con las variables aún a la vista
@@ -471,7 +472,8 @@ VZ_YA bool vz_sin_mirar(int l) { if (!deprisa || l < desde || l > hasta) return 
 VZ_YA void vz_step(int linea) { if (!vz_sin_mirar(linea)) paso(linea); }
 VZ_YA void vz_fin(int linea) { if (!vz_sin_mirar(linea)) paso(linea, nullptr, true); }
 // Los bucles, al empezar cada vuelta y al acabar: `b` es qué bucle, y va de la línea `i` a la `f`.
-VZ_YA void vz_linea(int linea, int b, int i, int f) { if (!deprisa) va_por(linea); empieza(linea, b, i, f); }      // vuelve a mirar su condición
+VZ_YA void vz_otra(int linea) { if (!deprisa) va_por(linea); va = linea; }
+VZ_YA void vz_linea(int linea, int b, int i, int f) { if (!deprisa) va_por(linea); empieza(linea, b, i, f); }
 inline void vz_fuera(int linea, int b) { fuera(linea); termina(b); }
 VZ_YA void vz_vuelta(int linea, int b, int i, int f) { if (!deprisa) { va_por(linea); vuelta(linea); } empieza(linea, b, i, f); }
 inline void vz_acaba(int linea, int b) { fuera(linea); acaba(linea); termina(b); }

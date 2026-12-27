@@ -84,6 +84,7 @@ _VE: List[Tuple[str, str, _Dice]] = [
     ("parentheses", r"using the result of an assignment", _asigna),
     ("parentheses", r"operator '\?:' has lower precedence than '<<'", "solo escribe lo que hay antes del «?»: ponlo entre paréntesis, cout << (a ? b : c)"),
     ("parentheses", r"^([&|^]) has lower precedence than (\S+); \2 will", "«{1}» se hace antes que «{0}»: ponle paréntesis, como en (x {0} 1) {1} 0"),
+    ("parentheses", r"chained comparison", "a < x < b no mira las dos cosas: es a < x && x < b"),
     ("logical-not-parentheses", r"", "el «!» solo niega lo de su derecha, y luego compara: ¿!(a == b), o a != b?"),
     ("constant-logical-operand", r"logical '(..)'", "un número suelto detrás de {0} no se compara con nada: es x == 1 {0} x == 2"),
     ("return-type", r"does not return a value in (all|any)|does not return a value", "hay casos en los que esta función acaba sin un return"),
@@ -250,8 +251,9 @@ def _letras(p: _Programa) -> Iterator[Aviso]:
         if any(x.type.get_canonical().kind in _LETRAS for x in h) and (m[2] == "+" or m[3].strip() == "32"):
             yield p.linea(m.start(2)), f"una letra más un número es un número, y es lo que se escribe: char({_recorta(p.codigo[m.start(1):m.end(3)])})", None
     for m in re.finditer(r"\+=\s*([^;=]+);", p.limpio):
-        c = p.en(m.start())
-        if c.spelling != "operator+=" or "basic_string<char" not in c.type.get_canonical().spelling or not c.type.get_canonical().spelling.endswith("(char)"):
+        f = p.en(m.start())
+        t = f.type.get_canonical()
+        if f.spelling != "operator+=" or t.kind != TK.FUNCTIONPROTO or "basic_string<char" not in t.get_result().spelling or [x.get_canonical().kind in _LETRAS for x in t.argument_types()] != [True]:
             continue
         tipos = [p.tipo(x.start() + m.start(1)) for x in re.finditer(r"[A-Za-z_]\w*", m[1])]
         if tipos and not any("char" in t.spelling or t.kind in (TK.INVALID, TK.UNEXPOSED) for t in tipos) and "'" not in m[1] and all(int(x) < 32 for x in re.findall(r"\b\d+\b", m[1])) \

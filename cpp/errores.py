@@ -94,6 +94,9 @@ _AL_COMPILAR = [
     (r"type '(.+?)' does not provide a subscript operator", "«{0}» no se puede indexar con [ ]"),
     (r"variable '(.+?)' cannot be implicitly captured.*", "la lambda no puede usar «{0}»: ponle [&]"),
     (r"reference to '(.+?)' is ambiguous", "«{0}» también existe en std: cámbiale el nombre"),
+    (r"cannot jump from switch statement to this case label", "en un case de más arriba se declara una variable, y este se la salta: ponle llaves a aquel, case …: {{ … }}"),
+    (r"cannot jump from this goto statement to its label", "ese goto se salta la declaración de una variable: decláralas todas antes"),
+    (r"duplicate case value.*", "ese case ya está más arriba"),
     (r"arithmetic on a pointer to void|invalid argument type '(.+?)' to unary expression", "esa cuenta no se puede hacer con esto"),
 ]
 # Los que saltan dentro de la librería: lo que está mal es con qué se la usa.
@@ -110,7 +113,7 @@ _EN_LA_LIBRERIA = [
 _DE_OTRO = {"print": "en C++ se escribe con cout << x << \"\\n\";", "println": "en C++ se escribe con cout << x << \"\\n\";", "input": "en C++ se lee con cin >> x;", "len": "en C++, el tamaño de v es v.size()",
             "elif": "en C++ es else if", "elseif": "en C++ es else if, separado", "True": "en C++ es true, en minúsculas", "False": "en C++ es false, en minúsculas", "None": "en C++ es nullptr", "null": "en C++ es nullptr",
             "range": "en C++, for (int i = 0; i < n; i++)", "def": "en C++, delante de la función va lo que devuelve: int f(int x) {", "str": "en C++, to_string(x)", "sorted": "en C++, sort(v.begin(), v.end())",
-            "String": "en C++ es string, en minúsculas", "boolean": "en C++ es bool", "pass": "en C++, unas llaves vacías: { }", "append": "en C++, v.push_back(x)", "abs_": "abs"}
+            "String": "en C++ es string, en minúsculas", "boolean": "en C++ es bool", "pass": "en C++, unas llaves vacías: { }", "append": "en C++, v.push_back(x)", "gets": "gets ya no existe: getline(cin, s)", "itoa": "itoa no es de C++: to_string(x)", "strrev": "strrev no es de C++: reverse(s.begin(), s.end())"}
 _MIEMBROS: Dict[str, Dict[str, str]] = {
     "vector": {"push": "push_back(x)", "append": "push_back(x)", "add": "push_back(x)", "pop": "pop_back()", "length": "size()", "len": "size()", "sort": "sort(v.begin(), v.end())", "find": "find(v.begin(), v.end(), x)",
                "count": "count(v.begin(), v.end(), x)", "reverse": "reverse(v.begin(), v.end())", "pop_front": "una deque, que sí tiene pop_front()", "push_front": "una deque, que sí tiene push_front(x)", "top": "back()", "remove": "erase",

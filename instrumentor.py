@@ -856,6 +856,7 @@ class CodeInstrumentor:
         self._spans: Dict[int, _Span] = {}
         self._forever: Dict[int, _Span] = {}
         self._comps: Dict[int, _Span] = {}
+        self._in_comp: Tuple[Any, Dict[str, Any]] = (None, {})      # an exception raised inside a comprehension, and the names there
         self._own_frame: Dict[Any, _Span] = {}     # code of a comprehension or a generator expression with a frame of its own → its loop
         self._begins: Dict[Any, int] = {}          # code of a generator expression → its first instruction
         self._resumed: Dict[int, int] = {}         # frame of a generator expression → how many elements it has been asked for
@@ -961,6 +962,8 @@ class CodeInstrumentor:
                 self._finished(frame)
             return self._line_hook
         if event not in ('line', 'return'):
+            if event == 'exception' and frame.f_lineno in self._comps and self._in_comp[0] is not arg[1]:
+                self._in_comp = arg[1], dict(frame.f_locals)
             if event == 'exception' and self._raised is None and not self._stopped and len(self.tracker) < self.max_snapshots - 1:
                 self._record(frame, frame.f_lineno, self._out_len(), ran=frame.f_lineno)       # what the line did before failing
                 self._raised = len(self.tracker)
@@ -1201,6 +1204,8 @@ class CodeInstrumentor:
                     return fast
             elif event == 'exception' and not late:
                 failed, trouble = events, arg      # perhaps the loop itself catches it
+                if frame.f_lineno in self._comps and self._in_comp[0] is not arg[1]:
+                    self._in_comp = arg[1], dict(frame.f_locals)
                 return fast
             loop.turns = turns
             self._skipping = self._fast = None
@@ -1710,6 +1715,18 @@ class CodeInstrumentor:
             return prev[1]
         return last[1]
 
+    def _names_at(self, exc: BaseException) -> Dict[str, Any]:
+        """In `vale`, every name that the failing line can see and what it was then, and in `donde`, its function: avisos/cual.py finds out what is to blame."""
+        frame, tb = None, exc.__traceback__
+        while tb is not None:
+            if tb.tb_frame.f_code.co_filename == self._FILENAME:
+                frame = tb.tb_frame
+            tb = tb.tb_next
+        if frame is None:
+            return {}
+        inside = self._in_comp[1] if self._in_comp[0] is exc else {}      # since Python 3.12 the i of [a[i] for i in …] is gone by now
+        return {'vale': {k: v for k, v in {**frame.f_globals, **frame.f_locals, **inside}.items() if not k.startswith('__')}, 'donde': frame.f_code.co_name}
+
     @staticmethod
     def _start_big_stack_thread(target: Callable[[], None]) -> tuple:
         """Start `target` in a daemon thread with the largest stack the OS accepts."""
@@ -1781,6 +1798,7 @@ class CodeInstrumentor:
                     'type': type(exc).__name__,
                     'msg': str(exc),
                     'line': self._user_line(exc),
+                    **self._names_at(exc),
                 }
             finally:
                 if traced:
@@ -1850,6 +1868,7 @@ class CodeInstrumentor:
         self._stopped = False
         self._raised = None
         self._memos, self._asked = {}, {}
+        self._in_comp = (None, {})
         self._calls = 0
         self._call_text = {}
         self._ran = {}

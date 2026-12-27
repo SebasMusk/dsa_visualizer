@@ -29,7 +29,7 @@ from vistas.hechos import Uso, sin_fallar
 from vistas.recorte import CABEN, Lista
 
 from .arreglos import SUFIJO, arregla
-from .cabeceras import AQUI, POCAS_CUENTAS, SE_RINDE, Compilador, taller
+from .cabeceras import AQUI, NO_SON_ERRORES, POCAS_CUENTAS, SE_RINDE, Compilador, taller
 from .instrumentar import ErrorDeCompilacion, Instrumentador
 
 MAX_SALIDA = 200_000
@@ -83,7 +83,7 @@ _AL_EJECUTAR = {
     "primero": "El iterador ya está en el primero, begin(): no hay ninguno antes",
     "borrado": "Ese elemento ya se ha borrado: después de s.erase(it), it no vale para nada (it = s.erase(it) da el siguiente)",
     "desborda": "Desbordamiento: el resultado no cabe en su tipo (¿int en lugar de long long?)",
-    "array": "Índice fuera del array",
+    "array": "Índice fuera de rango",
     "sin_return": "La función termina sin devolver nada: falta un return",
     "desplaza": "Desplazamiento de bits imposible (¿1 << i en lugar de 1LL << i?)",
     "abort": "El programa ha abortado",
@@ -127,6 +127,8 @@ def _al_ejecutar(que: str, stderr: str, linea: str = "") -> str:
             return "Índice fuera de rango"
         if "!this->empty()" in stderr:
             return VACIO
+        if "get() != pointer()" in stderr or "_M_get() != nullptr" in stderr:      # *p, con un unique_ptr
+            return _AL_EJECUTAR["nulo"]
         if "ios_base::failure" in stderr or "basic_ios::clear" in stderr:
             return "Se ha acabado la entrada: el programa intenta leer más de lo que hay"
         if "bad_alloc" in stderr or "length_error" in stderr:
@@ -171,6 +173,7 @@ class Motor:
                     raise
         self.inst = Instrumentador(self.std, self.extra, self.dir)
         self.inst_leetcode: Optional[Instrumentador] = None
+        self.mirado = self.inst                          # con cuál se ha analizado el último programa
         self.falta = ""
         self.suya = False                                # le cambia a cin de dónde lee: lo que haya ahí al acabar ya no es la entrada
         self.ultimo: Optional[Path] = None               # el último programa compilado, y su código si no hubo que arreglarle nada (ver arreglos.py)
@@ -276,6 +279,7 @@ class Motor:
                 codigo_c = codigo
             self.suya = bool(re.search(r"\brdbuf\s*\(\s*\w", codigo))
             codigo_c, instrumentado = self._analiza(codigo_c, a_medias, inst, previo)
+            self.mirado = inst
             self.avisos = sin_fallar(mira_despistes, inst.tu, inst.ruta, codigo_c, a_medias, sin_fallar, si_falla=[])
             if clase:
                 juez, self.falta = leetcode.juez_cpp(codigo, clase, inst.firmas(clase), entrada)
@@ -345,7 +349,7 @@ class Motor:
                 self.rapido = ""
                 src.write_text(entero, encoding="utf-8")
                 opciones = [x for x in self.extra if "HARDENING" not in x]
-                r = self._compilador(["-O2", "-w", f"-std={self.std}", *opciones, str(src), *self.enlaza, "-o", str(exe)])
+                r = self._compilador(["-O2", "-w", *NO_SON_ERRORES, f"-std={self.std}", *opciones, str(src), *self.enlaza, "-o", str(exe)])
                 if r.returncode:
                     raise primer_error(r.stderr.replace("rapido.cpp", "main.cpp")) or ErrorDeCompilacion(0, r.stderr.strip()[-200:] or "el compilador no puede con él")
                 self.rapido = entero
@@ -420,8 +424,9 @@ def a_traza(codigo: str, entrada: str, crudos: List[Dict[str, Any]], salida: str
         if p.keys() == {"salta"}:                         # ha acabado sin salir del bucle, con un exit()
             salta = p["salta"]
             continue
-        if pasos and pasos[-1].pop("detras", None):       # la línea que sigue a ese paso: la primera a la que se ha llegado, o la que ha hecho lo siguiente
-            pasos[-1]["linea"] = p.get("sigue") or (p.get("tras") if p.get("nivel", 0) == pasos[-1].get("nivel", 0) and "llamada" not in p else 0) or 0
+        if pasos and pasos[-1].pop("detras", None):       # la línea que sigue a ese paso: la primera a la que se ha llegado, o la que ha hecho lo siguiente, como llamar a una función
+            llama = p.get("llamada", {}).get("tipo") == "entra"
+            pasos[-1]["linea"] = p.get("sigue") or (p.get("tras") if p.get("nivel", 0) == pasos[-1].get("nivel", 0) + llama and ("llamada" not in p or llama) else 0) or 0
         if "sigue" in p:
             continue
         for n, (tipo, clase, *tam) in p.pop("nuevas", {}).items():
@@ -452,7 +457,7 @@ def a_traza(codigo: str, entrada: str, crudos: List[Dict[str, Any]], salida: str
         pasos.append(p)
     ultima = (pasos[-1].get("tras") or pasos[-1]["linea"]) if pasos else 0
     if pasos and pasos[-1].pop("detras", None):
-        pasos[-1]["linea"] = 0
+        pasos[-1]["linea"] = error["linea"] if error else 0
     if error is None and rc != 0:
         linea = ultima
         if rc == 78 and "LEETCODE metodo " in stderr:
@@ -513,7 +518,7 @@ def _rellena_colas(pasos: List[Dict[str, Any]], info: Dict[str, Dict[str, Any]])
     for p in pasos:
         for n, v in p.get("cambia", {}).items():
             if info.get(n, {}).get("n") and isinstance(v, list) and v:
-                largo[n] = max(largo.get(n, 0), len(v))
+                largo[n] = max(largo.get(n, 0), len(v) + (n not in p.get("mide", ())))      # la que ha llegado entera no trae cola
                 if all(isinstance(f, list) and f for f in v) and info[n].get("tipo") == "list" or "ancho" in info[n] and all(isinstance(f, str) for f in v):
                     todos.setdefault(n, set()).update(map(len, v))
                     ancho[n] = max(todos[n])
@@ -541,8 +546,9 @@ def _rellena_colas(pasos: List[Dict[str, Any]], info: Dict[str, Dict[str, Any]])
                         del f[ancho[n]:]
                 if n in tablas:
                     v[:] = [f if f else "\0" * tablas[n] for f in v] if tablas[n] > 1 else v
-                info[n]["cola"] = v[-1]                    # lo que hay en lo que se quita, por si a alguien le hace falta (vistas/juntas.py)
-                v += [copy.copy(v[-1]) for _ in range(min(largo[n], info[n]["n"]) - len(v))]
+                if n in p.get("mide", ()):
+                    info[n]["cola"] = v[-1]                # lo que hay en lo que se quita, por si a alguien le hace falta (vistas/juntas.py)
+                    v += [copy.copy(v[-1]) for _ in range(min(largo[n], p["mide"][n]) - len(v))]
                 del v[largo[n]:]
 
 

@@ -23,7 +23,7 @@ from clang.cindex import TypeKind as TK
 from avisos.cpp import OPCIONES
 
 from .arreglos import _TEXTO
-from .cabeceras import AQUI, POCAS_CUENTAS, SE_RINDE, base_de_libclang, taller
+from .cabeceras import AQUI, NO_SON_ERRORES, POCAS_CUENTAS, SE_RINDE, base_de_libclang, taller
 
 
 def _tolera(clase, otro) -> None:
@@ -223,7 +223,7 @@ class Instrumentador:
 
     def __init__(self, std: str = "c++20", extra: Sequence[str] = (), donde: Optional[Path] = None, previo: Sequence[str] = ()):
         # Se incluye siempre la librería entera: muchos jueces perdonan que falte un #include, y viz.hpp también la trae.
-        args = [f"-std={std}", "-DONLINE_JUDGE", "-I", str(AQUI), *cabeceras_propias(), *extra, "-Wno-narrowing", "-ferror-limit=0", *OPCIONES]
+        args = [f"-std={std}", "-DONLINE_JUDGE", "-I", str(AQUI), *cabeceras_propias(), *extra, "-Wno-narrowing", *NO_SON_ERRORES, "-ferror-limit=0", *OPCIONES]
         self.index = ci.Index.create()
         self.tu = None
         self.mios: Optional[List[Any]] = None            # ver propios
@@ -279,6 +279,7 @@ class Instrumentador:
         self.raw = src.encode()
         self.ins: List[Tuple[int, int, str]] = []        # (posición, orden, texto)
         self.n = self.nbucles = 0
+        self.otra: List[str] = []                         # de los bucles en los que se está, la sonda de acabar una vuelta
         self.nuevo_propio = False
         self.sin = set(sin)
         self.a_ciegas: List[str] = []                    # funciones en las que no se ha podido poner nada
@@ -612,14 +613,14 @@ class Instrumentador:
             return False
         return b.kind in BUCLES or b.kind == K.IF_STMT or self.raw[:self.fin(b)].endswith(b";")
 
-    def cuerpo(self, st, cab: str = "") -> None:
-        """Cuerpo de un bucle o de un if: si es una sola instrucción, se le ponen llaves."""
+    def cuerpo(self, st, cab: str = "", sale: str = "") -> None:
+        """Cuerpo de un bucle o de un if: si es una sola instrucción, se le ponen llaves. `cab` va al principio y `sale`, al final."""
         if st.kind == K.COMPOUND_STMT:
-            self.bloque(st, cab)
+            self.bloque(st, cab, sale=sale)
         elif self.se_abre(st):
             self.pon(st.extent.start.offset, "{" + cab)
             self.instruccion(st)
-            self.pon(self.fin(st), "}" if st.kind in SALTOS else f"__viz::vz_fin({st.extent.end.line});}}")
+            self.pon(self.fin(st), "}" if st.kind in SALTOS else f"__viz::vz_fin({st.extent.end.line});{sale}}}")
         elif st.kind != K.NULL_STMT:
             self.partes(st)
 
@@ -635,7 +636,7 @@ class Instrumentador:
         ramas = self.ramas(st, hijos) if k == K.IF_STMT else []
         if k != K.NULL_STMT and not (k == K.DECL_STMT and all(map(self.sin_valor, hijos))):
             sonda = "vz_if" if ramas and self.se_abre(ramas[0]) else "vz_break" if k == K.BREAK_STMT else "vz_vuelve" if k == K.RETURN_STMT else "vz_step"
-            self.pon(st.extent.start.offset, f"__viz::{sonda}({st.extent.start.line});")
+            self.pon(st.extent.start.offset, f"__viz::{sonda}({st.extent.start.line});" + (self.otra[-1] if k == K.CONTINUE_STMT and self.otra else ""))
         self.partes(st, solo_pasos)
 
     def partes(self, st, solo_pasos: bool = False) -> None:
@@ -747,8 +748,10 @@ class Instrumentador:
         cab = f"__viz::{empieza}({mira},{linea},{st.extent.end.line});" + "".join(self.var(n, t) for n, t in propias)
         if propias:
             cab += f"__viz::vz_fin({linea});"
+        self.otra.append(f"__viz::vz_otra({mira.split(',')[0]});")
         for b in cuerpos:
-            self.cuerpo(b, cab)
+            self.cuerpo(b, cab, self.otra[-1])
+        self.otra.pop()
         self.pon(self.fin(st), f"__viz::{acaba}({mira});")
 
     def del_for(self, st, hijos) -> List[Tuple[str, object]]:
