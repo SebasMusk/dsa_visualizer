@@ -194,6 +194,13 @@ class Cpp(_Situaciones, unittest.TestCase):
                 h.join()
         self.assertEqual(threading.stack_size(), 0)
 
+    def test_el_juez_acaba_antes(self):
+        """El límite de recursión es de todo el proceso: que acabe el juez no deja al programa a medias, y después vuelve a ser el de antes."""
+        antes, codigo = sys.getrecursionlimit(), "import sys\nsys.setrecursionlimit(10 ** 5)\nprint('ya', flush=True)\ndef baja(n):\n    return n and baja(n - 1)\nfor _ in range(300):\n    baja(3000)\nprint(baja(3000), file=sys.stderr)\n"
+        for _ in range(3):
+            self.assertIsNone(primer_fallo("python", codigo, [("1\n", None)], 5.0, juez="assert input() == 'ya'\n"))
+        self.assertEqual(sys.getrecursionlimit(), antes)
+
     def test_muchas_preguntas(self):
         """Diez mil idas y vueltas tienen que caber de sobra en un segundo. En Windows, donde lo menos que se espera es un milisegundo, unos cientos."""
         veces = 300 if sys.platform == "win32" else 10000

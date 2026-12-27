@@ -118,6 +118,24 @@ _THREAD_STACK_SIZES = (256 * 1024 * 1024, 128 * 1024 * 1024, 64 * 1024 * 1024)
 _STACK_LOCK = threading.Lock()
 
 
+class _RecursionLimit:
+    """Another setting of the whole process, that programs change. It goes back to what it was when the last one of those running ends: if the judge is done
+    first, the program may still be deep down."""
+    lock, running, before = threading.Lock(), 0, 0
+
+    def __enter__(self) -> None:
+        with self.lock:
+            if not _RecursionLimit.running:
+                _RecursionLimit.before = sys.getrecursionlimit()
+            _RecursionLimit.running += 1
+
+    def __exit__(self, *_: Any) -> None:
+        with self.lock:
+            _RecursionLimit.running -= 1
+            if not _RecursionLimit.running:
+                sys.setrecursionlimit(_RecursionLimit.before)
+
+
 class _CappedStringIO(io.StringIO):
     """StringIO that stops accepting text after `cap` characters."""
 
@@ -1775,8 +1793,6 @@ class CodeInstrumentor:
             self._out = fake_sys.stdout
             self._globals = sandbox_globals
 
-        orig_limit = sys.getrecursionlimit()
-
         def _execute() -> None:
             t0 = time.perf_counter()
             try:
@@ -1816,7 +1832,6 @@ class CodeInstrumentor:
             finally:
                 if traced:
                     sys.settrace(None)
-                sys.setrecursionlimit(orig_limit)
                 result['elapsed'] = (time.perf_counter() - t0) * 1000
                 result['done'] = True
 
@@ -1826,14 +1841,14 @@ class CodeInstrumentor:
             except _Timeout:                # it came while an error of the program was being looked into
                 result['error'] = result['error'] or {'type': 'TimeoutError', 'msg': f"Tiempo límite de {self.timeout}s superado.", 'line': self._last_line or None}
 
-        thread, self.stack_size_used = self._start_big_stack_thread(_run)
-        thread.join(timeout=self.timeout + (.3 if traced else 0))      # the hooks stop it on their own
-        for _ in range(5):                  # where the hooks do not reach it, or in a program that catches everything
-            if not thread.is_alive():
-                break
-            ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_ulong(thread.ident), ctypes.py_object(_Timeout))
-            thread.join(timeout=.2)
-        sys.setrecursionlimit(orig_limit)   # also if the thread is still stuck
+        with _RecursionLimit():
+            thread, self.stack_size_used = self._start_big_stack_thread(_run)
+            thread.join(timeout=self.timeout + (.3 if traced else 0))      # the hooks stop it on their own
+            for _ in range(5):              # where the hooks do not reach it, or in a program that catches everything
+                if not thread.is_alive():
+                    break
+                ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_ulong(thread.ident), ctypes.py_object(_Timeout))
+                thread.join(timeout=.2)
 
         if not result['done']:
             self._stopped = True   # runaway thread: stop recording from it
