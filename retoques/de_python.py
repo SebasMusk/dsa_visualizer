@@ -24,6 +24,7 @@ class _Programa:
         for x in self.lineas:
             self.empieza.append(self.empieza[-1] + len(x) + 1)
         self.van: List[Retoque] = []
+        self.letras = sorted({n.value for n in ast.walk(self.arbol) if isinstance(n, ast.Constant) and isinstance(n.value, str) and len(n.value) == 1 and n.value.strip()})[:6]
         self.padre: Dict[ast.AST, ast.AST] = {h: n for n in ast.walk(self.arbol) for h in ast.iter_child_nodes(n)}
 
     def letra(self, linea: int, col: int) -> int:
@@ -75,7 +76,7 @@ class _Programa:
                     signo, otros = _CUENTAS[type(n.op)]
                     self.entre(0 if signo in "+-" else 1, n.left, n.right, signo, otros)
                     if signo == "-" and not isinstance(n.right, ast.Constant):
-                        self.pon(1, n, f"{self.mas(n.right)} - {self.mas(n.left)}")
+                        self.pon(1, n, f"{self.mas(n.right)} - {self.mas(n.left)}", f"abs({self.texto(n)})")
                     if signo == "//":
                         self.pon(1, n, f"-(-{self.mas(n.left)} // {self.mas(n.right)})")
             elif isinstance(n, ast.BoolOp):
@@ -89,6 +90,8 @@ class _Programa:
                 self.un_numero(n)
             elif isinstance(n, ast.Constant) and type(n.value) is bool:
                 self.pon(0, n, str(not n.value))
+            elif isinstance(n, ast.Constant) and n.value in self.letras and isinstance(self.padre.get(n), ast.Compare):
+                self.pon(1, n, *(repr(x) for x in self.letras if x != n.value))
             elif isinstance(n, ast.Subscript):
                 self.una_casilla(n)
             elif isinstance(n, ast.Call):
@@ -134,6 +137,10 @@ class _Programa:
                 self.van.append(Retoque(0, n.end_lineno, fin - 1, fin - 1, (", " if n.args or n.keywords else "") + "reverse=True"))
             elif isinstance(al_reves.value, ast.Constant):
                 self.pon(0, al_reves.value, str(not al_reves.value.value))
+        if f == "print":                                                  # contando desde 0, y se pedía desde 1
+            for x in n.args:
+                if isinstance(x, (ast.Name, ast.BinOp, ast.Call, ast.Subscript)) and self.texto(x)[-1:] != '"':
+                    self.uno_mas_o_menos(1, x)
         if f == "pop" and not n.args:
             self.van.append(Retoque(0, n.end_lineno, self.de(n)[1] - 1, self.de(n)[1] - 1, "0"))
         elif f == "pop" and len(n.args) == 1 and isinstance(n.args[0], ast.Constant) and n.args[0].value == 0:
@@ -198,9 +205,27 @@ class _Programa:
                 for de_antes in bloque[max(0, k - 3):k]:
                     if isinstance(de_antes, ast.Assign) and de_antes.lineno == de_antes.end_lineno and not isinstance(de_antes.value, ast.Call):
                         i = self.empieza[s.body[0].lineno - 1]
-                        self.van.append(Retoque(1, s.lineno, i, i, " " * s.body[0].col_offset + self.texto(de_antes) + "\n", self.texto(de_antes)))
+                        self.van.append(Retoque(1, s.lineno, i, i, " " * s.body[0].col_offset + self.texto(de_antes) + "\n", self.texto(de_antes), "vuelta"))
+        en_un_bucle, p = False, self.padre.get(n)
+        while p is not None and not isinstance(p, (ast.FunctionDef, ast.Lambda)):
+            en_un_bucle, p = en_un_bucle or isinstance(p, (ast.For, ast.While)), self.padre.get(p)
+        ultima = bloque[-1]
+        if isinstance(n, ast.If) and en_un_bucle and ultima.lineno > n.lineno and not isinstance(ultima, (ast.Break, ast.Continue, ast.Return, ast.Raise, ast.If, ast.For, ast.While)):      # y con el primero bastaba
+            i = self.empieza[ultima.end_lineno] - 1
+            self.van.append(Retoque(1, ultima.end_lineno, i, i, "\n" + " " * ultima.col_offset + "break", "break", "detras"))
+        if isinstance(n, (ast.Module, ast.FunctionDef)):
+            self.sin_ordenar(bloque)
         if dentro and len(bloque) > 1:
             self.muda(bloque[-1], n.col_offset - bloque[-1].col_offset)      # y la última, fuera
+
+    def sin_ordenar(self, bloque: List[Any]) -> None:
+        """Una lista que se recorre sin haberla ordenado."""
+        listas = {t.id for s in bloque if isinstance(s, ast.Assign) for t in s.targets if isinstance(t, ast.Name) and isinstance(s.value, (ast.List, ast.ListComp, ast.Call, ast.BinOp))}
+        for s in bloque:
+            if isinstance(s, (ast.For, ast.While)):
+                for x in sorted({n.id for n in ast.walk(s) if isinstance(n, ast.Name) and n.id in listas})[:4]:
+                    i, sangria = self.empieza[s.lineno - 1], " " * s.col_offset
+                    self.van += [Retoque(1, s.lineno, i, i, f"{sangria}{x}.sort({c})\n", f"{x}.sort({c})", "delante") for c in ("", "reverse=True")]
 
     def muda(self, s: Any, cuanto: int) -> None:
         """Con más sangría, o con menos."""
@@ -213,7 +238,6 @@ class _Programa:
     # ── Lo que falta mirar al empezar cada vuelta ─────────────────────────────
     def guardas(self) -> None:
         """for i …: for j …: cuantas += 1. A lo mejor solo tocaba en algunas: if g[i][j] != "." : continue."""
-        textos = sorted({n.value for n in ast.walk(self.arbol) if isinstance(n, ast.Constant) and isinstance(n.value, str) and len(n.value) == 1 and n.value.strip()})[:6]
         listas: Dict[str, int] = {}                                       # cuántos índices lleva cada una
         for n in ast.walk(self.arbol):
             if isinstance(n, ast.Subscript):
@@ -232,8 +256,8 @@ class _Programa:
                 for v in mueven[-1] if cuantos == 1 else mueven[-1][:1]:
                     e = f"{x}[{v}]" if cuantos == 1 else f"{x}[{mueven[-2][0]}][{v}]"
                     i, sangria = self.empieza[n.body[0].lineno - 1], " " * n.body[0].col_offset
-                    for c in [e, f"not {e}", *(f"{e} {s} {t!r}" for t in textos for s in ("!=", "=="))]:
-                        self.van.append(Retoque(2, n.lineno, i, i, f"{sangria}if {c}: continue\n", f"if {c}: continue"))
+                    for c in [e, f"not {e}", *(f"{e} {s} {t!r}" for t in self.letras for s in ("!=", "=="))]:
+                        self.van.append(Retoque(2, n.lineno, i, i, f"{sangria}if {c}: continue\n", f"if {c}: continue", "vuelta"))
 
     def _indices(self, n: Any, base: bool = False) -> Any:
         res = []

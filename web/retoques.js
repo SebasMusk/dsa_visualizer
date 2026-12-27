@@ -15,12 +15,13 @@ const casos = n => n === 1 ? 'sale lo que se espera' : 'pasan los ' + n + ' caso
 function sirve(x, i, n) {
   const fila = document.createElement('div'), como = document.createElement('pre'), ir = boton('línea ' + x.linea, 'enlace', () => { $('d-linea').close(); de.ve(x.linea); });
   const ve = boton('Ver el cambio', 'enlace', () => { como.hidden = !como.hidden; ve.textContent = como.hidden ? 'Ver el cambio' : 'Taparlo'; });
-  const frase = x.vuelta ? [i ? 'O mirando' : 'Mirando', ' algo más al empezar cada vuelta del bucle de la ', ir] : [i ? 'O cambiando' : 'Cambiando', ' algo pequeño en la ', ir];
+  const donde = {vuelta: ' algo más al empezar cada vuelta del bucle de la ', delante: ' algo más justo antes de la ', detras: ' algo más justo detrás de la '}[x.donde];
+  const frase = donde ? [i ? 'O con' : 'Con', donde, ir] : [i ? 'O cambiando' : 'Cambiando', ' algo pequeño en la ', ir];
   const p = document.createElement('p');
   p.append(...frase, ', ' + casos(n) + '. ', ve);
   como.hidden = true;
   const pon = (clase, texto) => como.append(Object.assign(document.createElement('span'), {className: clase, textContent: texto + '\n'}));
-  if (x.vuelta) pon('mas', '+ ' + x.vuelta);
+  if (x.pon) pon('mas', '+ ' + x.pon);
   else { pon('menos', '- ' + x.antes); if (x.luego) pon('mas', '+ ' + x.luego); }
   fila.append(p, como);
   return fila;
@@ -41,7 +42,7 @@ async function abre() {
   if (!r.sirven.length) return di('He probado ' + r.probados + ' cambios pequeños, y con ninguno ' + casos(r.casos) + '. Será algo que falta, o más de una cosa a la vez.');
   di();
   $('l-sirven').replaceChildren(...r.sirven.map((x, i) => sirve(x, i, r.casos)));
-  $('l-ojo').textContent = r.casos === 1 ? 'Con un solo caso puede ser casualidad: con dos o tres es más seguro.' : r.sirven.length > 1 ? 'Basta con uno de ellos.' : '';
+  $('l-ojo').textContent = r.casos < 5 ? 'Con ' + (r.casos === 1 ? 'un solo caso' : 'tan pocos casos') + ' puede ser casualidad: con más, es más seguro.' : r.sirven.length > 1 ? 'Basta con uno de ellos.' : '';
 }
 /** `con`: lo mismo que Busca.montar, y además casos() → [[entrada, esperada], …], archivo(): el ejercicio que se está resolviendo, y ve(línea). */
 function montar(con) {

@@ -16,17 +16,19 @@ from jueces import pega
 Caso = Sequence[str]                                                      # (entrada, salida que se espera)
 Corre = Callable[[Optional[int], str], Dict[str, Any]]                    # (qué cambio, o None sin ninguno; la entrada) → {"salida", "error"}
 BASTAN = 3                                                                # líneas distintas en las que se puede arreglar: con más, ya no dice dónde está
+SEGURO = 8                                                                # con menos casos, algo que no tiene nada que ver puede hacer que pasen todos: se miran también los cambios menos probables
 
 
 class Retoque(NamedTuple):
-    """En lugar de codigo[ini:fin], `nuevo`. La fase es lo probable que es: primero se prueban los de la 0. Si añade algo al empezar cada vuelta de un
-    bucle, en `vuelta` va qué, y `linea` es la del bucle."""
+    """En lugar de codigo[ini:fin], `nuevo`. La fase es lo probable que es: primero se prueban los de la 0. Si lo que hace es añadir algo, en `pon` va qué, y en
+    `donde`: «vuelta», al empezar cada una del bucle de esa línea, «delante» o «detras»."""
     fase: int
     linea: int
     ini: int
     fin: int
     nuevo: str
-    vuelta: str = ""
+    pon: str = ""
+    donde: str = ""
 
     def en(self, codigo: str) -> str:
         return codigo[:self.ini] + self.nuevo + codigo[self.fin:]
@@ -41,17 +43,20 @@ def _va_bien(problema: str, caso: Caso, r: Dict[str, Any]) -> bool:
 
 
 def _se_ve(codigo: str, r: Retoque) -> Dict[str, Any]:
-    """Cómo se enseña: la línea como está y como quedaría, o vacío si ya no estaría."""
+    """Cómo se enseña: la línea como está y como quedaría, o vacío si ya no estaría. O lo que se añade, y dónde."""
+    if r.pon:
+        return {"linea": r.linea, "pon": r.pon, "donde": r.donde}
     antes, luego = codigo.split("\n"), r.en(codigo).split("\n")
     i = next((k for k, (a, b) in enumerate(zip(antes, luego)) if a != b), min(len(antes), len(luego)) - 1)
-    return {"linea": r.linea, "vuelta": r.vuelta} if r.vuelta else {"linea": r.linea, "antes": antes[i].strip(), "luego": luego[i].strip().removesuffix("pass").removesuffix(";" if luego[i].strip() == ";" else "\0")}
+    nada = luego[i].strip() in (";", "pass")
+    return {"linea": r.linea, "antes": antes[i].strip(), "luego": "" if nada else luego[i].strip()}
 
 
 _ultima: Tuple[Any, ...] = ()                                             # lo que se estaba probando, para seguir por donde iba: (qué, los cambios, cómo se prueban, los casos)
 
 
 def busca(lenguaje: str, codigo: str, casos: Sequence[Caso], problema: str = "", desde: int = 0, segundos: float = 3.0) -> Dict[str, Any]:
-    """{"probados": por cuál va, "hay": cuántos son, "casos": cuántos tienen que pasar, "sirven": [{"linea", "antes", "luego"} o {"linea", "vuelta"}, …], "acaba"}. Se deja a
+    """{"probados": por cuál va, "hay": cuántos son, "casos": cuántos tienen que pasar, "sirven": [{"linea", "antes", "luego"} o {"linea", "pon", "donde"}, …], "acaba"}. Se deja a
     los `segundos`: para seguir, otra vez con `desde`. {"bien": true} si no falla ninguno, y {"rompe": true, "entrada", "esperada"} si con el primero que va
     mal el programa se rompe: entonces ya se sabe dónde, y por qué."""
     global _ultima
@@ -61,7 +66,7 @@ def busca(lenguaje: str, codigo: str, casos: Sequence[Caso], problema: str = "",
         if lenguaje == "python":
             from .de_python import prepara
         else:
-            from .de_cpp import prepara                                   # type: ignore[no-redef]
+            from .de_cpp import prepara_en_su_estandar as prepara         # type: ignore[no-redef]
         todos, corre = prepara(codigo, casos[0][0] if casos else "")      # type: Tuple[List[Retoque], Corre]
         for k, c in enumerate(casos):
             r = corre(None, c[0])
@@ -75,9 +80,9 @@ def busca(lenguaje: str, codigo: str, casos: Sequence[Caso], problema: str = "",
     _, todos, corre, casos = _ultima
     sirven: List[Dict[str, Any]] = []
     k = desde
-    while k < len(todos) and time.monotonic() - t0 < segundos and not (sirven and (len(sirven) >= BASTAN or todos[k].fase > todos[k - 1].fase)):
+    acaba = lambda k: k >= len(todos) or len(sirven) >= BASTAN or bool(sirven) and len(casos) >= SEGURO and todos[k].fase > todos[k - 1].fase      # noqa: E731
+    while not acaba(k) and time.monotonic() - t0 < segundos:
         if all(todos[k].linea != x["linea"] for x in sirven) and all(_va_bien(problema, c, corre(k, c[0])) for c in casos):
             sirven.append(_se_ve(codigo, todos[k]))
         k += 1
-    otra_fase = k < len(todos) and k > 0 and todos[k].fase > todos[k - 1].fase
-    return {"probados": k, "hay": len(todos), "casos": len(casos), "sirven": sirven, "acaba": k >= len(todos) or len(sirven) >= BASTAN or bool(sirven) and otra_fase}
+    return {"probados": k, "hay": len(todos), "casos": len(casos), "sirven": sirven, "acaba": acaba(k)}

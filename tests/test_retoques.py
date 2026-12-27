@@ -4,6 +4,7 @@ import unittest
 from cpp import falta
 from retoques import busca
 from retoques.de_python import cambios
+from traza import NoCompila
 
 H = "#include <bits/stdc++.h>\nusing namespace std;\n"
 SALAS = [["5 8\n########\n#..#...#\n####.#.#\n#..#...#\n########\n", "3"], ["1 3\n.#.\n", "2"], ["2 2\n##\n##\n", "0"], ["3 3\n...\n.#.\n...\n", "1"]]
@@ -26,8 +27,39 @@ LOS_DOS = {
                       [["2\n1 5\n7 9\n", "5"], ["3\n1 2 3\n4 5 6\n7 8 9\n", "11"]], 7, 11, ("g[i][j]", "g[i][j]")),
 }
 
+VARIOS, SUMAS = [["2\n2\n1 2\n1\n5\n", "3\n5"], ["1\n1\n4\n", "4"]], [["3 5\n5 2 3\n", "2"], ["2 1\n1 1\n", "1"], ["4 6\n3 2 1 9\n", "3"]]
+PRIMERO = [["4 3\n1 3 3 2\n", "1"], ["2 1\n5 5\n", "-1"], ["1 1\n1\n", "0"]]
+LEE_PY, LEE_CPP = "n, k = map(int, input().split())\na = list(map(int, input().split()))\n", "int main() {\n  int n, k;\n  cin >> n >> k;\n  vector<int> a(n);\n  for (int& x : a) cin >> x;\n"
+# Lo que falta: (lenguaje, programa, casos, línea, qué hay que añadir, dónde)
+FALTA = {
+    "volver a empezar en cada caso": ("cpp", "int main() {\n  int t;\n  cin >> t;\n  int s = 0;\n  while (t--) {\n    int n;\n    cin >> n;\n    for (int i = 0; i < n; i++) { int x; cin >> x; s += x; }\n    cout << s << \"\\n\";\n  }\n}\n", VARIOS, 7, "s = 0;", "vuelta"),
+    "vaciar el grafo de antes": ("cpp", "vector<int> g[10];\nint main() {\n  int t;\n  cin >> t;\n  while (t--) {\n    int n, m;\n    cin >> n >> m;\n    while (m--) { int a, b; cin >> a >> b; g[a].push_back(b); }\n    cout << g[1].size() << \"\\n\";\n  }\n}\n",
+                                 [["2\n3 2\n1 2\n1 3\n2 1\n1 2\n", "2\n1"]], 7, "for (auto& y : g) y = {};", "vuelta"),
+    "lo mismo, en Python": ("python", "t = int(input())\ns = 0\nfor _ in range(t):\n    n = int(input())\n    for x in map(int, input().split()):\n        s += x\n    print(s)\n", VARIOS, 3, "s = 0", "vuelta"),
+    "ordenar antes": ("cpp", LEE_CPP + "  int s = 0, c = 0;\n  for (int x : a) {\n    if (s + x > k) break;\n    s += x;\n    c++;\n  }\n  cout << c;\n}\n", SUMAS, 9, "sort(a.begin(), a.end());", "delante"),
+    "ordenar antes, en Python": ("python", LEE_PY + "s = c = 0\nfor x in a:\n    if s + x > k:\n        break\n    s += x\n    c += 1\nprint(c)\n", SUMAS, 4, "a.sort()", "delante"),
+    "quedarse con el primero": ("cpp", LEE_CPP + "  int en = -1;\n  for (int i = 0; i < n; i++) {\n    if (a[i] == k) {\n      en = i;\n    }\n  }\n  cout << en;\n}\n", PRIMERO, 11, "break;", "detras"),
+    "quedarse con el primero, en Python": ("python", LEE_PY + "en = -1\nfor i in range(n):\n    if a[i] == k:\n        en = i\nprint(en)\n", PRIMERO, 6, "break", "detras"),
+}
+
 
 class Retoques(unittest.TestCase):
+    def test_lo_que_falta(self):
+        for n, (lenguaje, codigo, casos, linea, pon, donde) in FALTA.items():
+            if lenguaje == "python" or not falta():
+                with self.subTest(n):
+                    r = busca(lenguaje, (H if lenguaje == "cpp" else "") + codigo, casos, segundos=60)
+                    self.assertIn({"linea": linea, "pon": pon, "donde": donde}, r["sirven"])
+
+    def test_en_lo_que_se_escribe(self):
+        """La posición contando desde 0, y se pedía desde 1. La resta, sin valor absoluto."""
+        for lenguaje, codigo, casos, luego in (("python", "n = int(input())\na = list(map(int, input().split()))\nprint(a.index(max(a)))\n", [["3\n1 9 2\n", "2"], ["1\n4\n", "1"]], "print(a.index(max(a)) + 1)"),
+                                               ("python", "a, b = map(int, input().split())\nprint(a - b)\n", [["3 5", "2"], ["5 3", "2"]], "print(abs(a - b))"),
+                                               ("cpp", H + "int main() {\n  int a, b;\n  cin >> a >> b;\n  cout << a - b;\n}\n", [["3 5", "2"], ["5 3", "2"]], "cout << abs(a - b);")):
+            if lenguaje == "python" or not falta():
+                with self.subTest(codigo):
+                    self.assertEqual([x.get("luego") for x in busca(lenguaje, codigo, casos, segundos=60)["sirven"]], [luego])
+
     def test_en_los_dos_lenguajes(self):
         for n, (py, cpp, casos, l_py, l_cpp, dice) in LOS_DOS.items():
             for lenguaje, codigo, linea, que in [("python", py, l_py, dice[0])] + [("cpp", H + cpp, l_cpp, dice[1])] * (not falta()):
@@ -36,7 +68,7 @@ class Retoques(unittest.TestCase):
                     self.assertTrue(r["acaba"])
                     self.assertIn(linea, [x["linea"] for x in r["sirven"]], r)
                     x = next(x for x in r["sirven"] if x["linea"] == linea)
-                    self.assertIn(que, x.get("vuelta") or x["luego"])
+                    self.assertIn(que, x.get("pon") or x["luego"])
 
     def test_si_no_hay_nada_que_buscar(self):
         for lenguaje, bien, rompe, nada in (("python", "print(int(input()) + 1)\n", "print([1][int(input())])\n", "print('hola')\n"),
@@ -48,6 +80,12 @@ class Retoques(unittest.TestCase):
                 self.assertEqual(busca(lenguaje, rompe, [["0", "1"], ["3", "4"]]), {"rompe": True, "entrada": "3", "esperada": "4"})
                 r = busca(lenguaje, nada, [["1", "2"]])
                 self.assertEqual((r["sirven"], r["acaba"]), ([], True))
+
+    def test_no_compila(self):
+        for lenguaje, codigo in [("python", "n = int(input())\nprint(n\n")] + [("cpp", H + "int main() {\n  int n; cin >> n\n  cout << n;\n}\n")] * (not falta()):
+            with self.subTest(lenguaje), self.assertRaises(NoCompila) as e:
+                busca(lenguaje, codigo, [["1", "2"]])
+            self.assertEqual(e.exception.linea, {"python": 2, "cpp": 4}[lenguaje])
 
     def test_por_tandas(self):
         """Sin tiempo se para, y otra vez con `desde` sigue por donde iba."""
