@@ -556,8 +556,9 @@ class Instrumentador:
         self.n += 1
         marco = f"vzF_{self.n}"
         antes, este = (getattr(self, "ret", None), self.hay_this), self.con_this(c, cuerpo, lambda_)
-        cab = f'__viz::vz_frame {marco}("{nombre}");' + (f"{marco}.vz_este(this);" if este else "") + "".join(self.var(p.spelling, p.type) for p in params)
-        cab += f"{marco}.vz_entra({c.extent.start.line});"
+        mismas, copias = self.captura(c, cuerpo) if lambda_ else ([], [])
+        cab = f'__viz::vz_frame {marco}("{nombre}");' + (f"{marco}.vz_este(this);" if este else "") + (f"{marco}.vz_usa({','.join(mismas)});" if mismas else "")
+        cab += "".join(self.var(p.spelling, p.type) for p in params) + f"{marco}.vz_entra({c.extent.start.line});" + "".join(self.var(n, None) for n in copias)
         fuera, self.marco = getattr(self, "marco", ""), marco
         self.ret, self.hay_this = (self.devuelve(c) if not lambda_ else self.devuelve_lambda(c)), este
         self.bloque(cuerpo, cab, sale=f"{marco}.vz_sale();")
@@ -568,6 +569,29 @@ class Instrumentador:
     def es_algoritmo(nombre: str, cuerpo) -> bool:
         """El * de dos matrices se quiere ver por dentro. El de dos puntos no, ni el < con el que se ordena, ni el >> con el que se lee una lista."""
         return re.fullmatch(r"operator[-+*/%^&|]=?", nombre) is not None and any(x.kind in BUCLES for x in cuerpo.walk_preorder())
+
+    def captura(self, c, cuerpo) -> Tuple[List[str], List[str]]:
+        """Lo que una lambda usa de la función en la que está. Lo que coge por referencia es lo mismo de fuera, `[&] { total += x; }`, y se tiene que ver cómo cambia;
+        lo que coge por valor es una copia suya, y lo que estrena, `[k = 0]`, también es suyo."""
+        ini, abre, fin = c.extent.start.offset, cuerpo.extent.start.offset, c.extent.end.offset
+        m = re.match(r"\s*\[([^\]]*)\]", self.raw[ini:abre].decode(errors="replace"))
+        dice, mismas, suyas = [x.strip() for x in m[1].split(",")] if m else [], {}, {}      # type: List[str], Dict[str, None], Dict[str, None]
+        for x in cuerpo.walk_preorder():
+            d = x.referenced if x.kind == K.DECL_REF_EXPR and x.spelling and x.spelling not in mismas and x.spelling not in suyas else None
+            if d is None or d.kind not in (K.VAR_DECL, K.PARM_DECL, K.UNEXPOSED_DECL) or d.semantic_parent is None or d.semantic_parent.kind in (K.TRANSLATION_UNIT, K.NAMESPACE, *STRUCTS) or \
+                    d.location.file is None or d.location.file.name != self.ruta:
+                continue
+            tipo = d.type.get_canonical()
+            if es_funcion(tipo.spelling.removesuffix(" &")) or d.kind == K.VAR_DECL and self.es_fija(d):
+                continue
+            if ini <= d.location.offset < fin:
+                if d.kind == K.VAR_DECL and d.location.offset < abre:
+                    suyas[d.spelling] = None
+            elif d.storage_class == ci.StorageClass.STATIC or "&" + d.spelling in dice or "&" in dice and d.spelling not in dice:      # una static no hace falta capturarla: es siempre la misma
+                mismas[d.spelling] = None
+            elif ("=" in dice or d.spelling in dice) and (tipo.get_pointee() if tipo.kind == TK.LVALUEREFERENCE else tipo).kind in NUMEROS | {TK.POINTER}:
+                suyas[d.spelling] = None
+        return list(mismas), list(suyas)
 
     def con_this(self, c, cuerpo, lambda_: str) -> bool:
         """¿Se puede decir `this` ahí dentro?"""

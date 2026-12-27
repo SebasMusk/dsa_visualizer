@@ -128,6 +128,32 @@ class Cpp(unittest.TestCase):
         t = trazar("cpp", H + "template <class T> struct L {\n static int n;\n L() { n++; }\n};\ntemplate <class T> int L<T>::n = 0;\nint main() {\n L<int> a, b;\n L<char> c;\n cout << L<int>::n;\n}\n")
         self.assertEqual((t["salida"], t["error"], t.get("a_ciegas")), ("2", None, None))
 
+    def test_lo_que_captura_una_lambda(self):
+        """[&]: dentro se ve cómo cambia lo de la función en la que está. [=]: su copia, y fuera sigue igual. [k = 0]: lo que estrena."""
+        def cambios(captura, cuerpo, antes="int cuantos = 0, otra = 7;"):
+            t = trazar("cpp", H + f"struct P {{ int x, y; }};\nint main() {{\n {antes}\n auto f = {captura} {{\n  {cuerpo}\n }};\n f(3);\n f(4);\n cout << \"fin\";\n}}\n")
+            self.assertIsNone(t["error"])
+            en_la_linea = [{k: v for k, v in p["cambia"].items() if k != "a"} for p in t["pasos"] if p.get("tras") == 7 and "cambia" in p and p.get("nivel")]
+            return [c for c in en_la_linea if c], [p.get("quita", []) for p in t["pasos"] if p.get("llamada", {}).get("tipo") == "entra"][0]
+
+        self.assertEqual(cambios("[&](int a)", "cuantos += a;"), ([{"cuantos": 3}, {"cuantos": 7}], ["otra"]))
+        self.assertEqual(cambios("[&cuantos](int a)", "cuantos += a;"), ([{"cuantos": 3}, {"cuantos": 7}], ["otra"]))
+        self.assertEqual(cambios("[&](int a)", "auto g = [&] { cuantos += a; }; g();")[1], ["otra"], "lo que usa otra lambda que hay dentro")
+        self.assertEqual(cambios("[&](int a)", "lo += a;", "auto [lo, hi] = pair<int, int>(1, 9);"), ([{"lo": 4}, {"lo": 8}], ["hi"]))
+        self.assertEqual(cambios("[&](int a)", "p.x += a;", "P p{1, 2};"), ([{"p.x": 4}, {"p.x": 8}], []))
+        self.assertEqual(cambios("[&](int a)", "veces += a;", "static int veces = 1;")[0], [{"veces": 4}, {"veces": 8}])
+        self.assertEqual([c for c in cambios("[=](int a) mutable", "cuantos += a;")[0]], [{"cuantos": 3}, {"cuantos": 7}])
+        self.assertEqual([c["k"] for c in cambios("[k = 1](int a) mutable", "k += a;")[0] if "k" in c], [4, 8])
+        t = trazar("cpp", H + "int main() {\n int n = 5;\n auto f = [=](int a) mutable { n += a; return n; };\n f(1);\n cout << n << f(2);\n}\n")
+        self.assertEqual((t["salida"], self.ultimos(t)["n"]), ("58", 5), "la de fuera no ha cambiado")
+
+    def test_una_lista_de_objetos_que_se_construyen(self):
+        """P a[3]: el primer campo del primero está donde empieza la lista, y no por eso se llama como ella."""
+        for tipo in ("P a[3];", "array<P, 3> a;", "vector<P> a(3);"):
+            t = trazar("cpp", H + f"struct P {{\n int x, y;\n P(int x0 = 1, int y0 = 2) : x(x0), y(y0) {{}}\n}};\nint main() {{\n {tipo}\n a[1].x = 5;\n cout << a[1].x;\n}}\n")
+            self.assertEqual([p["cambia"]["a"] for p in t["pasos"] if "a" in p.get("cambia", {})], [[{"x": 1, "y": 2}] * 3, [{"x": 1, "y": 2}, {"x": 5, "y": 2}, {"x": 1, "y": 2}]], tipo)
+            self.assertNotIn("a[]", t["variables"])
+
     def test_cpp23(self):
         """Solo se usa C++23 cuando un programa lo necesita, y si algo de antes ya no vale en C++23, se vuelve."""
         de_23 = H + "struct Matriz { int d[9]; int& operator[](int i, int j) { return d[3 * i + j]; } };\nint main() {\n Matriz m{};\n m[1, 2] = 5;\n cout << m[1, 2] << byteswap(1u);\n}\n"

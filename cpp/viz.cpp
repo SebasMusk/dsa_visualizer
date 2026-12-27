@@ -117,6 +117,8 @@ static std::vector<Viva>& vivas() { static auto& v = *new std::vector<Viva>; ret
 struct Marco {
   const char* nombre; bool sale = false, roto = false; std::string texto{}; int linea = 0, duda = 0; std::vector<std::pair<int, int>> vueltas{};
   const void* yo = nullptr; void (*campos)(const std::string&, const void*) = nullptr; Escribe nodo = nullptr; const std::type_info* tipo = nullptr; std::map<std::string, std::string> son{};
+  std::vector<std::pair<const char*, size_t>> usa{};      // en una lambda, lo que ha capturado por referencia: es de quien la llama, pero ella también lo cambia
+  bool coge(const void* p) const { for (const auto& [ini, n] : usa) if ((const char*)p >= ini && (const char*)p < ini + n) return true; return false; }
 };
 static std::vector<Marco>& marcos() { static auto& v = *new std::vector<Marco>; return v; }
 static bool es_suelta(const char* t) { return !*t || !strcmp(t, "str") || !strcmp(t, "ptr") || !strcmp(t, "iter"); }
@@ -695,7 +697,7 @@ void paso(int linea, const char* llamada, bool detras) {
   const long sal = std::max(0L, (long)lseek(1, 0, SEEK_CUR));
 
   // Se enseñan las estructuras de todas las funciones abiertas, y las variables sueltas
-  // solo de la que está corriendo (más las globales y los punteros de main).
+  // solo de la que está corriendo (más las globales, los punteros de main y lo que captura una lambda).
   static std::string cambia, mide, vuelven, quita, nuevas, red, alias, son, eran, val, fila;
   static std::unordered_map<const void*, std::string> vistas; static std::unordered_map<std::string, size_t> cual;
   for (std::string* s : {&cambia, &mide, &vuelven, &quita, &nuevas, &red, &alias, &son, &eran}) s->clear();
@@ -718,7 +720,7 @@ void paso(int linea, const char* llamada, bool detras) {
   };
   auto otro_nombre = [&](const std::string& visible, const Viva& e) {
     if (visible == e.nombre) return;
-    if (arriba && e.marco == arriba) {
+    if (arriba && (e.marco == arriba || marcos().back().coge(e.p))) {
       const size_t k = std::min(e.nombre.find('.'), e.nombre.size()), j = visible.size() - std::min(visible.size(), e.nombre.size() - k);
       if (j && !visible.compare(j, std::string::npos, e.nombre, k, std::string::npos)) es(e.nombre.substr(0, k), visible.substr(0, j));      // si this.t es bit.t, this es bit
       else if (e.de != ESTE) es(e.nombre, visible);
@@ -731,7 +733,7 @@ void paso(int linea, const char* llamada, bool detras) {
     if (e.objeto || (e.de == ESTE && e.suelta && (e.marco != arriba || suyas.count(e.p)))) continue;
     if (e.suelta) {
       const bool ptr = !strcmp(e.tipo, "ptr");
-      bool tapada = !(e.marco == arriba || e.marco == 0 || (ptr && e.marco == 1) || mias.count(e.p));
+      bool tapada = !(e.marco == arriba || e.marco == 0 || (ptr && e.marco == 1) || mias.count(e.p) || (arriba && marcos().back().coge(e.p)));
       for (size_t j = i + 1; j < V.size() && !tapada; ++j)
         tapada = V[j].suelta && (V[j].marco == e.marco || V[j].marco == arriba) && V[j].nombre == e.nombre;
       for (size_t j = 0; j < V.size() && !tapada && !strcmp(e.tipo, "iter"); ++j)
@@ -778,7 +780,7 @@ void paso(int linea, const char* llamada, bool detras) {
     const bool llega = llamada && i >= guarda.fijas;                           // los campos del objeto que recibe una función: ya estaban
     if (e.huella == huella || quieto || llega) { con_coma(vuelven); esc(vuelven, e.clave); }      // no ha cambiado: es que se vuelve a ver
     V[i].huella = huella; V[i].destino = destino;
-    if (e.de == ESTE || !t.estes.empty()) {      // un objeto recién construido: lo que en el constructor era this.x ahora se sabe que es g.x
+    if (*e.clase && (e.de == ESTE || !t.estes.empty())) {      // un objeto recién construido: lo que en el constructor era this.x ahora se sabe que es g.x. En «P a[3]», a no es un campo: es la lista que empieza ahí
       auto otro = t.estes.find(e.p);
       if (otro != t.estes.end() && otro->second.nombre != e.nombre) {
         auto& [nombre, desde, hasta] = otro->second;
@@ -931,6 +933,7 @@ void vz_frame::vz_entra(int linea) {
   paso(linea, s.c_str());
 }
 void vz_frame::es_de(const void* yo, void (*campos)(const std::string&, const void*), Escribe nodo, const std::type_info& tipo) { if (ligera) return; Marco& m = marcos().back(); m.yo = yo; m.campos = campos; m.nodo = nodo; m.tipo = &tipo; }
+void vz_frame::usa(const void* p, size_t n) { if (!ligera) marcos().back().usa.emplace_back((const char*)p, n); }
 void vz_frame::vz_sale() {
   if (ligera) return;
   Marco& m = marcos().back();

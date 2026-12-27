@@ -453,6 +453,8 @@ struct vz_frame {
   void vz_entra(int linea);                             // con los parámetros ya apuntados
   void vz_sale();                                       // sin devolver nada, y con las variables aún a la vista
   void es_de(const void* yo, void (*campos)(const std::string&, const void*), Escribe nodo, const std::type_info& tipo);
+  void usa(const void* p, size_t n);
+  template <class... T> void vz_usa(const T&... x) { (usa(std::addressof(x), sizeof x), ...); }      // una lambda: lo que ha capturado por referencia
   template <class T> void vz_este(const T* yo) {        // un método: de qué objeto
     if constexpr (es_struct<T>::value) es_de(yo, campos_si<T>(), [](std::string& o, const void* p) { return dump(o, *static_cast<const T* const*>(p)); }, typeid(T));
   }
