@@ -58,6 +58,7 @@ _ERRORES: List[Tuple[str, str]] = [
     (r"'NoneType' object is not (?:subscriptable|iterable|callable)", "es None: ¿la función no devuelve nada? (a.sort() tampoco)"),
     (r"'(\w+)' object is not callable", "{t0} no se puede llamar: ¿hay una variable con el nombre de una función?"),
     (r"'int' object is not iterable", "un entero no se puede recorrer: ¿range(…)?"),
+    (r"'(?:type|builtin_function_or_method|function)' object is not iterable", "una función no se puede recorrer. En map() va delante: map(int, input().split())"),
     (r"'(\w+)' object is not iterable|cannot unpack non-iterable (\w+) object", "{t0} no se puede recorrer"),
     (r"'(\w+)' object is not subscriptable", "{t0} no se indexa con [ ]"),
     (r"'str' object does not support item assignment", "un texto no se puede cambiar por dentro: pásalo a lista con list(…)"),

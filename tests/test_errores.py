@@ -104,6 +104,7 @@ PYTHON_AL_EJECUTAR = {
     "una variable que tapa a max": ("max = 3\nprint(max(1, 2))\n", "", 2, ""),
     "una lista que se llama list": ("list = [1]\nprint(list((1, 2)))\n", "", 2, "tapa a la función"),
     "map sin split": ("a = list(map(int, input()))\n", "1 2\n", 1, "map(int, input().split())"),
+    "map al revés": ("a = list(map(input().split(), int))\n", "1 2\n", 1, "En map() va delante"),
     "input sin paréntesis": ("n = int(input)\n", "1\n", 1, "a input le faltan los paréntesis"),
     "input.split()": ("a = input.split()\n", "1\n", 1, "input().split"),
     "split sin paréntesis": ("a, b = map(int, input().split)\n", "1 2\n", 1, "a split le faltan los paréntesis"),
