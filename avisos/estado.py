@@ -4,6 +4,12 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional
 
 
+def hechas(p: Dict[str, Any]) -> List[int]:
+    """Las líneas que se han hecho para llegar a ese paso desde el anterior, que se sepa: los if que no cambian nada, la que lo ha cambiado y, si
+    se vuelve de una función, la del return. Todas, con lo que valía todo antes de él."""
+    return [*(n for n, _ in p.get("si", ())), *([p["tras"]] if p.get("tras") else []), *([p["linea"]] if p.get("llamada", {}).get("tipo") == "sale" else [])]
+
+
 class Estado:
     def __init__(self, t: Dict[str, Any], hasta: Optional[int] = None) -> None:
         """Después de los `hasta` primeros pasos. Sin decirlo, al final."""

@@ -20,6 +20,7 @@ from avisos import elige
 from avisos.bucles import por_que_no_acaba
 from avisos.cual import de_los_nombres
 from avisos.cual import de_python as cual_falla
+from avisos.pasos import de_los_pasos
 from avisos.python import de_python as mira_despistes
 from charla import Charla
 from errores_python import explica
@@ -374,7 +375,7 @@ def trazar_cpp(codigo: str, entrada: str = "", max_pasos: int = 1500, limite: fl
     """`casillas`: el mismo programa otra vez, y de esas listas también lo que hay en esas posiciones."""
     from cpp import ErrorDeCompilacion, motor
     from cpp import explica as por_que
-    from cpp.cual import cual
+    from cpp.cual import cual, sin_valor
     try:
         t, usos = motor().trazar(codigo, entrada, max_pasos, limite, a_medias, charla) if casillas is None else motor().con_casillas(codigo, entrada, casillas, max_pasos, limite, charla)
     except ErrorDeCompilacion as e:
@@ -387,6 +388,10 @@ def trazar_cpp(codigo: str, entrada: str = "", max_pasos: int = 1500, limite: fl
     _cuanto_mide(t)
     if t["error"]:
         sin_fallar(cual, t, motor().mirado)
+    elif not any("darle un valor" in (dice or "") or "dado un valor" in (dice or "") for _, dice, _ in t["avisos"]):
+        nadie = sin_fallar(sin_valor, t, motor().mirado)
+        if nadie:
+            t["avisos"] = [*t["avisos"], (*nadie, None)]
     sin_fallar(espera_a_la_libreria, t)
     completa(t, usos, consejero)
     lee = t.pop("lee", None)
@@ -426,6 +431,7 @@ def trazar(lenguaje: str, codigo: str, entrada: str = "", a_medias: bool = False
         charla.apunta(t, lenguaje)
     sin_fallar(por_que_no_acaba, t)
     despistes = t.pop("avisos") if lenguaje == "cpp" else sin_fallar(mira_despistes, codigo, t, a_medias, sin_fallar, si_falla=[])
+    despistes = [*despistes, *sin_fallar(de_los_pasos, t, despistes, si_falla=[])]
     despistes = sin_fallar(elige, despistes, t, si_falla=[])
     if despistes:
         t["avisos"] = despistes

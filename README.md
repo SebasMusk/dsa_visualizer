@@ -23,12 +23,14 @@ de Sevilla (CAUS).
 - **Aunque precalcules un millón.** De un bucle largo se ven las primeras vueltas, y luego «⋯ 999 980 vueltas más,
   de golpe». De un `cnt[1000001]`, solo las casillas que tocas, y de un árbol de segmentos con `4 * N`, los nodos por
   los que pasas.
-- **Los errores, explicados.** En su línea, en castellano y con números: «`v[i + 1]`: `i + 1` vale 5, y `v` tiene 5 (del 0 al 4)»,
+- **Los errores, explicados.** También los de escribir: «entre `n` y `m` falta algo: ¿un `>>`?», «al `for` le falta el `in`», «`from` es una palabra de
+  Python». En su línea, en castellano y con números: «`v[i + 1]`: `i + 1` vale 5, y `v` tiene 5 (del 0 al 4)»,
   «`p->sig` es nulo», «`a * b` da 10.000.000.000, y en un `int` no cabe», «`x` es None, porque `f()` no devuelve nada». Y si un
   bucle no acaba, por qué: «la condición mira `i`, y dentro no cambia», «`q` crece más deprisa de lo que se vacía», «repite cuentas: `f(3)` se ha calculado ya 87 veces».
 - **Los despistes, también.** Lo que compila y no falla, pero no hace lo que parece: `if (x = 5)`, el `;` detrás del `for`,
   un `scanf("%d")` para un `long long`, `getline` justo después de `cin >>`, `1/2 * b * h`, `[[0] * m] * n` o un `n = input()` sin
-  `int`. Marca la línea y dice qué pasa.
+  `int`. Y lo que solo se ve al ejecutarlo: un `int veces[10]` que nadie ha puesto a cero, o un `lower_bound` en una lista sin ordenar.
+  Marca la línea y dice qué pasa.
 - **Encuentra con qué falla.** «Buscar un fallo» prueba tu programa con mil entradas pequeñas al azar y
   se queda con la más corta que salga mal. Sabe cómo son por tu ejemplo y, si es uno de los ejercicios de aquí,
   también cuál es: compara con su solución.

@@ -15,7 +15,7 @@ from clang.cindex import CursorKind as K
 from clang.cindex import TypeKind as TK
 
 from avisos.cual import NOSE, Falla, corto, nombra, numero, se_sale
-from avisos.estado import Estado
+from avisos.estado import Estado, hechas
 
 from .arreglos import SUFIJO
 from .sistema import WINDOWS
@@ -29,6 +29,7 @@ _ENTEROS = {*_ANCHO, *_SIN_SIGNO, TK.CHAR_S, TK.CHAR_U, TK.SCHAR, TK.INT128}
 _LETRAS = {TK.CHAR_S, TK.CHAR_U, TK.SCHAR, TK.UCHAR}
 _SIN_VALOR = {32: -0x55555556, 64: -0x5555555555555556}                   # lo que hay en la memoria que nadie ha tocado: ver viz.cpp
 _A_NADA: Any = type("ANada", (), {"__repr__": lambda self: "→ ¿?"})()     # y en un puntero al que no se le ha dado ningún valor
+_NADIE: Any = type("Nadie", (), {"__repr__": lambda self: "¿?"})()        # lo mismo, cuando es eso lo que se busca (ver sin_valor)
 _ENVUELVEN = {K.UNEXPOSED_EXPR, K.PAREN_EXPR, K.CSTYLE_CAST_EXPR, K.CXX_STATIC_CAST_EXPR, K.CXX_FUNCTIONAL_CAST_EXPR}
 _REFERENCIAS = {K.TYPE_REF, K.TEMPLATE_REF, K.NAMESPACE_REF, K.OVERLOADED_DECL_REF}
 _SACAN = {"front", "back", "top", "pop", "pop_back", "pop_front"}
@@ -39,9 +40,9 @@ _CUENTA = {"+": lambda a, b: a + b, "-": lambda a, b: a - b, "*": lambda a, b: a
 # Con qué falla cada cosa, y cómo se empieza a contarlo.
 _BUSCA = {"array": {"indice"}, "nulo": {"nulo", "indice", "vacio"}, "fpe": {"cero"}, "desborda": {"cabe"}, "desplaza": {"desplaza"}, "segfault": {"indice", "nulo", "vacio"}, "trap": {"indice", "nulo", "vacio"},
           "trampa": {"indice", "nulo", "vacio", "cero", "cabe", "desplaza"},
-          "fin": {"fin"}, "memoria": {"memoria"}}
+          "fin": {"fin"}, "memoria": {"memoria"}, "nadie": {"nadie"}}
 _DICE = {"indice": "Índice fuera de rango. ", "nulo": "Has usado un puntero nulo. ", "cero": "División entre cero. ", "cabe": "Desbordamiento. ", "desplaza": "Desplazamiento de bits imposible. ", "vacio": "", "clave": "", "fin": "",
-         "memoria": "Pide más memoria de la que hay. "}
+         "memoria": "Pide más memoria de la que hay. ", "nadie": ""}
 
 
 class _Cuentas:
@@ -563,3 +564,113 @@ def cual(t: Dict[str, Any], inst: Any) -> None:
     if len({f.args[1] for f in dicen}) == 1:                              # si no, puede ser cualquiera
         e["mensaje"] = str(dicen[0].args[0]).strip().rstrip(".")
         t["pasos"][-1]["error"] = e["mensaje"]
+
+
+# ── Lo que se usa sin haberle dado un valor ───────────────────────────────────
+class _SinValor(_Cuentas):
+    """int veces[10]; veces[x]++: no da ningún error, pero suma sobre lo que hubiera en la memoria. Se hacen las mismas cuentas hasta dar con lo que no lo tiene."""
+
+    def __init__(self, t: Dict[str, Any], inst: Any, estado: Estado) -> None:
+        super().__init__(t, inst, {"nadie"})
+        self.e = estado
+        self.tocadas: set = set()                                         # las que cambian en esa línea: lo que valen después no se sabe
+
+    def de_la_traza(self, v: Any, tipo: Any) -> Any:
+        que = tipo.get_canonical().kind
+        return (NOSE if que in _LETRAS or que == TK.POINTER else _NADIE) if v == "¿?" else super().de_la_traza(v, tipo)
+
+    def lee(self, x: str, tipo: Any) -> Any:
+        return NOSE if x in self.tocadas else super().lee(x, tipo)
+
+    def raices(self, c: Any) -> Iterator[str]:
+        for h in c.walk_preorder():
+            if h.kind in (K.DECL_REF_EXPR, K.MEMBER_REF_EXPR):
+                yield h.spelling.replace(SUFIJO, "")
+
+    def cambia(self, c: Any, v: Any = NOSE) -> None:
+        super().cambia(c, v)
+        self.tocadas |= set(self.raices(c))
+
+    def corre(self, s: Any, linea: int) -> None:
+        super().corre(s, linea)
+        if s.kind == K.VAR_DECL:
+            self.tocadas.add(s.spelling.replace(SUFIJO, ""))
+
+    def nadie(self, c: Any) -> Any:
+        c = self.pela(c)
+        nombre, extra = self.quien(c), ""
+        if c.kind == K.ARRAY_SUBSCRIPT_EXPR:
+            de = c
+            while de.kind == K.ARRAY_SUBSCRIPT_EXPR:
+                de = self.pela(next(h for h in de.get_children() if h.kind not in _REFERENCIAS))
+            es, x = de.type.get_canonical().kind, self.texto(de)
+            extra = f". Un array no empieza a cero si no se le dice: {x}[…] = {{}}" if es == TK.CONSTANTARRAY else ". Lo que se pide con new no empieza a cero, salvo con unos () detrás: new int[n]()" if es == TK.POINTER else ""
+        return self.falla("nadie", c, f"{nombra(nombre)} se usa sin haberle dado un valor{extra}")
+
+    def _lee_de(self, c: Any) -> Any:
+        v = self._envuelve(c)
+        return self.nadie(c) if v is _NADIE else v
+
+    _UNEXPOSED_EXPR = _lee_de                                             # en el árbol, ahí es donde se lee: lo que se escribe no lo lleva
+
+    def _y_lo_cambia(self, c: Any, hace: Any) -> Any:
+        """x += 3 y x++ también leen."""
+        h = next((h for h in c.get_children() if h.kind not in _REFERENCIAS), None)
+        antes = dict(self.ahora), set(self.tocadas)
+        if h is not None and self.vale(h) is _NADIE:
+            return self.nadie(h)
+        self.ahora, self.tocadas = antes
+        return hace(c)
+
+    def _COMPOUND_ASSIGNMENT_OPERATOR(self, c: Any) -> Any:
+        return self._y_lo_cambia(c, super()._COMPOUND_ASSIGNMENT_OPERATOR)
+
+    def _UNARY_OPERATOR(self, c: Any) -> Any:
+        crudo = self.raw[c.extent.start.offset:c.extent.end.offset]
+        return self._y_lo_cambia(c, super()._UNARY_OPERATOR) if crudo.startswith((b"++", b"--")) or crudo.endswith((b"++", b"--")) else super()._UNARY_OPERATOR(c)
+
+
+def _con_basura(antes: Any, v: Any, donde: str) -> str:
+    """Qué casilla acaba de quedarse con un número que sale de lo que había en la memoria: veces[5], que valía «¿?» y se le ha sumado 1. Vacío si ninguna."""
+    if isinstance(v, list):
+        for i, x in enumerate(v):
+            suya = antes[i] if isinstance(antes, list) and i < len(antes) else None
+            if x != suya and (dice := _con_basura(suya, x, f"{donde}[{i}]")):
+                return dice
+    return donde if type(v) is int and v != antes and antes == "¿?" and any(abs(v - x) < 10 ** 6 for x in _SIN_VALOR.values()) else ""
+
+
+def sin_valor(t: Dict[str, Any], inst: Any) -> Optional[Tuple[int, str]]:
+    """(línea, qué se usa) la primera vez que el programa cuenta con algo a lo que nadie ha dado un valor. None si no pasa, o si no se está seguro."""
+    if b"aaaaaaaa" in inst.raw.lower():                                   # una máscara de bits que es justo lo que hay en la memoria sin tocar
+        return None
+    lineas = [x.replace(SUFIJO, "") for x in inst.raw.decode(errors="replace").split("\n")]
+    e, vacias, veces, quedan = Estado(t, 0), set(), {}, 80                # type: Estado, set, Dict[int, int], int
+
+    def mira(n: int) -> Optional[Tuple[int, str]]:
+        nonlocal quedan
+        if not vacias or quedan <= 0 or not 0 < n <= len(lineas) or veces.get(n, 0) > 3 or not any(re.search(rf"\b{re.escape(x)}\b", lineas[n - 1]) for x in vacias):
+            return None
+        veces[n], quedan = veces.get(n, 0) + 1, quedan - 1
+        c = _SinValor(t, inst, e)
+        c.sueltas(list(_donde(inst.propios(), n)), n)
+        return (n, str(c.seguras[0].args[0])) if c.seguras else None
+
+    for p in t["pasos"]:
+        for n in hechas(p):
+            dice = mira(n)
+            if dice:
+                return dice
+        for x, v in p.get("cambia", {}).items():
+            cual_ = _con_basura(e.v.get(x), v, x.removesuffix("[]")) if vacias else ""
+            if cual_ and p.get("tras"):                                   # con varias cosas en la misma línea, no se sabe por cuál iba: se ve en lo que deja
+                return p["tras"], f"{nombra(cual_)} se usa sin haberle dado un valor: aquí cambia, y no se sabía cuánto valía antes"
+        e.pasa(p)
+        for x, v in p.get("cambia", {}).items():
+            nombre = re.split(r"[.\[]", x.replace("this.", ""))[0]
+            if "¿?" in repr(v):
+                vacias.add(nombre)
+                veces.clear()
+        if not p.get("fin") and (dice := mira(p["linea"])):
+            return dice
+    return None

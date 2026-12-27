@@ -65,6 +65,7 @@ _AL_COMPILAR = [
     (r"no matching constructor for initialization of '(.+?)'", "un «{0}» no se puede crear con eso: ¿es ese el tipo de lo que lleva dentro?"),
     (r"unknown type name '(.+?)'", "no conozco el tipo «{0}»"),
     (r"redefinition of '(.+?)'.*", "«{0}» ya estaba definido"),
+    (r"invalid operands to binary expression \('(?:basic_)?ostream\b.*", "detrás de cout <<, una cuenta con <, ==, &, ^ o ? va entre paréntesis: cout << (a < b)"),
     (r"invalid operands to binary expression \('(.+?)' and '(.+?)'\)", "no se puede operar «{0}» con «{1}»"),
     (r"incompatible operand types \('(.+?)' and '(.+?)'\)", "las dos partes del «? :» tienen que ser del mismo tipo, y son «{0}» y «{1}»"),
     (r"function definition is not allowed here", "una función no puede ir dentro de otra: ¿falta una llave de cierre más arriba?"),
@@ -141,6 +142,7 @@ _AL_COMPILAR = [
 _EN_LA_LIBRERIA = [
     (r"_List_iterator|__list_iterator", "sort no vale con una list: usa l.sort()"),
     (r"[Hh]ash", "no se sabe hacer el hash de esa clave: usa map o set, o escribe una función hash"),
+    (r"array type '.+?\]' is not assignable", "fill no rellena un array de dos dimensiones de una vez: fila a fila, for (auto& f : dp) fill(begin(f), end(f), 0)"),
     (r"value_type must be the same as the underlying container", "en priority_queue<A, vector<B>, …>, A y B tienen que ser el mismo tipo"),
     (r"invalid operands to binary expression \('(?:const )?(.+?)' and |no match for 'operator<' \(operand types are '(?:const )?(.+?)' and ", "para ordenar «{0}», o guardarlo en un set, un map o una cola de prioridad, hay que definir su operator<"),
     (r"unique_ptr|construct_at|deleted (?:copy )?constructor|use of deleted function", "aquí se copia algo que no se puede copiar, como un unique_ptr: pásalo por referencia o con std::move"),

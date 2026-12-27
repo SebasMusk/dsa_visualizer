@@ -48,6 +48,8 @@ def _formato(m: "re.Match[str]", linea: str) -> Optional[str]:
 
 def _asigna(m: "re.Match[str]", linea: str) -> Optional[str]:
     """if (x = 5). Con una función al otro lado, while (f = bfs()), suele ser adrede."""
+    if re.search(r"\bwhile\s*\(\s*[\w.\[\]]+\s*=\s*(?:-?\d+|true|false|'.')\s*\)", linea):
+        return "en este while, un solo = guarda en lugar de comparar: ¿era ==?"
     c = re.search(r"\bif\s*\(([^=!<>]*?)(?<![=!<>+\-*/%&|^])=(?!=)([^=]*)", linea)
     return "en este if, un solo = guarda en lugar de comparar: ¿era ==?" if c and not re.match(r"\s*[\w.:]+\s*\(", c[2]) else None
 
@@ -279,9 +281,36 @@ def _letras(p: _Programa) -> Iterator[Aviso]:
         if f.spelling != "operator+=" or t.kind != TK.FUNCTIONPROTO or not re.search(r"\bbasic_string<char\b|\bstring\b", t.get_result().spelling) or [x.get_canonical().kind in _LETRAS for x in t.argument_types()] != [True]:
             continue
         tipos = [p.tipo(x.start() + m.start(1)) for x in re.finditer(r"[A-Za-z_]\w*", m[1])]
-        if tipos and not any(re.search("char|string", t.spelling) or t.kind in (TK.INVALID, TK.UNEXPOSED) for t in tipos) and "'" not in m[1] and all(int(x) < 32 for x in re.findall(r"\b\d+\b", m[1])) \
+        if (tipos or re.fullmatch(r"\s*\d+\s*", m[1])) and not any(re.search("char|string", t.spelling) or t.kind in (TK.INVALID, TK.UNEXPOSED) for t in tipos) and "'" not in m[1] and all(int(x) < 32 for x in re.findall(r"\b\d+\b", m[1])) \
                 and not (re.fullmatch(r"\w+", m[1].strip()) and re.search(rf"\b{m[1].strip()}\s*=\s*(?:'|getchar|[\w.]+\s*\[)", p.limpio)):
             yield p.linea(m.start()), f"a un string se le suma la letra número {_recorta(p.codigo[m.start(1):m.end(1)])}, y no sus cifras: to_string(…)", None
+
+
+def _ternarios(p: _Programa) -> Iterator[Aviso]:
+    """cout << n % 2 ? "impar" : "par"; escribe un 1 o un 0."""
+    for m in re.finditer(r"\b(?:cout|cerr)\s*<<([^;?{}]*)\?[^;]*:[^;]*;", p.limpio):
+        if m[1].count("(") <= m[1].count(")") and p.empieza(re.search(r"(?:std\s*::\s*)?$", p.limpio[:m.start()]).start()) and "(" not in re.sub(r"\([^()]*\)", "", re.sub(r"\([^()]*\)", "", m[1])):      # type: ignore[union-attr]
+            yield p.linea(m.start() + m[0].index("?")), "solo escribe lo que hay antes del «?»: ponlo entre paréntesis, cout << (a ? b : c)", None
+
+
+def _cifras(p: _Programa) -> Iterator[Aviso]:
+    """if (s[i] == 1), con s un string: la letra '1' es el número 49."""
+    for m in re.finditer(r"([\w\])])\s*(==|!=)\s*([1-9])(?![\w.'])|(?<![\w.'])([1-9])\s*(==|!=)\s*(?=\w)", p.limpio):
+        c = p.en(m.start(2) if m[2] else m.start(5))
+        if c.kind != K.BINARY_OPERATOR:
+            continue
+        for h in c.get_children():
+            while h.kind in (K.UNEXPOSED_EXPR, K.PAREN_EXPR) and len(list(h.get_children())) == 1:
+                h = next(iter(h.get_children()))
+            if h.type.get_canonical().kind not in _LETRAS or h.kind == K.CHARACTER_LITERAL:
+                continue
+            x, k = p.codigo[slice(*p.trozo(h))], m[3] or m[4]
+            hijos = [q.type.get_canonical().spelling for q in h.get_children()]
+            de_un_texto = h.kind == K.CALL_EXPR and h.spelling in ("operator[]", "at", "front", "back") and any("basic_string<char" in q for q in [*hijos, *(r.type.get_canonical().spelling for q in h.get_children() for r in q.get_children())])
+            de_un_for = h.kind == K.DECL_REF_EXPR and re.search(rf"\bfor\s*\(\s*(?:const\s+)?(?:char|auto)\s*&?\s*{re.escape(x)}\s*:\s*(\w+)\s*\)", p.limpio)
+            suyo = de_un_for and re.search(rf"\bstring\b[^;()]*\b{de_un_for[1]}\b", p.limpio)
+            if de_un_texto or suyo or h.kind == K.DECL_REF_EXPR and re.search(rf"\bcin\s*(?:>>\s*[^;]*?)?>>\s*{re.escape(x)}\b", p.limpio):
+                yield p.linea(m.start()), f"{_recorta(x)} es una letra, y la cifra {k} es '{k}', con comillas: sin ellas, no son iguales nunca", None
 
 
 def _entrada(p: _Programa) -> Iterator[Aviso]:
@@ -565,7 +594,7 @@ def _copias(p: _Programa) -> Iterator[Aviso]:
                 yield f.extent.start.line, f"{f.spelling} trabaja con una copia de {copia}, y fuera no cambia nada: ponle un &, …& {copia}", None
 
 
-_MIRA: Sequence[Callable[[_Programa], Iterator[Aviso]]] = (_division, _letras, _entrada, _comparadores, _se_pierde, _rellenos, _ceros_delante, _dos_listas, _tapadas, _bucles, _se_mueve, _sin_signo, _sin_sitio, _varios, _copias)
+_MIRA: Sequence[Callable[[_Programa], Iterator[Aviso]]] = (_division, _letras, _ternarios, _cifras, _entrada, _comparadores, _se_pierde, _rellenos, _ceros_delante, _dos_listas, _tapadas, _bucles, _se_mueve, _sin_signo, _sin_sitio, _varios, _copias)
 
 
 def de_cpp(tu: Any, ruta: str, codigo: str, a_medias: bool = False, sin_fallar: Callable[..., Any] = lambda f, *a, **k: f(*a)) -> List[Aviso]:
