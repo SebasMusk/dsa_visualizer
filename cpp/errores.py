@@ -27,6 +27,16 @@ _AL_COMPILAR = [
     (r"expected body of lambda expression", "a la lambda le falta lo que hace: [&](int x) {{ … }}"),
     (r"cannot combine with previous '.+?' declaration specifier", "hay dos tipos seguidos: sobra uno, o falta algo entre los dos"),
     (r"range-based for loop requires type for loop variable", "le falta el tipo: for (auto x : a)"),
+    (r"an attribute list cannot appear here", "ahí no pueden ir dos corchetes seguidos, «[[»"),
+    (r"cannot take the address of an rvalue of type .*", "el & de delante saca la dirección de una variable, y esto no lo es: ¿falta algo antes?"),
+    (r"definition of variable with array type needs an explicit size or an initializer", "a un array hay que decirle cuántos caben: int a[100]"),
+    (r"^expected a type$", "aquí va un tipo"),
+    (r"no viable conversion from returned value of type '(.+?)' to function return type '(.+?)'", "la función devuelve «{1}», y esto es «{0}»"),
+    (r"subscript of pointer to function type '.+?'", "esto es una función: si es una variable, le sobran los () al declararla"),
+    (r"cannot convert '(.+?)' to '(.+?)' without a conversion operator", "no se puede convertir «{0}» en «{1}»"),
+    (r"cannot decompose .*type '(.+?)'.*", "auto [a, b] reparte una pareja, una tupla o un struct, y esto es «{0}»"),
+    (r"decomposition declaration cannot be declared with type .*", "esos corchetes solo van con auto: auto [a, b] = …;"),
+    (r"type name declared as a reference to a reference", "sobra un &"),
     (r"incompatible .*?conversion (?:assigning to|initializing|returning|passing) '(.+?)' (?:from|with an expression of type|from a function with result type) '(.+?)'.*", "no se puede convertir «{1}» en «{0}»"),
     (r"incompatible pointer types (?:assigning to|initializing) '(.+?)' (?:from|with an expression of type) '(.+?)'.*", "no se puede convertir «{1}» en «{0}»"),
     (r"reference to overloaded function could not be resolved.*", "es una función: le faltan los paréntesis, o sobra"),
@@ -160,6 +170,10 @@ _DE_STD = set("cin cout cerr endl string vector map set unordered_map unordered_
               "lower_bound upper_bound accumulate unique fill iota gcd lcm getline setprecision fixed function greater less tie move next_permutation max_element min_element".split())
 
 
+_PALABRAS = set("alignas alignof and and_eq asm auto bitand bitor bool break case catch char char8_t char16_t char32_t class compl concept const consteval constexpr constinit const_cast continue co_await "
+                "co_return co_yield decltype default delete do double dynamic_cast else enum explicit export extern false float for friend goto if inline int long mutable namespace new noexcept not not_eq "
+                "nullptr operator or or_eq private protected public register reinterpret_cast requires return short signed sizeof static static_assert static_cast struct switch template this thread_local "
+                "throw true try typedef typeid typename union unsigned using virtual void volatile wchar_t while xor xor_eq".split())
 _CABECERAS = ("algorithm array bitset cassert cctype chrono climits cmath complex cstdint cstdio cstdlib cstring ctime deque fstream functional iomanip iostream iterator limits list map memory numeric "
               "optional queue random regex set sstream stack string string_view tuple unordered_map unordered_set utility vector bits/stdc++.h").split()
 _DE_CONIO = {"getch", "_getch", "getche", "_getche", "kbhit", "_kbhit", "clrscr", "gotoxy", "textcolor", "Sleep"}
@@ -239,6 +253,7 @@ class _Codigo:
         if self.limpio.count("{") == self.limpio.count("}"):
             return None
         pila: List[Tuple[int, int]] = []                                  # (en qué línea, con qué sangría)
+        sobran = self.limpio.count("{") < self.limpio.count("}")
         for n, linea in enumerate(self.limpias, 1):
             l = linea.expandtabs(4)
             sangria = len(l) - len(l.lstrip())
@@ -247,6 +262,9 @@ class _Codigo:
                     pila.append((n, sangria))
                 elif c == "}":
                     if pila and (l[:j].strip(" }") or pila[-1][0] == n or pila[-1][1] == sangria):
+                        delante = l[:j].rstrip()
+                        if sobran and delante and delante[-1] not in ";{}" and pila[-1][0] < n and re.search(r"(?:\)|\belse|\bdo|^\s*(?:struct|class)\b.*)\s*(?:const\s*)?\{\s*$", self.limpias[pila[-1][0] - 1]):
+                            return n, "sobra una «}», o le falta su «{» delante"      # dp[0] = 1, 1};
                         pila.pop()
                         continue
                     if pila and sangria < pila[-1][1]:
@@ -269,6 +287,18 @@ class _Codigo:
         arriba, abajo = [n for n in otras if n < linea], [n for n in otras if n > linea]
         return (arriba[-1], False) if arriba else (abajo[0], True) if abajo else None
 
+    def seguidos(self, n: int) -> Optional[Tuple[str, str]]:
+        """Dos valores uno detrás de otro, sin nada en medio: cin >> n m;"""
+        l = self.lineas[n - 1] if self.linea(n).strip() and not self.lineas[n - 1].lstrip().startswith("#") else ""
+        p = re.findall(r"\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'|[A-Za-z_]\w*|\d(?:[\w.]|'(?=\d))*|\S", re.sub(r"(?<![:\"])//.*", "", l))
+        for a, b in zip(p, p[1:]):
+            if not re.match(r"[\w\"']", b) or b in _PALABRAS or a[0] in "\"'" and b[0] in "\"'":
+                continue
+            suyo = a[0].isalpha() and a not in _PALABRAS and (a in ("cin", "cout") or self.donde(a, 0)) and not re.search(rf"\btypedef\b[^;]*\b{a}\s*;|\busing\s+{a}\b", self.limpio)
+            if a[0].isdigit() or a[0] in "\"'" or a == "]" or suyo:
+                return a, b
+        return None
+
 
 def _sin_declarar(e, c: _Codigo, x: str) -> _Pista:
     """Un nombre que no se conoce: de otro lenguaje, de std, de otro bloque, de más abajo o mal escrito."""
@@ -285,6 +315,8 @@ def _sin_declarar(e, c: _Codigo, x: str) -> _Pista:
         return e.linea, f"«{x}» solo se puede dibujar si tienes clang 18 o uno más nuevo" if platform.machine().lower() in ("x86_64", "amd64") else f"«{x}» es de los procesadores de Intel y de AMD, y el de este ordenador es otro: aquí no se puede probar"
     if "unknown type name" in e.mensaje and re.search(rf"^\s*{re.escape(x)}\s*(?:<<|>>|=|\[|\.|\(|\+\+|--|[-+*/]=)", l):
         return e.linea, "esto ha quedado fuera de una función: ¿sobra una «}» más arriba?"
+    if re.search(rf"\bfor\s*\(\s*{re.escape(x)}\s*=", l) and "unknown type name" not in e.mensaje and not re.search(rf"^\s*\w+(?:\s+\w+)*[\s,*&]{re.escape(x)}\s*[;,=]", "\n".join(c.limpias[:e.linea - 1]), re.M):
+        return e.linea, f"a «{x}» le falta el tipo en este for: for (int {x} = …"
     hay = c.donde(x, e.linea)
     if hay:
         n, abajo = hay
@@ -361,9 +393,18 @@ def _por_el_codigo(e, codigo: str) -> _Pista:
     pista = c.llaves()
     if pista:
         return pista
+    dos = c.seguidos(e.linea) if re.match(r"expected (?:';'|'\)'|'\]'|',')|unknown type name|use of undeclared", e.mensaje) else None
+    if dos:
+        a, b = (x if len(x) < 25 else x[:20] + "…" + x[:1] for x in dos)
+        return e.linea, f"entre «{a}» y «{b}» falta algo: ¿" + ("un operador, o una coma?" if "';'" not in e.mensaje and re.match(r"\s*(?:std::)?c(?:out|err|in)\b", l) else "un «<<»?" if re.match(r"\s*(?:std::)?c(?:out|err)\b", l) else "un «>>»?" if re.match(r"\s*(?:std::)?cin\b", l) else "un operador, una coma o un «;»?")
     f = re.search(r"\bfor\s*\(([^;]*),([^;,]*(?:<=?|>=?|!=)[^;,]*)[;,][^;]*\)", l)
     if f and l.count(";", f.start(), f.end()) < 2 and not re.search(r"(?<!:):(?!:)", l[f.start():f.end()]):      # for (auto& [a, b] : v) no lleva ninguno
         return e.linea, f"en un for, las partes se separan con «;», no con comas: for (…;{f[2]}; …)"
+    previa = next((k for k in range(e.linea - 1, 0, -1) if c.linea(k).strip()), 0)
+    if e.mensaje == "expected expression" and previa and re.match(r"\s*(?:for|while|if|return|int|long|auto|vector|string|cin|cout|\})", l):
+        cuelga = re.search(r"(<<|>>|&&|\|\||[-+*/%=<>&|^,])\s*$", c.linea(previa))
+        if cuelga:
+            return previa, f"a esta línea le falta algo detrás de «{cuelga[1]}», o le sobra"
     if m_.endswith("to 'bool'") and re.search(r"\b(?:if|while)\s*\([^=!<>]*[^=!<>+*/%&|^-]=(?!=)", l):
         return e.linea, "un solo = guarda en lugar de comparar: ¿era ==?"
     m = re.match(r"(?:use of undeclared identifier|unknown type name|no template named) '(\w+)'", m_)
