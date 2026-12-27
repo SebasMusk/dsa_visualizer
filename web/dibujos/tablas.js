@@ -1,7 +1,7 @@
 /* Dos dimensiones: rejilla (matrices, laberintos, tablas de DP) y tabla (listas de struct). */
 {
 const {RC, GRIS, tinta, texto, corta, esc, igual, papel, esSimple, rotulador, sitioRotulo, unos} = Visor.util;
-const filaDe = f => typeof f === 'string' ? Array.from(f) : f;
+const filaDe = f => typeof f === 'string' ? Array.from(f) : Array.isArray(f) ? f : [f];      // en algún paso puede haber un número suelto, si la vista la ha elegido alguien
 const MAXF = 60, MAXC = 80;
 /** Las filas que llega a tener: si va creciendo, que las casillas no encojan por el camino. */
 const filasDe = (v, inf, {pasos = [], nombre} = {}) => inf.filas = Math.max(v.length, inf.filas || Math.max(0, ...pasos.map(p => { const x = p.vars[nombre]; return Array.isArray(x) ? x.length : 0; })));
@@ -12,7 +12,7 @@ Visor.dibujo({id: 'rejilla', nombre: 'Rejilla', entero: true,
   alto(v, W, inf, ctx) { const m = this.medida(v, W, inf, ctx); return m.arriba + m.f * m.cs + 8; },
   /** {f, c, celda}: filas, columnas y lo ancha que pide ser cada casilla para que se lea lo que lleva dentro. */
   cuantas(v) {
-    const f = Math.min(MAXF, v.length), c = Math.min(MAXC, Math.max(1, ...v.map(x => x.length)));
+    const f = Math.min(MAXF, v.length), c = Math.min(MAXC, Math.max(1, ...v.map(x => filaDe(x).length)));
     return {f, c, celda: 10 + 8 * Math.min(10, Math.max(1, ...v.slice(0, f).map(x => Math.max(0, ...filaDe(x).slice(0, c).map(y => texto(y).length)))))};
   },
   pide(m) {

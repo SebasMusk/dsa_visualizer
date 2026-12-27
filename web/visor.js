@@ -833,7 +833,7 @@ function apuntaAnchos(van, p) {
   for (const q of suyos) {
     const d = DIBUJOS.get(q.tipo), m = ANCHOS.get(q.nombre) || {q, ctx: {nombre: q.nombre, info: infoEn(q.nombre, p), infoDe: info, pasos: PASOS, N, letras: T.letras, giros: T.giros}, van: [], veces: 0, con: new Map()};
     ANCHOS.set(q.nombre, m); m.veces++;
-    if (d.pide && m.visto !== (q.crudo ?? q.valor)) { m.visto = q.crudo ?? q.valor; m.van.push([q.valor, p]); }
+    if (d.pide && m.q.tipo === q.tipo && m.visto !== (q.crudo ?? q.valor)) { m.visto = q.crudo ?? q.valor; m.van.push([q.valor, p]); }      // si en ese paso se ve con otro dibujo, lo que lleva no es para este
     for (const o of suyos) if (o !== q) m.con.set(o.nombre, (m.con.get(o.nombre) || 0) + 1);
   }
   if (suyos.length > LLENO.n) LLENO = {n: suyos.length, i: p.i};
