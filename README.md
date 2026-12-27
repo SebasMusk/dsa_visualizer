@@ -95,7 +95,7 @@ la solución del ejercicio o con otro programa tuyo, lento pero seguro. Si has p
 tus casos son los de alguno de los ejercicios («Por tus casos, parece *Contar habitaciones*») o se lo dices tú.
 La entrada que falla se queda como un caso más, y se ve paso a paso. Y si ni así lo encuentras, **¿En qué línea está?**, que sale en
 cuanto un caso no coincide, se rompe o no acaba: en un segundo o dos ejecuta tu programa con todos los cambios pequeños que se le
-ocurren y te dice con cuál pasan todos los casos.
+ocurren y te dice con cuál pasan todos los casos. También los del ejercicio, si por los tuyos se sabe cuál es.
 
 Y si dice que tarda demasiado, **¿Cuánto tarda?**. Hace las entradas igual, pero grandes, y ejecuta tu
 programa sin dibujar nada, como en un juez. Si con alguna se rompe (un array de 1000 y una `n` de

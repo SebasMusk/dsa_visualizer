@@ -62,7 +62,7 @@ def _pasan(problema: str, casos: Sequence[Caso], corre: Corre, k: Optional[int])
     return sum(_va_bien(problema, c, corre(k, c[0])) for c in casos)
 
 
-def _prueba(lenguaje: str, codigo: str, casos: Sequence[Caso], problema: str) -> Iterator[Dict[str, Any]]:
+def _prueba(lenguaje: str, codigo: str, casos: Sequence[Caso], problema: str, uno: bool) -> Iterator[Dict[str, Any]]:
     """Cómo va, después de cada cosa que se prueba. Primero, de uno en uno. Si con ninguno pasan todos, a lo mejor hay dos fallos: con los que hacen que
     pasen más casos que antes, se vuelve a empezar."""
     if lenguaje == "python":
@@ -89,7 +89,7 @@ def _prueba(lenguaje: str, codigo: str, casos: Sequence[Caso], problema: str) ->
             sirven.append(r)
         probados = k + 1
         yield va()
-    if sirven or len(casos) < 5 or malos < 2:
+    if sirven or len(casos) < 5 or malos < 2 or uno:
         yield va(acaba=True)
         return
 
@@ -130,16 +130,16 @@ def _prueba(lenguaje: str, codigo: str, casos: Sequence[Caso], problema: str) ->
 _ultima: Tuple[Any, ...] = ()                                             # lo que se estaba probando, para seguir por donde iba
 
 
-def busca(lenguaje: str, codigo: str, casos: Sequence[Caso], problema: str = "", desde: int = 0, segundos: float = 3.0) -> Dict[str, Any]:
+def busca(lenguaje: str, codigo: str, casos: Sequence[Caso], problema: str = "", desde: int = 0, segundos: float = 3.0, uno: bool = False) -> Dict[str, Any]:
     """{"probados": por cuál va, "hay": cuántos son, "casos": cuántos tienen que pasar, "sirven": [{"linea", "antes", "luego"} o {"linea", "pon", "donde"}, …],
     "lineas": en cuántas distintas hay alguno que sirve, "acaba"}. Si con ninguno pasan todos: "dos", dos cambios con los que sí, el primero con cuántos "pasan" solo
-    con él; o "mejora", uno con el que "pasan" más de los que "pasaban". {"bien": true} si no falla ninguno. Se deja a los `segundos`: para seguir, otra vez con
-    `desde` distinto de 0."""
+    con él; o "mejora", uno con el que "pasan" más de los que "pasaban"; con `uno`, eso no se busca. {"bien": true} si no falla ninguno. Se deja a los `segundos`: para
+    seguir, otra vez con `desde` distinto de 0."""
     global _ultima
     codigo, t0 = codigo.replace("\r\n", "\n"), time.monotonic()
-    que = (lenguaje, codigo, problema, [tuple(c) for c in casos])
+    que = (lenguaje, codigo, problema, [tuple(c) for c in casos], uno)
     if not desde or not _ultima or _ultima[0] != que:
-        _ultima = (que, _prueba(lenguaje, codigo, [tuple(c) for c in casos], problema))
+        _ultima = (que, _prueba(lenguaje, codigo, [tuple(c) for c in casos], problema, uno))
     va: Dict[str, Any] = {}
     for va in _ultima[1]:
         if va.get("acaba") or time.monotonic() - t0 >= segundos:

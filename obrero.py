@@ -74,7 +74,7 @@ def main(lenguaje: str) -> None:
                 continue
             if "retoca" in t:
                 from retoques import busca
-                di({"linea": busca(lenguaje, t["codigo"], t["retoca"], t.get("problema", ""), t.get("desde", 0))})
+                di({"linea": busca(lenguaje, t["codigo"], t["retoca"], t.get("problema", ""), t.get("desde", 0), uno=t.get("uno", False))})
                 continue
             if "reconoce" in t:
                 di(por_casos(t["reconoce"]))

@@ -30,16 +30,28 @@ async function abre() {
   const mio = ++turno, d = de.actual(), pide = {lenguaje: d.lenguaje, codigo: d.codigo, ejercicio: d.ejercicio, casos: de.casos(), archivo: de.archivo()};
   $('l-sirven').replaceChildren(); $('l-ojo').textContent = ''; di('Ejecutando el programa con todos los casos…');
   $('d-linea').showModal();
-  let r = {probados: 0};
-  do {
-    r = await de.pide('/api/linea', {...pide, desde: r.probados}).catch(() => ({fallo: FALLO}));
-    if (mio !== turno) return;
-    if (r.hay && !r.acaba) di('Probando cambios pequeños: ' + r.probados + ' de ' + r.hay + '…');
-  } while (r.hay && !r.acaba);
+  let r, parece = '';
+  const busca = async mas => {
+    r = {probados: 0};
+    do {
+      r = await de.pide('/api/linea', {...pide, ...mas, desde: r.probados}).catch(() => ({fallo: FALLO}));
+      if (r.hay && !r.acaba && mio === turno) di('Probando cambios pequeños: ' + r.probados + ' de ' + r.hay + '…');
+    } while (r.hay && !r.acaba && mio === turno);
+  };
+  await busca({});
+  const parecen = r.parecen || [];                                                        // un programa pegado: por sus casos se sabe qué ejercicio puede ser, y entonces se prueba también con los de ese
+  for (const x of parecen) {
+    if (mio !== turno || parece) break;
+    await busca({archivo: x.archivo, uno: parecen.length > 1});
+    if (r.hay && (r.sirven.length || r.dos || r.mejora)) parece = x.titulo;
+  }
+  if (parecen.length && !parece && mio === turno) await busca({solo: true});
+  if (mio !== turno) return;
+  const con = parece ? 'Por tus casos, parece «' + parece + '»: he probado también con los de ese ejercicio. ' : '';
   if (r.bien) return di('Con estos casos sale bien: no hay nada que buscar.');
   if (!r.hay) return di(r.fallo || (r.no_compila || {}).mensaje || r.falta || 'Este programa no sé cambiarlo.');
   if (r.dos) {
-    di('Con uno solo no se arregla: son dos cosas.');
+    di(con + 'Con uno solo no se arregla: son dos cosas.');
     return $('l-sirven').replaceChildren(cambio(r.dos[0], '', 'pasan ' + r.dos[0].pasan + ' de los ' + r.casos + ' casos'), cambio(r.dos[1], 'Y además', casos(r.casos)));
   }
   if (r.mejora) {
@@ -47,7 +59,7 @@ async function abre() {
     return $('l-sirven').replaceChildren(cambio(r.mejora, '', 'pasan ' + r.mejora.pasan + ' de los ' + r.casos + ' casos, y ahora ' + r.mejora.pasaban));
   }
   if (!r.sirven.length) return di('He probado ' + r.probados + ' cambios pequeños, y con ninguno ' + casos(r.casos) + '. Será algo que falta, o más de una cosa a la vez.');
-  di();
+  di(con);
   $('l-sirven').replaceChildren(...r.sirven.map((x, i) => cambio(x, i ? 'O' : '', casos(r.casos))));
   const pocos = 'Con ' + (r.casos === 1 ? 'un solo caso' : 'tan pocos casos') + ' puede ser casualidad', hay = r.lineas - r.sirven.length;
   $('l-ojo').textContent = hay > 0 ? 'Y hay ' + (hay === 1 ? 'otra línea' : 'otras ' + hay + ' líneas') + ' en las que también valdría cambiar algo. ' + pocos + ': pon alguno más para saber cuál es.'

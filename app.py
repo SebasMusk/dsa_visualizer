@@ -224,9 +224,18 @@ def _tanda(d: Dict[str, Any], otro: Optional[Dict[str, Any]], semilla: str, cuan
     return {"probadas": len(casos), **r}
 
 
+def _parecen(d: Dict[str, Any]) -> List[Dict[str, str]]:
+    """Los ejercicios que puede que esté resolviendo, si son pocos: el del enlace, o a los que les van bien sus casos."""
+    r = cual(d)
+    fs = {f.base: f for f in contribuir.todas() if f.archivo in r.get("fichas", ()) and not f.juez} if r.get("por") != "entrada" else {}
+    return [{"archivo": f.archivo, "titulo": f.titulo} for f in fs.values()] if len(fs) < 4 else []
+
+
 def linea(d: Dict[str, Any]) -> Dict[str, Any]:
     """En qué línea está el fallo de un programa que da mal algún caso. Se prueban cambios pequeños, y se dice con cuál pasan todos: lo que cuenta retoques.busca().
-    Con `archivo`, el ejercicio que es, también tienen que pasar los suyos. Va por tandas de unos segundos: para seguir, otra vez con `desde`."""
+    Con `archivo`, el ejercicio que es, también tienen que pasar los suyos. Si no se dice, y puede que sea alguno, primero se contesta con cuáles: {"parecen": [{"archivo",
+    "titulo"}, …]}; y si no lo es ninguno, se vuelve a pedir con `solo`. Con `uno`, no se busca si son dos fallos a la vez. Va por tandas de unos segundos: para
+    seguir, otra vez con `desde`."""
     len_, archivo, casos = d.get("lenguaje"), str(d.get("archivo") or ""), d.get("casos")
     if len_ not in OBREROS:
         return {"fallo": "No conozco ese lenguaje."}
@@ -235,7 +244,10 @@ def linea(d: Dict[str, Any]) -> Dict[str, Any]:
     suyos += [c for c in contribuir.casos().get(archivo, []) if c not in suyos]
     if not suyos:
         return {"fallo": "Hace falta algún caso del que se sepa qué tiene que salir."}
-    r = OBREROS[len_].pide({"codigo": str(d.get("codigo", "")), "retoca": suyos, "problema": f.base if f else _base(d.get("ejercicio")), "desde": max(0, int(d.get("desde") or 0))}, 25.0)
+    parecen = [] if f or d.get("solo") or d.get("desde") else _parecen(d)
+    if parecen:
+        return {"parecen": parecen}
+    r = OBREROS[len_].pide({"codigo": str(d.get("codigo", "")), "retoca": suyos, "problema": f.base if f else _base(d.get("ejercicio")), "desde": max(0, int(d.get("desde") or 0)), "uno": bool(d.get("uno"))}, 25.0)
     if len_ == "python" and r.get("linea", {}).get("acaba"):              # de los que no acababan puede quedar alguno dando vueltas
         OBREROS[len_].para()
     return r.get("linea") or r

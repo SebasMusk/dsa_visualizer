@@ -156,9 +156,20 @@ class Servidor(unittest.TestCase):
         r = linea(lee + "print(n * (n - 1) // 2 - sum(a))\n", [["5\n2 3 1 5\n", "4"]], archivo="cses-1083-ejemplo.py")
         self.assertEqual((r["sirven"][0]["linea"], r["sirven"][0]["luego"], r["acaba"]), (3, "print(n * (n + 1) // 2 - sum(a))", True))
         self.assertGreater(r["casos"], 9)
-        self.assertEqual(linea(lee + "print(n * (n + 1) // 2 - sum(a))\n", [["5\n2 3 1 5\n", "4"]]), {"bien": True})
+        self.assertEqual(linea(lee + "print(n * (n + 1) // 2 - sum(a))\n", [["5\n2 3 1 5\n", "4"]], solo=True), {"bien": True})
         self.assertIn("fallo", linea("print(1)\n", [["5\n", ""]]))
         self.assertIn("no_compila", linea("print(1\n", [["5\n", "3"]]))
+        # Uno pegado, con el ejemplo del enunciado: se sabe de qué ejercicio es, y tienen que pasar también sus casos
+        salas = "n, m = map(int, input().split())\ng = [input() for _ in range(n)]\nvis = [[False] * m for _ in range(n)]\nc = 0\nfor i in range(n):\n    for j in range(m):\n        if vis[i][j]:\n            continue\n        c += 1\n" \
+                "        pila = [(i, j)]\n        while pila:\n            x, y = pila.pop()\n            if 0 <= x < n and 0 <= y < m and not vis[x][y] and g[x][y] == '.':\n                vis[x][y] = True\n                pila += [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]\nprint(c)\n"
+        caso = [["5 8\n########\n#..#...#\n####.#.#\n#..#...#\n########\n", "3\n"]]
+        parecen = linea(salas, caso)["parecen"]
+        self.assertIn("Contar habitaciones", [x["titulo"] for x in parecen])
+        r = linea(salas, caso, archivo=next(x["archivo"] for x in parecen if x["titulo"] == "Contar habitaciones"))
+        self.assertIn((6, "vuelta"), [(x["linea"], x.get("donde")) for x in r["sirven"]])
+        self.assertGreater(r["casos"], 9)
+        r = linea(salas, caso, solo=True)
+        self.assertEqual(r["casos"], 1)
         self.assertIn("fallo", linea("print(1)\n", "nada"))
 
     def test_medir(self):

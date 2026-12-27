@@ -373,6 +373,14 @@ class Navegador(unittest.TestCase):
             p.route("**/api/linea", lambda r, _, mas=mas: r.fulfill(json={**va, **mas}))
             p.click("#caso-linea")
             self.espera(p, "#l-sirven", dice)
+        def parecen(r, pide):                                               # y si por los casos puede ser de dos ejercicios, se prueba con los de cada uno
+            d = pide.post_data_json
+            r.fulfill(json={**va, "sirven": [otro] * (d["archivo"] == "b"), "lineas": 1} if d.get("archivo") else {"parecen": [{"archivo": "a", "titulo": "Uno"}, {"archivo": "b", "titulo": "El otro"}]})
+        p.click("#d-linea .dcab button")
+        p.route("**/api/linea", parecen)
+        p.click("#caso-linea")
+        self.espera(p, "#l-dice", "parece «El otro»")
+        self.espera(p, "#l-sirven", "Con algo más justo detrás de la línea 2, pasan los 12 casos.")
         self.assertEqual(self.errores, [])
 
     def test_cuanto_tarda(self):
