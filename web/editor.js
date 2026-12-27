@@ -44,8 +44,9 @@ $('estado').onclick = ev => {
   if (!l || l > cm.lineCount()) return;
   if (error && l === ahora(error.linea)) Visor.ir(ultima.pasos.length - 1);
   else if (origen && origen.linea && l === ahora(origen.linea)) { Visor.parar(); Visor.ir(origen.paso); }
-  cm.focus(); cm.setCursor(l - 1, cm.getLine(l - 1).search(/\S|$/)); cm.scrollIntoView(null, 80);
+  alaLinea(l);
 };
+function alaLinea(l) { cm.focus(); cm.setCursor(l - 1, cm.getLine(l - 1).search(/\S|$/)); cm.scrollIntoView(null, 80); }
 
 // ── Las líneas del programa que se ve ─────────────────────────────────────────
 // Mientras se escribe, lo dibujado es de hace un momento: puede haber líneas de más, de menos o cambiadas de sitio.
@@ -146,6 +147,7 @@ let ultima = null;                           // la última traza que ha llegado 
 let resuelto = {};                           // {codigo, e, dice}: el último programa que ha pasado todos los casos
 /** Cómo ha ido, en una línea. `cuenta`: cuántos casos salen bien y cuántos mal. `dice`: lo que hay que decir si va mal. `recien`: se acaba de ejecutar. */
 function dictamina(cuenta, dice, recien) {
+  $('caso-linea').hidden = !cuenta.mal || !!ultima.error || !!doc.juez;      // si se rompe, ya se sabe dónde
   const t = ultima, van = cuenta.bien + cuenta.mal, entrada = t.lectura || {}, noLee = Casos.noLee(t.lectura), frase = s => s[0].toUpperCase() + s.slice(1);
   if (t.error) {
     lineaMal = marca(ahora(t.error.linea), 'linea-mal', lineaMal);
@@ -322,6 +324,7 @@ const conLoAbierto = {
   },
 };
 Busca.montar(conLoAbierto); Mide.montar(conLoAbierto);
+Retoques.montar({...conLoAbierto, casos: () => Casos.todos().map(c => [c.entrada, c.esperada]), archivo: () => doc.ejercicio && doc.ejercicio.intento && doc.ejercicio.archivo || '', ve: alaLinea});
 
 // ── Problemas interactivos ────────────────────────────────────────────────────
 // El juez es otro programa, de Python: ver charla.py. Aquí solo se escribe, y se manda con el código.

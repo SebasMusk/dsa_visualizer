@@ -224,6 +224,23 @@ def _tanda(d: Dict[str, Any], otro: Optional[Dict[str, Any]], semilla: str, cuan
     return {"probadas": len(casos), **r}
 
 
+def linea(d: Dict[str, Any]) -> Dict[str, Any]:
+    """En qué línea está el fallo de un programa que da mal algún caso. Se prueban cambios pequeños, y se dice con cuál pasan todos: lo que cuenta retoques.busca().
+    Con `archivo`, el ejercicio que es, también tienen que pasar los suyos. Va por tandas de unos segundos: para seguir, otra vez con `desde`."""
+    len_, archivo, casos = d.get("lenguaje"), str(d.get("archivo") or ""), d.get("casos")
+    if len_ not in OBREROS:
+        return {"fallo": "No conozco ese lenguaje."}
+    f = next((f for f in contribuir.todas() if f.archivo == archivo), None)
+    suyos = [[str(c[0]), str(c[1])] for c in casos[:MAX_CASOS] if isinstance(c, list) and len(c) == 2 and str(c[1]).strip()] if isinstance(casos, list) else []
+    suyos += [c for c in contribuir.casos().get(archivo, []) if c not in suyos]
+    if not suyos:
+        return {"fallo": "Hace falta algún caso del que se sepa qué tiene que salir."}
+    r = OBREROS[len_].pide({"codigo": str(d.get("codigo", "")), "retoca": suyos, "problema": f.base if f else _base(d.get("ejercicio")), "desde": max(0, int(d.get("desde") or 0))}, 25.0)
+    if len_ == "python" and r.get("linea", {}).get("acaba"):              # de los que no acababan puede quedar alguno dando vueltas
+        OBREROS[len_].para()
+    return r.get("linea") or r
+
+
 def medir(d: Dict[str, Any]) -> Dict[str, Any]:
     """Cuánto tarda el programa con una entrada de tamaño n: {"ms"}, o {"error"} si se rompe o tarda demasiado. {"mal"}: no se puede hacer
     una entrada así de grande. "letras": lo que ocupa la entrada. Si no se sabe agrandar la del ejemplo, se mide con esa: {"fija": true}. Con "solucion": archivo, se mide la de ese
@@ -325,7 +342,7 @@ def _pagina(llave: str) -> str:
     return s
 
 
-POST = {"/api/trazar": trazar, "/api/probar": probar, "/api/deducir": deducir, "/api/generar": generar, "/api/cual": cual, "/api/buscar": buscar, "/api/medir": medir, "/api/pagina": pagina,
+POST = {"/api/trazar": trazar, "/api/probar": probar, "/api/deducir": deducir, "/api/generar": generar, "/api/cual": cual, "/api/buscar": buscar, "/api/medir": medir, "/api/linea": linea, "/api/pagina": pagina,
         "/api/ficha": ficha, "/api/guardar": guardar}
 
 

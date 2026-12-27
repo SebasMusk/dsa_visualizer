@@ -148,6 +148,19 @@ class Servidor(unittest.TestCase):
                     self.s.handle_error(None, ("127.0.0.1", 1))
         self.assertEqual(sale.getvalue(), "")
 
+    def test_en_que_linea(self):
+        """«¿En qué línea está?»: con los casos de uno, y si es un ejercicio, con los suyos también."""
+        def linea(codigo, casos, **k):
+            return json.loads(self.pide("POST", "/api/linea", {"lenguaje": "python", "codigo": codigo, "casos": casos, **k})[1])
+        lee = "n = int(input())\na = list(map(int, input().split()))\n"
+        r = linea(lee + "print(n * (n - 1) // 2 - sum(a))\n", [["5\n2 3 1 5\n", "4"]], archivo="cses-1083-ejemplo.py")
+        self.assertEqual(([x["linea"] for x in r["sirven"]], r["sirven"][0]["luego"], r["acaba"]), ([3], "print(n * (n + 1) // 2 - sum(a))", True))
+        self.assertGreater(r["casos"], 9)
+        self.assertEqual(linea(lee + "print(n * (n + 1) // 2 - sum(a))\n", [["5\n2 3 1 5\n", "4"]]), {"bien": True})
+        self.assertIn("fallo", linea("print(1)\n", [["5\n", ""]]))
+        self.assertIn("no_compila", linea("print(1\n", [["5\n", "3"]]))
+        self.assertIn("fallo", linea("print(1)\n", "nada"))
+
     def test_medir(self):
         """«¿Cuánto tarda?»: el programa con una entrada de tamaño n, hecha como la del ejemplo."""
         def mide(codigo, n, lenguaje="python", entrada="5\n4 1 7 7 2\n", **k):

@@ -32,6 +32,9 @@ de Sevilla (CAUS).
 - **Encuentra con qué falla.** «Buscar un fallo» prueba tu programa con mil entradas pequeñas al azar y
   se queda con la más corta que salga mal. Sabe cómo son por tu ejemplo y, si es uno de los ejercicios de aquí,
   también cuál es: compara con su solución.
+- **Y en qué línea.** «¿En qué línea está?» prueba en tu programa cientos de cambios pequeños, uno a uno: un `<` por un `<=`, una casilla
+  más allá, una `i` por una `j`, un `continue` que faltaba. Si con uno pasan todos los casos, el fallo está ahí. Te dice la línea, y
+  el cambio solo si se lo pides.
 - **Te dice si ha leído bien.** «Leída entera», «sobra desde la línea 3», «le falta un número en la línea 7»: muchas veces
   el fallo está ahí.
 - **Dice si entra en tiempo.** «¿Cuánto tarda?» lo mide con entradas cada vez más grandes: «Al doblar n,
@@ -89,7 +92,9 @@ Python que hace entradas parecidas (`n` y `m`, y luego `m` aristas; una permutac
 si no son como las del problema, lo cambias ahí mismo. Para saber qué tendría que salir compara con
 la solución del ejercicio o con otro programa tuyo, lento pero seguro. Si has pegado un programa suelto, mira si
 tus casos son los de alguno de los ejercicios («Por tus casos, parece *Contar habitaciones*») o se lo dices tú.
-La entrada que falla se queda como un caso más, y se ve paso a paso.
+La entrada que falla se queda como un caso más, y se ve paso a paso. Y si ni así lo encuentras, **¿En qué línea está?**, que sale en
+cuanto un caso no coincide: en un segundo o dos ejecuta tu programa con todos los cambios pequeños que se le ocurren y te dice con
+cuál pasan todos los casos.
 
 Y si dice que tarda demasiado, **¿Cuánto tarda?**. Hace las entradas igual, pero grandes, y ejecuta tu
 programa sin dibujar nada, como en un juez. Si con alguna se rompe (un array de 1000 y una `n` de
@@ -158,6 +163,7 @@ otras personas, y te lo recuerda al abrirlas.
 | `lectura.py` | si el programa ha leído la entrada entera y, si no, en qué línea se ha quedado |
 | `cpp/` | el trazador de C++: mete sondas en el código con libclang y lo compila |
 | `instrumentor.py`, `tracker.py`, `errores_python.py` | el trazador de Python |
+| `retoques/` | en qué línea está el fallo: los cambios pequeños que se prueban en cada lenguaje |
 | `avisos/` | por qué falla: qué trozo de la línea, por qué no acaba un bucle, de dónde sale el dato que está mal y los despistes que no dan error |
 | `leetcode.py` | el juez de una clase `Solution` sin `main`; la parte de C++, en `cpp/leetcode.hpp` |
 | `vistas/` | qué dibujo le toca a cada variable |

@@ -332,6 +332,35 @@ class Navegador(unittest.TestCase):
         self.codigo(p, "# Lo mío\nprint(1)\n")
         self.assertEqual(self.errores, [])
 
+    def test_en_que_linea_esta(self):
+        """El botón sale cuando un caso no coincide; dice la línea, lleva a ella, y el cambio solo se ve si se pide."""
+        self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])
+        p = self.pagina(self.sirve(app.servidor(18975)))
+        p.click("#l-python")
+        self.escribe(p, "n = int(input())\na = list(map(int, input().split()))\nmejor = 0\nfor x in a:\n    mejor = max(mejor, x)\nprint(mejor)\n")
+        p.fill("#entrada", "3\n4 1 7\n")
+        p.fill("#esperada", "7")
+        self.espera(p, "#estado", "La salida coincide")
+        self.assertFalse(p.is_visible("#caso-linea"))
+        p.click("#caso-mas")
+        p.fill("#entrada", "2\n-5 -3\n")
+        p.fill("#esperada", "-3")
+        self.espera(p, "#estado", "1 de 2 casos bien")
+        p.click("#caso-linea")
+        self.espera(p, "#l-sirven", "Cambiando algo pequeño en la línea 3, pasan los 2 casos.")
+        self.assertFalse(p.is_visible("#l-sirven pre"))
+        p.click("text=Ver el cambio")
+        self.assertEqual(p.text_content("#l-sirven pre").split("\n")[:2], ["- mejor = 0", '+ mejor = -float("inf")'])
+        self.cabe(p)
+        p.click("#l-sirven button >> nth=0")
+        self.assertFalse(p.is_visible("#d-linea"))
+        self.assertEqual(p.evaluate("document.querySelector('.CodeMirror').CodeMirror.getCursor().line"), 2)
+        self.escribe(p, "print('hola')\n")
+        self.espera(p, "#estado", "0 de 2 casos bien")
+        p.click("#caso-linea")
+        self.espera(p, "#l-dice", "con ninguno pasan los 2 casos")
+        self.assertEqual(self.errores, [])
+
     def test_cuanto_tarda(self):
         """Las barras, una por tamaño; lo que se saca de ellas; y si se cierra a medias, se para."""
         self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])

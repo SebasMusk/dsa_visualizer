@@ -1809,8 +1809,14 @@ class CodeInstrumentor:
                 result['elapsed'] = (time.perf_counter() - t0) * 1000
                 result['done'] = True
 
-        thread, self.stack_size_used = self._start_big_stack_thread(_execute)
-        thread.join(timeout=self.timeout + .3)
+        def _run() -> None:
+            try:
+                _execute()
+            except _Timeout:                # it came while an error of the program was being looked into
+                result['error'] = result['error'] or {'type': 'TimeoutError', 'msg': f"Tiempo límite de {self.timeout}s superado.", 'line': self._last_line or None}
+
+        thread, self.stack_size_used = self._start_big_stack_thread(_run)
+        thread.join(timeout=self.timeout + (.3 if traced else 0))      # the hooks stop it on their own
         for _ in range(5):                  # where the hooks do not reach it, or in a program that catches everything
             if not thread.is_alive():
                 break

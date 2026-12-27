@@ -13,6 +13,8 @@ Con "salidas": ["entrada", …], tampoco: {"salidas": [{"salida": …, "error": 
 es la de los números al azar: con la misma salen los mismos.
 Con "juez": "código", el programa es interactivo y ese le contesta (ver charla.py). Si no se puede ejecutar: {"juez_mal": "…"}.
 Con "corre": "entrada", lo que escribe un programa de Python sin mirar lo que hace, que es mucho más rápido. Y con "mide": "entrada", solo cuánto tarda.
+Con "retoca": [["entrada", "salida que se espera"], …], en qué línea está el fallo, probando cambios pequeños: {"linea": …} (ver retoques/). Va por
+tandas: para seguir, otra vez con "desde".
 Con "reconoce": [["entrada", "salida que se espera"], …] no hay programa: dice a qué ejercicios les van bien esos casos (ver reconoce.py).
 """
 from __future__ import annotations
@@ -69,6 +71,10 @@ def main(lenguaje: str) -> None:
                 continue
             if "mide" in t:
                 di({"mide": mide(lenguaje, t["codigo"], t["mide"], limite)})
+                continue
+            if "retoca" in t:
+                from retoques import busca
+                di({"linea": busca(lenguaje, t["codigo"], t["retoca"], t.get("problema", ""), t.get("desde", 0))})
                 continue
             if "reconoce" in t:
                 di(por_casos(t["reconoce"]))
