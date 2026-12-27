@@ -266,7 +266,7 @@ function expandir(t) {
     const fuera = p.llamada ? alguno(entradas, nivel - 1) : -1;
     entradas.length = Math.min(entradas.length, p.llamada ? nivel : nivel + 1);
     if (p.llamada && p.llamada.tipo === 'entra') entradas[nivel] = i;
-    const son = sones[i] = previo < 0 || !sones[previo] ? p.son || null : p.son ? {...sones[previo], ...p.son} : sones[previo];
+    const son = sones[i] = p.son ? Object.fromEntries(Object.entries({...sones[previo], ...p.son}).filter(([, x]) => x !== null)) : sones[previo] || null;      // null: ya no es la que recibió
     // `aqui`: la línea de la que habla el paso, que es la que acaba de correr. `linea`: la siguiente. `previo`: el paso anterior de esta misma llamada.
     // `llama`: si acaba de entrar en una función, el último de la que la llama. `abre`: en qué paso entró la llamada que está sin acabar más adentro, o -1.
     // `fuera`: al entrar en una o salir de ella, lo mismo de la que la llama. Así se va de una a otra hasta main. `quien`: el último paso de quien la llamó.

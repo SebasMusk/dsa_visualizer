@@ -12,7 +12,7 @@ class Estado:
         self.mide: Dict[str, int] = {}                                    # cuánto mide de verdad la que no ha viajado entera
         self.nodos: Dict[str, Any] = {}
         self.nivel = 0
-        self._son: Dict[int, Dict[str, str]] = {}
+        self._son: Dict[int, Dict[str, Optional[str]]] = {}
         for p in t["pasos"][:hasta]:
             self.pasa(p)
 
@@ -33,7 +33,7 @@ class Estado:
             self.nivel -= 1
 
     @property
-    def son(self) -> Dict[str, str]:
+    def son(self) -> Dict[str, Optional[str]]:
         return self._son.get(self.nivel, {})
 
     def nombre(self, x: str) -> Optional[str]:

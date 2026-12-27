@@ -42,6 +42,8 @@ function montado(vars, n) {
 }
 /** `n` puede ser el campo de un objeto que solo se ve por fuera: dentro del método se llama `n`, y en la traza `arbol.n`. Si hay varios objetos con ese campo, `son` dice de cuál es. */
 function busca(vars, n, son) {
+  const otro = son ? enLlamada(son, n) : undefined;        // en f(b, a), con «void f(int* a, int* b)», la a de dentro es la b de fuera
+  if (otro in vars) return vars[otro];
   if (n in vars) return vars[n];
   const i = n.indexOf('[].'), lista = i > 0 && busca(vars, n.slice(0, i), son);      // red[].vista: ese campo de cada uno
   if (i > 0) return Array.isArray(lista) ? lista.map(x => x ? x[n.slice(i + 3)] : undefined) : undefined;

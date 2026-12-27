@@ -183,6 +183,45 @@ class Casillas(unittest.TestCase):
         t = trazar("python", "antes = [1, 1]\nfor i in range(2):\n    ahora = [0, 0]\n    ahora[1] = antes[0] + antes[1]\n    antes = ahora\nprint(antes)\n")
         self.assertEqual(([p["son"] for p in t["pasos"] if "son" in p], [n for n, d in t["variables"].items() if d.get("tipo") == "list"]), ([], ["antes", "ahora"]))
 
+    def test_deja_de_ser_la_que_recibio(self):
+        """def f(a): a = sorted(a): desde ahí, a es una lista suya, y lo que se mira en ella no es de la de fuera. En C++, una a de un bloque de dentro."""
+        python = "def f(a):\n    a[0] += 1\n    a = sorted(a)\n    for i in range(2):\n        a[i] += 1\nv = [3, 1, 2]\nf(v)\n"
+        cpp = H + "void f(vector<int>& a) {\na[0] += 1;\n{\nvector<int> a = {1, 2, 4};\nfor (int i = 0; i < 2; i++)\na[i] += 1;\n}\na[2] += 1;\n}\nint main() {\nvector<int> v = {3, 1, 2};\nf(v);\n}"
+        for lenguaje, codigo, son in (("python", python, [{"a": "v"}, {"a": None}]), ("cpp", cpp, [{"a": "v"}, {"a": None}, {"a": "v"}])):
+            if lenguaje == "cpp" and falta():
+                continue
+            with self.subTest(lenguaje):
+                t = trazar(lenguaje, codigo)
+                self.assertEqual([p["son"] for p in t["pasos"] if "son" in p], son)
+                hay = [(n, c) for m in dibuja({"t": {**t, "marcas": True}})["t"]["marcas"] for n in ("v", "a") for c in m.get(n, {}).get("updated", [])]
+                self.assertEqual(hay, [("v", 0), ("a", 0), ("a", 1)] + [("v", 2)] * (lenguaje == "cpp"))
+        t = trazar("python", "def f(a):\n    a = sorted(a)\n    return a[5]\nv = [3, 1, 2, 4, 9, 8]\nf(v[:2]) if len(v) < 3 else None\ndef g(a):\n    a = a[:2]\n    return a[4]\ng(v)\n")
+        self.assertIn("«a» tiene 2", t["error"]["mensaje"])
+
+    def test_nombres_cruzados(self):
+        """f(b, a), con «f(a, b)»: dentro, la a es la b de fuera."""
+        python = "a, b = [1, 1], [5, 5]\ndef f(a, b):\n    for i in range(2):\n        a[i] += b[0]\nf(a, b)\nf(b, a)\n"
+        cpp = H + "int a[2] = {1, 1}, b[2] = {5, 5};\nvoid f(int* a, int* b) {\nfor (int i = 0; i < 2; i++)\na[i] += b[0];\n}\nint main() {\nf(a, b);\nf(b, a);\n}"
+        for lenguaje, codigo in (("python", python), ("cpp", cpp)):
+            if lenguaje == "cpp" and falta():
+                continue
+            with self.subTest(lenguaje):
+                t = trazar(lenguaje, codigo)
+                self.assertEqual([p["son"] for p in t["pasos"] if "son" in p], [{"a": "b", "b": "a"}])
+                ms = [m for m in dibuja({"t": {**t, "marcas": True}})["t"]["marcas"] if "updated" in {**m.get("a", {}), **m.get("b", {})}]
+                self.assertEqual([(m["a"].get("updated"), m["a"]["current"], m["b"].get("updated"), m["b"]["current"]) for m in ms], [([0], [0], None, [0]), ([1], [1], None, [0]), (None, [0], [0], [0]), (None, [0], [1], [1])])
+
+    def test_la_que_recibio_la_funcion_de_fuera(self):
+        """void f(vector<int>& a) { auto g = [&](int i) { a[i]++; }; … }: en g, a sigue siendo la que ha recibido f."""
+        python = "def f(a):\n    def g(i):\n        a[i] += 1\n    g(1)\nv = [3, 1, 2]\nf(v)\n"
+        cpp = H + "void f(vector<int>& a) {\nauto g = [&](int i) {\na[i] += 1;\n};\ng(1);\n}\nint main() {\nvector<int> v = {3, 1, 2};\nf(v);\n}"
+        de_puntero = cpp.replace("vector<int>& a", "int* a").replace("vector<int> v =", "int v[] =")
+        for lenguaje, codigo in (("python", python), ("cpp", cpp), ("cpp", de_puntero)):
+            if lenguaje == "cpp" and falta():
+                continue
+            with self.subTest(lenguaje, codigo=codigo):
+                self.assertEqual(self.marcas(lenguaje, codigo, "a[i] += 1", "v", vez=0), ([1], [], {"1": "i"}))
+
     @unittest.skipIf(falta(), "hace falta g++ y libclang")
     def test_un_operador_con_un_bucle_se_ve_por_dentro(self):
         """El * de dos matrices: en cada una, la casilla que le toca, y se lee «a * b». El < con el que se ordena no se enseña, ni el >> con el que se lee una lista."""

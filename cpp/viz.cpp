@@ -714,10 +714,8 @@ void paso(int linea, const char* llamada, bool detras) {
     for (size_t i = guarda.fijas; i < V.size(); ++i) if (V[i].de == ESTE && V[i].suelta && V[i].marco == arriba) mias.insert(V[i].p);
     if (!mias.empty()) for (const Viva& e : V) if (e.de != ESTE && e.suelta && !e.objeto && mias.count(e.p)) suyas.insert(e.p);
   }
-  auto es = [&](const std::string& suyo, const std::string& visible) {      // en esta llamada, a es base. Se vuelve a decir si cambia: auto& f = x > 0 ? suben : bajan;
-    auto& antes = marcos().back().son[suyo];
-    if (antes != visible) { antes = visible; con_coma(son); esc(son, suyo); son += ':'; esc(son, visible); }
-  };
+  static std::map<std::string, std::string> aqui; aqui.clear();      // en esta llamada, a es base. Vacío: es la suya, como la a de { vector<int> a; }, dentro de void f(vector<int>& a)
+  auto es = [&](const std::string& suyo, const std::string& visible) { aqui[suyo] = visible; };
   auto otro_nombre = [&](const std::string& visible, const Viva& e) {
     if (visible == e.nombre) return;
     if (arriba && (e.marco == arriba || marcos().back().coge(e.p))) {
@@ -736,8 +734,9 @@ void paso(int linea, const char* llamada, bool detras) {
       bool tapada = !(e.marco == arriba || e.marco == 0 || (ptr && e.marco == 1) || mias.count(e.p) || (arriba && marcos().back().coge(e.p)));
       for (size_t j = i + 1; j < V.size() && !tapada; ++j)
         tapada = V[j].suelta && (V[j].marco == e.marco || V[j].marco == arriba) && V[j].nombre == e.nombre;
-      for (size_t j = 0; j < V.size() && !tapada && !strcmp(e.tipo, "iter"); ++j)
-        tapada = !V[j].suelta && V[j].nombre == e.nombre;                    // void f(int* a), con un array a: es el mismo, y ya se ve
+      const auto otra = e.punt && e.de == PARAMETRO ? vistas.find(e.punt->lee(e.p)) : vistas.end();
+      for (size_t j = 0; j < V.size() && !tapada && !strcmp(e.tipo, "iter") && (otra == vistas.end() || otra->second == e.nombre); ++j)
+        tapada = !V[j].suelta && V[j].nombre == e.nombre;                    // void f(int* a), con un array a: es el mismo, y ya se ve. Con f(b, a), no
       if (tapada) { if (ptr) { val.clear(); quedan = CELDAS; valor(e, val); } continue; }      // no se enseña, pero sus nodos sí
       if (e.punt && !e.punt->nodo && (e.de == PARAMETRO || !e.punt->casilla)) {      // ordena(int* a, int n), y se la llama con ordena(v, n): a es v
         if (auto it = vistas.find(e.punt->lee(e.p)); it != vistas.end()) { otro_nombre(it->second, e); continue; }
@@ -747,12 +746,15 @@ void paso(int linea, const char* llamada, bool detras) {
       otro_nombre(it->second, e);
       continue;
     }
+    if (arriba && e.marco == arriba && (aqui.count(e.nombre) || marcos().back().son.count(e.nombre))) es(e.nombre, "");
     cual[e.clave] = i;                   // si varias llamadas tienen una lista con el mismo nombre, la de la última
   }
-  if (llamada && arriba && marcos().back().yo && marcos().back().campos && !marcos().back().son.count("this")) {      // d[1].une(a, b): el objeto no tiene nombre, pero está en una lista que sí
+  if (llamada && arriba && marcos().back().yo && marcos().back().campos && !aqui.count("this") && !marcos().back().son.count("this")) {      // d[1].une(a, b): el objeto no tiene nombre, pero está en una lista que sí
     std::string k; bool esta = false;
     for (const Viva& v : V) if (v.donde && !v.suelta && mira([&] { esta = v.donde(k, v.p, marcos().back().yo, *marcos().back().tipo, POS); }) && esta) { es("this", v.nombre + "[" + k + "]"); break; }
   }
+  for (const auto& [suyo, visible] : aqui)      // y se vuelve a decir si cambia: auto& f = x > 0 ? suben : bajan;
+    if (auto& antes = marcos().back().son[suyo]; antes != visible) { antes = visible; con_coma(son); esc(son, suyo); son += ':'; if (visible.empty()) son += "null"; else esc(son, visible); }
   static std::vector<const void*> ya_tienen; ya_tienen.clear();
   static std::vector<size_t> nacen; nacen.clear();             // las que se acaban de declarar y aún no valen nada
   bool algo = false;                     // ¿ha cambiado algo más?

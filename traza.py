@@ -98,7 +98,7 @@ def se_llama(pasos: List[Dict[str, Any]], ahora: Dict[str, Any], info: Dict[str,
                 if c in p and (i or c == "vuelven"):
                     p[c] = [b if k == a else k for k in p[c]]
             if "son" in p:
-                p["son"] = {k: b if v == a else b[:len(v) - len(a)] if a.startswith(v + ".") and b.endswith(a[len(v):]) else v for k, v in p["son"].items()}      # this.t era de this: ahora es de bit
+                p["son"] = {k: v if v is None else b if v == a else b[:len(v) - len(a)] if a.startswith(v + ".") and b.endswith(a[len(v):]) else v for k, v in p["son"].items()}      # this.t era de this: ahora es de bit
             if a in p.get("mide", ()):
                 p["mide"][b] = p["mide"].pop(a)
             if "cambia" in p:
@@ -143,7 +143,7 @@ def nombra(traza: Dict[str, Any]) -> None:
         return
     for p in traza["pasos"]:
         if "son" in p:
-            p["son"] = {k: pone.get(v + MARCA, v) for k, v in p["son"].items()}
+            p["son"] = {k: v and pone.get(v + MARCA, v) for k, v in p["son"].items()}
         if "mide" in p:
             p["mide"] = {pone.get(k, k): v for k, v in p["mide"].items()}
         if "cambia" in p:

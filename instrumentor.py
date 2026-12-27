@@ -1570,6 +1570,8 @@ class CodeInstrumentor:
                 current[k] = m.table
         said = {} if call and call['kind'] == 'call' else self._said.get(fid, {})
         same = {k: v for k, v in self._same_as.items() if said.get(k) != v}
+        # `a = sorted(a)`: from now on it is not the list it was given any more, but one of its own
+        same.update({k: None for k, v in said.items() if v and k != 'self' and k not in self._same_as and any(x.rstrip(_MARK) == k or x.startswith(k + '.') for x in current)})
         me = names.get('self') if call and call['kind'] == 'call' and 'self' not in same else None
         if _is_user_object(me) and not self._is_node(me):         # d[1].join(a, b): it has no name, but it is in a list that does
             where = next((f"{k.rstrip(_MARK)}[{i}]" for k, v in self.tracker.watched.items() if isinstance(v, (list, tuple)) and len(v) <= 500 for i, x in enumerate(v) if x is me), None)

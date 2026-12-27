@@ -283,9 +283,11 @@ def _por_separado(traza: Dict[str, Any], ms: Dict[str, Dict[str, Any]], usos: Di
         return {**_senala(u, quietas, n in propios and bool(propios[n].recorre)), **_como_se_ve({k: u.datos[k] for k in _DE_LA_LLAMADA if k in u.datos and vale(k, u.datos[k])}, n, variables)}
 
     veces = Counter(otro for n, otro in {(n, otro) for n, otro in alias if n in ms})
-    for n in {n for n, otro in alias if n in ms and (veces[otro] > 1 or len(variables[n].get("alias", ())) > 1)}:
-        solo = une_usos(usos, {n: variables[n]}, ()).get(n)
-        variables[n]["segun"] = {"": de(n, solo), **{otro: de(n, propios.get(otro) or usos[otro]) for m, otro in alias if m == n and (otro in propios or otro in usos)}}
+    # Un nombre que también es de otra: en f(b, a), la a de f es la b de fuera; y desde `a = sorted(a)`, ya no es la que recibió
+    suelto = {n.removesuffix("[]") for n in ms} | {k for p in traza["pasos"] for k, v in p.get("son", {}).items() if v is None}
+    solos = une_usos(usos, variables, ())                                 # lo que se hace con cada nombre, sin lo de los otros nombres que tenga
+    for n in {n for n, otro in alias if n in ms and (veces[otro] > 1 or otro in suelto or len(variables[n].get("alias", ())) > 1)}:
+        variables[n]["segun"] = {"": de(n, solos.get(n)), **{otro: de(n, solos.get(otro) or usos[otro]) for m, otro in alias if m == n and (otro in solos or otro in usos)}}
     for n in [n for n in ms if n.removesuffix("[]") in veces and "segun" not in variables[n]]:       # con fft(a) y fft(b), la a de fft es la de main solo en la primera
         variables[n]["segun"] = {"": de(n, propios.get(n))}
     # Los campos: en cada función, de qué objetos son
