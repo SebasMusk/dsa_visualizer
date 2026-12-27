@@ -158,7 +158,8 @@ class Charla:
                 texto = "\n".join(enteras) + "\n"
                 self.dice.append([cuanto(), texto])
                 contesta(texto)
-        r = CodeInstrumentor(StateTracker(), timeout_seconds=self.limite).run_plain(self.juez, streams=(_Entrada(oye), _Salida(dice, sola=True)), names={"entrada": self.dato})
+        # Un poco más que el programa: si no acaba ninguno de los dos, el que tarda es él.
+        r = CodeInstrumentor(StateTracker(), timeout_seconds=self.limite + .5).run_plain(self.juez, streams=(_Entrada(oye), _Salida(dice, sola=True)), names={"entrada": self.dato})
         self.mal = self._que_le_parece(r["error"])
         acaba()
 
