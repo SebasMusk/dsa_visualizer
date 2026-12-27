@@ -99,8 +99,8 @@ function marcaOjo(avisos, vivo) {
   const escribe = vivo && cm.hasFocus() ? cm.getCursor().line + 1 : 0;
   ojo = avisos.map(a => ({linea: ahora(a.linea), mensaje: a.mensaje})).filter(a => a.linea && a.linea !== escribe).map(a => ({...a, asa: cm.addLineClass(a.linea - 1, 'wrap', 'linea-ojo')}));
 }
-function conOjo(dicho, menos = 0) {          // `menos`: la línea del error, que ya se cuenta
-  const [a, ...otros] = ojo.filter(x => x.linea !== menos);
+function conOjo(dicho, menos = []) {         // `menos`: las líneas de las que habla el error, que ya se cuentan
+  const [a, ...otros] = ojo.filter(x => !menos.includes(x.linea));
   return !a ? dicho : punto(dicho, 'Ojo, línea ' + a.linea + ': ' + a.mensaje, otros.length && 'Mira también la ' + otros.map(x => x.linea).join(' y la '));
 }
 
@@ -152,7 +152,7 @@ function dictamina(cuenta, dice, recien) {
   if (t.error) {
     lineaMal = marca(ahora(t.error.linea), 'linea-mal', lineaMal);
     const yaLoDice = t.error.linea === entrada.falta && !entrada.pone && !entrada.grande;
-    di(conOjo((t.error.linea ? 'Línea ' + t.error.linea + ': ' : '') + punto(t.error.mensaje, noLee && !yaLoDice && frase(noLee)), ahora(t.error.linea)), ['timeout', 'TimeoutError', 'entrada'].includes(t.error.tipo) ? 'ojo' : 'mal');
+    di(conOjo((t.error.linea ? 'Línea ' + t.error.linea + ': ' : '') + punto(t.error.mensaje, noLee && !yaLoDice && frase(noLee)), [t.error.linea, ...[...t.error.mensaje.matchAll(/línea (\d+)/gi)].map(m => +m[1])].map(l => ahora(l))), ['timeout', 'TimeoutError', 'entrada'].includes(t.error.tipo) ? 'ojo' : 'mal');
     if (t.error.original) $('estado').title += '\n' + t.error.original;
   } else if (t.truncada) di(conOjo(punto(noLee && frase(noLee), 'Se ven los ' + t.pasos.length + ' primeros pasos: prueba con una entrada más pequeña')), 'ojo');
   else if (cuenta.mal) {
