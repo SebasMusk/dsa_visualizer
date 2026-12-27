@@ -163,7 +163,8 @@ otras personas, y te lo recuerda al abrirlas.
 | `traza.py` | ejecuta un programa y devuelve su traza |
 | `lectura.py` | si el programa ha leído la entrada entera y, si no, en qué línea se ha quedado |
 | `cpp/` | el trazador de C++: mete sondas en el código con libclang y lo compila |
-| `instrumentor.py`, `tracker.py`, `errores_python.py` | el trazador de Python |
+| `instrumentor.py`, `tracker.py` | el trazador de Python |
+| `sintaxis_python.py`, `errores_python.py` | sus errores, en castellano y en su línea: los de escribir y los de ejecutar. Los de C++, en `cpp/errores.py` |
 | `retoques/` | en qué línea está el fallo: los cambios pequeños que se prueban en cada lenguaje |
 | `avisos/` | por qué falla: qué trozo de la línea, por qué no acaba un bucle, de dónde sale el dato que está mal y los despistes que no dan error |
 | `leetcode.py` | el juez de una clase `Solution` sin `main`; la parte de C++, en `cpp/leetcode.hpp` |

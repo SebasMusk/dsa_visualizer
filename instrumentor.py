@@ -233,7 +233,7 @@ class FakeSys:
 
 
 def _make_input(fake_sys: FakeSys) -> Callable[..., str]:
-    def _input(prompt: Any = "") -> str:
+    def input(prompt: Any = "") -> str:         # with their real names, which is what an error message says
         if prompt:
             fake_sys.stdout.write(str(prompt))
         fake_sys.stdout.flush()                 # como el de verdad
@@ -241,19 +241,21 @@ def _make_input(fake_sys: FakeSys) -> Callable[..., str]:
         if line == "":
             raise EOFError("EOF when reading a line")
         return line.removesuffix("\n").removesuffix("\r")
-    return _input
+    input.__qualname__ = 'input'
+    return input
 
 
 def _make_print(fake_sys: FakeSys) -> Callable[..., None]:
-    def _print(*args: Any, sep: Optional[str] = " ", end: Optional[str] = "\n",
-               file: Any = None, flush: bool = False) -> None:
+    def print(*args: Any, sep: Optional[str] = " ", end: Optional[str] = "\n",
+              file: Any = None, flush: bool = False) -> None:
         target = fake_sys.stdout if file is None else file
         sep = " " if sep is None else sep
         end = "\n" if end is None else end
         target.write(sep.join(str(a) for a in args) + end)
         if flush:
             target.flush()
-    return _print
+    print.__qualname__ = 'print'
+    return print
 
 
 def _make_safe_globals(fake_sys: FakeSys) -> Dict[str, Any]:

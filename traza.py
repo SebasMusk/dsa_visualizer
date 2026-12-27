@@ -26,6 +26,7 @@ from errores_python import explica
 from instrumentor import CodeInstrumentor, InOrder, big_int, is_big, tipo_de
 from jueces import pega
 from leetcode import FaltaEntrada, de_cpp, de_python, juez_python, sin_clase
+from sintaxis_python import por_que
 from tracker import Snapshot, StateTracker
 from vistas import recorte, usos_python
 from vistas.aprender import Consejero, completa
@@ -348,7 +349,7 @@ def trazar_python(codigo: str, entrada: str = "", max_pasos: int = 1500, limite:
         nodos |= ins.late_nodes
     e = ins.error_info
     if e and e["type"] == "SyntaxError":
-        raise NoCompila(e["line"] or 0, explica("SyntaxError", e["msg"], (), _linea(codigo, e["line"])), e["msg"])
+        raise NoCompila(*por_que(e["msg"], codigo, e["line"]), e["msg"])
     t = desde_snapshots(tracker.snapshots, codigo.split("\n"), ins.output, entrada, sorted(ins.alias), consejero, ins.renames, ins._far)
     lee = None if charla or juez else sin_fallar(lectura.de_python, codigo, ins.short, e, ins.unread, ins.last)
     if e:
@@ -514,7 +515,7 @@ def corre(codigo: str, entrada: str = "", limite: float = 2.0) -> Dict[str, Any]
     try:
         r = CodeInstrumentor(StateTracker(), timeout_seconds=limite).run_plain(codigo, entrada, ENTRADA_GRANDE, juez_python(codigo, entrada) if de_python(codigo) else None)
     except SyntaxError as e:
-        raise NoCompila(e.lineno or 0, explica("SyntaxError", e.msg, (), _linea(codigo, e.lineno)), e.msg) from None
+        raise NoCompila(*por_que(e.msg, codigo, e.lineno), e.msg) from None
     e = r["error"] or r["overflowed"] and {"type": "grande", "msg": f"Escribe más de {ENTRADA_GRANDE // 10 ** 6} MB.", "line": 0}
     return {"salida": r["stdout"], "ms": r["elapsed"], "error": {"tipo": e["type"], "mensaje": _explica(e, codigo), "linea": e["line"] or 0} if e else None}
 
