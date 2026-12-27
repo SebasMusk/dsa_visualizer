@@ -22,6 +22,7 @@ _AL_COMPILAR = [
     (r"expected '\}'.*", "falta una «}}»"),
     (r"expected ',' or '\]'.*|expected variable name or 'this' in lambda capture list", "falta «]»"),
     (r"expected expression", "aquí falta una expresión"),
+    (r"no (?:member|type|template) named '(.+?)' in namespace '(.+?)'", "en {1} no hay nada que se llame «{0}»: ¿es de un C++ más nuevo que tu compilador?"),
     (r"no member named '(.+?)' in '(.+?)'", "«{1}» no tiene nada que se llame «{0}»"),
     (r"no matching function for call to '(max|min|__gcd|gcd|lcm)'", "«{0}» necesita dos valores del mismo tipo: ¿un int y un long long?"),
     (r"no matching function for call to '(.+?)'", "ninguna versión de «{0}» acepta esos argumentos"),

@@ -95,7 +95,7 @@ class Compilador:
         self.cxx = cxx
         version = subprocess.run([cxx, "--version"], capture_output=True, encoding="utf-8", errors="replace").stdout
         self.es_clang = "clang" in version.lower()
-        self.base = [f"-std={std}", "-O0", "-g0", "-w", "-Wno-narrowing", *NO_SON_ERRORES, "-fno-omit-frame-pointer", "-DONLINE_JUDGE", "-D_GLIBCXX_ASSERTIONS", *extra]
+        self.base = [sistema.estandar(std), "-O0", "-g0", "-w", "-Wno-narrowing", *NO_SON_ERRORES, "-fno-omit-frame-pointer", "-DONLINE_JUDGE", "-D_GLIBCXX_ASSERTIONS", *extra]
         self.clave = [shutil.which(cxx), version, self.base, *((AQUI / f).read_bytes() for f in (*SONDAS, "cabeceras.py"))]
         self.prepara()
 
@@ -138,9 +138,11 @@ class Compilador:
 
 
 # ── Para analizar ─────────────────────────────────────────────────────────────
-# Lo que un libclang no entiende de una librería más nueva que él, y cómo hay que enseñárselo. El de PyPI es el 18, y se rompe con la de g++ 16.
-# (archivo, qué se queja, qué se cambia en una copia de ese archivo)
-_REMIENDOS = [("bits/stl_iterator.h", "member access into incomplete type", "-> decltype(__lhs.base() - __rhs.base())", "-> difference_type")]
+# Lo que libclang no entiende de algunas librerías, y cómo hay que enseñárselo: (archivo, qué se queja, qué se cambia en una copia de ese archivo).
+_REMIENDOS = [
+    ("bits/stl_iterator.h", "member access into incomplete type", "-> decltype(__lhs.base() - __rhs.base())", "-> difference_type"),      # la de g++ 16, con el 18, que es el de PyPI
+    ("valarray", "exception specification in declaration does not match", "valarray<_Tp>& __va) noexcept", "valarray<_Tp>& __va)"),        # la de g++ 9, que es la de Ubuntu 20.04
+]
 _NO_CONOCE = {"__builtin_popcountg": "-D__builtin_popcountg=__builtin_popcountll", "__builtin_clzg": "-D__builtin_clzg=__builtin_clzll", "__builtin_ctzg": "-D__builtin_ctzg=__builtin_ctzll"}
 
 
@@ -155,7 +157,7 @@ def _remienda(quejas: Sequence[ci.Diagnostic], d: Path) -> List[str]:
         donde = Path(q.location.file.name) if q.location.file else Path()
         for archivo, dice, viejo, nuevo in _REMIENDOS:
             copia = d / "remiendos" / archivo
-            if dice in q.spelling and donde.as_posix().endswith(archivo) and not copia.exists():
+            if dice in q.spelling and donde.as_posix().endswith("/" + archivo) and not copia.exists():
                 copia.parent.mkdir(parents=True, exist_ok=True)
                 copia.write_text(donde.read_text(encoding="utf-8", errors="replace").replace(viejo, nuevo), encoding="utf-8")
                 res += ["-isystem", str(d / "remiendos")]

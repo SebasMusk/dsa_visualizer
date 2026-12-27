@@ -13,7 +13,7 @@ from functools import lru_cache
 from importlib.metadata import PackageNotFoundError, version
 from itertools import count
 from pathlib import Path
-from typing import Dict, Iterator, List, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple
 
 WINDOWS, MAC = sys.platform == "win32", sys.platform == "darwin"
 PILA = 256 << 20
@@ -125,6 +125,18 @@ def entorno(suyo: Dict[str, str]) -> Dict[str, str]:
     return {**{k: os.environ[k] for k in quedan if k in os.environ}, **suyo}
 
 
+@contextmanager
+def entrada_de(donde: Path, datos: bytes) -> Iterator[Tuple[Any, Optional[bytes]]]:
+    """(lo que va en stdin, lo que hay que mandarle con communicate). En Windows, un archivo: si no, y el programa deja de leer, communicate se
+    queda parado mandándosela y no mira la hora."""
+    if not WINDOWS:
+        yield subprocess.PIPE, datos
+        return
+    (donde / "entrada.txt").write_bytes(datos)
+    with open(donde / "entrada.txt", "rb") as f:
+        yield f, None
+
+
 def despierta(p: subprocess.Popen, archivo: Path) -> None:
     """Le dice a un programa con sondas que lo deje, y que cuente cómo está. En Windows no hay señales: ve que aparece `archivo` (VIZ_AVISA), y lo borra."""
     if not WINDOWS:
@@ -145,9 +157,9 @@ def acaba(rc: int) -> int:
 def corre(orden: Sequence[str], entrada: bytes, limite: float, donde: Path) -> Tuple[str, float]:
     """(por qué se ha roto, o "", y los milisegundos que ha trabajado el procesador). Lanza TimeoutExpired."""
     antes = None if WINDOWS else resource.getrusage(resource.RUSAGE_CHILDREN)
-    with subprocess.Popen(orden, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=donde) as p:
+    with entrada_de(donde, entrada) as (de, datos), subprocess.Popen(orden, stdin=de, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=donde) as p:
         try:
-            p.communicate(entrada, timeout=limite)
+            p.communicate(datos, timeout=limite)
         except subprocess.TimeoutExpired:
             p.kill()
             raise
@@ -181,6 +193,19 @@ _SITIOS = (r"C:\msys64\ucrt64\bin", r"C:\msys64\mingw64\bin", r"C:\mingw64\bin",
            r"%ProgramFiles%\CodeBlocks\MinGW\bin", r"%ProgramFiles(x86)%\CodeBlocks\MinGW\bin", r"%ProgramFiles(x86)%\Dev-Cpp\MinGW64\bin", r"%ProgramFiles(x86)%\Embarcadero\Dev-Cpp\TDM-GCC-64\bin")
 
 
+MINIMO = 8                                               # el de Code::Blocks 20.03. Los de antes no entienden viz.hpp
+
+
+@lru_cache(maxsize=None)
+def _version(cxx: str) -> str:
+    return dice(cxx, "-dumpversion")
+
+
+def _es_viejo(cxx: str) -> bool:
+    n = _version(cxx).split(".")[0]
+    return n.isdigit() and int(n) < MINIMO
+
+
 @lru_cache(maxsize=None)
 def _de_windows(path: str) -> Tuple[str, bool]:
     """(el g++, o clang++, que se va a usar, si sirve): hace falta uno de 64 bits con la librería de GNU, y el clang que va con Visual Studio, por
@@ -191,7 +216,7 @@ def _de_windows(path: str) -> Tuple[str, bool]:
     for c in dict.fromkeys(c for c in hay if c):
         if str(Path(c).parent) in sitios:
             os.environ["PATH"] = path + os.pathsep + str(Path(c).parent)      # el de MSYS2 busca ahí sus .dll
-        if re.match("x86_64|aarch64", dice(c, "-dumpmachine")) and any((Path(d) / "bits/stdc++.h").exists() for d in donde_busca(c)):
+        if re.match("x86_64|aarch64", dice(c, "-dumpmachine")) and not _es_viejo(c) and any((Path(d) / "bits/stdc++.h").exists() for d in donde_busca(c)):
             return c, True
     os.environ["PATH"] = path
     return next((c for c in hay if c), "g++"), False
@@ -207,16 +232,30 @@ def compilador() -> str:
     return "/usr/bin/clang++" if MAC else "clang++" if shutil.which("clang++") else "g++"
 
 
+def _como_se_instala() -> str:
+    if WINDOWS:
+        return "Instala uno con: winget install BrechtSanders.WinLibs.POSIX.UCRT, y abre otra terminal"
+    suyo = next((g for g in ("apt install", "dnf install", "pacman -S", "zypper install") if shutil.which(g.split()[0])), "apt install")
+    return f"Instala uno con: sudo {suyo} clang"
+
+
 def falta() -> Optional[str]:
     """Qué hay que instalar para usar C++, o None si está todo."""
     if MAC and not dice("xcode-select", "-p"):           # /usr/bin/clang++ está siempre, pero solo avisa de que falta
         return "Falta el compilador de C++. Instálalo con: xcode-select --install"
     suyo = compilador()
     if not shutil.which(suyo):
-        return "Falta un compilador de C++. " + ("Instálalo con: winget install BrechtSanders.WinLibs.POSIX.UCRT, y abre otra terminal" if WINDOWS else "En Ubuntu o en WSL: sudo apt install clang")
+        return f"Falta un compilador de C++. {_como_se_instala()}"
+    if _es_viejo(suyo):
+        return f"Tu compilador de C++ es el {_version(suyo)}, y hace falta el {MINIMO} o uno más nuevo. {_como_se_instala()}"
     if WINDOWS and "VIZ_CXX" not in os.environ and not _de_windows(os.environ["PATH"])[1]:
-        return f"{suyo} no sirve: hace falta un g++ de 64 bits. Instálalo con: winget install BrechtSanders.WinLibs.POSIX.UCRT, y abre otra terminal"
+        return f"{suyo} no sirve: hace falta un g++ de 64 bits. {_como_se_instala()}"
     return None
+
+
+def estandar(std: str) -> str:
+    """En Windows, el de GNU: con el otro no están ni M_PI. En los demás están siempre."""
+    return f"-std={std.replace('c++', 'gnu++') if WINDOWS else std}"
 
 
 def enlazador(es_clang: bool) -> List[str]:

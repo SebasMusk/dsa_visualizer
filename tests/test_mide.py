@@ -31,7 +31,7 @@ console.log(JSON.stringify(res));
 @unittest.skipUnless(shutil.which("node"), "hace falta node")
 class Mide(unittest.TestCase):
     def mide(self, **programas):
-        return json.loads(subprocess.run(["node", "-e", JS, str(WEB / "mide.js"), json.dumps(programas)], capture_output=True, text=True, check=True).stdout)
+        return json.loads(subprocess.run(["node", "-e", JS, str(WEB / "mide.js"), json.dumps(programas)], capture_output=True, encoding="utf-8", check=True).stdout)
 
     def test_como_crece(self):
         r = self.mide(lineal="200 * n", ordena="20 * n * Math.log2(n)", cuadrado="n * n", raiz="n * Math.sqrt(n) * 3", cubo="n ** 3", cuarta="n ** 4", constante="1000",
@@ -53,7 +53,7 @@ class Mide(unittest.TestCase):
                  [[{"forma": "en estrella", "ms": 900}, {"forma": "en fila", "ms": None, "por": "Tarda más de 2 segundos."}], 80],
                  [[{"forma": "en fila", "ms": None, "roto": True, "por": "Línea 7: recursión demasiado profunda"}], 3],
                  [[{"forma": "iguales", "ms": 20}], 2]]
-        r = json.loads(subprocess.run(["node", "-e", js, str(WEB / "mide.js"), json.dumps(casos)], capture_output=True, text=True, check=True).stdout)
+        r = json.loads(subprocess.run(["node", "-e", js, str(WEB / "mide.js"), json.dumps(casos)], capture_output=True, encoding="utf-8", check=True).stdout)
         self.assertEqual(r, ["", "", "Con los datos de mayor a menor, tarda 640 ms, 14 veces más.", "Con los datos unidos en fila, tarda más de 2 segundos.",
                              "Con los datos unidos en fila, se rompe. Línea 7: recursión demasiado profunda", ""])
         self.assertEqual([f for f in FORMAS if f"'{f}': " not in (WEB / "mide.js").read_text(encoding="utf-8")], [])      # las mismas que sabe hacer generador.py

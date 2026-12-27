@@ -893,7 +893,7 @@ void sale(int linea, const std::string& valor, int ret, const std::string& nodo)
   Marco& m = marcos().back(); m.sale = true;
   std::string mas = ",\"valor\":";
   if (nodo.empty()) esc(mas, valor); else mas += nodo;
-  const std::string s = llamada("sale", m.texto + " → " + valor, ret, mas);
+  const std::string s = llamada("sale", m.texto + (valor.rfind("→ ", 0) ? " → " : " ") + valor, ret, mas);
   paso(linea, s.c_str());
 }
 vz_frame::vz_frame(const char* n) : fin((const char*)__builtin_frame_address(1)), ligera(deprisa), vuelve(va) {

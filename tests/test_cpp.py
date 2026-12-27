@@ -5,6 +5,7 @@ Si encuentras un programa que se rompe al dibujarlo, añádelo aquí.
 import platform
 import random
 import shutil
+import sys
 import unittest
 
 from cpp import falta, motor
@@ -19,8 +20,9 @@ BIEN['malloc de una clase sin construir'] = (H + 'struct P{ int x; vector<int> v
 BIEN['reinterpret'] = (H + 'int main(){\n long long x[4]={1,2,3,4};\n list<int>* p=(list<int>*)x;\n string* s=(string*)x;\n map<int,int>* m=(map<int,int>*)x;\n int y=2;\n cout<<y;\n}', '', '2')
 BIEN['puntero a un list local que ya no está'] = (H + 'list<int>* f(){ list<int> v{1,2,3}; list<int>* p=&v; return p; }\nint g(int n){ long long b[20]; for(int i=0;i<20;i++) b[i]=i+n; return b[3]; }\nint main(){\n list<int>* p=f();\n cout<<g(5);\n int x=g(7);\n cout<<x;\n}', '', '810')
 BIEN['bits/extc++.h'] = ('#include <bits/extc++.h>\nusing namespace std;\nusing namespace __gnu_pbds;\nint main(){ tree<int,null_type,less<int>,rb_tree_tag,tree_order_statistics_node_update> t; t.insert(3); t.insert(5); cout<<t.order_of_key(5)<<*t.find_by_order(0); gp_hash_table<int,int> h; h[3]=4; cout<<h[3]; }','','134')
+BIEN['M_PI'] = ('#include <cmath>\n#include <cstdio>\nint main(){ printf("%.3f", 2 * M_PI); }','','6.283')
 BIEN['cabeceras de otros sistemas'] = ('#include <iostream>\n#include <malloc.h>\n#include <conio.h>\n#include <windows.h>\n#include <immintrin.h>\nusing namespace std;\nint main(){ int* p=(int*)malloc(8); p[1]=7; cout<<p[1]; free(p); }','','7')
-if platform.machine().lower() in ("x86_64", "amd64") and shutil.which("clang"):      # con solo g++ no se pueden dibujar
+if platform.machine().lower() in ("x86_64", "amd64") and shutil.which("clang") and sys.platform != "win32":      # con solo g++ no se pueden dibujar
     BIEN['#pragma GCC target'] = ('#pragma GCC target("avx2,bmi2,popcnt,tune=native")\n#include <bits/stdc++.h>\n#include <immintrin.h>\nusing namespace std;\nint main(){ int n; cin>>n; cout<<_mm_popcnt_u32(n); }','7','3')
 BIEN['define int ll'] = (H + '#define int long long\nsigned main(){ int n; cin>>n; int s=0; for(int i=1;i<=n;i++) s+=i; cout<<s<<endl; return 0; }','5','15')
 BIEN['macros first second'] = (H + '#define f first\n#define s second\n#define pb push_back\n#define all(x) x.begin(),x.end()\nint main(){ vector<pair<int,int>> v; v.pb({2,1}); v.pb({1,3}); sort(all(v)); for(auto p:v) cout<<p.f<<p.s; }','','1321')
@@ -111,6 +113,34 @@ FALLAN['sin inicializar'] = (H + 'int main(){\n int x;\n int y=3;\n if(y>2) y++;
 
 @unittest.skipIf(falta(), falta() or "")
 class Cpp(unittest.TestCase):
+    def test_lo_que_devuelve_un_puntero_const(self):
+        t = trazar("cpp", H + "const char* que(int x) { return x ? \"uno\" : \"otro\"; }\nconst int* sig(const int* p) { return p + 1; }\nint main() {\n int a[2] = {3, 8};\n cout << que(1) << *sig(a);\n}\n")
+        self.assertEqual((t["salida"], [p["llamada"]["texto"] for p in t["pasos"] if p.get("llamada", {}).get("tipo") == "sale"]), ("uno8", ["que(x=1) → uno", "sig(p) → 8"]))
+
+    def test_las_static_de_una_clase(self):
+        """También las private, y sin dejar a ciegas a quien las usa. Las de una plantilla son varias, y no se enseñan."""
+        t = trazar("cpp", H + "class C {\n static int cuantos;\n inline static vector<int> todos;\npublic:\n C() { cuantos++; todos.push_back(cuantos); }\n static int hay() { return cuantos + todos.size(); }\n};\n"
+                              "int C::cuantos = 0;\nint main() {\n C a, b;\n cout << C::hay();\n}\n")
+        self.assertEqual((t["salida"], t["error"], t.get("a_ciegas")), ("4", None, None))
+        cambian = [p["cambia"] for p in t["pasos"] if "cambia" in p]
+        self.assertEqual([c["cuantos"] for c in cambian if "cuantos" in c], [0, 1, 2])
+        self.assertEqual([c["todos"] for c in cambian if "todos" in c], [[], [1], [1, 2]])
+        t = trazar("cpp", H + "template <class T> struct L {\n static int n;\n L() { n++; }\n};\ntemplate <class T> int L<T>::n = 0;\nint main() {\n L<int> a, b;\n L<char> c;\n cout << L<int>::n;\n}\n")
+        self.assertEqual((t["salida"], t["error"], t.get("a_ciegas")), ("2", None, None))
+
+    def test_cpp23(self):
+        """Solo se usa C++23 cuando un programa lo necesita, y si algo de antes ya no vale en C++23, se vuelve."""
+        de_23 = H + "struct Matriz { int d[9]; int& operator[](int i, int j) { return d[3 * i + j]; } };\nint main() {\n Matriz m{};\n m[1, 2] = 5;\n cout << m[1, 2] << byteswap(1u);\n}\n"
+        de_antes = H + "int& el_mismo(int&& x) { return x; }\nint main() {\n cout << el_mismo(7);\n}\n"
+        self.assertEqual(motor().std, "c++20")
+        for codigo, sale, std in ((de_23, "516777216", "c++23"), (de_antes, "7", "c++20"), (de_23, "516777216", "c++23"), (H + "int main() { cout << 1; }\n", "1", "c++23")):
+            t = trazar("cpp", codigo)
+            self.assertEqual((t["error"], t["salida"], motor().std), (None, sale, std))
+        with self.assertRaises(NoCompila) as e:              # si tampoco vale, el error es el del principio
+            trazar("cpp", H + "int main() {\n cout << views::no_existe;\n}\n")
+        self.assertIn("no_existe", e.exception.mensaje)
+        motor()._pasa_a("c++20")
+
     def test_programas_raros(self):
         """Estilos de concurso que suelen romper estas herramientas: la salida tiene que ser la de siempre."""
         for nombre, (codigo, entrada, salida) in BIEN.items():

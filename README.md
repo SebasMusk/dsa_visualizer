@@ -19,7 +19,7 @@ de Sevilla (CAUS).
   medias y de otro lo que ya ha acabado. Con un `@cache` de Python, la tabla que se va llenando. Y en una vuelta
   atrás, el árbol de llamadas con lo que elige cada una.
 - **Tu código, tal cual.** Con tu plantilla, tus macros y tus nombres, y guardes como guardes el grafo: en listas, en
-  un `struct`, con objetos o con punteros. No hay que añadir nada.
+  un `struct`, con objetos o con punteros. No hay que añadir nada. Compila con C++20, y si usas algo de C++23, con C++23.
 - **Aunque precalcules un millón.** De un bucle largo se ven las primeras vueltas, y luego «⋯ 999 980 vueltas más,
   de golpe». De un `cnt[1000001]`, solo las casillas que tocas, y de un árbol de segmentos con `4 * N`, los nodos por
   los que pasas.
@@ -56,7 +56,7 @@ Hace falta Python 3.9 o posterior. Para C++, además, un compilador:
 |---|---|
 | Mac | `xcode-select --install` |
 | Ubuntu o Debian | `sudo apt install clang python3-venv` |
-| Windows | `winget install BrechtSanders.WinLibs.POSIX.UCRT`, si no tienes ya un g++ de 64 bits: valen el de Code::Blocks, el de Dev-C++ y el de MSYS2 |
+| Windows | `winget install BrechtSanders.WinLibs.POSIX.UCRT`. Si ya tienes un g++ de 64 bits, vale desde el 8, como el de Code::Blocks o el de MSYS2 |
 
 ```
 git clone https://github.com/SebasMusk/dsa_visualizer

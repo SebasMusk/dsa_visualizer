@@ -184,7 +184,6 @@ class ErrorDeCompilacion(Exception):
         self.linea, self.mensaje, self.columna, self.libreria, self.notas = linea, mensaje, columna, libreria, notas
 
 
-CLANG = "/usr/bin/clang" if sistema.MAC else "clang"
 
 
 # Las instrucciones de Intel que trae g++ solo las entiende él. Así, bits/extc++.h no las busca.
@@ -193,10 +192,10 @@ _SIN_SSE = ["-U__SSE__", "-U__SSE2__", "-U__SSE3__"]
 
 def cabeceras_propias() -> List[str]:
     """Dónde están stddef.h y compañía: las trae el compilador, no el paquete libclang."""
+    cxx = sistema.compilador()
     if sistema.WINDOWS:                                  # ahí libclang no encuentra ni las de la librería: se le dicen todas las carpetas
-        cxx = sistema.compilador()
         return [f"--target={sistema.dice(cxx, '-dumpmachine').split('-')[0]}-w64-windows-gnu", "-nostdinc", *(x for d in sistema.donde_busca(cxx) for x in ("-isystem", d)), *_SIN_SSE]
-    suya = sistema.dice(CLANG, "-print-resource-dir")
+    suya = sistema.dice(cxx, "-print-resource-dir") or sistema.dice("clang", "-print-resource-dir")
     if suya:
         return ["-resource-dir", suya]
     suya = sistema.dice("g++", "-print-file-name=include")
@@ -229,13 +228,13 @@ class Instrumentador:
 
     def __init__(self, std: str = "c++20", extra: Sequence[str] = (), donde: Optional[Path] = None, previo: Sequence[str] = ()):
         # Se incluye siempre la librería entera: muchos jueces perdonan que falte un #include, y viz.hpp también la trae.
-        args = [f"-std={std}", "-DONLINE_JUDGE", "-I", str(AQUI), *cabeceras_propias(), *extra, "-Wno-narrowing", *NO_SON_ERRORES, "-ferror-limit=0", *OPCIONES]
+        args = [sistema.estandar(std), "-DONLINE_JUDGE", "-I", str(AQUI), *cabeceras_propias(), *extra, "-Wno-narrowing", *NO_SON_ERRORES, "-ferror-limit=0", *OPCIONES]
         self.index = ci.Index.create()
         self.tu = None
         self.mios: Optional[List[Any]] = None            # ver propios
         self.a_fondo: List[str] = []                     # las líneas de lo que se calcula al compilar, si es mucho (ver POCAS_CUENTAS)
         self.ruta = str((donde or taller()) / "main.cpp")
-        base = base_de_libclang(self.index, args, CLANG + "++")
+        base = base_de_libclang(self.index, args, sistema.compilador())
         self.args = ["-x", "c++", *base, *args, *previo]
         # Si no la ha podido guardar, se le pide que guarde el preámbulo: más lento, y solo le sirve mientras no cambien las primeras líneas.
         self.opciones = 0 if "-include-pch" in base else 0x04 | 0x100 | 0x40 | 0x800
@@ -393,21 +392,29 @@ class Instrumentador:
         elif c.kind == K.ENUM_DECL:
             self.enumera(c)
         elif c.kind == K.VAR_DECL and c.spelling and not self.es_fija(c) and not self.ha_fallado(c):
-            fin = c.extent.end.offset
+            fin, dueno = c.extent.end.offset, c.semantic_parent
+            if dueno.kind == K.CLASS_TEMPLATE or dueno.kind in STRUCTS and dueno.get_num_template_arguments() > 0:      # template <class T> int Lista<T>::n: hay una por cada T
+                return
             m = re.compile(rb"[^;]*;", re.S).match(self.raw, fin)
             macro = re.search(rb"(\w+)\s*(?:\([^()]*\))?$", self.raw[c.extent.start.offset:fin])
             if macro and self.define(macro[1], rb"\b.*;[ \t]*$"):      # y su ';' va dentro
-                self.pon(fin, self.global_(c.spelling))
+                self.pon(fin, self.global_(c.spelling, dueno))
             elif m:
-                self.pon(m.end(), self.global_(c.spelling))
+                self.pon(m.end(), self.global_(c.spelling, dueno))
 
     def ha_fallado(self, c) -> bool:
         """¿Está ahí alguna de las líneas en las que lo instrumentado no compila?"""
         return any(c.extent.start.line <= n <= c.extent.end.line for n in self.sin)
 
-    def global_(self, nombre: str) -> str:
+    def global_(self, nombre: str, dueno) -> str:
+        """`dueno`: la clase, si es una de sus variables static."""
         self.n += 1
-        return f'static __viz::vz_global vzG_{self.n}("{nombre}",{nombre});'
+        cual = nombre
+        if dueno.kind in STRUCTS:
+            cual = f"__viz_de_{nombre}()"
+            while dueno is not None and dueno.kind != K.TRANSLATION_UNIT:
+                cual, dueno = f"{dueno.spelling}::{cual}" if dueno.spelling else cual, dueno.semantic_parent
+        return f'static __viz::vz_global vzG_{self.n}("{nombre}",{cual});'
 
     def apunta(self, nombre: str, valor: Any) -> None:
         if valor is not None:
@@ -465,7 +472,7 @@ class Instrumentador:
 
     def struct(self, c) -> None:
         nombre = "" if "(" in c.spelling else c.spelling
-        campos, bases, ajenas = [], [], []
+        campos, bases, ajenas, suyas = [], [], [], []
         for k in c.get_children():
             if k.kind == K.FIELD_DECL and k.spelling and not k.is_bitfield():
                 campos.append(k.spelling)
@@ -484,12 +491,17 @@ class Instrumentador:
                 self.struct(k)
             elif k.kind == K.ENUM_DECL:
                 self.enumera(k)
-            elif k.kind == K.VAR_DECL:                    # static constexpr int K = 26;
-                self.es_fija(k)
+            elif k.kind == K.VAR_DECL and not self.es_fija(k) and nombre and c.kind != K.CLASS_TEMPLATE:      # static int cuantos;
+                suyas.append(k)
         if self.raw[c.extent.end.offset - 1:c.extent.end.offset] != b"}" or c.extent.end.line in self.sin:
             return                                       # el struct entero sale de una macro
         cuerpo = "".join(f"this->{b}::__viz_fields(__w);" for b in bases) + "".join(f"__w.vz_base(static_cast<const {b}&>(*this));" for b in ajenas)
         cuerpo += "".join(f'__w.vz_field("{f}",{f},"{nombre}");' for f in campos)
+        detras = re.compile(rb"[^;]*;", re.S).match(self.raw, c.extent.end.offset)
+        for k in suyas:                                  # la clase la enseña desde dentro, por si es private
+            self.pon(c.extent.end.offset - 1, f" public: static auto& __viz_de_{k.spelling}() {{return {k.spelling};}} ")
+            if k.is_definition() and detras:             # inline static int cuantos = 0;
+                self.pon(detras.end(), self.global_(k.spelling, c))
         self.pon(c.extent.end.offset - 1, f' public: void __viz_fields(__viz::W& __w) const {{(void)__w;{cuerpo}}} static const char* __viz_nombre() {{return "{nombre}";}} '
                                              f'static constexpr bool __viz_nodo() {{return {str(nombre in self.enlazados).lower()};}} ')
 
@@ -732,8 +744,8 @@ class Instrumentador:
         if not tipo:
             return
         # Entre paréntesis por si lleva comas: return x = 1, y = 0, a;   Pero return {a, b}; no los admite.
-        abre, cierra = ("", "") if self.raw[ini:fin].lstrip().startswith(b"{") else ("(", ")")
-        self.pon(ini, f" __viz::vz_ret<{tipo.removeprefix('const ')}>({abre}")
+        abre, cierra = ("", "") if re.match(rb"(?:\s|//[^\n]*\n|/\*.*?\*/)*\{", self.raw[ini:fin], re.S) else ("(", ")")
+        self.pon(ini, f" __viz::vz_ret<{tipo if '*' in tipo else tipo.removeprefix('const ')}>({abre}")      # const char* no es char*
         self.pon(fin - 1, f"{cierra},{st.extent.start.line})")
 
     def bucle(self, st, hijos, antes: Sequence[Tuple[str, object]] = ()) -> None:

@@ -534,7 +534,7 @@ def mide(lenguaje: str, codigo: str, entrada: str, limite: float = 2.0) -> Dict[
         r = motor().mide(codigo.replace("\r\n", "\n"), entrada, limite)
     except ErrorDeCompilacion as e:
         raise NoCompila(*por_que(e, codigo), e.mensaje) from None
-    if r["error"] and r["error"]["tipo"] == "roto":                 # con las sondas se sabe en qué línea, si le da tiempo a llegar
+    if r["error"]:                                                  # con las sondas se sabe en qué línea, si le da tiempo a llegar. También si no acaba: puede ser por escribir fuera de un array
         f = primer_fallo(lenguaje, codigo, [(entrada, None)], limite)
         if f and f["error"] and f["error"]["tipo"] != "timeout":
             r["error"] = f["error"]

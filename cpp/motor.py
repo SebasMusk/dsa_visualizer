@@ -5,12 +5,13 @@ import copy
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import threading
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 import clang.cindex as ci
 
@@ -37,7 +38,7 @@ def herramientas() -> Tuple[str, List[str]]:
     """(compilador, opciones) para esta máquina. VIZ_CXX elige otro compilador, y VIZ_OPCIONES añade opciones."""
     extra, cxx = os.environ.get("VIZ_OPCIONES", "").split(), sistema.compilador()
     if not ci.Config.loaded:
-        suyo = sistema.libclang_de(cxx)                  # el de la misma versión que las cabeceras del sistema
+        suyo = sistema.libclang_de(cxx) or sistema.libclang_de("clang")      # el de la misma versión que las cabeceras del sistema
         if suyo:
             ci.Config.set_library_file(suyo)
             ci.Config.set_compatibility_check(False)
@@ -140,6 +141,13 @@ def _al_ejecutar(que: str, stderr: str, linea: str = "") -> str:
     return _AL_EJECUTAR.get(que, que)
 
 
+# De qué se queja el analizador cuando un programa usa algo que llegó con C++23.
+_DE_23 = re.compile(r"C\+\+2[3b]|(?:undeclared identifier|no template named) '(?:println|print|expected|unexpected|flat_\w+|byteswap|unreachable|to_underlying|generator|mdspan|move_only_function)'|"
+                    r"named '(?:println|print|expected|unexpected|flat_\w+|byteswap|unreachable|to_underlying|generator|mdspan|move_only_function|to|zip\w*|enumerate|chunk\w*|slide|stride|adjacent\w*|"
+                    r"pairwise\w*|cartesian_product|join_with|repeat|as_const|as_rvalue|contains\w*|starts_with|ends_with|fold_\w+|find_last\w*|from_range)' in namespace 'std|"
+                    r"named '(?:contains|\w+_range|and_then|or_else)' in '(?:const )?std::(?:__\w+::)?(?:basic_string|optional|vector)(?!.*contains)")
+
+
 class Motor:
     """Compilador y analizador ya calientes. Uno por proceso; un trabajo cada vez."""
 
@@ -160,6 +168,7 @@ class Motor:
                     raise
         self.inst = Instrumentador(self.std, self.extra, self.dir)
         self.inst_leetcode: Optional[Instrumentador] = None
+        self.modos: Dict[str, Any] = {}                  # lo mismo con otros estándares, si han hecho falta (ver en_su_estandar)
         self.mirado = self.inst                          # con cuál se ha analizado el último programa
         self.falta = ""
         self.suya = False                                # le cambia a cin de dónde lee: lo que haya ahí al acabar ya no es la entrada
@@ -172,6 +181,33 @@ class Motor:
         self.fijas: Dict[str, Any] = {}                  # cuánto vale cada constante
         self.rapido, self.exe_rapido = "", self.dir      # el último compilado sin sondas, para ver cuánto tarda
         self.enlaza = sistema.enlazador(self.con.es_clang)
+
+    # ── el estándar ───────────────────────────────────────────────────────────
+    def _pasa_a(self, std: str) -> bool:
+        """False si este compilador no lo tiene."""
+        self.modos[self.std] = (self.con, self.inst, self.inst_leetcode)
+        if std not in self.modos:
+            try:
+                self.modos[std] = (Compilador(self.cxx, self.extra, std), Instrumentador(std, self.extra, self.dir), None)
+            except RuntimeError:
+                self.modos[std] = None
+        if self.modos[std]:
+            self.std, (self.con, self.inst, self.inst_leetcode), self.rapido = std, self.modos[std], ""
+        return self.std == std
+
+    def en_su_estandar(self, hace: Callable[[], Any]) -> Any:
+        """Lo que da `hace`. Casi todo se escribe para C++20 o antes; C++23 se prepara, y tarda unos segundos, solo si un programa lo necesita."""
+        try:
+            return hace()
+        except ErrorDeCompilacion as e:
+            antes, otro = self.std, "c++20" if self.std == "c++23" else "c++23" if self.std == "c++20" and _DE_23.search(e.mensaje) else ""
+            if not otro or not self._pasa_a(otro):
+                raise
+            try:
+                return hace()
+            except ErrorDeCompilacion:
+                self._pasa_a(antes)
+                raise e from None
 
     # ── pasos sueltos ─────────────────────────────────────────────────────────
     def compilar(self, codigo: str) -> Path:
@@ -204,14 +240,14 @@ class Motor:
         env = sistema.entorno({"VIZ_OUT": str(traza), "VIZ_MAX": str(max_pasos), "VIZ_TIMEOUT_MS": str(int(limite * 1000)),
                                "MALLOC_PERTURB_": "85", "MallocPreScribble": "1", "MallocScribble": "1",      # memoria nueva con 0xAA, liberada con 0x55
                                **({"VIZ_CHARLA": "1", "VIZ_AVISA": str(avisa)} if charla else {}), **({"VIZ_SIN_RESTO": "1"} if self.suya else {}), **(corta or {})})
-        with open(sale, "wb") as fo, tempfile.TemporaryFile() as fe:
-            p = subprocess.Popen([str(exe)], stdin=subprocess.PIPE, stdout=fo, stderr=fe, env=env, cwd=self.dir)
+        with open(sale, "wb") as fo, tempfile.TemporaryFile() as fe, sistema.entrada_de(self.dir, entrada.encode()) as (de, datos):
+            p = subprocess.Popen([str(exe)], stdin=subprocess.PIPE if charla else de, stdout=fo, stderr=fe, env=env, cwd=self.dir)
             try:
                 if charla:
                     charla.con_proceso(p, sale, lambda: sistema.despierta(p, avisa))
                     p.wait(limite + 3)
                 else:
-                    p.communicate(entrada.encode(), limite + 3)
+                    p.communicate(datos, limite + 3)
                 fe.seek(0)
                 stderr, rc = fe.read().decode(errors="replace"), sistema.acaba(p.returncode)
             except subprocess.TimeoutExpired:
@@ -254,6 +290,9 @@ class Motor:
     def trazar(self, codigo: str, entrada: str = "", max_pasos: int = 1500, limite: float = 3.0, a_medias: bool = False, charla: Optional[Charla] = None) -> Tuple[Dict[str, Any], Dict[str, Uso]]:
         """(traza en el formato de docs/formato_traza.md, qué hace el código con cada estructura).
         Lanza ErrorDeCompilacion si no compila. `a_medias`: aún se está escribiendo (ver arreglos.py)."""
+        return self.en_su_estandar(lambda: self._traza(codigo, entrada, max_pasos, limite, a_medias, charla))
+
+    def _traza(self, codigo: str, entrada: str, max_pasos: int, limite: float, a_medias: bool, charla: Optional[Charla]) -> Tuple[Dict[str, Any], Dict[str, Uso]]:
         with self.cerrojo:
             self.de = ""
             t0 = time.perf_counter()
@@ -317,14 +356,18 @@ class Motor:
 
     def _de_leetcode(self, codigo: str) -> Tuple[Instrumentador, str]:
         """El analizador para una clase suelta, con lo que LeetCode pone por delante (ListNode, TreeNode…), y eso mismo para compilar."""
+        shutil.copy(AQUI / "leetcode.hpp", self.dir)     # al lado del programa: en Windows, g++ no siempre entiende una ruta con acentos
         delante = self.dir / "previo.hpp"
         delante.write_text(leetcode.previo_cpp(codigo), encoding="utf-8")
         if self.inst_leetcode is None:
             self.inst_leetcode = Instrumentador(self.std, self.extra, self.dir, ["-include", str(delante)])
-        return self.inst_leetcode, f'#include "{AQUI / "leetcode.hpp"}"\n' + leetcode.previo_cpp(codigo, sondas=True)
+        return self.inst_leetcode, '#include "leetcode.hpp"\n' + leetcode.previo_cpp(codigo, sondas=True)
 
     def mide(self, codigo: str, entrada: str, limite: float) -> Dict[str, Any]:
         """Lo que tarda de verdad, sin sondas y con -O2: {"ms": lo que ha trabajado el procesador, "error"}."""
+        return self.en_su_estandar(lambda: self._mide(codigo, entrada, limite))
+
+    def _mide(self, codigo: str, entrada: str, limite: float) -> Dict[str, Any]:
         src = self.dir / "rapido.cpp"
         with self.cerrojo:
             entero, clase = codigo, leetcode.de_cpp(codigo, entrada)
@@ -332,13 +375,13 @@ class Motor:
                 inst, previo = self._de_leetcode(codigo)
                 self._analiza(codigo, False, inst, previo)
                 juez, self.falta = leetcode.juez_cpp(codigo, clase, inst.firmas(clase), entrada)
-                entero = f'#include "{AQUI / "leetcode.hpp"}"\nnamespace __viz {{ struct vz_frame {{ vz_frame(const char*) {{}} }}; }}\n{leetcode.previo_cpp(codigo)}#line 1 "rapido.cpp"\n{codigo}{juez}'
+                entero = f'#include "leetcode.hpp"\nnamespace __viz {{ struct vz_frame {{ vz_frame(const char*) {{}} }}; }}\n{leetcode.previo_cpp(codigo)}#line 1 "rapido.cpp"\n{codigo}{juez}'
             if entero != self.rapido:
                 self.rapido = ""
                 src.write_text(entero, encoding="utf-8")
                 exe = sistema.para_programa(self.dir, "rapido")
                 opciones = [x for x in self.extra if "HARDENING" not in x]
-                r = self._compilador(["-O2", "-w", *NO_SON_ERRORES, f"-std={self.std}", *opciones, str(src), *self.enlaza, "-o", str(exe)])
+                r = self._compilador(["-O2", "-w", *NO_SON_ERRORES, sistema.estandar(self.std), *opciones, str(src), *self.enlaza, "-o", str(exe)])
                 if r.returncode:
                     raise primer_error(r.stderr.replace("rapido.cpp", "main.cpp")) or ErrorDeCompilacion(0, r.stderr.strip()[-200:] or "el compilador no puede con él")
                 self.rapido, self.exe_rapido = entero, exe

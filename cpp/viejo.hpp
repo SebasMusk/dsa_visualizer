@@ -1,6 +1,10 @@
 // viejo.hpp — lo que valía hasta C++17 y C++20 quitó. En los jueces se sigue usando, y aquí se compila con C++20.
 #pragma once
 #include <bits/stdc++.h>
+#include <any>                           // el bits/stdc++.h de g++ 8 no trae estos cuatro
+#include <optional>
+#include <string_view>
+#include <variant>
 
 #if __cplusplus >= 202002L
 namespace std {
