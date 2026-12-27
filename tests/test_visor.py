@@ -57,19 +57,22 @@ class Visor(unittest.TestCase):
                     with self.subTest(n, variable=v):
                         self.assertEqual(r["vistas"][v], d.get("vista") or con_reglas(v, d["senales"]))
 
+
+@unittest.skipUnless(shutil.which("node"), "hace falta node")
+class Sueltas(unittest.TestCase):
     def test_una_recursion_que_no_acaba(self):
         """Con mil llamadas a medias cada paso las miraba todas desde cada una, y la página se quedaba pensando."""
         t = trazar("python", "memoria = {0: 0, 1: 1}\ndef fib(n):\n    if n not in memoria:\n        memoria[n] = fib(n - 1) + fib(n + 2)\n    return memoria[n]\nprint(fib(7))\n")
         self.assertEqual(t["error"]["tipo"], "RecursionError")
-        # Y un DFS que va y vuelve entre los mismos vértices, sobre el grafo.
-        g = trazar("python", "import sys\nsys.setrecursionlimit(10 ** 5)\nadj = [[1], [2, 0], [0, 3], []]\nvisto = [False] * 4\ncamino = []\ndef dfs(u):\n    camino.append(u)\n    for v in adj[u]:\n        if not visto[v]:\n"
-                             "            dfs(v)\n    visto[u] = True\ndfs(0)\n")
+        # Y un DFS sobre un grafo, que se marca en el dibujo: por dónde va, lo visitado y lo que espera.
+        g = trazar("python", "import sys\nsys.setrecursionlimit(10 ** 5)\nadj = [[], [2], [3], [1]]\ncolor = [0] * 4\ncamino = []\ndef dfs(u):\n    color[u] = 1\n    camino.append(u)\n    for v in adj[u]:\n"
+                             "        if color[v] == 1:\n            return True\n        if color[v] == 0 and dfs(v - 1):\n            return True\n    color[u] = 2\n    return False\ndfs(1)\n")
         self.assertIn("vista", g["variables"]["adj"])
         self.assertEqual(g["error"]["tipo"], "RecursionError")
         t0 = time.monotonic()
         r = dibuja({"fib": t, "dfs": g})
         self.assertEqual((r["fib"]["mal"], r["dfs"]["mal"], "grafo" in r["dfs"]["usados"]), ([], [], True))
-        self.assertLess(time.monotonic() - t0, 20)                        # tardaban tres minutos y uno
+        self.assertLess(time.monotonic() - t0, 14)                        # tardaban tres minutos y veinte segundos
 
     def test_grafos(self):
         """Grafos de formas variadas: ningún nodo encima de otro ni fuera del dibujo."""
