@@ -2,7 +2,7 @@
 import unittest
 
 from cpp import falta
-from tests.estilos import CPP, PYTHON
+from tests.estilos import CPP, MODERNO, PYTHON
 from traza import trazar
 
 
@@ -19,7 +19,7 @@ class Estilos(unittest.TestCase):
 
     @unittest.skipIf(falta(), "hacen falta libclang y un compilador de C++")
     def test_cpp(self):
-        self.mira("cpp", CPP, "#include <bits/stdc++.h>\nusing namespace std;\n")
+        self.mira("cpp", CPP + MODERNO, "#include <bits/stdc++.h>\nusing namespace std;\n")
 
 
 if __name__ == "__main__":
