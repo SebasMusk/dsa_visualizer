@@ -40,6 +40,9 @@ def main(lenguaje: str) -> None:
     except (ImportError, ValueError, OSError):               # macOS no lo admite: queda el límite de tiempo
         pass
     warnings.simplefilter("ignore")                          # «invalid escape sequence…»: son del programa que se dibuja, y en la terminal solo asustan
+    from instrumentor import _Timeout
+    protesta = sys.unraisablehook
+    sys.unraisablehook = lambda u: None if u.exc_type is _Timeout else protesta(u)      # si se le para justo cuando estaba acabando, no hay nada que contar en la terminal
     from charla import JuezMal
     from contribuir import CORPUS, consejero
     from leetcode import FaltaEntrada

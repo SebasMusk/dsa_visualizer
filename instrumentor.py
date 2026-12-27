@@ -1845,7 +1845,7 @@ class CodeInstrumentor:
             thread, self.stack_size_used = self._start_big_stack_thread(_run)
             thread.join(timeout=self.timeout + (.3 if traced else 0))      # the hooks stop it on their own
             for _ in range(5):              # where the hooks do not reach it, or in a program that catches everything
-                if not thread.is_alive():
+                if result['done'] or not thread.is_alive():      # it may be just leaving: an exception there would only make noise
                     break
                 ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_ulong(thread.ident), ctypes.py_object(_Timeout))
                 thread.join(timeout=.2)
