@@ -337,8 +337,11 @@ class _Cuentas:
 
     def sin_valor(self, c: Any, v: Any) -> str:
         """int n; … a[n]: lo que vale es lo que había en la memoria. Vacío si sí lo tiene."""
-        if type(v) is not int or not any(abs(v - x) < 10 ** 6 for x in _SIN_VALOR.values()):
+        if type(v) is not int or not any(abs(abs(v) - abs(x)) < 10 ** 6 for x in _SIN_VALOR.values()):
             return ""
+        for h in c.walk_preorder():                                       # i - b - 1, y es la b
+            if h.kind == K.DECL_REF_EXPR and h.type.get_canonical().kind in _ENTEROS and self.lee(h.spelling.replace(SUFIJO, ""), h.type) in _SIN_VALOR.values():
+                return f"{nombra(self.texto(h))} no tiene ningún valor: ni se le ha dado uno, ni se ha leído"
         suya = v in _SIN_VALOR.values() and self.pela(c).kind in (K.DECL_REF_EXPR, K.MEMBER_REF_EXPR, K.ARRAY_SUBSCRIPT_EXPR, K.CALL_EXPR)
         return f"{nombra(self.texto(self.pela(c)))} no tiene ningún valor" + (": ni se le ha dado uno, ni se ha leído" if suya else ", o sale de algo que no lo tiene")
 
@@ -461,10 +464,16 @@ class _Cuentas:
             return
         k, hijos = s.kind, [h for h in s.get_children() if h.kind != K.NULL_STMT]
         if k.is_expression():
-            self.vale(s)
-            for f in s.walk_preorder():                                   # sort(…, [&](int i, int j) { return v[i] < v[j]; });
-                if f.kind == K.LAMBDA_EXPR:
-                    self.sueltas([b for b in f.get_children() if b.kind == K.COMPOUND_STMT], linea, True)
+            cuerpos = [b for f in s.walk_preorder() if f.kind == K.LAMBDA_EXPR for b in f.get_children() if b.kind == K.COMPOUND_STMT]
+            dentro = [b for b in cuerpos if b.extent.start.line < linea < b.extent.end.line]
+            if dentro:                                                    # auto dfs = [&](int u) { …: en esa línea solo hay cosas de la lambda
+                return self.sueltas(dentro[-1:], linea)
+            sola = self.pela(s)                                           # auto f = [&](int i) { return v[i]; }; ahí solo puede fallar al llamarla
+            while sola.kind == K.CALL_EXPR and "function<" in sola.type.spelling and len(hs := [h for h in sola.get_children() if h.kind not in _REFERENCIAS]) == 1:
+                sola = self.pela(hs[0])
+            if sola.kind != K.LAMBDA_EXPR:
+                self.vale(s)
+            self.sueltas(cuerpos, linea, sola.kind != K.LAMBDA_EXPR)      # sort(…, [&](int i, int j) { return v[i] < v[j]; });
         elif k in (K.COMPOUND_STMT, K.CXX_TRY_STMT, K.CXX_CATCH_STMT, K.CASE_STMT, K.DEFAULT_STMT, K.LABEL_STMT):
             self.sueltas(hijos, linea)
         elif k == K.IF_STMT:

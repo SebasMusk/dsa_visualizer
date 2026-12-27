@@ -13,6 +13,7 @@ class Estado:
         self.nodos: Dict[str, Any] = {}
         self.nivel = 0
         self._son: Dict[int, Dict[str, Optional[str]]] = {}
+        self._deja: Dict[int, Dict[str, Any]] = {}                        # lo que tenía el que la ha llamado, que mientras tanto no se ve: al volver, sigue ahí
         for p in t["pasos"][:hasta]:
             self.pasa(p)
 
@@ -23,6 +24,8 @@ class Estado:
             if llama == "entra":
                 self._son[self.nivel] = {}
             self._son.setdefault(self.nivel, {}).update(p.get("son", {}))
+        if llama == "entra":
+            self._deja[self.nivel] = {n: self.v[n] for n in p.get("quita", ()) if n in self.v}
         for n in p.get("quita", ()):
             self.v.pop(n, None)
         for n, v in p.get("cambia", {}).items():
@@ -30,6 +33,8 @@ class Estado:
             self.mide[n] = p.get("mide", {}).get(n, self.t["variables"].get(n, {}).get("n", 0))
         self.nodos.update(p.get("nodos", {}))
         if llama == "sale":
+            for n, v in self._deja.pop(self.nivel, {}).items():
+                self.v.setdefault(n, v)
             self.nivel -= 1
 
     @property
