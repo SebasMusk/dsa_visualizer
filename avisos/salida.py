@@ -21,8 +21,23 @@ from .cual import corto, nombra, numero
 from .estado import Estado
 
 _FORMULA = r"[A-Za-z_]\w*(?:(?:\.|->)[A-Za-z_]\w*(?!\w*\s*\())*"
+_COMPARA = {ast.Eq: lambda a, b: a == b, ast.NotEq: lambda a, b: a != b, ast.Lt: lambda a, b: a < b, ast.LtE: lambda a, b: a <= b, ast.Gt: lambda a, b: a > b, ast.GtE: lambda a, b: a >= b}
+# Lo que en C++ se escribe de otra manera: *max_element(v.begin(), v.end()) es max(v).
+_ES_COMO = [(re.compile(patron), da) for patron, da in (
+    (r"\*\s*(?:std\s*::\s*)?(max|min)_element\s*\(\s*([^,()]+?)\s*\.\s*begin\s*\(\s*\)\s*,\s*\2\s*\.\s*end\s*\(\s*\)\s*\)", r"\1(\2)"),
+    (r"\*\s*(?:std\s*::\s*)?(max|min)_element\s*\(\s*(\w+)\s*,\s*\2\s*\+\s*([\w\s+]+)\)", r"\1(\2[0:\3])"),
+    (r"\*\s*(?:std\s*::\s*)?(max|min)_element\s*\(\s*(\w+)\s*\+\s*(\w+)\s*,\s*\2\s*\+\s*([\w\s+]+)\)", r"\1(\2[\3:\4])"),
+    (r"\b(?:std\s*::\s*)?accumulate\s*\(\s*([^,()]+?)\s*\.\s*begin\s*\(\s*\)\s*,\s*\1\s*\.\s*end\s*\(\s*\)\s*,\s*0(?:[uUlL]*|\.0*)\s*\)", r"sum(\1)"),
+    (r"\b(?:std\s*::\s*)?accumulate\s*\(\s*(\w+)\s*,\s*\1\s*\+\s*([\w\s+]+),\s*0(?:[uUlL]*|\.0*)\s*\)", r"sum(\1[0:\2])"),
+    (r"\*\s*(\w+)\s*\.\s*begin\s*\(\s*\)", r"\1[0]"), (r"\*\s*(\w+)\s*\.\s*rbegin\s*\(\s*\)", r"\1[-1]"),
+    (r"\.\s*back\s*\(\s*\)", "[-1]"), (r"\.\s*front\s*\(\s*\)", "[0]"), (r"\.\s*at\s*\(([^()]*)\)", r"[\1]"))]
 NADA: Any = object()
 TAMANO: Any = object()                                                    # en un camino: no una casilla, sino cuántas hay
+
+
+def _sin_dobles(x: str) -> str:
+    """any((x > 3 for x in v)), que es como lo escribe ast.unparse, es any(x > 3 for x in v)."""
+    return re.sub(r"\((\([^()]*(?:\([^()]*\)[^()]*)* for [^()]*(?:\([^()]*\)[^()]*)*\))\)", r"\1", x)
 
 
 def _de_texto(x: str) -> Any:
@@ -209,8 +224,22 @@ class _Origen:
         if isinstance(n, ast.UnaryOp) and isinstance(n.op, ast.USub):
             v = self.valor(n.operand, e)
             return -v if isinstance(v, (int, float)) else NADA
+        if isinstance(n, ast.Compare) and len(n.ops) == 1:
+            a, b = self.valor(n.left, e), self.valor(n.comparators[0], e)
+            mira = _COMPARA.get(type(n.ops[0]))
+            return mira(a, b) if mira and NADA not in (a, b) and (type(a) is type(b) or all(isinstance(x, (int, float)) for x in (a, b))) else NADA
         if isinstance(n, ast.Call) and not n.keywords:
-            f = ast.unparse(n.func)
+            f = ast.unparse(n.func).replace("std.", "")
+            if f in ("max", "min", "sum", "abs", "set") and n.args and not (isinstance(n.args[0], ast.GeneratorExp) or len(n.args) > 1 and f not in ("max", "min")):
+                vs = self.valor(n.args[0], e) if len(n.args) == 1 else [self.valor(a, e) for a in n.args]
+                if f == "abs":
+                    return abs(vs) if isinstance(vs, (int, float)) else NADA
+                if not isinstance(vs, list) or not vs or not all(isinstance(x, (int, float)) for x in vs):
+                    return list(dict.fromkeys(vs)) if f == "set" and isinstance(vs, list) and all(isinstance(x, (int, float, str)) for x in vs) else NADA
+                return list(dict.fromkeys(vs)) if f == "set" else {"max": max, "min": min, "sum": sum}[f](vs)
+            if self.py and isinstance(n.func, ast.Attribute) and n.func.attr == "get" and len(n.args) in (1, 2):      # d.get(x, 0)
+                v, x = self.valor(n.func.value, e), self.valor(n.args[0], e)
+                return NADA if not isinstance(v, dict) or not isinstance(x, (int, str)) else v[str(x)] if str(x) in v else self.valor(n.args[1], e) if len(n.args) > 1 else None
             v = self.valor(n.args[0], e) if len(n.args) == 1 else self.valor(n.func.value, e) if isinstance(n.func, ast.Attribute) and not n.args else NADA
             if f == "len" or isinstance(n.func, ast.Attribute) and n.func.attr in ("size", "length") and not n.args:
                 return len(v) if isinstance(v, (list, dict, str)) and len(v) < 64 else NADA
@@ -243,22 +272,35 @@ class _Origen:
         """Lo que escribe o lo que guarda esa línea, trozo a trozo: primero, cada cosa entera, y luego lo que lleva dentro."""
         res: List[Tuple[str, ast.AST]] = []
         for x in self._cosas(linea):
-            n = _lee(x, self.py)
+            como = x
+            for patron, da in () if self.py else _ES_COMO:
+                como = patron.sub(da, como)
+            if not self.py and ".top" in como:                            # el de una pila es el último, y el de un montón, el primero
+                como = re.sub(r"\b(\w+)\s*\.\s*top\s*\(\s*\)", lambda m: m[1] + ("[0]" if (self.t["variables"].get(m[1]) or {}).get("tipo") == "heap" else "[-1]"), como)
+            n = _lee(como, self.py)
             while isinstance(n, ast.Call) and len(n.args) == 1 and ast.unparse(n.func) in ("str", "int", "to_string", "std.to_string"):
                 n, x = n.args[0], ast.unparse(n.args[0])
             if n is not None:
-                res.append((corto(x), n))
+                res.append((corto(x[1:-1] if x[:1] + x[-1:] == "()" and isinstance(n, ast.Compare) else x), n))
         for x, n in list(res):
             if isinstance(n, (ast.BinOp, ast.Name, ast.Subscript, ast.Attribute)):
                 continue
-            mira = list(ast.iter_child_nodes(n))
+            mira: List[ast.AST] = [n]
             while mira:                                                   # sin los índices: de max(v[i], 0) interesa v[i], y no i
                 h = mira.pop(0)
                 if isinstance(h, (ast.Name, ast.Subscript, ast.Attribute, ast.BinOp)):
                     res.append((corto(ast.unparse(h)), h))
-                if not isinstance(h, ast.Subscript):
-                    mira += list(ast.iter_child_nodes(h))
+                if not isinstance(h, ast.Subscript) and self.deja_pasar(h):
+                    mira += list(ast.iter_child_nodes(h)) if not isinstance(h, ast.Call) else [*h.args, *([h.func.value] if isinstance(h.func, ast.Attribute) else [])]
         return res
+
+    @staticmethod
+    def deja_pasar(n: ast.AST) -> bool:
+        """Si lo que da es, uno a uno, lo que se le ha dado: " ".join(map(str, v)), sí; sum(v), no."""
+        if isinstance(n, ast.Call):
+            f = ast.unparse(n.func).replace("std.", "")
+            return f in ("map", "str", "list", "tuple", "int", "float", "iter", "print", "to_string") or f in ("max", "min") and len(n.args) > 1 or isinstance(n.func, ast.Attribute) and n.func.attr in ("join", "top", "write", "str")
+        return not isinstance(n, (ast.GeneratorExp, ast.ListComp)) or not any(g.ifs for g in n.generators)
 
     def frase(self, linea: int) -> str:
         """La instrucción que empieza ahí, aunque siga en otras líneas."""
@@ -326,7 +368,10 @@ class _Origen:
         for e in (Estado(self.t, k), Estado(self.t, k + 1)):              # tal como estaba antes y, si es de lo que cambia, como queda
             for texto, n in self.trozos(linea):
                 v = self.valor(n, e)
-                if self.es(v, dato) and not isinstance(n, ast.Constant):
+                if self.es(v, dato) and not isinstance(n.operand if isinstance(n, ast.UnaryOp) else n, ast.Constant):
+                    if isinstance(n, ast.Call) and len(n.args) == 1 and ast.unparse(n.func) in ("max", "min"):
+                        i = self.valor(n.args[0], e).index(v)             # de max(dp) interesa cuál de ellos es
+                        return texto, ast.Subscript(value=n.args[0], slice=ast.Constant(value=i), ctx=ast.Load()), e
                     return texto, n, e
                 if isinstance(v, list) and va < len(v) and self.es(v[va], dato):
                     m = ast.Subscript(value=n, slice=ast.Constant(value=va), ctx=ast.Load())
@@ -344,6 +389,13 @@ class _Origen:
             if isinstance(n, ast.Call) and (len(n.args) == 1 and ast.unparse(n.func) == "len" or isinstance(n.func, ast.Attribute) and n.func.attr in ("size", "length") and not n.args):
                 camino.append(TAMANO)
                 n = n.args[0] if n.args else n.func.value                 # type: ignore[attr-defined]
+                continue
+            if self.py and isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "get" and n.args:
+                x, v = self.valor(n.args[0], e), self.valor(n.func.value, e)
+                if not isinstance(v, dict) or not isinstance(x, (int, str)) or str(x) not in v:
+                    return None
+                camino.append(x)
+                n = n.func.value
                 continue
             if isinstance(n, ast.Subscript) and isinstance(n.slice, ast.Slice) and camino and isinstance(camino[-1], int):      # d[1:][2] es d[3]
                 de = self.valor(n.slice.lower, e) if n.slice.lower is not None else 0
@@ -414,7 +466,8 @@ class _Origen:
                 continue
             sitio = self.donde(n, e)
             if sitio is None:
-                return self.de_una_cuenta(que, texto, n, e, linea, k)
+                return self.de_una_suma(que, n, e, k) or self.de_una_cuenta(f"{que}es {texto}", n, e, linea, k)
+            extremo = re.match(r"(?:\*\s*)?(?:std\s*::\s*)?(max|min)(?:_element)?\s*\(", texto) if isinstance(n, ast.Subscript) and isinstance(n.slice, ast.Constant) else None
             quien = self.escribe(texto, n, sitio)
             h = self.historia(*sitio, k)
             if not h:
@@ -424,8 +477,10 @@ class _Origen:
             if copia and j < k and self.donde(copia[1], copia[2]) not in (None, sitio) and not isinstance(copia[1], ast.BinOp):
                 linea, k, va = da, j, 0
                 continue
-            return self.de_una_variable(f"{que}es {nombra(quien)}", quien, sitio, h, k)
-        return self.de_un_texto(que, linea, k) if primera == linea else None
+            de_cual = f"el {'mayor' if extremo[1] == 'max' else 'menor'} de {corto(ast.unparse(n.value))}" if extremo and isinstance(n, ast.Subscript) else ""
+            suyo = de_cual if de_cual and (self.t["variables"].get(sitio[0]) or {}).get("tipo") == "set" else nombra(quien) + (f", {de_cual}" if de_cual else "")      # en un conjunto no hay s[0]
+            return self.de_una_variable(f"{que}es {suyo}", quien, sitio, h, k)
+        return self.de_un_texto(que, linea, k, dato) if primera == linea else None
 
     def falta(self, k: int, va: int) -> Optional[Dict[str, Any]]:
         """Hasta ahí va bien, pero falta uno: si en la línea que ha escrito el de al lado el siguiente es ese, es que el bucle no llega. `va`: 1 si falta el último, -1 si es el primero."""
@@ -440,13 +495,29 @@ class _Origen:
                     return {"mensaje": f"Falta el «{corto(self.espera)}», que es {falta}: la línea {linea} " + (f"se para en {i}. ¿No debería seguir?" if va > 0 else f"empieza en {i}. ¿No debería empezar antes?"), "linea": linea, "paso": k}
         return None
 
-    def de_un_texto(self, que: str, linea: int, k: int) -> Optional[Dict[str, Any]]:
+    def elige(self, linea: int, dato: str) -> Tuple[str, bool]:
+        """De (a > b ? "SI" : "NO"), si ha salido uno de los dos: la condición, y si se ha cumplido."""
+        for x in self._cosas(linea):
+            if self.py:
+                n = _lee(x, True)
+                trozos = [(ast.unparse(h.test), ast.unparse(h.body), ast.unparse(h.orelse)) for h in ast.walk(n) if isinstance(h, ast.IfExp)] if n is not None else []
+            else:
+                while x.startswith("(") and _cierra(re.sub(_TEXTO, lambda m: "_" * len(m[0]), x, flags=re.S), 0) == len(x) - 1:
+                    x = x[1:-1].strip()
+                m = re.match(r"([^?\"']+)\?((?:\"[^\"]*\"|'[^']*'|[^:?\"'])+):((?:\"[^\"]*\"|'[^']*'|[^?\"'])+)$", x)
+                trozos = [(m[1].strip(), m[2].strip(), m[3].strip())] if m else []
+            for cond, si, no in trozos:
+                cual = [dato in y.strip("'\"").replace("\\n", " ").split() for y in (si, no)]
+                if cual[0] != cual[1]:
+                    return _sin_dobles(cond), cual[0]
+        return "", False
+
+    def de_un_texto(self, que: str, linea: int, k: int, dato: str) -> Optional[Dict[str, Any]]:
         """cout << "NO", o cout << (ok ? "SI" : "NO"): lo que cuenta es la condición."""
         i = self.c.de_que_if(linea)
         vez = next((v for l, v in reversed(self.pasos[k].get("si", [])) if l == i), None)
-        entera = self.frase(linea)
-        m = re.search(r"\(?\s*(!?\s*[\w.\[\]]+)\s*\?\s*\"", entera) if not self.py else re.search(r"[\"']\s+if\s+((?:not\s+)?[\w.\[\]]+)\s+else\s+[\"']", entera)
-        cond = m[1] if m else self.c.condicion(i) if i is not None and vez is not None else ""
+        elige, cumple = self.elige(linea, dato)
+        cond = elige or (self.c.condicion(i) if i is not None and vez is not None else "")
         x = re.fullmatch(r"(?:!|not\s)?\s*([\w.]+(?:\[\w+\])?)", cond.strip())
         if x:                                                             # if (ok): por qué vale eso ok
             n, e = _lee(x[1], self.py), Estado(self.t, k)
@@ -457,6 +528,14 @@ class _Origen:
                 vale = str(v) if self.py else str(v).lower()
                 return {"mensaje": f"{que}sale porque {nombra(self.escribe(x[1], n, sitio))} {'es' if isinstance(v, bool) else 'vale'} {vale}, " + ("y ese valor se lo da" if len(h) > 1 else "que no ha cambiado desde") + f" la línea {da}" + (f", en el paso {j + 1}" if len(h) > 1 else ""),      # type: ignore[arg-type, index]
                         "linea": da, "paso": j}
+        if elige:                                                         # y si es una cuenta, cuánto vale lo que lleva
+            en_py = elige if self.py else re.sub(r"!(?!=)", " not ", elige.replace("&&", " and ").replace("||", " or "))
+            n, porque = _lee(en_py, self.py), f"{que}sale porque {corto(elige)} {'sí' if cumple else 'no'} se cumple"
+            j = self.devuelve(n.operand if isinstance(n, ast.UnaryOp) else n) if n is not None else None
+            if j is not None:                                             # es_primo(n) ? "SI" : "NO"
+                llama = self.pasos[j]["llamada"]
+                return {"mensaje": f"{que}sale porque {corto(llama['texto'].split(' → ')[0])} devuelve {llama.get('valor') or 'eso'}, en el paso {j + 1}", "linea": self.pasos[j]["linea"], "paso": j}
+            return (self.de_una_cuenta(porque, n, Estado(self.t, k), linea, k) if n is not None else None) or {"mensaje": porque, "linea": linea, "paso": k}
         if vez is not None and i != linea:
             return {"mensaje": f"{que}lo escribe la línea {linea}, porque la condición de la línea {i} {'sí' if vez else 'no'} se cumple", "linea": linea, "paso": k}
         escriben = [l for l in self.c.limpio.split("\n") if re.search(r"\bcout\b|\bprintf\b|\bputs\b|\bprint\s*\(|\bwrite\s*\(", l)]
@@ -466,6 +545,8 @@ class _Origen:
     def escribe(texto: str, n: ast.AST, sitio: Tuple[str, List[Any]]) -> str:
         """dist[v] → dist[3]"""
         camino = sitio[1]
+        if re.search(r"\.\s*(?:top|front|back|r?begin)\s*\(\s*\)$", texto):
+            return texto
         if camino and isinstance(n, ast.Name):                            # la x de for (int x : v)
             return f"{sitio[0].replace('[]', '')}[{camino[0]}]"
         if not camino or not isinstance(n, ast.Subscript):
@@ -475,12 +556,33 @@ class _Origen:
             base = base.value
         return corto(ast.unparse(base) + "".join(f"[{c!r}]" if isinstance(c, str) and not c.isidentifier() or isinstance(c, int) else f"[{c}]" for c in camino))
 
-    def de_una_cuenta(self, que: str, texto: str, n: ast.AST, e: Estado, linea: int, k: int) -> Optional[Dict[str, Any]]:
-        """cout << a + b: con cuánto valen a y b."""
+    def de_una_suma(self, que: str, n: ast.AST, e: Estado, k: int) -> Optional[Dict[str, Any]]:
+        """print(sum(a)), print(len(set(a))): quién le ha dado a la lista lo que tiene."""
+        if not isinstance(n, ast.Call) or len(n.args) != 1 or ast.unparse(n.func) not in ("sum", "len"):
+            return None
+        x, suma = n.args[0], ast.unparse(n.func) == "sum"
+        if not suma:
+            if not isinstance(x, ast.Call) or ast.unparse(x.func) != "set" or len(x.args) != 1:
+                return None
+            x = x.args[0]
+        sitio = self.donde(x, e)
+        h = self.historia(*sitio, k) if sitio else []
+        if not h:
+            return None
+        j, da, _ = h[-1]
+        return {"mensaje": f"{que}es {'la suma de' if suma else 'cuántos distintos hay en'} {corto(ast.unparse(x))}, " + (f"que sale de la línea {da}" if len({q[1] for q in h}) == 1 else f"y lo último que le cambia es de la línea {da}, en el paso {j + 1}"), "linea": da, "paso": j}
+
+    def de_una_cuenta(self, es: str, n: ast.AST, e: Estado, linea: int, k: int) -> Optional[Dict[str, Any]]:
+        """`es`: cómo empieza la frase, «El «7» es a + b»: con cuánto valen a y b."""
+        if self.py and isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "get" and n.args:
+            x = self.valor(n.args[0], e)
+            return {"mensaje": f"{es}: en {corto(ast.unparse(n.func.value))} no está {x!r}", "linea": linea, "paso": k} if isinstance(x, (int, str)) else None
         van: Dict[str, Tuple[str, ast.AST]] = {}
         mira = [n]
         while mira:                                                       # solo lo de más fuera: de g[i][j], g[i][j]
             h = mira.pop(0)
+            if isinstance(h, (ast.GeneratorExp, ast.ListComp, ast.SetComp, ast.DictComp, ast.Lambda)):      # la x de ahí no es la x del programa
+                continue
             if isinstance(h, (ast.Name, ast.Subscript, ast.Attribute, ast.Call)) and h is not n:
                 v = self.valor(h, e)
                 if isinstance(v, (int, float, str)) and not isinstance(v, bool) and ast.unparse(h) not in self.t.get("constantes", {}) and not re.fullmatch(r"[A-Z][A-Z\d_]+", ast.unparse(h)):
@@ -491,7 +593,7 @@ class _Origen:
         if not van or len(van) > 4:
             return None
         cosas = [f"{nombra(x)} = {v}" for x, (v, _) in van.items()]
-        es = f"{que}es {texto}, con " + (", ".join(cosas[:-1]) + " y " if len(cosas) > 1 else "") + cosas[-1]
+        es += ", con " + (", ".join(cosas[:-1]) + " y " if len(cosas) > 1 else "") + cosas[-1]
         sitio = self.donde(next(iter(van.values()))[1], e) if len(van) == 1 else None
         h_ = self.historia(*sitio, k) if sitio else []
         if h_ and sitio:                                                  # solo hay una: también, de dónde sale

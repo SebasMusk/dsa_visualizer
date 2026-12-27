@@ -22,7 +22,7 @@ function veredicto(i) {
   if (r.error) return {bien: false, texto: r.error.linea ? 'Falla en la línea ' + r.error.linea : 'No se puede ejecutar'};
   if (r.juez) return r.juez.mal ? {bien: false, texto: r.juez.mal[0].toUpperCase() + r.juez.mal.slice(1)} : {bien: true, texto: 'Lo da por bueno'};
   if (!c.esperada.trim()) return {bien: null, texto: ''};
-  if (!r.salida.trim()) return {bien: null, texto: 'Aún no escribe nada'};
+  if (!r.salida.trim()) return r.callado ? {bien: false, texto: 'No escribe nada'} : {bien: null, texto: 'Aún no escribe nada'};      // `callado`: tiene con qué, y no llega
   if (typeof r.pega === 'string') return r.pega ? {bien: false, texto: r.pega[0].toUpperCase() + r.pega.slice(1)} : {bien: true, texto: compara(r.salida, c.esperada) ? 'Vale: hay más de una respuesta' : 'Coincide'};
   const d = compara(r.salida, c.esperada), dato = x => '«' + corta(x, 24) + '»';
   return !d ? {bien: true, texto: 'Coincide'} : {bien: false, texto: d.da === undefined ? 'Falta ' + dato(d.espera) : d.espera === undefined ? 'Sobra ' + dato(d.da) : 'Sale ' + dato(d.da) + ' y se espera ' + dato(d.espera)};

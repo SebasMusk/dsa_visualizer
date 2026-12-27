@@ -675,6 +675,18 @@ static void lo_que_sobra(Traza& t) {
   while (getc(stdin) != EOF) ++quedan;
   char b[48]; t.vuelca(); t.a_disco(b, snprintf(b, sizeof b, "{\"lee\":{\"quedan\":%ld}}\n", quedan));
 }
+static void decidido(std::string& l) {      // lo que han dicho los if y las vueltas que han empezado desde el último paso
+  if (auto& c = condiciones(); !c.empty()) {
+    l += ",\"si\":[";
+    for (size_t i = 0; i < c.size(); ++i) { if (i) l += ','; l += '[' + std::to_string(std::abs(c[i])) + (c[i] > 0 ? ",true]" : ",false]"); }
+    l += ']'; c.clear();
+  }
+  if (auto& c = vueltas(); !c.empty()) {
+    l += ",\"vueltas\":[";
+    for (size_t i = 0; i < c.size(); ++i) { if (i) l += ','; l += '[' + std::to_string(c[i].first) + ',' + std::to_string(c[i].second) + ']'; }
+    l += ']'; c.clear();
+  }
+}
 static void al_acabar() {
   Traza& t = traza();
   lo_que_sobra(t);
@@ -685,6 +697,7 @@ static void al_acabar() {
     k += snprintf(b + k, sizeof b - k, "]}\n"); t.vuelca(); t.a_disco(b, k);
   }
   if (t.saltado.first) { char b[64]; t.vuelca(); t.a_disco(b, snprintf(b, sizeof b, "{\"salta\":[%d,%ld]}\n", t.saltado.first, t.saltado.second)); }
+  else if (std::string l = "{\"acaba\":1"; !t.acabada) if (const size_t nada = l.size(); decidido(l), l.size() > nada) t.escribe(l += "}\n");
   t.di_largos(); t.vuelca();
 }
 void pregunta(int linea) { if (!dentro && !marcos().empty()) marcos().back().duda = linea; }
@@ -864,16 +877,7 @@ void paso(int linea, const char* llamada, bool detras) {
   if (detras) l += ",\"detras\":1";
   if (t.saltado.first) { l += ",\"salta\":[" + std::to_string(t.saltado.first) + ',' + std::to_string(t.saltado.second) + ']'; t.saltado = {0, 0}; }
   else if (tras && (!cambia.empty() || !red.empty() || sal != antes_sal)) l += ",\"tras\":" + std::to_string(tras);
-  if (auto& c = condiciones(); !c.empty()) {
-    l += ",\"si\":[";
-    for (size_t i = 0; i < c.size(); ++i) { if (i) l += ','; l += '[' + std::to_string(std::abs(c[i])) + (c[i] > 0 ? ",true]" : ",false]"); }
-    l += ']'; c.clear();
-  }
-  if (auto& c = vueltas(); !c.empty()) {
-    l += ",\"vueltas\":[";
-    for (size_t i = 0; i < c.size(); ++i) { if (i) l += ','; l += '[' + std::to_string(c[i].first) + ',' + std::to_string(c[i].second) + ']'; }
-    l += ']'; c.clear();
-  }
+  decidido(l);
   if (!nuevas.empty()) l += ",\"nuevas\":{" + nuevas + "}";
   if (!alias.empty()) l += ",\"alias\":[" + alias + "]";
   if (!son.empty()) l += ",\"son\":{" + son + "}";

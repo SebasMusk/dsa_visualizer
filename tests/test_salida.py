@@ -67,6 +67,21 @@ COMO = [
     ("cpp", "int main() {\n  long long x = 1307674368000;\n  int y = x;\n  cout << y;\n}", "1307674368000", "cortada para que quepa en un int"),
 ]
 
+# Lo que se escribe, en Python y en C++, después de leer unos números en `a` y de calcular `dp`; y lo que se dice en los dos.
+LEE_PY = "n = int(input())\na = list(map(int, input().split()))\ndp = [1] * n\nfor i in range(1, n):\n    if a[i] > a[i-1]:\n        dp[i] = dp[i-1] + 1\n"
+LEE_CPP = "int main() {\n  int n;\n  cin >> n;\n  vector<int> a(n), dp(n, 1);\n  for (auto& x : a) cin >> x;\n  for (int i = 1; i < n; i++)\n    if (a[i] > a[i-1]) dp[i] = dp[i-1] + 1;\n"
+FORMAS = [
+    ("print(max(dp))", "cout << *max_element(dp.begin(), dp.end());", "9", "El «3» es dp[2], el mayor de dp, y ese valor se lo da la línea"),
+    ("print(min(a))", "cout << *min_element(a.begin(), a.end());", "9", "El «2» es a[3], el menor de a, "),
+    ("print(min(set(a)), sum(a))", "cout << 2 << ' ' << accumulate(a.begin(), a.end(), 0LL);", "2 9", "El «25» es la suma de a, "),
+    ("if a[0] < 5:\n    print(-1)", "if (a[0] < 5) {\n  cout << -1;\n}", "9", "El «-1» lo escribe la línea"),
+    ('print("YES" if a[0] > n else "NO")', 'cout << (a[0] > n ? "YES" : "NO");', "YES", "El «NO» sale porque a[0] > n no se cumple, con a[0] = 3 y n = 5"),
+    ('print("YES" if a[0] > 2 and n < 9 else "NO")', 'puts(a[0] > 2 && n < 9 ? "YES" : "NO");', "NO", " n < 9 sí se cumple, con a[0] = 3 y n = 5"),
+    ("print(abs(a[0] - a[2]))", "cout << abs(a[0] - a[2]);", "9", "El «6» es abs(a[0] - a[2]), con a[0] = 3 y a[2] = 9"),
+    ("s = [x for x in a]\nprint(s[-1])", "stack<int> s;\nfor (int x : a) s.push(x);\ncout << s.top();", "9", "El «4» es s"),
+    ("d = {}\nfor x in a:\n    d[x] = d.get(x, 0) + 1\nprint(d.get(7, 0))", "map<int, int> d;\nfor (int x : a) d[x]++;\ncout << d[7];", "2", "El «1» es d"),
+]
+
 
 class Salida(unittest.TestCase):
     def dice(self, lenguaje, codigo, entrada, espera):
@@ -86,6 +101,19 @@ class Salida(unittest.TestCase):
                     self.assertIn(linea, lineas[r["linea"] - 1])
                     self.assertIn(f"línea {r['linea']}", r["mensaje"] + f" línea {r['linea']}" * (n in ("una cuenta", "sigue con lo del caso anterior")))
                     self.assertLess(r["paso"], len(t["pasos"]))
+
+    def test_como_se_escriba_la_respuesta(self):
+        for py, cpp, espera, dice in FORMAS:
+            for lenguaje, codigo in [("python", LEE_PY + py)] + [("cpp", LEE_CPP + cpp + "\n}")] * (not falta()):
+                with self.subTest(py, lenguaje=lenguaje):
+                    self.assertIn(dice, self.dice(lenguaje, codigo, "5\n3 7 9 2 4\n", espera)[0]["mensaje"])
+        for py, espera, dice in (("print(len(set(a)))", "2", "El «5» es cuántos distintos hay en a, que sale de la línea 2"), ("print(a[0] == 3)", "False", "El «True» es a[0] == 3, con a[0] = 3, que sale de la línea 2"),
+                                 ("d = {}\nd[7] = 1\nprint(d.get(6, 0))", "2", "El «0» es d.get(6, 0): en d no está 6"),
+                                 ('print("YES" if any(x % 2 for x in a) else "NO")', "NO", "El «YES» sale porque any(x % 2 for x in a) sí se cumple"),
+                                 ('def par(x):\n    return x % 2 == 0\nprint("YES" if par(n) else "NO")', "YES", "El «NO» sale porque par(x=5) devuelve False, en el paso ")):
+            with self.subTest(py):
+                self.assertIn(dice, (por_que_no_es(trazar("python", LEE_PY + py, "5\n3 7 9 2 4\n"), espera) or {}).get("mensaje", ""))
+        self.assertIsNone(por_que_no_es(trazar("python", LEE_PY + "print(sum(1 for x in a if x > 3))", "5\n3 7 9 2 4\n"), "9"))      # 3 es también a[0], pero no tiene que ver
 
     def test_como_se_escribe(self):
         for lenguaje, codigo, espera, dice in COMO:

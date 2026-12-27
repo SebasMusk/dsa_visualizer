@@ -444,6 +444,7 @@ def a_traza(codigo: str, entrada: str, crudos: List[Dict[str, Any]], salida: str
     van, antes = [], 0                                    # dónde ha ido a parar cada paso, y cuánto se había escrito en el último
     lee: Dict[str, Any] = {}
     nacen: Dict[str, Any] = {}
+    acaba: Dict[str, Any] = {}
     for p in crudos:
         if "lee" in p:
             lee = p["lee"]
@@ -463,6 +464,9 @@ def a_traza(codigo: str, entrada: str, crudos: List[Dict[str, Any]], salida: str
             truncada = True
             continue
         if "largos" in p or "salidas" in p:
+            continue
+        if "acaba" in p:                                  # lo que ha dicho el último if, si detrás ya no ha pasado nada
+            acaba = p
             continue
         if p.keys() == {"salta"}:                         # ha acabado sin salir del bucle, con un exit()
             salta = p["salta"]
@@ -511,7 +515,7 @@ def a_traza(codigo: str, entrada: str, crudos: List[Dict[str, Any]], salida: str
             error = {"tipo": "salida", "mensaje": f"main ha devuelto {rc}, y un programa que acaba bien devuelve 0", "linea": linea}
         else:
             error = {"tipo": "senal", "mensaje": _AL_EJECUTAR["segfault"], "linea": linea}
-    fin = {"linea": error["linea"] if error else ultima, "salida": len(salida), "fin": True}
+    fin = {"linea": error["linea"] if error else acaba["si"][-1][0] if "si" in acaba else ultima, "salida": len(salida), "fin": True, **{k: acaba[k] for k in ("si", "vueltas") if k in acaba and not error}}
     if error:
         fin["error"] = error["mensaje"]
         if nacen:

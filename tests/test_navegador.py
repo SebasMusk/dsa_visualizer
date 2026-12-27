@@ -199,6 +199,24 @@ class Navegador(unittest.TestCase):
         self.assertEqual("Paso " + p.text_content("#counter").split(" / ")[0], dice[1].replace("paso", "Paso"))
         self.assertEqual(self.errores, [])
 
+    def test_no_escribe_nada(self):
+        """El programa tiene con qué escribir y no llega: se dice por qué, y el caso está mal. Si aún no hay nada que escriba, no se dice nada."""
+        self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])
+        p = self.pagina(self.sirve(app.servidor(18990)))
+        p.click("#l-python")
+        p.fill("#entrada", "3\n1 2 3")
+        p.fill("#esperada", "6")
+        self.escribe(p, "n = int(input())\na = list(map(int, input().split()))\n")
+        self.espera(p, "#veredicto", "Aún no escribe nada")
+        self.espera(p, "#estado", "Listo")
+        self.assertFalse(p.is_visible("#caso-linea"))
+        self.escribe(p, "n = int(input())\na = list(map(int, input().split()))\nif n > 3:\n    print(sum(a))\n")
+        self.espera(p, "#estado", "No ha escrito nada: escribe la línea 4, pero la condición de la línea 3 no se cumple")
+        self.assertEqual((p.text_content("#veredicto"), p.text_content("#pestanas"), p.is_visible("#caso-linea")), ("No escribe nada", "1 ✗", True))
+        p.click("#caso-linea")
+        self.espera(p, "#l-sirven", "línea 3")
+        self.assertEqual(self.errores, [])
+
     def test_casos(self):
         """Varios casos con su salida esperada, un problema que llega de la extensión y volver a lo de antes."""
         self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])

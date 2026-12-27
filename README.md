@@ -86,7 +86,8 @@ cada pieza.
 Escribe el código, pega el ejemplo del enunciado y mira. Se puede copiar entero de la página del problema, con sus
 títulos: la entrada y la salida van cada una a su sitio y, si hay varios ejemplos, sale un caso por cada uno. Si está la salida que se espera,
 se comprueba con cada cambio, y si no coincide dice de dónde sale el primer dato que está mal: «el 40 es `rooms`, y la
-línea 22 le suma 1 en todas las vueltas, sin mirar nada antes». Al pulsar «línea 22» se va a ese momento. Puedes tener varios casos a la vez. **Ejecutar** (⌘ o Ctrl + Intro)
+línea 22 le suma 1 en todas las vueltas, sin mirar nada antes». Al pulsar «línea 22» se va a ese momento. Y si no escribe nada, dice por qué
+no ha llegado a la línea que escribe. Puedes tener varios casos a la vez. **Ejecutar** (⌘ o Ctrl + Intro)
 enseña el programa desde el primer paso, y con las flechas del teclado avanzas y retrocedes. Si
 una estructura no se dibuja como debería, elige otro dibujo en el desplegable que tiene encima: la
 próxima vez se acordará. El botón **?** explica los colores.
@@ -169,7 +170,7 @@ otras personas, y te lo recuerda al abrirlas.
 | `instrumentor.py`, `tracker.py` | el trazador de Python |
 | `sintaxis_python.py`, `errores_python.py` | sus errores, en castellano y en su línea: los de escribir y los de ejecutar. Los de C++, en `cpp/errores.py` |
 | `retoques/` | en qué línea está el fallo: los cambios pequeños que se prueban en cada lenguaje |
-| `avisos/` | por qué falla: qué trozo de la línea, por qué no acaba un bucle, de dónde sale el dato que está mal y los despistes que no dan error |
+| `avisos/` | por qué falla: qué trozo de la línea, por qué no acaba un bucle, de dónde sale el dato que está mal, por qué no escribe nada y los despistes que no dan error |
 | `leetcode.py` | el juez de una clase `Solution` sin `main`; la parte de C++, en `cpp/leetcode.hpp` |
 | `vistas/` | qué dibujo le toca a cada variable |
 | `web/` | el editor, el visor y los dibujos, sin dependencias ni compilación |

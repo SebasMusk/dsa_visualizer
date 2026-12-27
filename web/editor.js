@@ -141,7 +141,7 @@ function recibe(r, vivo, suyas) {            // `suyas`: las líneas del program
   Visor.cargar(t, vivo ? 'final' : 'inicio', elegidas);
   cargando = false;
   ultima = t; marcaOjo(t.avisos || [], vivo);
-  dictamina(Casos.recibe({salida: t.salida, error: t.error, juez: t.juez, lectura: t.lectura}, r.casos, r.pegas), dice, true);
+  dictamina(Casos.recibe({salida: t.salida, error: t.error, juez: t.juez, lectura: t.lectura, callado: !!t.origen && !t.salida.trim()}, r.casos, r.pegas), dice, true);
 }
 let ultima = null;                           // la última traza que ha llegado del programa abierto
 let resuelto = {};                           // {codigo, e, dice}: el último programa que ha pasado todos los casos
@@ -155,6 +155,7 @@ function dictamina(cuenta, dice, recien) {
     di(conOjo((t.error.linea ? 'Línea ' + t.error.linea + ': ' : '') + punto(t.error.mensaje, noLee && !yaLoDice && frase(noLee)), [t.error.linea, ...[...t.error.mensaje.matchAll(/línea (\d+)/gi)].map(m => +m[1])].map(l => ahora(l))), ['timeout', 'TimeoutError', 'entrada'].includes(t.error.tipo) ? 'ojo' : 'mal');
     if (t.error.original) $('estado').title += '\n' + t.error.original;
   } else if (t.truncada) di(conOjo(punto(noLee && frase(noLee), 'Se ven los ' + t.pasos.length + ' primeros pasos: prueba con una entrada más pequeña')), 'ojo');
+  else if (t.origen && !t.salida.trim()) di(conOjo(noLee ? frase(noLee) : t.origen.mensaje), 'ojo');      // no ha escrito nada, y se sabe por qué
   else if (cuenta.mal) {
     const porque = !Casos.falla() ? '' : noLee ? ': ' + noLee : entrada.sobra && !(t.origen && t.origen.lee) ? ', y queda entrada sin leer' : t.origen ? '. ' + t.origen.mensaje : t.juez ? '' : '. Prueba con «¿En qué línea está?»';      // si es el caso que se ve
     di(conOjo((dice || (van === 1 ? (t.juez ? 'Al juez no le vale: ' + t.juez.mal : 'La salida no es la esperada') : cuenta.bien + ' de ' + van + ' casos bien')) + porque), 'mal');

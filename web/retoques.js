@@ -30,7 +30,7 @@ async function abre() {
   const mio = ++turno, d = de.actual(), pide = {lenguaje: d.lenguaje, codigo: d.codigo, ejercicio: d.ejercicio, casos: de.casos(), archivo: de.archivo()};
   $('l-sirven').replaceChildren(); $('l-ojo').textContent = ''; di('Ejecutando el programa con todos los casos…');
   $('d-linea').showModal();
-  let r, parece = '';
+  let r, parece = '', casi = null;
   const busca = async mas => {
     r = {probados: 0};
     do {
@@ -43,9 +43,13 @@ async function abre() {
   for (const x of parecen) {
     if (mio !== turno || parece) break;
     await busca({archivo: x.archivo, uno: parecen.length > 1});
-    if (r.hay && (r.sirven.length || r.dos || r.mejora)) parece = x.titulo;
+    if (r.hay && (r.sirven.length || r.dos)) parece = x.titulo;
+    else if (r.hay && r.mejora && !casi) casi = {r, titulo: x.titulo};
   }
-  if (parecen.length && !parece && mio === turno) await busca({solo: true});
+  if (parecen.length && !parece && mio === turno) {                                       // o no era ese ejercicio: solo con los casos que hay
+    await busca({solo: true});
+    if (casi && !(r.sirven || []).length && !r.dos) { r = casi.r; parece = casi.titulo; }
+  }
   if (mio !== turno) return;
   const con = parece ? 'Por tus casos, parece «' + parece + '»: he probado también con los de ese ejercicio. ' : '';
   if (r.bien) return di('Con estos casos sale bien: no hay nada que buscar.');
@@ -55,7 +59,7 @@ async function abre() {
     return $('l-sirven').replaceChildren(cambio(r.dos[0], '', 'pasan ' + r.dos[0].pasan + ' de los ' + r.casos + ' casos'), cambio(r.dos[1], 'Y además', casos(r.casos)));
   }
   if (r.mejora) {
-    di('Con ningún cambio pequeño ' + casos(r.casos) + ', pero con uno pasan más que ahora. Ahí hay algo mal, y puede que no sea lo único.');
+    di(con + 'Con ningún cambio pequeño ' + casos(r.casos) + ', pero con uno pasan más que ahora. Ahí hay algo mal, y puede que no sea lo único.');
     return $('l-sirven').replaceChildren(cambio(r.mejora, '', 'pasan ' + r.mejora.pasan + ' de los ' + r.casos + ' casos, y ahora ' + r.mejora.pasaban));
   }
   if (!r.sirven.length) return di('He probado ' + r.probados + ' cambios pequeños, y con ninguno ' + casos(r.casos) + '. Será algo que falta, o más de una cosa a la vez.');
