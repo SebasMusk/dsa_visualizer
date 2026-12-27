@@ -334,7 +334,7 @@ function pintaJuez() {
   const si = !!doc.juez;
   $('caja-espera').hidden = $('caso-mide').hidden = si; $('caja-juez').hidden = !si;
   $('r-entrada').textContent = si ? 'Lo que solo sabe el juez' : 'Entrada';
-  $('entrada').placeholder = si ? 'El número escondido, por ejemplo' : 'Pega aquí el ejemplo del enunciado';
+  $('entrada').placeholder = si ? 'El número escondido, por ejemplo' : 'Pega aquí el ejemplo del enunciado, entero si quieres';
   if (!si) return;
   if (!cmJuez) {
     cmJuez = CodeMirror($('juez'), {mode: 'python', theme: 'caus', indentUnit: 4, matchBrackets: true, autoCloseBrackets: true, extraKeys: cm.getOption('extraKeys')});
@@ -572,7 +572,7 @@ Casos.montar(ejecutar => {
   if (!ultima || enVuelo || $('app').classList.contains('viejo')) return;
   delete ultima.origen; dictamina(Casos.cuenta());                              // solo ha cambiado lo que se espera…
   if (Casos.falla()) cambia();                                                  // …y si no es lo que sale, hay que mirar por qué
-});
+}, CASOS[0].entrada);
 $('caja-entrada').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ejecuta(); } };
 cm.on('change', cambia);
 cm.getWrapperElement().addEventListener('mouseover', e => {      // al pasar por una de esas líneas, por qué está marcada

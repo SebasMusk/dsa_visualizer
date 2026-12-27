@@ -6,7 +6,7 @@
 const Casos = (() => {
 'use strict';
 const $ = id => document.getElementById(id), {esc, corta} = Visor.util, MAXIMO = 9;
-let lista = [{entrada: '', esperada: ''}], cual = 0, dio = [], avisa = () => {};
+let lista = [{entrada: '', esperada: ''}], cual = 0, dio = [], avisa = () => {}, muestra = '';
 
 /** null si coinciden, dato a dato; si no, el primero que falla: {da, espera}. Los decimales, con un margen de una millonésima. */
 function compara(da, espera) {
@@ -28,12 +28,20 @@ function veredicto(i) {
   return !d ? {bien: true, texto: 'Coincide'} : {bien: false, texto: d.da === undefined ? 'Falta ' + dato(d.espera) : d.espera === undefined ? 'Sobra ' + dato(d.da) : 'Sale ' + dato(d.da) + ' y se espera ' + dato(d.espera)};
 }
 const comoEs = l => l.pone ? 'pone «' + corta(l.pone, 24) + '»' : 'está en blanco';
+/** Qué hay de más en un dato que no se ha podido leer, si es de lo que se queda al copiar: los títulos, las comas, «n = 3». */
+function sobra(pone) {
+  const p = (pone || '').trim();
+  if (/^(?:sample |example )?(?:in|out)put|^(?:entrada|salida)\b/i.test(p)) return 'Parece el título del ejemplo: quítalo';
+  if (/^[a-z_]\w*\s*[=:]/i.test(p)) return 'En la entrada van solo los datos, sin «' + /^\w+\s*[=:]/.exec(p)[0] + '»';
+  const corchetes = /[[\](){}]/.test(p) && /\d/.test(p), comas = /\d\s*[,;](?:\s|$|[-+]?\d|[)\]}])/.test(p);
+  return corchetes || comas ? 'Los datos van separados por espacios, sin ' + [corchetes && 'corchetes', comas && 'comas'].filter(Boolean).join(' ni ') : '';
+}
 /** Si el programa no ha podido leer algo, dónde: una frase para seguir a otra, en minúscula. '' si ha podido con todo. (Ver lectura.py.) */
 function noLee(l) {
-  if (l && 'mal' in l) return 'la línea ' + l.mal + ' de la entrada ' + comoEs(l) + ', y el programa espera otra cosa';
+  if (l && 'mal' in l) return 'la línea ' + l.mal + ' de la entrada ' + comoEs(l) + (sobra(l.pone) ? '. ' + sobra(l.pone) : ', y el programa espera otra cosa');
   if (!l || !('falta' in l)) return '';
   const quien = l.falta ? 'la línea ' + l.falta : 'el programa', dato = '«' + corta(l.pone || l.grande || '', 24) + '»';
-  if (l.pone) return quien + ' espera un número y en la entrada pone ' + dato;
+  if (l.pone) return quien + ' espera un número y en la entrada pone ' + dato + (sobra(l.pone) && '. ' + sobra(l.pone));
   if (l.grande) return quien + ' lee ' + dato + ', que no cabe en esa variable' + (/^[-+]?\d{10,18}$/.test(l.grande) ? ': ¿long long?' : '');
   return quien + ' quiere leer más y ya no queda nada en la entrada';
 }
@@ -55,15 +63,35 @@ function pinta() {
   return vs;
 }
 function ve(i) { cual = i; $('entrada').value = lista[i].entrada; $('esperada').value = lista[i].esperada; pinta(); }
+/** Al pegar el ejemplo de un enunciado con sus títulos, cada cosa va a su caja; si trae varios, cada uno a su caso. Lo que ya hubiera escrito no se pisa. */
+function pegan(e) {
+  const t = e.target, d = e.clipboardData, suyos = d && !$('caja-espera').hidden && Pegado.ejemplos(d.getData('text/plain'), d.getData('text/html')), c = lista[cual];
+  if (!suyos) return;
+  const solo = suyos.length > 1 || suyos[0].entrada && suyos[0].esperada ? '' : suyos[0].entrada ? 'entrada' : 'esperada';
+  if (solo) {                                                                    // se ha copiado solo la entrada, o solo la salida
+    const caja = $(solo);
+    if (caja !== t && caja.value.trim()) return;
+    caja.setRangeText(suyos[0][solo], caja.selectionStart, caja.selectionEnd, 'end');
+    e.preventDefault(); caja.oninput(); return;
+  }
+  const cambia = t.id === 'entrada' && c.entrada.trim() && !t.selectionStart && t.selectionEnd === t.value.length;      // la ha elegido entera para poner otra
+  if (cambia || !c.esperada.trim() && (!c.entrada.trim() || c.entrada === muestra)) { lista[cual] = suyos[0]; dio[cual] = null; }
+  const esta = x => lista.findIndex(y => y.entrada.trim() === x.entrada);
+  for (const x of suyos) if (esta(x) < 0 && lista.length < MAXIMO) lista.push(x);
+  if (esta(suyos[0]) < 0) return;                                                // no cabía
+  e.preventDefault(); ve(esta(suyos[0])); avisa(true);
+}
 
-function montar(alCambiar) {
-  avisa = alCambiar;
+/** `deMuestra`: la entrada del programa con el que se empieza, que no la ha escrito nadie. */
+function montar(alCambiar, deMuestra) {
+  avisa = alCambiar; muestra = deMuestra;
   $('entrada').oninput = () => { lista[cual].entrada = $('entrada').value; dio[cual] = null; pinta(); avisa(true); };
   $('esperada').oninput = () => {
     const juez = dio[cual] && typeof dio[cual].pega === 'string';
     if (juez) delete dio[cual].pega;
     lista[cual].esperada = $('esperada').value; pinta(); avisa(juez);          // si solo hay que comparar, no hace falta volver a ejecutar
   };
+  $('entrada').onpaste = $('esperada').onpaste = pegan;
   $('pestanas').onclick = e => { const b = e.target.closest('button'); if (b && +b.dataset.i !== cual) { ve(+b.dataset.i); avisa(true); } };
   $('caso-mas').onclick = () => { lista.push({entrada: '', esperada: ''}); ve(lista.length - 1); $('entrada').focus(); avisa(true); };
   $('caso-menos').onclick = () => { lista.splice(cual, 1); dio.splice(cual, 1); ve(Math.min(cual, lista.length - 1)); avisa(true); };

@@ -52,7 +52,7 @@
           <button type="button" id="caso-mas" title="Añadir otro caso" aria-label="Añadir otro caso">+</button><button type="button" id="caso-menos" hidden>Quitar este</button>
           <button type="button" id="caso-linea" title="Prueba cambios pequeños en tu programa hasta que salgan bien todos los casos, y te dice en qué línea" hidden>¿En qué línea está?</button><button type="button" id="caso-busca" title="Prueba el programa con muchas entradas pequeñas al azar y, si falla con alguna, te la enseña">Buscar un fallo</button><button type="button" id="caso-mide" title="Mide el programa con entradas cada vez más grandes, para ver si entra en tiempo">¿Cuánto tarda?</button></div>
         <div id="cajas">
-          <label><span class="sec-title"><span id="r-entrada">Entrada</span> <span id="leida" role="status"></span></span><textarea id="entrada" spellcheck="false" placeholder="Pega aquí el ejemplo del enunciado"></textarea></label>
+          <label><span class="sec-title"><span id="r-entrada">Entrada</span> <span id="leida" role="status"></span></span><textarea id="entrada" spellcheck="false" placeholder="Pega aquí el ejemplo del enunciado, entero si quieres"></textarea></label>
           <label id="caja-espera"><span class="sec-title">Salida esperada <span id="veredicto" role="status"></span><button type="button" id="e-calcula" title="Ejecuta la solución de este ejercicio con tu entrada" hidden>Sacarla de la solución</button><button type="button" class="enlace" id="juez-pon" title="Tu programa pregunta y un juez le va contestando">¿Es interactivo?</button></span><textarea id="esperada" spellcheck="false" placeholder="Si la pones, se comprueba"></textarea></label>
           <div id="caja-juez" hidden><span class="sec-title">Juez <span id="v-juez" role="status"></span><button type="button" class="enlace" id="juez-quita">Quitarlo</button></span><div id="juez"></div></div>
         </div>
@@ -101,6 +101,8 @@
   <h3>Arriba</h3>
   <p>La línea que acaba de correr y, debajo de cada cosa, lo que valía. Tras la flecha, cuánto ha quedado: <code>dp[3][6] = max(5, 0 + 8) → 8</code>.</p>
   <p>Si un bucle da muchísimas vueltas, se ven las primeras y las demás pasan en un solo paso: <code>⋯ 999 980 vueltas más, de golpe</code>. Y de una lista enorme se dibujan solo las casillas que se usan.</p>
+  <h3>El ejemplo del enunciado</h3>
+  <p>Cópialo entero de la página del problema, con sus títulos, y pégalo en <b>Entrada</b>: la salida va sola a su caja y, si trae varios ejemplos, sale un caso por cada uno.</p>
   <h3>Junto a la entrada</h3>
   <p>Si el programa la ha leído entera. Si no, qué ha quedado sin leer o en qué línea se ha parado: porque ya no había nada, porque esperaba un número y pone otra cosa o porque el número no cabe en un <code>int</code>.</p>
   <h3>Junto al código</h3>
@@ -205,6 +207,7 @@
 <script src="/web/vendor/codemirror/matchbrackets.js"></script>
 <script src="/web/vendor/codemirror/comment.js"></script>
 {{VISOR}}
+<script src="/web/pegado.js"></script>
 <script src="/web/casos.js"></script>
 <script src="/web/mios.js"></script>
 <script src="/web/busca.js"></script>

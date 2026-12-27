@@ -58,7 +58,8 @@ def de_cpp(lee: Dict[str, Any], codigo: str, entrada: str, roto: bool = False) -
         donde = len(bruto) - quedan
         antes, detras = re.split(rb"\s", bruto[:donde][-MUESTRA:])[-1], bruto[donde:donde + MUESTRA]
         resto = detras.split(None, 1)[0] if detras[:1].strip() else b""
-        dato = (antes + resto).decode(errors="ignore")
+        igual = re.match(rb"[A-Za-z_]\w*[ \t]*=[ \t]*[^\n]{0,40}", detras)      # n = 3
+        dato = (antes + (igual[0].rstrip() if igual else resto)).decode(errors="ignore")
         if dato:                                            # si se lo ha comido entero y ni así, es un número que no cabe
             res["pone" if resto else "grande"] = dato
     return res

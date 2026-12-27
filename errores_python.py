@@ -41,6 +41,7 @@ FUNCIONES = set("abs all any bin bool chr dict divmod enumerate filter float fro
 _DE = {"list": list, "dict": dict, "set": set, "str": str, "tuple": tuple, "int": int, "float": float, "deque": deque, "defaultdict": defaultdict, "Counter": Counter,
        "_WatchedStdin": io.StringIO, "_FakeStdin": io.StringIO, "_WatchedBytes": io.BytesIO, "_CappedStringIO": io.StringIO}
 _PEREZOSOS = r"(map|zip|filter|enumerate|generator|reversed|dict_keys|dict_values|dict_items|\w*iterator|itertools\.\w+)"      # lo que se recorre, pero no es una lista
+_NUMERO = r"(?:invalid literal for (int)\(\) with base \d+|could not convert string to (float))"
 
 
 def _tipo(t: str) -> str:
@@ -139,8 +140,11 @@ _ERRORES: List[Tuple[str, str]] = [
     (r"object of type '([\w.]+)' has no len\(\)", "{t0} no tiene largo"),
     (r"int\(\) argument must be .*, not '(\w+)'|float\(\) argument must be .*, not '(\w+)'", "no se puede convertir {t0} en número"),
     (r"(?:invalid literal for int\(\) with base \d+|could not convert string to float): b?'(?:\\[nrt]|\s)*'", "ahí no hay ningún número: es un texto vacío"),
-    (r"invalid literal for int\(\) with base \d+: b?'(.*\s.*?)(?:\\n)?'", "int() no puede con '{0}': son varios datos, ¿split()?"),
-    (r"invalid literal for int\(\) with base \d+: (b?'\s*[-+]?\d*[.,]\d*(?:\\n|\s)*')", "int() no puede con {0}: tiene decimales, y para eso está float()"),
+    (rf"{_NUMERO}: b?'\s*([A-Za-z_]\w*\s*[=:].*?)(?:\\n)?'", "{0}() no puede con '{1}': tiene que ir solo el número"),
+    (rf"{_NUMERO}: b?'([^',]*[^\s',]\s+[^\s',][^',]*?)(?:\\n)?'", "{0}() no puede con '{1}': son varios datos, ¿split()?"),
+    (r"invalid literal for int\(\) with base \d+: (b?'\s*[-+]?\d*\.\d*(?:\\n|\s)*')", "int() no puede con {0}: tiene decimales, y para eso está float()"),
+    (r"could not convert string to float: (b?'\s*[-+]?\d+,\d+(?:\\n|\s)*')", "float() no puede con {0}: los decimales van con punto"),
+    (rf"{_NUMERO}: (b?'[^',]*\d,[^']*')", "{0}() no puede con {1}: lleva una coma"),
     (r"invalid literal for int\(\) with base \d+: (.+)", "int() no puede convertir {0} en un entero"),
     (r"could not convert string to float: (.+)", "float() no puede convertir {0} en un número"),
     (r"not enough values to unpack \(expected (?:at least )?(\d+), got (\d+)\)", "se esperaban {0} valores y hay {1}"),
@@ -224,6 +228,8 @@ def _por_la_linea(tipo: str, mensaje: str, linea: str) -> str:
         return f"{m[1]}() necesita dos números, o una lista"
     if re.match(r"invalid literal for int\(\) with base 10: '\s'", mensaje) and re.search(r"map\(int,\s*(?:input\(\)|[\w.]*readline\(\))\s*\)", l):
         return "sin split(), map va letra a letra: map(int, input().split())"
+    if re.match(r"invalid literal for int\(\) with base \d+: ''|could not convert string to float: ''", mensaje) and re.search(r"\.split\(\s*(['\"]) \1\s*\)", linea):
+        return "hay dos espacios seguidos, y split(' ') saca un texto vacío de entre los dos: usa split(), sin nada dentro"
     if re.search(r"'map'|\bmap\b", mensaje) and tipo == "TypeError":
         return re.sub(r"\.$", "", _de_la_tabla(mensaje)) + ". Un map no es una lista ni un número: list(map(…)), o int(input()) si es uno solo"
     return ""

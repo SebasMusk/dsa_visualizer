@@ -225,6 +225,45 @@ class Navegador(unittest.TestCase):
         self.assertEqual((p.input_value("#f-titulo"), p.input_value("#f-problema")), ("Doble", "https://cses.fi/x"))
         self.assertEqual(self.errores, [])
 
+    def test_pegar_el_ejemplo(self):
+        """El ejemplo de un enunciado se pega entero, con sus títulos: cada cosa va a su caja, y si trae varios, un caso por cada uno. Lo escrito no se pisa."""
+        self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])
+        p = self.pagina(self.sirve(app.servidor(18985)))
+        p.click("#l-python")
+        self.escribe(p, "n = int(input())\nprint(sum(map(int, input().split())))\n")
+
+        def pega(caja, texto, html=""):                       # True si lo ha repartido; si no, lo pega el navegador como siempre
+            return p.evaluate("""([caja, texto, html]) => { const d = new DataTransfer(), c = document.querySelector(caja); d.setData('text/plain', texto); if (html) d.setData('text/html', html); c.focus();
+                                 const e = new ClipboardEvent('paste', {clipboardData: d, bubbles: true, cancelable: true}); c.dispatchEvent(e); return e.defaultPrevented; }""", [caja, texto, html])
+
+        def casos():
+            return p.evaluate("Casos.todos().map(c => [c.entrada, c.esperada])")
+
+        self.assertTrue(pega("#entrada", "Examples\nInput\nCopy\n3\n1 2 3\nOutput\nCopy\n6\nInput\nCopy\n1\n5\nOutput\nCopy\n5\nNote\nIn the first example…"))
+        self.assertEqual((p.input_value("#entrada"), p.input_value("#esperada"), casos()), ("3\n1 2 3", "6", [["3\n1 2 3", "6"], ["1\n5", "5"]]))
+        self.espera(p, "#pestanas", "1 ✓2 ✓")
+        # La caja no está vacía ni se ha elegido entera: es un caso más. En una tabla como la de Kattis, las etiquetas dicen qué es de quién.
+        tabla = "<table><tr><th>Sample Input 1</th><th>Sample Output 1</th></tr><tr><td><pre>2\n4 4\n</pre></td><td><pre>8\n</pre></td></tr></table><p>4 + 4 = 8.</p>"
+        self.assertTrue(pega("#entrada", "Sample Input 1\tSample Output 1\n2\n4 4\n8\n\n4 + 4 = 8.", tabla))
+        self.assertEqual(casos(), [["3\n1 2 3", "6"], ["1\n5", "5"], ["2\n4 4", "8"]])
+        self.espera(p, "#pestanas", "1 ✓2 ✓3 ✓")
+        # Elegida entera, se cambia. Los de Codeforces llevan cada línea en su <div>, y los antiguos, <br>.
+        p.evaluate("document.querySelector('#entrada').select()")
+        lineas = "<div class=title>Input<div>Copy</div></div><pre><div>2</div><div>5 5</div></pre><div class=title>Output<div>Copy</div></div><pre>10<br></pre>"
+        self.assertTrue(pega("#entrada", "Input\nCopy\n2\n5 5\nOutput\nCopy\n10", lineas))
+        self.assertEqual(casos(), [["3\n1 2 3", "6"], ["1\n5", "5"], ["2\n5 5", "10"]])
+        self.assertFalse(pega("#entrada", "2\n5 6"))         # sin títulos no hay nada que repartir
+        self.assertFalse(pega("#entrada", "Output\n7"))      # y la salida ya estaba escrita
+        self.assertTrue(pega("#esperada", "Input\n2\n5 5\nOutput\n10"))      # ese ya está: va a él
+        self.assertEqual(len(casos()), 3)
+        p.click("#caso-menos")
+        p.click("#caso-mas")
+        self.assertTrue(pega("#esperada", "Output\nCopy\n9"))
+        self.assertTrue(pega("#entrada", "InputCopy\n1\n9"))
+        self.assertEqual(casos()[-1], ["1\n9", "9"])
+        self.espera(p, "#pestanas", "1 ✓2 ✓3 ✓")
+        self.assertEqual(self.errores, [])
+
     def codigo(self, p, espera):
         """Espera a que en el editor esté justo ese código."""
         fin = time.time() + 10
@@ -251,6 +290,10 @@ class Navegador(unittest.TestCase):
         p.fill("#esperada", "")
         p.fill("#entrada", "3\n1 99999999999")
         self.espera(p, "#estado", "La línea 8 lee «99999999999», que no cabe en esa variable: ¿long long?")
+        p.fill("#entrada", "3\n[1, 2, 3]")
+        self.espera(p, "#estado", "La línea 8 espera un número y en la entrada pone «[1,». Los datos van separados por espacios, sin corchetes ni comas")
+        p.fill("#entrada", "n = 3\n1 2 3")
+        self.espera(p, "#estado", "La línea 5 espera un número y en la entrada pone «n = 3». En la entrada van solo los datos, sin «n =»")
         p.fill("#entrada", "3\n1 2")
         self.espera(p, "#leida", "Falta para la línea 8")
         self.espera(p, "#estado", "La línea 8 quiere leer más y ya no queda nada en la entrada")

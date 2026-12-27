@@ -83,7 +83,8 @@ cada pieza.
 
 ## Usar
 
-Escribe el código, pega la entrada del ejemplo y mira. Si pones también la salida que se espera,
+Escribe el código, pega el ejemplo del enunciado y mira. Se puede copiar entero de la página del problema, con sus
+títulos: la entrada y la salida van cada una a su sitio y, si hay varios ejemplos, sale un caso por cada uno. Si está la salida que se espera,
 se comprueba con cada cambio, y si no coincide dice de dónde sale el primer dato que está mal: «el 40 es `rooms`, y la
 línea 22 le suma 1 en todas las vueltas, sin mirar nada antes». Al pulsar «línea 22» se va a ese momento. Puedes tener varios casos a la vez. **Ejecutar** (⌘ o Ctrl + Intro)
 enseña el programa desde el primer paso, y con las flechas del teclado avanzas y retrocedes. Si
