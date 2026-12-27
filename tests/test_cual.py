@@ -73,6 +73,13 @@ CPP = {
     "el que se multiplica": ("int main() {\n  int a = 100000, b = 100000;\n  long long c = a * b;\n  cout << c;\n}", 5, "a * b da 10.000.000.000, y en un int cabe hasta 2.147.483.647"),
     "ni en un long long": ("int main() {\n  long long f = 1;\n  for (int i = 1; i < 30; i++)\n    f *= i;\n  cout << f;\n}", 6, "f * i da 51.090.942.171.709.440.000, y en un long long cabe hasta 9.223.372.036.854.775.807"),
     "accumulate": ("int main() {\n  vector<int> a(100000, 100000);\n  long long s = accumulate(a.begin(), a.end(), 0);\n  cout << s;\n}", 5, "0LL"),
+    "un índice sin valor": ("int main() {\n  vector<int> a(3);\n  int i;\n  stringstream(\"\") >> i;\n  for (int k = 0; k < 2; k++) cout << a[i];\n}", 7, "a[i]: i no tiene ningún valor: ni se le ha dado uno, ni se ha leído"),
+    "sumar sin haber leído": ("int main() {\n  int s = 0, x;\n  stringstream ss(\"\");\n  for (int k = 0; k < 3; k++) {\n    ss >> x;\n    s += x;\n  }\n}", 8, "x no tiene ningún valor"),
+    "la casilla de un array": ("int main() {\n  int a[5], b[3] = {1, 2, 3};\n  a[0] = 1;\n  cout << b[a[2]];\n}", 6, "a[2] no tiene ningún valor"),
+    "un puntero sin valor": ("struct N {\n  int v;\n  N* sig;\n};\nint main() {\n  N* p = new N;\n  p->v = 1;\n  cout << p->sig->v;\n}", 10, "p->sig no apunta a nada: no se le ha dado ningún valor"),
+    "un tamaño sin valor": ("int main() {\n  int n;\n  stringstream(\"\") >> n;\n  vector<int> a(n);\n  cout << a.size();\n}", 6, "Pide más memoria de la que hay. n no tiene ningún valor"),
+    "un tamaño negativo": ("int main() {\n  int n = 3;\n  vector<int> a;\n  a.resize(n - 5);\n}", 6, "Pide más memoria de la que hay. n - 5 vale -2"),
+    "new con un tamaño negativo": ("int main() {\n  int n = -4;\n  int* a = new int[n];\n  cout << a[0];\n}", 5, "Pide más memoria de la que hay. n vale -4"),
     "1 << k": ("int main() {\n  int k = 40;\n  long long x = 1 << k;\n  cout << x;\n}", 5, "k vale 40, y 1 << k no cabe en un int: 1LL << k"),
 }
 # Aquí no se sabe, y no se inventa nada: solo se dice lo de siempre

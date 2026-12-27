@@ -441,9 +441,13 @@ def a_traza(codigo: str, entrada: str, crudos: List[Dict[str, Any]], salida: str
     salta = None
     van, antes = [], 0                                    # dónde ha ido a parar cada paso, y cuánto se había escrito en el último
     lee: Dict[str, Any] = {}
+    nacen: Dict[str, Any] = {}
     for p in crudos:
         if "lee" in p:
             lee = p["lee"]
+            continue
+        if "nacen" in p:
+            nacen = p["nacen"]
             continue
         if "error" in p:
             que = p["error"]
@@ -507,6 +511,8 @@ def a_traza(codigo: str, entrada: str, crudos: List[Dict[str, Any]], salida: str
     fin = {"linea": error["linea"] if error else ultima, "salida": len(salida), "fin": True}
     if error:
         fin["error"] = error["mensaje"]
+        if nacen:
+            fin["cambia"] = nacen
     if salta:
         fin["salta"] = salta
     pasos.append(fin)

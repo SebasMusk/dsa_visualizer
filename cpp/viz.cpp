@@ -330,8 +330,10 @@ struct Traza {
     memcpy(buf + n, s.data(), s.size()); n = n + s.size();
   }
   void di_largos();
+  std::string nacen{};                   // las que se han declarado, y nada más, desde el último paso: si el programa se rompe ahora, que se sepa que no valían nada
   [[noreturn]] void muere(const char* que) {
     di_largos();
+    if (!nacen.empty()) escribe(nacen);
     char b[128]; int k = snprintf(b, sizeof b, "{\"error\":\"%s\",\"linea\":%d", que, va);
     if (salta) k += snprintf(b + k, sizeof b - k, ",\"salto\":%ld", vuelta_que_salta());
     if (feof(stdin)) k += snprintf(b + k, sizeof b - k, ",\"eof\":true");
@@ -825,8 +827,10 @@ void paso(int linea, const char* llamada, bool detras) {
   }
   if (!llamada && !algo && red.empty() && alias.empty() && son.empty() && sal == t.salida && !t.saltado.first) {          // nada nuevo: no hay paso. «int n;» a secas tampoco lo es: se cuenta con lo siguiente que pase
     if (!detras && t.abierto && t.abierto == marcos().size()) { t.abierto = 0; t.escribe("{\"sigue\":" + std::to_string(linea) + "}\n"); }
+    if (!nacen.empty()) t.nacen.assign("{\"nacen\":{").append(cambia).append("}}\n");
     return;
   }
+  t.nacen.clear();
   for (const size_t i : nacen) { V[i].huella = NADA; t.antes[V[i].clave] = {VZ_NADA, V[i].id}; }
   t.abierto = detras ? marcos().size() : 0;
   for (auto it = t.antes.begin(); it != t.antes.end();) {       // lo que deja de existir se cuenta con el siguiente cambio: solo, no merece un paso

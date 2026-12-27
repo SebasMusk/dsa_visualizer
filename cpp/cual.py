@@ -27,7 +27,8 @@ _TIPO = {16: "un short", 32: "un int", 64: "un long long"}
 _SIN_SIGNO = {TK.UINT: 32, TK.ULONG: _LONG, TK.ULONGLONG: 64, TK.USHORT: 16, TK.UCHAR: 8, TK.BOOL: 1}
 _ENTEROS = {*_ANCHO, *_SIN_SIGNO, TK.CHAR_S, TK.CHAR_U, TK.SCHAR, TK.INT128}
 _LETRAS = {TK.CHAR_S, TK.CHAR_U, TK.SCHAR, TK.UCHAR}
-_SIN_VALOR = (-0x55555556, -0x5555555555555556)                           # lo que hay en la memoria que nadie ha tocado: ver viz.cpp
+_SIN_VALOR = {32: -0x55555556, 64: -0x5555555555555556}                   # lo que hay en la memoria que nadie ha tocado: ver viz.cpp
+_A_NADA: Any = type("ANada", (), {"__repr__": lambda self: "→ ¿?"})()     # y en un puntero al que no se le ha dado ningún valor
 _ENVUELVEN = {K.UNEXPOSED_EXPR, K.PAREN_EXPR, K.CSTYLE_CAST_EXPR, K.CXX_STATIC_CAST_EXPR, K.CXX_FUNCTIONAL_CAST_EXPR}
 _REFERENCIAS = {K.TYPE_REF, K.TEMPLATE_REF, K.NAMESPACE_REF, K.OVERLOADED_DECL_REF}
 _SACAN = {"front", "back", "top", "pop", "pop_back", "pop_front"}
@@ -38,8 +39,9 @@ _CUENTA = {"+": lambda a, b: a + b, "-": lambda a, b: a - b, "*": lambda a, b: a
 # Con qué falla cada cosa, y cómo se empieza a contarlo.
 _BUSCA = {"array": {"indice"}, "nulo": {"nulo", "indice", "vacio"}, "fpe": {"cero"}, "desborda": {"cabe"}, "desplaza": {"desplaza"}, "segfault": {"indice", "nulo", "vacio"}, "trap": {"indice", "nulo", "vacio"},
           "trampa": {"indice", "nulo", "vacio", "cero", "cabe", "desplaza"},
-          "fin": {"fin"}}
-_DICE = {"indice": "Índice fuera de rango. ", "nulo": "Has usado un puntero nulo. ", "cero": "División entre cero. ", "cabe": "Desbordamiento. ", "desplaza": "Desplazamiento de bits imposible. ", "vacio": "", "clave": "", "fin": ""}
+          "fin": {"fin"}, "memoria": {"memoria"}}
+_DICE = {"indice": "Índice fuera de rango. ", "nulo": "Has usado un puntero nulo. ", "cero": "División entre cero. ", "cabe": "Desbordamiento. ", "desplaza": "Desplazamiento de bits imposible. ", "vacio": "", "clave": "", "fin": "",
+         "memoria": "Pide más memoria de la que hay. "}
 
 
 class _Cuentas:
@@ -142,7 +144,9 @@ class _Cuentas:
 
     def de_la_traza(self, v: Any, tipo: Any) -> Any:
         que = tipo.get_canonical().kind
-        if v == "¿?" or isinstance(v, dict) and "@" in v and isinstance(v["@"], list):
+        if v == "¿?":
+            return _A_NADA if que == TK.POINTER else _SIN_VALOR.get(_ANCHO.get(que, 0), NOSE)
+        if isinstance(v, dict) and "@" in v and isinstance(v["@"], list):
             return NOSE
         if isinstance(v, str) and que in _ENTEROS:
             return int(v) if re.fullmatch(r"-?\d{16,}", v) else ord(v) if len(v) == 1 else 0 if not v else NOSE
@@ -170,8 +174,8 @@ class _Cuentas:
             return self.de_la_traza(self.e.v[k], c.type)
         o = self.vale(hijos[0])
         self.no_se += o is NOSE and "nulo" in self.busca and hijos[0].type.get_canonical().kind == TK.POINTER
-        if o is None and hijos[0].type.get_canonical().kind == TK.POINTER:
-            return self.falla("nulo", hijos[0], f"{nombra(self.quien(hijos[0]))} es nulo, y no tiene ningún «{x}»")
+        if o in (None, _A_NADA) and hijos[0].type.get_canonical().kind == TK.POINTER:
+            return self.falla("nulo", hijos[0], self.no_apunta(hijos[0], o) or f"{nombra(self.quien(hijos[0]))} es nulo, y no tiene ningún «{x}»")
         if isinstance(o, dict) and "@" in o:
             o = (self.e.nodos.get(str(o["@"])) or {}).get("c", NOSE)
         if isinstance(o, dict) and x in o:
@@ -240,8 +244,9 @@ class _Cuentas:
             v = []
         if not isinstance(v, (list, str)) or not isinstance(k, int) or isinstance(k, bool):
             return NOSE
-        if any(abs(k - x) < 10 ** 6 for x in _SIN_VALOR):
-            return self.falla("indice", base, f"{self.texto(c)}: {nombra(self.texto(donde))} no tiene ningún valor, o sale de algo que no lo tiene")
+        sin = self.sin_valor(donde, k)
+        if sin:
+            return self.falla("indice", base, f"{self.texto(c)}: {sin}")
         tam = self.cuantos(base, v)
         if k < 0 or k >= (tam if tam is not None else self.como_mucho(base)):
             return self.falla("indice", base, se_sale(self.texto(c), self.texto(donde), k, self.quien(base), tam, isinstance(v, str), False, self.ella(base)))
@@ -282,10 +287,12 @@ class _Cuentas:
             if f == "at" and de and len(args) == 1:
                 return self.indexa(c, de[0], args[0])
             v = self.vale(de[0]) if de else NOSE
-            if v is None and de and de[0].type.get_canonical().kind == TK.POINTER:
-                return self.falla("nulo", de[0], f"{nombra(self.quien(de[0]))} es nulo, y no se puede llamar a su {f}()")
+            if v in (None, _A_NADA) and de and de[0].type.get_canonical().kind == TK.POINTER:
+                return self.falla("nulo", de[0], self.no_apunta(de[0], v) or f"{nombra(self.quien(de[0]))} es nulo, y no se puede llamar a su {f}()")
             for a in args:
                 self.vale(a)
+            if f in ("resize", "assign", "reserve") and args:
+                self.pide(args[0])
             if de and v in ([], "", {}) and f in ("begin", "rbegin", "cbegin", "end"):
                 return self.falla("fin", de[0], f"{nombra(self.quien(de[0]))} está {'vacía' if self.ella(de[0]) else 'vacío'}: {'antes de' if f == 'end' else 'en'} {self.texto(c)} no hay nada")
             if de and isinstance(v, (list, str)) or isinstance(v, dict) and "@" not in v:
@@ -301,6 +308,8 @@ class _Cuentas:
                     return self.de_la_traza(v[0 if f == "front" or "priority_queue<" in que else -1], c.type)
             return NOSE
         vs = [self.vale(a) for a in args]
+        if args and "memoria" in self.busca and re.match(r"(?:std::)?(?:__\w+::)?(?:vector|basic_string|deque|valarray|bitset)<", c.type.get_canonical().spelling):
+            self.pide(args[0])
         self.cambian(c, args)
         if f == "accumulate" and len(args) > 2 and args[2].type.get_canonical().kind == TK.INT:
             return self.falla("cabe", c, f"accumulate suma en un int, porque empieza en {self.texto(args[2])}. Con {self.texto(args[2])}LL, en un long long" if self.pela(args[2]).kind == K.INTEGER_LITERAL else "accumulate suma en un int, que es lo que se le da para empezar")
@@ -311,6 +320,30 @@ class _Cuentas:
         if len(vs) == 1 and f and c.type.get_canonical().kind != TK.INVALID and vs[0] is not NOSE and hijos and hijos[0].kind not in (K.DECL_REF_EXPR, K.UNEXPOSED_EXPR):
             return vs[0]                                                  # una copia
         return NOSE
+
+    def pide(self, c: Any) -> None:
+        """vector<int> a(n), a.resize(n) o new int[n]: la n de los que no caben en ningún sitio."""
+        n = self.vale(c)
+        if type(n) is int and not 0 <= n < 1 << 28:
+            self.falla("memoria", c, self.sin_valor(c, n) or f"{nombra(self.texto(c))} vale {numero(n)}")
+
+    def _CXX_NEW_EXPR(self, c: Any) -> Any:
+        for h in c.get_children():
+            if h.kind.is_expression():
+                self.vale(h)
+                if re.search(r"\[\s*$", self.raw[c.extent.start.offset:h.extent.start.offset].decode(errors="replace")):
+                    self.pide(h)
+        return NOSE
+
+    def sin_valor(self, c: Any, v: Any) -> str:
+        """int n; … a[n]: lo que vale es lo que había en la memoria. Vacío si sí lo tiene."""
+        if type(v) is not int or not any(abs(v - x) < 10 ** 6 for x in _SIN_VALOR.values()):
+            return ""
+        suya = v in _SIN_VALOR.values() and self.pela(c).kind in (K.DECL_REF_EXPR, K.MEMBER_REF_EXPR, K.ARRAY_SUBSCRIPT_EXPR, K.CALL_EXPR)
+        return f"{nombra(self.texto(self.pela(c)))} no tiene ningún valor" + (": ni se le ha dado uno, ni se ha leído" if suya else ", o sale de algo que no lo tiene")
+
+    def no_apunta(self, c: Any, v: Any) -> str:
+        return f"{nombra(self.quien(c))} no apunta a nada: no se le ha dado ningún valor" if v is _A_NADA else ""
 
     def cambian(self, c: Any, args: List[Any]) -> None:
         """Lo que se le pasa por referencia a una función, o se lee con cin >> x, ya no se sabe cuánto vale."""
@@ -379,6 +412,9 @@ class _Cuentas:
             return NOSE
         r, ancho = _CUENTA[op](a, b), _ANCHO.get(tipo, 0)
         if ancho and not -(1 << ancho - 1) <= r < 1 << ancho - 1:
+            sin = self.sin_valor(der, b) or self.sin_valor(izq, a)
+            if sin:
+                return self.falla("cabe", c, sin)
             cuenta = self.texto(c) if c.kind != K.COMPOUND_ASSIGNMENT_OPERATOR else f"{self.texto(izq)} {op} {self.texto(der)}"
             tope = (1 << ancho - 1) - 1
             return self.falla("cabe", c, f"{cuenta} da {numero(r)}, y en {'un long, en Windows,' if tipo == TK.LONG and WINDOWS else _TIPO[ancho]} cabe hasta {numero(tope)}" + (": ¿long long?" if ancho == 32 else ""))
@@ -399,7 +435,7 @@ class _Cuentas:
             self.cambia(hijos[0], luego)
             return luego if delante else v
         if op == "*":
-            return self.falla("nulo", hijos[0], f"{nombra(self.quien(hijos[0]))} es nulo, y no hay nada en *{self.texto(hijos[0])}") if v is None and hijos[0].type.get_canonical().kind == TK.POINTER else NOSE
+            return self.falla("nulo", hijos[0], self.no_apunta(hijos[0], v) or f"{nombra(self.quien(hijos[0]))} es nulo, y no hay nada en *{self.texto(hijos[0])}") if v in (None, _A_NADA) and hijos[0].type.get_canonical().kind == TK.POINTER else NOSE
         if v is None and op == "!":
             return True
         if op == "-" and v == -(1 << 31) and c.type.get_canonical().kind == TK.INT:
@@ -509,7 +545,7 @@ def _donde(cursores: Any, linea: int) -> Iterator[Any]:
 def cual(t: Dict[str, Any], inst: Any) -> None:
     """Si el programa ha fallado y se sabe con qué trozo de la línea, lo dice en el error."""
     e = t["error"]
-    busca = {"vacio"} if e["mensaje"].startswith("front()") else {"fin"} if re.search(r"de algo vacío|\bend\(\)", e["mensaje"]) else _BUSCA.get(e["tipo"]) or ({"indice", "clave"} if "rango" in e["mensaje"] else {"nulo"} if "nulo" in e["mensaje"] else None)
+    busca = {"vacio"} if e["mensaje"].startswith("front()") else {"fin"} if re.search(r"de algo vacío|\bend\(\)", e["mensaje"]) else {"memoria"} if e["mensaje"].startswith("Pide más memoria") else _BUSCA.get(e["tipo"]) or ({"indice", "clave"} if "rango" in e["mensaje"] else {"nulo"} if "nulo" in e["mensaje"] else None)
     if not busca or not e["linea"]:
         return
     c = _Cuentas(t, inst, busca)
