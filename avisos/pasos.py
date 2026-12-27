@@ -123,11 +123,11 @@ def _no_se_ve(t: Dict[str, Any], _: List[str]) -> Iterator[Aviso]:
 
 
 def _basura(t: Dict[str, Any], _: List[str]) -> Iterator[Aviso]:
-    """-1431655765 es lo que deja el trazador de C++ en la memoria que nadie ha tocado, más 1."""
+    """-1431655765 es lo que hay en la memoria que nadie ha tocado, más 1: el trazador de C++ la deja llena de 0xAA o, con g++, de 0xFE."""
     if t["lenguaje"] != "cpp":
         return
-    for m in re.finditer(r"(?<![\w.])-?\d{10,20}(?![\w.])", t["salida"]):
-        if any(abs(int(m[0]) - x) < 10 ** 5 for b in (32, 64) for x in (0xAAAAAAAAAAAAAAAA >> 64 - b, (0xAAAAAAAAAAAAAAAA >> 64 - b) - (1 << b))):
+    for m in re.finditer(r"(?<![\w.])-?\d{8,20}(?![\w.])", t["salida"]):
+        if any(abs(int(m[0]) - int.from_bytes(bytes([b]) * n, "big", signed=s)) < 10 ** 5 for b in (0xAA, 0xFE) for n in (4, 8) for s in (True, False)) and any("¿?" in repr(p.get("cambia")) for p in t["pasos"]):
             yield _donde(t, m.start()), f"{m[0]} sale de lo que había en la memoria: se ha contado con algo a lo que no se le ha dado ningún valor", None
             return
 

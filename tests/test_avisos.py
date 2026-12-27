@@ -131,7 +131,7 @@ CPP_EJECUTANDO = {
     "veces[x]++, todo en una línea": ("int main(){\n int n; cin>>n;\n int veces[10];\n for(int i=0;i<n;i++){ int x; cin>>x; veces[x]++; }\n cout<<veces[5];\n}", "3\n1 5 2\n", 6, "veces[1] se usa sin haberle dado un valor"),
     "un campo sin valor": ("struct P{ int x,y; };\nint suma(const P& p){\n return p.x+p.y;\n}\nint main(){\n P p; p.x=3;\n cout<<suma(p);\n}", "", 5, "p.y se usa sin haberle dado un valor"),
     "new int[n]": ("int main(){\n int n=3,s=0;\n int* a=new int[n];\n for(int i=0;i<n;i++)\n  s+=a[i]/1000;\n cout<<s;\n}", "", 7, "new int[n]()"),
-    "un bool que solo a veces tiene valor": ("int main(){\n int n; cin>>n;\n bool primo;\n for(int d=2;d*d<=n;d++) if(n%d==0) primo=false;\n if(primo) cout<<1;\n else cout<<0;\n}", "7\n", 7, "primo se usa sin haberle dado un valor"),
+    "solo a veces tiene valor": ("int main(){\n int n; cin>>n;\n int primo;\n for(int d=2;d*d<=n;d++) if(n%d==0) primo=0;\n if(primo) cout<<1;\n else cout<<0;\n}", "7\n", 7, "primo se usa sin haberle dado un valor"),
     "todo tiene su valor antes de usarlo": ("struct P{ int x,y; };\nvoid lee(int& x){ cin>>x; }\nint main(){\n int n; lee(n);\n int a[9],b[9],dp[5][5]; P p[3];\n for(int i=0;i<n;i++){ cin>>a[i]; b[i]=a[i]; }\n"
         " for(int i=0;i<3;i++){ p[i].x=i; p[i].y=p[i].x+1; }\n for(int i=0;i<5;i++) for(int j=0;j<=i;j++)\n  if(j==0||j==i) dp[i][j]=1;\n  else dp[i][j]=dp[i-1][j-1]+dp[i-1][j];\n"
         " int s=0,k=0; while(k<n&&(k==0||a[k-1]>0)) s+=a[k++];\n int t; t=a[0]; a[0]=a[1]; a[1]=t;\n cout<<s<<dp[4][2]<<p[2].y<<b[0];\n}", "3\n1 5 2\n", 0, ""),

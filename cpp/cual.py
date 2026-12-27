@@ -28,6 +28,7 @@ _SIN_SIGNO = {TK.UINT: 32, TK.ULONG: _LONG, TK.ULONGLONG: 64, TK.USHORT: 16, TK.
 _ENTEROS = {*_ANCHO, *_SIN_SIGNO, TK.CHAR_S, TK.CHAR_U, TK.SCHAR, TK.INT128}
 _LETRAS = {TK.CHAR_S, TK.CHAR_U, TK.SCHAR, TK.UCHAR}
 _SIN_VALOR = {32: -0x55555556, 64: -0x5555555555555556}                   # lo que hay en la memoria que nadie ha tocado: ver viz.cpp
+_BASURA = [int.from_bytes(bytes([b]) * n, "big", signed=True) for b in (0xAA, 0xFE) for n in (4, 8)]      # clang deja una cosa y g++ otra
 _A_NADA: Any = type("ANada", (), {"__repr__": lambda self: "→ ¿?"})()     # y en un puntero al que no se le ha dado ningún valor
 _NADIE: Any = type("Nadie", (), {"__repr__": lambda self: "¿?"})()        # lo mismo, cuando es eso lo que se busca (ver sin_valor)
 _ENVUELVEN = {K.UNEXPOSED_EXPR, K.PAREN_EXPR, K.CSTYLE_CAST_EXPR, K.CXX_STATIC_CAST_EXPR, K.CXX_FUNCTIONAL_CAST_EXPR}
@@ -352,7 +353,10 @@ class _Cuentas:
 
     def cambian(self, c: Any, args: List[Any]) -> None:
         """Lo que se le pasa por referencia a una función, o se lee con cin >> x, ya no se sabe cuánto vale."""
-        de = c.referenced.type.argument_types() if c.referenced is not None else []
+        f = c.referenced.type.get_canonical() if c.referenced is not None else None
+        while f is not None and f.kind in (TK.POINTER, TK.LVALUEREFERENCE):      # int (*f)(int&): se llama por un puntero
+            f = f.get_pointee().get_canonical()
+        de = f.argument_types() if f is not None and f.kind == TK.FUNCTIONPROTO else []
         for i, a in enumerate(args):
             t = de[i] if i < len(de) else None
             if c.spelling in ("operator>>", "scanf", "getline", "swap") and i or t is not None and t.kind == TK.LVALUEREFERENCE and not t.get_pointee().is_const_qualified():
@@ -447,7 +451,7 @@ class _Cuentas:
             return self.falla("cabe", c, f"{self.texto(c)} da {numero(-v)}, y en un int cabe hasta {numero(-v - 1)}: ¿long long?")
         if v is NOSE or not isinstance(v, (int, float)):
             return False if op == "!" and isinstance(v, dict) and "@" in v else NOSE
-        return {"-": -v, "+": v, "!": not v, "~": ~v if isinstance(v, int) else NOSE}.get(op, NOSE)
+        return {"-": -v, "+": v, "!": not v, "~": ~int(v) if isinstance(v, int) else NOSE}.get(op, NOSE)
 
     def _CONDITIONAL_OPERATOR(self, c: Any) -> Any:
         hijos = [h for h in c.get_children() if h.kind not in _REFERENCIAS]
@@ -638,7 +642,7 @@ def _con_basura(antes: Any, v: Any, donde: str) -> str:
             suya = antes[i] if isinstance(antes, list) and i < len(antes) else None
             if x != suya and (dice := _con_basura(suya, x, f"{donde}[{i}]")):
                 return dice
-    return donde if type(v) is int and v != antes and antes == "¿?" and any(abs(v - x) < 10 ** 6 for x in _SIN_VALOR.values()) else ""
+    return donde if type(v) is int and v != antes and antes == "¿?" and any(abs(v - x) < 10 ** 6 for x in _BASURA) else ""
 
 
 def sin_valor(t: Dict[str, Any], inst: Any) -> Optional[Tuple[int, str]]:
