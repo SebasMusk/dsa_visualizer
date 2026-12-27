@@ -21,7 +21,31 @@ _AL_COMPILAR = [
     (r"expected '\)'.*", "falta un «)»"),
     (r"expected '\}'.*", "falta una «}}»"),
     (r"expected ',' or '\]'.*|expected variable name or 'this' in lambda capture list", "falta «]»"),
+    (r"unexpected type name '(.+?)': expected expression|'(.+?)' does not refer to a value", "«{0}» es un tipo, y aquí hace falta una variable o un valor"),
     (r"expected expression", "aquí falta una expresión"),
+    (r"using declaration requires a qualified name", "se escribe: using namespace std;"),
+    (r"expected body of lambda expression", "a la lambda le falta lo que hace: [&](int x) {{ … }}"),
+    (r"cannot combine with previous '.+?' declaration specifier", "hay dos tipos seguidos: sobra uno, o falta algo entre los dos"),
+    (r"range-based for loop requires type for loop variable", "le falta el tipo: for (auto x : a)"),
+    (r"incompatible .*?conversion (?:assigning to|initializing|returning|passing) '(.+?)' (?:from|with an expression of type|from a function with result type) '(.+?)'.*", "no se puede convertir «{1}» en «{0}»"),
+    (r"incompatible pointer types (?:assigning to|initializing) '(.+?)' (?:from|with an expression of type) '(.+?)'.*", "no se puede convertir «{1}» en «{0}»"),
+    (r"reference to overloaded function could not be resolved.*", "es una función: le faltan los paréntesis, o sobra"),
+    (r"invalid '(.+?)' at end of declaration.*", "al declarar algo, su valor se da con «=», y no con «{0}»"),
+    (r"declaration of reference variable '(.+?)' requires an initializer", "«{0}» es una referencia, y hay que decir de qué al declararla: int& {0} = …;"),
+    (r"declaration of variable '(.+?)' with deduced type '(.+?)' requires an initializer", "con {1} hay que darle un valor al declararla: {1} {0} = …;"),
+    (r"cannot use dot operator on a type", "el punto va detrás de una variable, y esto es un tipo"),
+    (r"address of overloaded function '(.+?)' does not match required type.*", "«{0}» es una función: le faltan los paréntesis, con lo que se le da"),
+    (r"base of member reference is a function.*", "esto es una función: le faltan los paréntesis; y si es una variable, le sobran los () al declararla"),
+    (r"type '(.+?)'.* does not provide a call operator", "«{0}» no es una función: para sacar un elemento van corchetes, a[i], y si era una cuenta falta el operador"),
+    (r"'(.+?)' cannot be signed or unsigned", "unsigned solo va con enteros, no con {0}"),
+    (r"'(?:long|short|signed|unsigned|long long) (?:type-name|.+?)' is invalid", "ese tipo no existe: long, short y unsigned solo van con int"),
+    (r"invalid digit '(.+?)' in (?:decimal|octal|binary) constant|invalid suffix '(.+?)' on (?:integer|floating) constant", "detrás de un número no puede ir una letra: ¿falta un «*», un espacio o un «;»?"),
+    (r"implicit conversion from '_Complex .*", "detrás de un número no puede ir una letra: ¿falta un «*», un espacio o un «;»?"),
+    (r"template argument for template type parameter must be a type.*", "entre < > va un tipo, como int, y no un valor"),
+    (r"decomposition declaration '(.+?)' requires an initializer", "hay que decir de dónde salen: auto {0} = …;"),
+    (r"array initializer must be an initializer list.*", "los valores de un array van entre llaves: {{1, 2, 3}}"),
+    (r"a space is required between a right angle bracket and an equals sign.*", "falta el nombre, o un espacio, entre > y ="),
+    (r"invalid range expression of type '(.+?) \(\)'.*", "esto es una función, y no una lista: si es una variable, le sobran los () al declararla"),
     (r"no (?:member|type|template) named '(.+?)' in namespace '(.+?)'", "en {1} no hay nada que se llame «{0}»: ¿es de un C++ más nuevo que tu compilador?"),
     (r"no member named '(.+?)' in '(.+?)'", "«{1}» no tiene nada que se llame «{0}»"),
     (r"no matching function for call to '(max|min|__gcd|gcd|lcm)'", "«{0}» necesita dos valores del mismo tipo: ¿un int y un long long?"),
@@ -84,14 +108,14 @@ _AL_COMPILAR = [
     (r"extraneous '\)' before .*", "sobra un «)», o falta el «(»"),
     (r"'main' must return 'int'|main cannot be declared as global variable", "main se escribe así: int main() {{"),
     (r"expected function body after function declarator|non-member function cannot have '.*' qualifier", "falta la «{{» con la que empieza la función"),
-    (r"a type specifier is required for all declarations|unknown type name|expected unqualified-id|.* outside of a function|expected parameter declarator|non-local lambda expression cannot have a capture-default",
+    (r"a type specifier is required for all declarations|expected external declaration|unknown type name|expected unqualified-id|.* outside of a function|expected parameter declarator|non-local lambda expression cannot have a capture-default",
      "esto ha quedado fuera de una función: ¿sobra o falta una llave?"),
     (r"type-id cannot have a name", "ese tipo no existe: ¿está bien escrito?"),
     (r"expected statement", "aquí falta una instrucción: un for o un if no pueden quedarse sin nada debajo"),
     (r"variable '(.+?)' declared with deduced type 'auto' cannot appear in its own initializer", "una lambda guardada en auto no se puede llamar a sí misma: guárdala en un function<…> {0}"),
     (r"non-void function does not return a value.*", "la función puede acabar sin devolver nada"),
     (r"expected '(.+?)'.*", "falta «{0}»"),
-    (r"called object type '(.+?)' is not a function.*", "«{0}» no es una función: ¿falta un operador antes del paréntesis?"),
+    (r"called object type '(.+?)' is not a function.*", "«{0}» no es una función: para sacar un elemento van corchetes, a[i], y si era una cuenta falta el operador"),
     (r"subscripted value is not an array, pointer, or vector", "no se puede usar [ ] aquí: no es una lista"),
     (r"type '(.+?)' does not provide a subscript operator", "«{0}» no se puede indexar con [ ]"),
     (r"variable '(.+?)' cannot be implicitly captured.*", "la lambda no puede usar «{0}»: ponle [&]"),
@@ -338,7 +362,7 @@ def _por_el_codigo(e, codigo: str) -> _Pista:
     if pista:
         return pista
     f = re.search(r"\bfor\s*\(([^;]*),([^;,]*(?:<=?|>=?|!=)[^;,]*)[;,][^;]*\)", l)
-    if f and l.count(";", f.start(), f.end()) < 2:
+    if f and l.count(";", f.start(), f.end()) < 2 and not re.search(r"(?<!:):(?!:)", l[f.start():f.end()]):      # for (auto& [a, b] : v) no lleva ninguno
         return e.linea, f"en un for, las partes se separan con «;», no con comas: for (…;{f[2]}; …)"
     if m_.endswith("to 'bool'") and re.search(r"\b(?:if|while)\s*\([^=!<>]*[^=!<>+*/%&|^-]=(?!=)", l):
         return e.linea, "un solo = guarda en lugar de comparar: ¿era ==?"
