@@ -927,6 +927,13 @@ class Navegador(unittest.TestCase):
                 self.assertEqual((y == y2, x2 >= x + w), (juntos, juntos))
                 if juntos:
                     self.assertLessEqual(p.evaluate("document.querySelector('#right').scrollHeight - document.querySelector('#right').clientHeight"), 4)
+        p.set_viewport_size({"width": 390, "height": 800})      # en un móvil no caben los títulos de los dos
+        self.escribe(p, "g = [[0, 1], [1, 0]]\nd = [[5, 5], [5, 5]]\nfor i in range(2):\n    for j in range(2):\n        d[i][j] = g[i][j] + 1\nprint(d)\n")
+        self.espera(p, "#outtext", "[[1, 2], [2, 1]]")
+        p.wait_for_selector("[data-panel='d']")
+        g, d = p.evaluate(sitios, ["g", "d"])[-1]
+        self.assertNotEqual(g[2], d[2])
+        self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
         self.assertEqual(self.errores, [])
 
     def test_se_ha_vuelto_a_abrir(self):

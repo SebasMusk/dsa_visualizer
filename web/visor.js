@@ -827,6 +827,7 @@ function contexto(p, q, W) {
 // De los dibujos que van a todo lo ancho, dos que quepan en una fila van juntos, y así se ven a la vez: el laberinto y sus distancias, el grafo y su recursión.
 // Se decide con la ejecución entera, para que ninguno cambie de sitio a mitad.
 let ANCHOS = new Map(), LLENO = 0, PAREJAS = {W: 0};      // nombre → {q: su panel, ctx, veces: en cuántos pasos está, con: y en cuántos a la vez que cada uno de los otros}; el paso en el que hay más
+const TITULO = 240;                          // para que quepan su nombre y con qué dibujo se ve
 const vaEntero = q => q.ancho || !!DIBUJOS.get(q.tipo).entero;
 function apuntaAnchos(van, p) {
   const suyos = van.filter(vaEntero);
@@ -846,7 +847,7 @@ function miraAnchos() {                      // en cuántos pasos no hay ninguna
 function parejas(W) {
   if (PAREJAS.W === W) return PAREJAS.de;
   const de = new Map(), hay = todos(LLENO.i, W).filter(vaEntero), suyo = q => ANCHOS.get(q.nombre) || {q, veces: PASOS.length, con: null};
-  const pide = q => { const d = DIBUJOS.get(q.tipo), m = suyo(q); return 16 + (q.ancho || !d.pide || m.q.tipo !== q.tipo ? Infinity : intenta(() => d.pide(m, W - 16)) ?? Infinity); }, piden = new Map(hay.map(q => [q, pide(q)]));
+  const pide = q => { const d = DIBUJOS.get(q.tipo), m = suyo(q); return Math.max(TITULO, 16 + (q.ancho || !d.pide || m.q.tipo !== q.tipo ? Infinity : intenta(() => d.pide(m, W - 16)) ?? Infinity)); }, piden = new Map(hay.map(q => [q, pide(q)]));
   const seVen = (a, b) => (a.con ? a.con.get(b.q.nombre) || (b.con ? 0 : a.veces) : b.veces) >= .5 * Math.max(a.con ? a.veces : 0, b.con ? b.veces : 0);      // las llamadas están siempre
   hay.forEach((q, i) => {
     const otro = !de.has(q.nombre) && hay.slice(i + 1).find(o => !de.has(o.nombre) && piden.get(q) + piden.get(o) + 8 <= W && seVen(suyo(q), suyo(o)));
