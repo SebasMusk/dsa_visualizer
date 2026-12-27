@@ -206,7 +206,10 @@ class Servidor(unittest.TestCase):
     def test_en_que_linea(self):
         """«¿En qué línea está?»: con los casos de uno, y si es un ejercicio, con los suyos también."""
         def linea(codigo, casos, **k):
-            return json.loads(self.pide("POST", "/api/linea", {"lenguaje": "python", "codigo": codigo, "casos": casos, **k})[1])
+            r = {"probados": 0, "hay": 1, "acaba": False}
+            while r.get("hay") and not r["acaba"]:               # por tandas, como la página
+                r = json.loads(self.pide("POST", "/api/linea", {"lenguaje": "python", "codigo": codigo, "casos": casos, "desde": r["probados"], **k})[1])
+            return r
         lee = "n = int(input())\na = list(map(int, input().split()))\n"
         r = linea(lee + "print(n * (n - 1) // 2 - sum(a))\n", [["5\n2 3 1 5\n", "4"]], archivo="cses-1083-ejemplo.py")
         self.assertEqual((r["sirven"][0]["linea"], r["sirven"][0]["luego"], r["acaba"]), (3, "print(n * (n + 1) // 2 - sum(a))", True))
