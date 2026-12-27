@@ -15,7 +15,7 @@ from clang.cindex import CursorKind as K
 from clang.cindex import TypeKind as TK
 
 import leetcode
-from cpp import ErrorDeCompilacion, explica, motor
+from cpp import ErrorDeCompilacion, explica, motor, sistema
 from cpp.instrumentar import BUCLES, FUNCIONES, NUMEROS, STRUCTS
 
 from . import Corre, Retoque
@@ -761,7 +761,7 @@ def prepara(codigo: str, entrada: str = "") -> Tuple[List[Retoque], Corre]:
         for intento in range(8):
             todo, en = _con_todo(p, quita)
             try:
-                exe = shutil.copy(m.compilar(delante + todo + juez), m.dir / ("retoques" + (".exe" if str(m.dir)[1:2] == ":" else "")))
+                hecho = m.compilar(delante + todo + juez)
                 break
             except ErrorDeCompilacion as e:
                 if intento == 7:
@@ -769,6 +769,7 @@ def prepara(codigo: str, entrada: str = "") -> Tuple[List[Retoque], Corre]:
                 malos = _malos(inst.fallos("//" + todo[2:]), en) if intento < 5 else set()      # sin el #include de delante. Si no se sabe cuál es, los de esa línea; y si tampoco, los menos probables, y todos
                 malos = malos or {k for k, (r, _) in enumerate(p.van) if r.linea == e.linea or analizado.encode()[:r.ini].count(b"\n") + 1 == e.linea} - quita
                 quita |= malos if malos and intento < 6 else {k for k, (r, _) in enumerate(p.van) if r.fase} if intento < 6 else set(range(len(p.van)))
+        exe = shutil.copy(hecho, sistema.para_programa(m.dir, "retoques"))
     letra = _letras(analizado)
     todos = [(k, r._replace(ini=letra(r.ini), fin=letra(r.fin))) for k, (r, _) in enumerate(p.van) if k not in quita]
     todos.sort(key=lambda x: x[1].fase)
