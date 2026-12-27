@@ -863,7 +863,7 @@ function parejas(W) {
 function intenta(f, siFalla) { try { return f(); } catch (e) { console.error(e + '\n' + (e && e.stack || '')); return siFalla && siFalla(); } }      // en Firefox, la pila no dice qué ha pasado
 
 function pintaPaneles(p, prev, lista) {
-  const der = $('right'), W = der.clientWidth, filas = parejas(W), enteros = lista.filter(vaEntero), medios = lista.filter(q => !vaEntero(q));
+  const der = $('right'), W = der.offsetWidth - 17, filas = parejas(W), enteros = lista.filter(vaEntero), medios = lista.filter(q => !vaEntero(q));      // sin contar la barra de desplazamiento, que va y viene
   // Si hay parejas y otro se queda solo, comparte fila con lo pequeño.
   const solo = filas.size && medios.length ? enteros.filter(q => !filas.has(q.nombre)).pop() : null, cabe = !!solo && PAREJAS.piden.get(solo.nombre) <= (W - 8) / 2;
   if (cabe) medios.unshift(...enteros.splice(enteros.indexOf(solo), 1));
