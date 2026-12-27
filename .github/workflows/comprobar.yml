@@ -20,12 +20,13 @@ env:
   PYTHONUNBUFFERED: "1"      # que se vea por dónde va mientras corre
 
 jobs:
-  # Qué hay en cada máquina y cuánto tarda cada pieza. Acaba enseguida: si lo otro falla o va lento, aquí se ve por qué.
+  # Qué hay en cada máquina y cuánto tarda cada pieza. Acaba enseguida: si lo otro falla o va lento, aquí se ve por qué. El del Mac va en «pruebas»: si se
+  # piden dos a la vez, a menudo GitHub no tiene para todos, cancela al que espera y sale en rojo sin que haya fallado nada.
   diagnostico:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-26.04, macos-latest, windows-latest]
+        os: [ubuntu-latest, ubuntu-26.04, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 8
     steps:
@@ -38,12 +39,6 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - run: python3 diagnostico.py
-      - name: Con el Python que trae macOS, que es el 3.9
-        if: runner.os == 'macOS'
-        run: |
-          /usr/bin/python3 -m venv .venv
-          .venv/bin/python -m pip install --quiet -r requirements.txt
-          .venv/bin/python diagnostico.py
 
   # Todas las soluciones, con sus casos: son más de mil. Los dos lenguajes, a la vez.
   corpus:
@@ -80,7 +75,7 @@ jobs:
       - run: python3 contribuir.py corpus/cses-1[6-9]*.cpp corpus/cf-*.cpp
         shell: bash
 
-  # En un Mac, solo las de C++ (en Python da igual dónde) y cuando acabe lo demás: a la vez, no hay Mac para todos y GitHub cancela al que espera.
+  # En un Mac, solo las de C++ (en Python da igual dónde) y cuando acaben las pruebas, por lo mismo.
   corpus-mac:
     needs: pruebas
     if: ${{ !cancelled() }}
@@ -122,6 +117,13 @@ jobs:
           pip install playwright
           python3 -m playwright install webkit
           echo "NAVEGADOR=webkit" >> "$GITHUB_ENV"
+      - name: Qué hay en este Mac, también con el Python que trae, que es el 3.9
+        if: runner.os == 'macOS'
+        run: |
+          python3 diagnostico.py
+          /usr/bin/python3 -m venv /tmp/de-serie
+          /tmp/de-serie/bin/python -m pip install --quiet -r requirements.txt
+          /tmp/de-serie/bin/python diagnostico.py
       - name: Pruebas
         if: success() || failure()
         run: python3 -m unittest
