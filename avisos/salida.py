@@ -156,8 +156,8 @@ class _Codigo:
 
 # ── De dónde sale ─────────────────────────────────────────────────────────────
 class _Origen:
-    def __init__(self, t: Dict[str, Any], entrada: str) -> None:
-        self.t, self.pasos, self.entrada = t, t["pasos"], entrada
+    def __init__(self, t: Dict[str, Any], entrada: str, espera: str) -> None:
+        self.t, self.pasos, self.entrada, self.espera = t, t["pasos"], entrada, espera      # `espera`: el dato que tendría que salir
         self.c = _Codigo(t)
         self.py = self.c.py
         self.a_saltos = any("salta" in p for p in self.pasos)             # hay vueltas que no se ven
@@ -388,7 +388,7 @@ class _Origen:
         linea = self.pasos[k].get("tras")
         if not linea or "salta" in self.pasos[k]:
             return None
-        que, primera, self.donde_se_ve = f"El «{corto(dato)}» ", linea, k
+        que, primera, self.donde_se_ve = f"Sobra el «{corto(dato)}»: " if not self.espera else f"El «{corto(dato)}» ", linea, k
         for _ in range(5):                                                # res.append(mejor): si es una copia, lo que interesa es de quién
             hay = self.busca(linea, k, dato, va)
             if not hay:
@@ -415,6 +415,19 @@ class _Origen:
                 continue
             return self.de_una_variable(f"{que}es {nombra(quien)}", quien, sitio, h, k)
         return self.de_un_texto(que, linea, k) if primera == linea else None
+
+    def falta(self, k: int, va: int) -> Optional[Dict[str, Any]]:
+        """Hasta ahí va bien, pero falta uno: si en la línea que ha escrito el de al lado el siguiente es ese, es que el bucle no llega. `va`: 1 si falta el último, -1 si es el primero."""
+        linea = self.pasos[k].get("tras")
+        for e in (Estado(self.t, k), Estado(self.t, k + 1)):
+            for texto, n in self.trozos(linea) if linea and "salta" not in self.pasos[k] else ():
+                if not isinstance(n, ast.Subscript) or isinstance(n.slice, ast.Slice):
+                    continue
+                v, i = self.valor(n.value, e), self.valor(n.slice, e)
+                if isinstance(v, list) and type(i) is int and 0 <= i + va < len(v) and self.es(v[i + va], self.espera):
+                    falta = f"{corto(ast.unparse(n.value))}[{i + va}]"
+                    return {"mensaje": f"Falta el «{corto(self.espera)}», que es {falta}: la línea {linea} " + (f"se para en {i}. ¿No debería seguir?" if va > 0 else f"empieza en {i}. ¿No debería empezar antes?"), "linea": linea, "paso": k}
+        return None
 
     def de_un_texto(self, que: str, linea: int, k: int) -> Optional[Dict[str, Any]]:
         """cout << "NO", o cout << (ok ? "SI" : "NO"): lo que cuenta es la condición."""
@@ -490,26 +503,74 @@ class _Origen:
             return {"mensaje": es, "linea": self.pasos[k].get("tras") or da, "paso": k}
         cambian = h[1:]
         if not cambian:
+            tope = self.no_puede(x, da, v)
+            if tope:
+                return {"mensaje": f"{es}, que en la línea {da} empieza en {numero(v) if isinstance(v, int) else v}, {tope}", "linea": da, "paso": j}
             nunca = self.no_se_cumple(x, da)
             return {"mensaje": f"{es}, que " + (f"no ha cambiado desde la línea {da}{nunca}" if nunca or [l for l in self.c.cambian(x) if l != da] else f"sale de la línea {da}"), "linea": da, "paso": j}
         suman = [b[2] - a[2] for a, b in zip(h, cambian) if isinstance(a[2], (int, float)) and isinstance(b[2], (int, float))]
         if len({q[1] for q in cambian}) == 1 and len(cambian) > 1:
             if len(suman) == len(cambian) and set(suman) in ({1}, {-1}) and self.c.de_uno_en_uno(x, da):
-                siempre = self.en_todas(da, sitio[0], k)
-                if siempre:
+                if not sitio[1] and self.en_todas(da):                    # en cuantos[x] += 1, cada vuelta es de una casilla
                     return {"mensaje": f"{es}, y la línea {da} le {'suma' if suman[0] > 0 else 'resta'} 1 en todas las vueltas, sin mirar nada antes: ¿no debería ser solo en algunas?", "linea": da, "paso": cambian[0][0]}
-                return {"mensaje": f"{es}, y la línea {da} le ha {'sumado' if suman[0] > 0 else 'restado'} 1 {len(cambian)} veces" + (" o más" if self.a_saltos else ""), "linea": da, "paso": j}
+                return {"mensaje": f"{es}, y la línea {da} le {'suma' if suman[0] > 0 else 'resta'} 1, y lo ha hecho {len(cambian)} veces" + (" o más" if self.a_saltos else ""), "linea": da, "paso": j}
+            falta = self.se_deja(x, da, [q[0] for q in cambian])
+            if falta:
+                return {"mensaje": f"{es}, y la línea {da} {falta}", "linea": da, "paso": cambian[0][0]}
             return {"mensaje": f"{es}: la línea {da} lo ha cambiado {len(cambian)} veces" + (" o más" if self.a_saltos else "") + f", y la última ha sido en el paso {j + 1}", "linea": da, "paso": j}
         return {"mensaje": f"{es}, y ese valor se lo da la línea {da}, en el paso {j + 1}", "linea": da, "paso": j}
 
     # ── sospechas ─────────────────────────────────────────────────────────────
-    def en_todas(self, linea: int, x: str, k: int) -> bool:
+    def en_todas(self, linea: int) -> bool:
         """¿Se cambia en todas las vueltas de los for en los que está, sin un if, un break o un continue que lo decida?"""
         dentro = [b for b in self.c.bucles if b[0] < linea <= b[1] or b[0] == linea == b[1]]
         if not dentro or not all(b[2] for b in dentro) or self.c.de_que_if(linea, dentro[0][0]) is not None:
             return False
         antes = "\n".join(self.c.limpio.split("\n")[dentro[0][0] - 1:linea - 1])
         return not re.search(r"\b(?:continue|break|return)\b", antes) and not re.search(r"\?|\bif\b", self.c.limpio.split("\n")[linea - 1])
+
+    def no_puede(self, x: str, da: int, v: Any) -> str:
+        """mn = 0 y luego mn = min(mn, a[i]): si todos son mayores, se queda en 0."""
+        if not isinstance(v, (int, float)) or isinstance(v, bool) or not _numerico(self.espera) or float(self.espera) == v:
+            return ""
+        n, sube = re.escape(x), float(self.espera) > v
+        for l in self.c.cambian(x):
+            if l == da:
+                continue
+            m = re.search(rf"(?<![\w.])({n}(?:\[[^=]*?\])*)=(?:std::)?(min|max)\(.*(?<![\w.])\1(?![\w\[])", re.sub(r"\s", "", self.c.limpio.split("\n")[l - 1]))
+            i = self.c.de_que_if(l)
+            c = re.search(rf"(<|>)=?\s*{n}\s*$|^\s*{n}\s*(<|>)", self.c.condicion(i)) if not m and i is not None else None      # if (a[i] < mn) mn = a[i]
+            cual = m[2] if m else ("min" if (c[1] == "<" if c[1] else c[2] == ">") else "max") if c else ""
+            if cual == ("min" if sube else "max"):
+                return f"y la línea {l} se queda con el {'menor' if sube else 'mayor'}: de ahí no puede {'subir' if sube else 'bajar'}. ¿No debería empezar con {'un número muy grande' if sube else 'uno muy pequeño'}, o con el primero?"
+        return ""
+
+    def se_deja(self, x: str, linea: int, pasos: List[int]) -> str:
+        """for (int i = 1; i < n; i++) s += a[i]: a[0] no se suma nunca. Solo el primero o el último, que es donde se falla."""
+        n = re.escape(x)
+        suma = re.search(rf"(?<![\w.]){n}\s*(?:\+=|=\s*{n}\s*\+)\s*([^;]+)", self.c.limpio.split("\n")[linea - 1])
+        dentro = [b for b in self.c.bucles if b[0] <= linea <= b[1]]
+        if not suma or self.a_saltos or not dentro or self.c.de_que_if(linea, dentro[0][0]) is not None:
+            return ""
+        arbol = _lee(suma[1].strip(), self.py)
+        listas = [q for q in ast.walk(arbol) if isinstance(q, ast.Subscript)] if arbol is not None else []
+        if len(listas) != 1 or not isinstance(listas[0].value, ast.Name) or isinstance(listas[0].slice, ast.Slice):
+            return ""
+        vistos, e, hecho, a = set(), Estado(self.t, 0), 0, listas[0]
+        for j in pasos:
+            for p in self.pasos[hecho:j]:
+                e.pasa(p)
+            hecho = j
+            vistos.add(self.valor(a.slice, e))
+        nombre = e.nombre(a.value.id)                                     # type: ignore[attr-defined]
+        v = e.v.get(nombre) if nombre else None
+        if not isinstance(v, list) or not 3 <= len(v) < 64 or e.mide.get(nombre or "", 0) not in (0, len(v)):
+            return ""
+        faltan = [i for i, q in enumerate(v) if i not in vistos and q != 0]
+        if len(faltan) != 1 or faltan[0] not in (0, len(v) - 1) or not isinstance(v[faltan[0]], (int, float)) or len(vistos) < 2:
+            return ""
+        i, cual = faltan[0], corto(ast.unparse(a))
+        return f"va sumando {cual}, pero nunca {a.value.id}[{i}], que vale {numero(v[i]) if isinstance(v[i], int) else v[i]}: ¿no debería {'empezar en' if not i else 'llegar hasta'} {i}?"      # type: ignore[attr-defined]
 
     def no_se_cumple(self, x: str, da: int) -> str:
         """Lo que la cambiaría está detrás de una condición que no se ha cumplido nunca."""
@@ -555,12 +616,20 @@ def por_que_no_es(t: Dict[str, Any], espera: str, entrada: str = "") -> Optional
     if como:
         return {"mensaje": como}
     datos, b = [(m.start(), m[0]) for m in re.finditer(r"\S+", da)], espera.split()
+    escrito = lambda pos: next((k for k, p in enumerate(t["pasos"]) if p.get("salida", 0) > pos), None)      # noqa: E731
+    faltan = len(b) - len(datos)
+    if faltan > 0:                                                        # le falta el principio, o el final, y lo demás está bien
+        for va, suyos, que in ((1, b[:-faltan], b[-faltan]), (-1, b[faltan:], b[faltan - 1])):
+            if all(_igual(d[1], q) for d, q in zip(datos, suyos)):
+                k = escrito(datos[-1 if va > 0 else 0][0])
+                return (_Origen(t, entrada, que).falta(k, va) if k is not None else None) or \
+                    {"mensaje": "Lo que sale está bien, pero " + (f"falta el {'último' if va > 0 else 'primer'} dato" if faltan == 1 else f"faltan los {faltan} {'últimos' if va > 0 else 'primeros'} datos")}
     i = next((i for i in range(len(datos)) if i >= len(b) or not _igual(datos[i][1], b[i])), None)
     if i is None:
         return None
     pos, dato = datos[i]
-    k = next((k for k, p in enumerate(t["pasos"]) if p.get("salida", 0) > pos), None)
+    k = escrito(pos)
     if k is None:
         return None
     antes = t["pasos"][k - 1].get("salida", 0) if k else 0
-    return _Origen(t, entrada).dice(dato, k, sum(antes <= p for p, _ in datos[:i]))
+    return _Origen(t, entrada, b[i] if i < len(b) else "").dice(dato, k, sum(antes <= p for p, _ in datos[:i]))

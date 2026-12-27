@@ -7,6 +7,7 @@ from traza import trazar
 
 H = "#include <bits/stdc++.h>\nusing namespace std;\n"
 SALAS = "5 8\n########\n#..#...#\n####.#.#\n#..#...#\n########\n"
+CUATRO = "4\n5 3 7 2\n"
 CASOS = "2\n3\n1 2 3\n2\n10 20\n"
 
 # (Python, C++, entrada, lo que se espera, lo que se dice de los dos, y lo que pone en la línea a la que lleva)
@@ -18,8 +19,8 @@ LOS_DOS = {
         "      q.push({i, j});\n      while (!q.empty()) {\n        auto [x, y] = q.front();\n        q.pop();\n        if (x + 1 < n && g[x + 1][y] == '.') g[x + 1][y] = '#', q.push({x + 1, y});\n        if (y + 1 < m && g[x][y + 1] == '.') g[x][y + 1] = '#', q.push({x, y + 1});\n      }\n    }\n  }\n"
         "  cout << salas << endl;\n}", SALAS, "3", "le suma 1 en todas las vueltas, sin mirar nada antes: ¿no debería ser solo en algunas?", "salas"),
     "un if que no se cumple nunca": (
-        "n = int(input())\nmejor = 0\nfor x in map(int, input().split()):\n    if x > mejor:\n        mejor = x\nprint(mejor)\n",
-        "int main() {\n  int n;\n  cin >> n;\n  int mejor = 0;\n  for (int i = 0; i < n; i++) {\n    int x;\n    cin >> x;\n    if (x > mejor)\n      mejor = x;\n  }\n  cout << mejor << endl;\n}", "3\n-5 -2 -7\n", "-2", "no se ha cumplido nunca", "mejor = 0"),
+        "n = int(input())\nhay = 0\nfor x in map(int, input().split()):\n    if x == 77:\n        hay = 1\nprint(hay)\n",
+        "int main() {\n  int n;\n  cin >> n;\n  int hay = 0;\n  for (int i = 0; i < n; i++) {\n    int x;\n    cin >> x;\n    if (x == 77)\n      hay = 1;\n  }\n  cout << hay << endl;\n}", CUATRO, "1", "no se ha cumplido nunca", "hay = 0"),
     "sigue con lo del caso anterior": (
         "t = int(input())\ns = 0\nfor _ in range(t):\n    n = int(input())\n    for x in map(int, input().split()):\n        s += x\n    print(s)\n",
         "int main() {\n  int t;\n  cin >> t;\n  int s = 0;\n  while (t--) {\n    int n;\n    cin >> n;\n    for (int i = 0; i < n; i++) {\n      int x;\n      cin >> x;\n      s += x;\n    }\n    cout << s << endl;\n  }\n}", CASOS, "6\n30\n", "al empezar este caso ya valía 6, de los anteriores", "s += x"),
@@ -27,6 +28,20 @@ LOS_DOS = {
         "d = [0] * 5\nfor i in range(1, 5):\n    d[i] = d[i - 1] + 2\nprint(*d[1:])\n", "int main() {\n  vector<int> d(5);\n  for (int i = 1; i < 5; i++)\n    d[i] = d[i - 1] + 2;\n  for (int i = 1; i < 5; i++) cout << d[i] << ' ';\n}", "", "2 4 5 8", "El «6» es d[3], y ese valor se lo da la línea", "d[i] = d[i - 1] + 2"),
     "a la que no se llega": (
         "d = [-1] * 4\nfor i in 0, 2:\n    d[i] = i\nfor x in d:\n    print(x)\n", "int main() {\n  vector<int> d(4, -1);\n  for (int i = 0; i < 4; i += 2)\n    d[i] = i;\n  for (int x : d) cout << x << endl;\n}", "", "0 1 2 3", "El «-1» es d[1], que no ha cambiado desde la línea", "d"),
+    "el primero no se suma": (
+        "n = int(input())\na = list(map(int, input().split()))\ns = 0\nfor i in range(1, n):\n    s += a[i]\nprint(s)\n", "int main() {\n  int n;\n  cin >> n;\n  vector<int> a(n);\n  for (int& x : a) cin >> x;\n  int s = 0;\n  for (int i = 1; i < n; i++)\n    s += a[i];\n  cout << s;\n}", CUATRO, "17", "va sumando a[i], pero nunca a[0], que vale 5: ¿no debería empezar en 0?", "a[i]"),
+    "el último no se suma": (
+        "n = int(input())\na = list(map(int, input().split()))\ns = 0\nfor i in range(n - 1):\n    s = s + a[i]\nprint(s)\n", "int main() {\n  int n;\n  cin >> n;\n  vector<int> a(n);\n  for (int& x : a) cin >> x;\n  int s = 0;\n  for (int i = 0; i < n - 1; i++)\n    s = s + a[i];\n  cout << s;\n}", CUATRO, "17", "pero nunca a[3], que vale 2: ¿no debería llegar hasta 3?", "a[i]"),
+    "un mínimo que empieza en 0": (
+        "n = int(input())\na = list(map(int, input().split()))\nmn = 0\nfor x in a:\n    mn = min(mn, x)\nprint(mn)\n", "int main() {\n  int n;\n  cin >> n;\n  vector<int> a(n);\n  for (int& x : a) cin >> x;\n  int mn = 0;\n  for (int x : a) mn = min(mn, x);\n  cout << mn;\n}", CUATRO, "2", "se queda con el menor: de ahí no puede subir", "mn = 0"),
+    "un máximo que empieza en 0": (
+        "n = int(input())\na = list(map(int, input().split()))\nmx = 0\nfor x in a:\n    if x > mx:\n        mx = x\nprint(mx)\n", "int main() {\n  int n;\n  cin >> n;\n  vector<int> a(n);\n  for (int& x : a) cin >> x;\n  int mx = 0;\n  for (int x : a)\n    if (x > mx) mx = x;\n  cout << mx;\n}", "3\n-5 -2 -7\n", "-2", "se queda con el mayor: de ahí no puede bajar", "mx = 0"),
+    "falta el último": (
+        "n = int(input())\na = list(map(int, input().split()))\nfor i in range(n - 1):\n    print(a[i])\n", "int main() {\n  int n;\n  cin >> n;\n  vector<int> a(n);\n  for (int& x : a) cin >> x;\n  for (int i = 0; i < n - 1; i++)\n    cout << a[i] << ' ';\n}", CUATRO, "5 3 7 2", "Falta el «2», que es a[3]: la línea", "a[i]"),
+    "falta el primero": (
+        "n = int(input())\na = list(map(int, input().split()))\nfor i in range(1, n):\n    print(a[i])\n", "int main() {\n  int n;\n  cin >> n;\n  vector<int> a(n);\n  for (int& x : a) cin >> x;\n  for (int i = 1; i < n; i++)\n    cout << a[i] << ' ';\n}", CUATRO, "5 3 7 2", "Falta el «5», que es a[0]: la línea", "a[i]"),
+    "sobra uno": (
+        "n = int(input())\na = list(map(int, input().split()))\na.append(0)\nfor i in range(n + 1):\n    print(a[i])\n", "int main() {\n  int n;\n  cin >> n;\n  vector<int> a(n);\n  for (int& x : a) cin >> x;\n  a.push_back(0);\n  for (int i = 0; i <= n; i++)\n    cout << a[i] << ' ';\n}", CUATRO, "5 3 7 2", "Sobra el «0»: es a[4], que ", "a"),
     "una cuenta": ("a, b = 5, 7\nprint(a + b * 2)\n", "int main() {\n  int a = 5, b = 7;\n  cout << a + b * 2;\n}", "", "24", "El «19» es a + b * 2, con «a» = 5 y b = 7", "a + b * 2"),
     "lo que devuelve una función": (
         "def f(n):\n    r = 0\n    for i in range(n):\n        r += i * 2\n    return r\nprint(f(4))\n", "int f(int n) {\n  int r = 0;\n  for (int i = 0; i < n; i++)\n    r += i * 2;\n  return r;\n}\nint main() {\n  cout << f(4);\n}", "", "6", "El «12» es r: la línea", "r += i * 2"),
@@ -81,7 +96,7 @@ class Salida(unittest.TestCase):
         self.assertNotIn("¿", r["mensaje"])
         r, _, _ = self.dice("python", "n = 0\nfor x in 4, 5, 6:\n    if x % 2 == 0:\n        n += 1\nprint(n)\n", "", "1")
         self.assertNotIn("¿", r["mensaje"])
-        self.assertIn("le ha sumado 1 2 veces", r["mensaje"])
+        self.assertIn("le suma 1, y lo ha hecho 2 veces", r["mensaje"])
         t = trazar("python", "print(7)\n")
         self.assertIsNone(por_que_no_es(t, "7"))
         self.assertIsNone(por_que_no_es(t, ""))
