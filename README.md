@@ -35,7 +35,7 @@ de Sevilla (CAUS).
   se queda con la más corta que salga mal. Sabe cómo son por tu ejemplo y, si es uno de los ejercicios de aquí,
   también cuál es: compara con su solución.
 - **Y en qué línea.** «¿En qué línea está?» prueba en tu programa cientos de cambios pequeños, uno a uno: un `<` por un `<=`, una casilla
-  más allá, una `i` por una `j`, un `else` o un `continue` que faltaba, marcar lo que ya se ha visto, apuntar la arista también al revés, mirar la
+  más allá, una `i` por una `j`, un `else`, un `continue` o un `return` que faltaba, marcar lo que ya se ha visto, apuntar la arista también al revés, mirar la
   última racha al salir del bucle… Si con uno pasan todos los casos, el fallo está ahí. Te dice la línea, y el cambio solo si se lo pides.
   Y si hay dos fallos a la vez, los dos.
 - **Te dice si ha leído bien.** «Leída entera», «sobra desde la línea 3», «le falta un número en la línea 7»: muchas veces

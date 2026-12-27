@@ -46,6 +46,12 @@ class Valores(unittest.TestCase):
         self.assertEqual([re.search(r"x = [\d ]*\d", v[k])[0] for k in ("for (auto& x : a) cin >> x;", "for (int& x : a) x *= 2;", "for (int& x : a)", "x++;")],
                          ["x = 5 6 7 5", "x = 10 12 14 10", "x = 10 12 14 10", "x = 11 13 15 11"])
 
+    @unittest.skipIf(falta(), "hacen falta libclang y un compilador de C++")
+    def test_llama_a_otra_con_los_mismos_nombres(self):
+        """for (auto [a, b] : v) une(a, b); y dentro de une también hay una a y una b: al volver, son las mismas de antes."""
+        v = self.junto_a("cpp", H + "int p[10];\nvoid une(int a, int b) {\np[a] = b;\n}\nint main() {\nvector<pair<int, int>> v = {{1, 2}, {3, 4}};\nfor (auto [a, b] : v) une(a, b);\n}")
+        self.assertEqual(v["for (auto [a, b] : v) une(a, b);"], "a = 1 3   b = 2 4")
+
     def test_llamadas(self):
         """Al volver de una llamada, las variables de antes reaparecen: eso no es un cambio."""
         self.en_los_dos("def fib(n):\n    if n < 2:\n        return n\n    x = fib(n - 1)\n    return x + fib(n - 2)\nk = fib(3)\n",

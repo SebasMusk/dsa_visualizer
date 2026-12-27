@@ -142,9 +142,11 @@ function apunta(traza, pasos, info, numero) {
     // for (auto& x : v) cin >> x;  Al empezar la vuelta x es lo que hubiera ahí, y en la misma línea pasa a ser otra cosa: lo de antes solo se ve en ese paso.
     const r = traza.pasos[i - 1], empieza = r && r.tras === q.tras && (r.vueltas || []).some(([l]) => l === q.tras) && !(q.vueltas || []).some(([l]) => l === q.tras);
     for (const [n, v] of Object.entries(q.cambia || {})) {
-      if (empieza && n in (r.cambia || {})) for (const de = lineas.get(q.tras) || [], c = {k: de.length}; c.k-- && de[c.k].i >= i - 1;) if (de[c.k].i < i && de[c.k].de === 'suelta' && de[c.k].que === comoAhi(n, q.tras)) de[c.k].hasta = i;
       if (ya.has(n) || info(n).deriva || info(n).recuerda || v === NADA || v === '' && !py && !(n in antes.vars) || Array.isArray(v) && v.length && v.every(x => x === NADA)) continue;
-      for (const x of cambios(comoAhi(n, q.tras), v, antes.vars[n], info(n), ctx)) pon(q.tras, i, x);
+      const suyos = cambios(comoAhi(n, q.tras), v, antes.vars[n], info(n), ctx), van = lineas.get(q.tras) || [];
+      if (empieza && n in (r.cambia || {}) && suyos.some(x => x.de === 'suelta'))
+        for (let k = van.length; k-- && van[k].i >= i - 1;) if (van[k].i < i && van[k].de === 'suelta' && suyos.some(x => x.que === van[k].que)) van[k].hasta = i;
+      for (const x of suyos) pon(q.tras, i, x);
     }
     for (const [id, n] of Object.entries(q.nodos || {})) {      // un nodo nuevo ya se ve en el puntero que lo estrena
       const m = antes.nodos[id];
@@ -213,6 +215,7 @@ function resume(sucesos, cur, hueco, codigo, detalle) {
   // Se leen en el orden en que salen en el código; las casillas, en el que se han tocado.
   const sitio = g => g.de === 'si' ? -1 : g.de === 'celda' || !g.que ? 1e6 + g.ultimo : codigo.search(new RegExp('\\b' + g.que.split(/\W/)[0] + '(?!\\w)')) >>> 0;
   van.sort((x, y) => sitio(x) - sitio(y) || x.ultimo - y.ultimo);
+  if (!van.length) return null;
   const primera = van[0], cortada = primera.de !== 'entera' && primera.de !== 'celda' && primera.k < primera.vs.length;
   return {van, faltan: van.some(g => g.de === 'celda') && van.length < todos.length && !cortada};
 }
