@@ -18,6 +18,8 @@ CPP = {                                                      # nombre: (programa
     "falta en una vuelta que no se enseña": (LISTA, "5000\n" + "1 " * 4000, {"falta": 8}),
     "nada": (LISTA, "", {"falta": 5}),
     "una letra": (LISTA, "3\n1 x 2\n", {"falta": 8, "pone": "x"}),
+    "con el nombre delante": (LISTA, "n = 3\n1 2 3\n", {"falta": 5, "pone": "n = 3"}),
+    "con iteradores": ("int main() {\n vector<int> v((istream_iterator<int>(cin)), istream_iterator<int>());\n cout << v.size();\n}", "3 4\n5\n", {}),
     "un decimal": (LISTA, "3\n1 2.5 2\n", {"falta": 8, "pone": "2.5"}),
     "no cabe": (LISTA, "2\n1 99999999999\n", {"falta": 8, "grande": "99999999999"}),
     "no cabe y además se rompe": ("int main() {\n int a, b;\n cin >> a >> b;\n cout << a + b;\n}", "1 99999999999", {"falta": 5, "grande": "99999999999"}),
@@ -76,7 +78,11 @@ class Lectura(unittest.TestCase):
         lee = "import sys\ninput = sys.stdin.%s.readline\nn = int(input())\n"
         for codigo, entrada, dice in (("n = int(input())\n", "\n3\n", "ahí no hay ningún número: es un texto vacío"), (lee.replace("%s.", ""), "\n3\n", "ahí no hay ningún número: es un texto vacío"),
                                       (lee % "buffer", "\n3\n", "ahí no hay ningún número: es un texto vacío"), ("n = float(input())\n", "\n3\n", "ahí no hay ningún número: es un texto vacío"),
-                                      (lee % "buffer", "3 4\n", "int() no puede con '3 4': son varios datos, ¿split()?"), ("n = int(input())\n", "x\n", "int() no puede convertir 'x' en un entero")):
+                                      (lee % "buffer", "3 4\n", "int() no puede con '3 4': son varios datos, ¿split()?"), ("n = int(input())\n", "x\n", "int() no puede convertir 'x' en un entero"),
+                                      ("n = int(input())\n", "n = 3\n", "int() no puede con 'n = 3': tiene que ir solo el número"), ("a = list(map(int, input().split()))\n", "1, 2\n", "int() no puede con '1,': lleva una coma"),
+                                      ("n = float(input())\n", "2,5\n", "float() no puede con '2,5': los decimales van con punto"), ("n = int(input())\n", "2.5\n", "int() no puede con '2.5': tiene decimales, y para eso está float()"),
+                                      ("a = [float(x) for x in input()]\n", "1,5\n", "float() no puede convertir ',' en un número"),
+                                      ("a = [int(x) for x in input().split(' ')]\n", "1  2\n", "hay dos espacios seguidos, y split(' ') saca un texto vacío de entre los dos: usa split(), sin nada dentro")):
             with self.subTest(codigo, entrada=entrada):
                 self.assertEqual(trazar("python", codigo, entrada)["error"]["mensaje"], dice)
 

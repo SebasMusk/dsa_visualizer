@@ -411,7 +411,7 @@ class Manejador(BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length") or 0)
         if n > MAX_CUERPO:
             self.close_connection = True
-            return self.json({"fallo": "Demasiado grande."}, 413)
+            return self.json({"fallo": "Es demasiado grande para dibujarlo: entre el programa y las entradas caben un millón de letras. Prueba con una entrada más pequeña."}, 413)
         cuerpo = self.rfile.read(n)
         if not self.es_de_casa(con_llave=True):
             return self.json({"fallo": "No permitido."}, 403)
