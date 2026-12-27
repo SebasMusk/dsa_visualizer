@@ -321,7 +321,7 @@ def _cifras(p: _Programa) -> Iterator[Aviso]:
                 continue
             x, k = p.codigo[slice(*p.trozo(h))], m[3] or m[4]
             hijos = [q.type.get_canonical().spelling for q in h.get_children()]
-            de_un_texto = h.kind == K.CALL_EXPR and h.spelling in ("operator[]", "at", "front", "back") and any("basic_string<char" in q for q in [*hijos, *(r.type.get_canonical().spelling for q in h.get_children() for r in q.get_children())])
+            de_un_texto = h.kind == K.CALL_EXPR and h.spelling in ("operator[]", "at", "front", "back") and any(re.search(r"\bbasic_string<char\b|\bstring\b", q) for q in [*hijos, *(r.type.get_canonical().spelling for q in h.get_children() for r in q.get_children())])
             de_un_for = h.kind == K.DECL_REF_EXPR and re.search(rf"\bfor\s*\(\s*(?:const\s+)?(?:char|auto)\s*&?\s*{re.escape(x)}\s*:\s*(\w+)\s*\)", p.limpio)
             suyo = de_un_for and re.search(rf"\bstring\b[^;()]*\b{de_un_for[1]}\b", p.limpio)
             if de_un_texto or suyo or h.kind == K.DECL_REF_EXPR and re.search(rf"\bcin\s*(?:>>\s*[^;]*?)?>>\s*{re.escape(x)}\b", p.limpio):
