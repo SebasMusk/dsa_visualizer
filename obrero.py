@@ -19,6 +19,10 @@ Con "reconoce": [["entrada", "salida que se espera"], …] no hay programa: dice
 """
 from __future__ import annotations
 
+import signal
+
+signal.signal(signal.SIGINT, lambda *_: None)                # Ctrl+C llega a todos los procesos de la terminal, y a este lo para app.py. Lo primero: los demás import tardan
+
 import json
 import os
 import random
@@ -102,4 +106,7 @@ def main(lenguaje: str) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    try:
+        main(sys.argv[1])
+    except BrokenPipeError:                                  # el visualizador se ha cerrado mientras tanto
+        os._exit(0)

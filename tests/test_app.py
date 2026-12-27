@@ -3,13 +3,32 @@ import contextlib
 import http.client
 import io
 import json
+import os
+import signal
+import subprocess
+import sys
 import threading
+import time
 import unittest
 from unittest import mock
 
 import app
 import recibidor
 from cpp import falta
+
+
+class Terminal(unittest.TestCase):
+    @unittest.skipIf(os.name == "nt", "en Windows, Ctrl+C no se puede mandar a un solo programa")
+    def test_ctrl_c(self):
+        """Ctrl+C llega a la vez a app.py y a los obreros: se para, y en la terminal no sale ningún error."""
+        with subprocess.Popen([sys.executable, app.__file__, "--sin-navegador", "--puerto", "18732"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", start_new_session=True) as p:
+            self.addCleanup(lambda: p.poll() is None and os.killpg(p.pid, signal.SIGKILL))
+            primera = p.stdout.readline()
+            time.sleep(1)                                    # que los obreros ya estén en marcha
+            os.killpg(p.pid, signal.SIGINT)
+            resto = p.communicate(timeout=20)[0]
+        self.assertIn("Visualizador en http://127.0.0.1:", primera)
+        self.assertEqual((resto.strip(), p.returncode), ("", 0))
 
 
 class Servidor(unittest.TestCase):

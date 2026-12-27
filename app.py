@@ -474,4 +474,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:                                 # antes de acabar de arrancar
+        print()
