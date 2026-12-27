@@ -14,6 +14,8 @@ import re
 import sys
 from typing import List, NamedTuple, Optional, Tuple
 
+from lectura import letra_rara
+
 # Lo que Python explica bien, traducido. Se prueba en orden.
 _DICE: List[Tuple[str, str]] = [
     (r"expected ':'", "falta un «:»"),
@@ -355,6 +357,8 @@ def por_que(mensaje: str, codigo: str, linea: Optional[int]) -> Tuple[int, str]:
         return 0, _traduce(mensaje)
     lineas = codigo.split("\n")
     esta = sin_textos(lineas[linea - 1]) if linea <= len(lineas) else ""
+    if re.match(r"invalid (?:non-printable )?character", mensaje) and letra_rara(esta):
+        return linea, letra_rara(esta)
     if not re.search(r"indent|string literal|outside|global|nonlocal|leading zeros|f-string|was never closed|unmatched|does not match", mensaje):
         dice = next((frase for patron, frase in _DE_C if re.search(patron, esta)), "")
         if dice:

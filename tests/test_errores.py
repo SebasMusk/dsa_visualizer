@@ -23,6 +23,9 @@ BUCLE = """int main() {
 """
 
 CASOS = {
+    "comillas de Word": ("int main() {\n    int n = 5;\n    cout << “hola” << n;\n}\n", 5, "«“» no vale en un programa: aquí se escribe «\"»"),
+    "un menor o igual de verdad": ("int main() {\n    int n = 5;\n    if (n ≤ 3) cout << \"≤\";\n}\n", 5, "aquí se escribe «<=»"),
+    "un espacio que no se ve": ("int main() {\n    int n = 5;\u200b\n    cout << n;\n}\n", 4, "hay un espacio que no lo es"),
     # Paréntesis, llaves y comillas: lo que se ha quedado abierto
     "falta el } de un for": (BUCLE.replace("a[i]++;\n    }", "a[i]++;"), 7, "la «{» de esta línea no se cierra"),
     "falta el { de un for": (BUCLE.replace("i++) {", "i++)"), 7, "le falta la «{»"),
@@ -158,6 +161,9 @@ PYTHON = {
     "dos comas": ("a = [1,, 2]\n", 1, "dos comas"),
     "una f-string sin cerrar la llave": ("x = 3\nprint(f\"{x\")\n", 2, "le falta la que la cierra"),
     "una f-string vacía": ("x = 3\nprint(f\"{}\")\n", 2, "tiene que haber algo"),
+    "comillas de Word": ("n = 5\nprint(“hola”, n)\n", 2, "«“» no vale en un programa: aquí se escribe «\"»"),
+    "un guion largo": ("n = 5\nprint(n – 1)\n", 2, "aquí se escribe «-»"),
+    "un espacio que no lo es": ("n = 5\nif n:\n\u00a0\u00a0print(n)\n", 3, "hay un espacio que no lo es"),
     "comparar al revés no es una flecha": ("a = [1, 2]\na.sort(key=lambda x => x)\n", 2, "al revés"),
 }
 # Los que fallan al ejecutarse: (programa, entrada, línea, algo de lo que dice)

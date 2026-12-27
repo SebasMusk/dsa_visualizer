@@ -244,6 +244,16 @@ class Navegador(unittest.TestCase):
         self.assertEqual((p.input_value("#f-titulo"), p.input_value("#f-problema")), ("Doble", "https://cses.fi/x"))
         self.assertEqual(self.errores, [])
 
+    def test_pegar_un_programa(self):
+        """Lo que se copia de una web trae espacios que no lo son: no se ven, y no compilaría. Al pegarlo pasan a ser normales; y si los escribe alguien, se quedan."""
+        p = self.pagina(self.sirve(app.servidor(18995)))
+        p.click("#l-python")
+        pega = "([t, como]) => { const c = document.querySelector('.CodeMirror').CodeMirror; c.setValue(''); c.replaceSelection(t, null, como); return c.getValue(); }"
+        copiado = "\ufeffn = 2\nif n:\n\u00a0\u00a0\u00a0\u00a0print('ñ',\u2009n)\u200b\n"
+        self.assertEqual(p.evaluate(pega, [copiado, "paste"]), "n = 2\nif n:\n    print('ñ', n)\n")
+        self.assertEqual(p.evaluate(pega, ["a\u00a0b", "+input"]), "a\u00a0b")
+        self.assertEqual(self.errores, [])
+
     def test_pegar_el_ejemplo(self):
         """El ejemplo de un enunciado se pega entero, con sus títulos: cada cosa va a su caja, y si trae varios, un caso por cada uno. Lo escrito no se pisa."""
         self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])

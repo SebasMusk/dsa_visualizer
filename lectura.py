@@ -31,6 +31,21 @@ def limpia(entrada: str) -> str:
     return e if e.endswith("\n") or not e.strip() else e + "\n"
 
 
+_NO_SE_VEN = dict.fromkeys(map(chr, _ESPACIOS))
+_EN_SU_LUGAR = {**dict.fromkeys("“”„‟«»″", '"'), **dict.fromkeys("‘’‚‛´′", "'"), **dict.fromkeys("−–—‐‑‒", "-"), "×": "*", "·": "*", "÷": "/", "≤": "<=", "≥": ">=", "≠": "!=", "…": "...", "；": ";", "，": ",", "（": "(", "）": ")", "：": ":", "＝": "="}
+
+
+def letra_rara(linea: str) -> str:
+    """Qué letra de esa línea de un programa no es la que parece, casi siempre porque se ha copiado de un PDF, de un chat o de Word: «“», «–», un espacio que no lo es… «» si no hay ninguna."""
+    for x in linea:
+        if x in _EN_SU_LUGAR:
+            return f"«{x}» no vale en un programa: aquí se escribe «{_EN_SU_LUGAR[x]}». Suele venir de copiar de un PDF o de un chat"
+    if any(x in _NO_SE_VEN for x in linea):
+        return "hay un espacio que no lo es, quizá copiado de una web o de un PDF: borra los de esta línea y vuelve a escribirlos"
+    raras = [x for x in linea if not x.isascii() and not x.isalpha()]
+    return f"hay una letra rara, «{raras[0]}», quizá copiada de un PDF o de una web" if raras else ""
+
+
 def _lo_que_sobra(texto: str) -> Dict[str, Any]:                 # {}: se ha leído entera
     """`lineas`: cuántas tienen algo, contando la que se ha quedado a medias."""
     t = texto.strip()

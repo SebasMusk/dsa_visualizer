@@ -11,6 +11,8 @@ import platform
 import re
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
+from lectura import letra_rara
+
 from .arreglos import _TEXTO
 
 # Se prueba en orden, con los tipos ya limpios (ver _tipos).
@@ -385,6 +387,10 @@ def _por_el_codigo(e, codigo: str) -> _Pista:
         return e.linea, _cabecera(m[1])
     c, m_ = _Codigo(codigo), _tipos(e.mensaje)
     l = c.linea(e.linea)
+    if re.search(r"unexpected character|\bstray\b|extended character|not (?:valid|allowed) in an identifier", e.mensaje):
+        rara = letra_rara(re.sub(_TEXTO, "", codigo.split("\n")[e.linea - 1]))
+        if rara:
+            return e.linea, rara
     for n in (e.linea, e.linea - 1):
         if re.search(r"[\"']", re.sub(r"(?<=\d)'(?=\d)", "", c.linea(n))) and "missing terminating" not in e.mensaje:
             return n, "faltan unas comillas"

@@ -26,6 +26,11 @@ const cm = CodeMirror.fromTextArea($('codigo'), {
   },
 });
 
+/** Lo que se copia de una web o de un PDF trae a veces espacios que no lo son. No se ven, y con ellos el programa no compila: al pegarlo, que sean de los normales. */
+const sinRaros = s => s.replace(/[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]/g, ' ').replace(/[\u200b\u2060\ufeff]/g, '');
+const alPegar = (_, c) => { const limpio = c.origin === 'paste' && c.text.map(sinRaros); if (limpio && limpio.some((x, i) => x !== c.text[i])) c.update(null, null, limpio); };
+cm.on('beforeChange', alPegar);
+
 async function pide(ruta, datos) {
   const r = await fetch(ruta, {method: datos ? 'POST' : 'GET', headers: {'X-Llave': LLAVE, ...(datos ? {'Content-Type': 'application/json'} : {})}, body: datos && JSON.stringify(datos)});
   if (r.status === 403) return seHaVueltoAAbrir();
@@ -347,6 +352,7 @@ function pintaJuez() {
   if (!si) return;
   if (!cmJuez) {
     cmJuez = CodeMirror($('juez'), {mode: 'python', theme: 'caus', indentUnit: 4, matchBrackets: true, autoCloseBrackets: true, extraKeys: cm.getOption('extraKeys')});
+    cmJuez.on('beforeChange', alPegar);
     cmJuez.on('change', (_, c) => { if (c.origin !== 'setValue') { doc.juez = cmJuez.getValue() || ' '; cambia(); } });
   }
   if (cmJuez.getValue() !== doc.juez) cmJuez.setValue(doc.juez);
