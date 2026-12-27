@@ -85,7 +85,7 @@ function pegan(e) {
 /** `deMuestra`: la entrada del programa con el que se empieza, que no la ha escrito nadie. */
 function montar(alCambiar, deMuestra) {
   avisa = alCambiar; muestra = deMuestra;
-  $('entrada').oninput = () => { lista[cual].entrada = $('entrada').value; dio[cual] = null; pinta(); avisa(true); };
+  $('entrada').oninput = () => { lista[cual].entrada = $('entrada').value; delete lista[cual].hallado; dio[cual] = null; pinta(); avisa(true); };
   $('esperada').oninput = () => {
     const juez = dio[cual] && typeof dio[cual].pega === 'string';
     if (juez) delete dio[cual].pega;
@@ -112,10 +112,13 @@ function recibe(suya, otras, pegas) {
   return cuenta();
 }
 function cuenta() { const vs = pinta(); return {bien: vs.filter(v => v.bien === true).length, mal: vs.filter(v => v.bien === false).length}; }
-/** Pone un caso más y se queda en él. Si ya estaba, va a ese; si no cabe, en lugar del último. */
+/** Pone un caso más, encontrado aquí, y se queda en él. Si ya estaba, va a ese; si no cabe, en lugar de otro encontrado antes que de uno escrito. */
 function mete(c) {
   let i = lista.findIndex(x => x.entrada.trim() === c.entrada.trim());
-  if (i < 0) { if (lista.length >= MAXIMO) { lista.pop(); dio.length = lista.length; } i = lista.push({entrada: c.entrada, esperada: c.esperada}) - 1; }
+  if (i < 0) {
+    if (lista.length >= MAXIMO) { const sobra = lista.findIndex(x => x.hallado), j = sobra < 0 ? lista.length - 1 : sobra; lista.splice(j, 1); dio.splice(j, 1); }
+    i = lista.push({entrada: c.entrada, esperada: c.esperada, hallado: true}) - 1;
+  }
   ve(i);
 }
 /** Rellena la salida que se espera en el caso que se ve. */

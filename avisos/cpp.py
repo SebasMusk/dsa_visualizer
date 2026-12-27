@@ -306,6 +306,9 @@ def _ternarios(p: _Programa) -> Iterator[Aviso]:
     for m in re.finditer(r"\b(?:cout|cerr)\s*<<([^;?{}]*)\?[^;]*:[^;]*;", p.limpio):
         if m[1].count("(") <= m[1].count(")") and p.empieza(re.search(r"(?:std\s*::\s*)?$", p.limpio[:m.start()]).start()) and "(" not in re.sub(r"\([^()]*\)", "", re.sub(r"\([^()]*\)", "", m[1])):      # type: ignore[union-attr]
             yield p.linea(m.start() + m[0].index("?")), "solo escribe lo que hay antes del «?»: ponlo entre paréntesis, cout << (a ? b : c)", None
+    for m in re.finditer(r"\b(?:cout|cerr)\s*<<([^;?{}]*?)(&&|\|\|)[^;?{}]*;", p.limpio):      # cout << a && b;
+        if p.empieza(re.search(r"(?:std\s*::\s*)?$", p.limpio[:m.start()]).start()) and "(" not in re.sub(r"\([^()]*\)", "", re.sub(r"\([^()]*\)", "", m[1])):      # type: ignore[union-attr]
+            yield p.linea(m.start(2)), f"solo escribe lo que hay antes del {m[2]}: ponlo entre paréntesis, cout << (a {m[2]} b)", None
 
 
 def _cifras(p: _Programa) -> Iterator[Aviso]:
@@ -326,6 +329,15 @@ def _cifras(p: _Programa) -> Iterator[Aviso]:
             suyo = de_un_for and re.search(rf"\bstring\b[^;()]*\b{de_un_for[1]}\b", p.limpio)
             if de_un_texto or suyo or h.kind == K.DECL_REF_EXPR and re.search(rf"\bcin\s*(?:>>\s*[^;]*?)?>>\s*{re.escape(x)}\b", p.limpio):
                 yield p.linea(m.start()), f"{_recorta(x)} es una letra, y la cifra {k} es '{k}', con comillas: sin ellas, no son iguales nunca", None
+
+
+def _elevado(p: _Programa) -> Iterator[Aviso]:
+    """n^2 no es n al cuadrado. Si el programa anda con bits (& 1, 1 << k, ~x), puede que sea adrede."""
+    if re.search(r"&\s*\d|\d\s*&(?!&)|&=|(?<!\|)\|(?!\|)|~|\b1(?:LL|ll|[uU])?\s*<<|\^=|__builtin_|\bbitset\b|\^\s*(?:[A-Za-z_(]|1\b)", p.limpio):
+        return
+    for m in re.finditer(r"(?<![\w.])([A-Za-z_]\w*(?:\[[^\[\]]*\])?)\s*\^\s*([23])\b", p.limpio):
+        if p.tipo(m.start(1)).kind in _ENTEROS or "[" in m[1]:
+            yield p.linea(m.start()), f"en C++, ^ no es la potencia, sino el xor: {' * '.join([m[1]] * int(m[2]))}", None
 
 
 def _entrada(p: _Programa) -> Iterator[Aviso]:
@@ -635,7 +647,7 @@ def _copias(p: _Programa) -> Iterator[Aviso]:
                 yield f.extent.start.line, f"{f.spelling} trabaja con una copia de {copia}, y fuera no cambia nada: ponle un &, …& {copia}", None
 
 
-_MIRA: Sequence[Callable[[_Programa], Iterator[Aviso]]] = (_division, _letras, _iguales, _ternarios, _cifras, _entrada, _hasta_el_final, _comparadores, _se_pierde, _rellenos, _ceros_delante, _dos_listas, _tapadas, _bucles, _se_mueve, _se_salta_uno, _sin_signo, _sin_sitio, _varios, _copias)
+_MIRA: Sequence[Callable[[_Programa], Iterator[Aviso]]] = (_division, _letras, _iguales, _ternarios, _cifras, _elevado, _entrada, _hasta_el_final, _comparadores, _se_pierde, _rellenos, _ceros_delante, _dos_listas, _tapadas, _bucles, _se_mueve, _se_salta_uno, _sin_signo, _sin_sitio, _varios, _copias)
 
 
 def de_cpp(tu: Any, ruta: str, codigo: str, a_medias: bool = False, sin_fallar: Callable[..., Any] = lambda f, *a, **k: f(*a)) -> List[Aviso]:

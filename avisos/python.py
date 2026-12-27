@@ -282,6 +282,12 @@ def _no_devuelve(p: _Programa) -> Iterator[Aviso]:
 
 def _condiciones(p: _Programa) -> Iterator[Aviso]:
     for n in p.nodos:
+        if isinstance(n, ast.Compare) and len(n.ops) == 2 and isinstance(n.comparators[0], ast.BinOp) and isinstance(n.comparators[0].op, (ast.BitAnd, ast.BitOr)):      # n == 1 | n == 2
+            m, signos = n.comparators[0], {ast.Eq: "==", ast.NotEq: "!=", ast.Lt: "<", ast.LtE: "<=", ast.Gt: ">", ast.GtE: ">="}
+            uno, otro = (signos.get(type(o)) for o in n.ops)
+            if uno and otro and n.lineno == n.end_lineno and not p.lineas[n.lineno - 1].encode()[:m.col_offset].rstrip().endswith(b"("):      # entre paréntesis, es adrede
+                y = isinstance(m.op, ast.BitAnd)
+                yield n.lineno, f"en Python, {'&' if y else '|'} va antes que las comparaciones, y aquí se mira {_texto(m)}. Es {_texto(n.left)} {uno} {_texto(m.left)} {'and' if y else 'or'} {_texto(m.right)} {otro} {_texto(n.comparators[1])}", None
         if isinstance(n, ast.Compare):
             if any(isinstance(o, (ast.Is, ast.IsNot)) and isinstance(c, (ast.List, ast.Dict, ast.Set, ast.Tuple)) for o, c in zip(n.ops, n.comparators)):
                 vacia = isinstance(n.comparators[0], (ast.List, ast.Dict, ast.Tuple)) and not getattr(n.comparators[0], "elts", getattr(n.comparators[0], "keys", 1))
