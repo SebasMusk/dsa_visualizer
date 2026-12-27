@@ -589,7 +589,7 @@ function pintaValores(p) {
   if (caja) for (const el of caja.children) {
     const v = el.lastChild, l = +el.id.slice(2), h = res.get(l) || '';
     if (v.dataset.h !== h) { v.innerHTML = h; v.dataset.h = h; }
-    v.classList.toggle('encima', !!h && sitio(l) < POCO);
+    v.classList.toggle('encima', !!h && sitio(l) < Math.max(POCO, Valores.texto(h).length - 1));      // un nombre largo puede no caber ni con un solo valor
   }
 }
 /** 'todas', 'linea' (la que ha corrido y la que va a correr) o 'no'. */

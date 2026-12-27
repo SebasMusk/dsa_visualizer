@@ -78,8 +78,8 @@ function anota(mapa) {
         const el = document.createElement('span');
         notas.set(h, z = {el, html: '', marca: cm.setBookmark({line, ch: h.text.length}, {widget: el, insertLeft: true, handleMouseEvents: true})});
       }
-      if (z.html !== html) { z.el.innerHTML = html; z.html = html; }
-      z.el.className = sitio(l) < POCO ? 'valores encima' : 'valores';
+      if (z.html !== html) { z.el.innerHTML = html; z.html = html; z.largo = Valores.texto(html).length; }
+      z.el.className = sitio(l) < Math.max(POCO, z.largo - 1) ? 'valores encima' : 'valores';      // un nombre largo puede no caber ni con un solo valor
     }
     for (const [h, z] of notas) if (!vistas.has(h)) { z.marca.clear(); notas.delete(h); }
   });
