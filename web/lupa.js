@@ -83,7 +83,7 @@ function ruta(s, i) {
     j = s[k] === '(' ? k + 2 : k;               // cola.front().second
   }
 }
-const simple = v => v === null || typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string' && (v.length <= 12 || /^-?\d+$/.test(v)) && v !== '¿?';      // los números muy largos llegan como texto
+const simple = v => v === null || typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string' && (v.length <= 12 || /^-?\d+$/.test(v)) && v !== '¿?' && !v.startsWith('→ ');      // los números muy largos llegan como texto; un puntero, como «→ 7»
 const CONSTANTE = /^[A-Z][A-Z\d_]+$/;               // MOD, INF: se leen mejor por su nombre que por su valor
 const LEE = /\b(?:cin|scanf|getline|input)\b/, LAMBDA = /(?:^|[=(,{&|!]\s*)\[[&=\w\s,]*\]\s*[({]/;
 
@@ -101,6 +101,7 @@ function mira(codigo, antes, ahora, {py, breve, alias = n => n, cambia = () => t
   const propios = new Set([...s.matchAll(/\bfor\s+([\w\s,()]+?)\s+in\b|\blambda\s+([\w\s,]+):/g)].flatMap(m => (m[1] || m[2]).match(/\w+/g)));      // los nombres de una lista por comprensión son solo suyos
   let valores = 0;
   const vale = (t, p = q.vuelta ? ahora : antes) => {
+    if (t[0] === '*') { const v = Cuentas.valor('*' + alias(casa(NOMBRE, t, 1)) + t.slice(1 + casa(NOMBRE, t, 1).length), p, py); return simple(v) ? v : undefined; }
     const n = casa(NOMBRE, t, 0), m = /^(self|this)(?:\.|->)(\w+)/.exec(t), dicho = m && alias(m[1] + '.' + m[2]);      // en la traza, self.v se llama como el objeto: caja.v
     const suyos = !m ? [] : dicho in p.vars ? [dicho] : Object.keys(p.vars).filter(k => k.endsWith('.' + m[2]));
     const v = m && suyos.length !== 1 ? undefined : Cuentas.valor(m ? suyos[0] + t.slice(m[0].length) : n ? alias(n) + t.slice(n.length) : t, p, py);
@@ -111,6 +112,12 @@ function mira(codigo, antes, ahora, {py, breve, alias = n => n, cambia = () => t
     for (let i = a; i < b;) {
       const molde = /^\s+|^\((?:int|ll|long long)\)(?=[\w.\->[\]]+\.(?:size|length)\(\))/.exec(s.slice(i, b));      // el (int) de (int)v.size() solo estorba
       if (molde) { i += molde[0].length; continue; }
+      const de = !py && s[i] === '*' && !cabezas.length && /(?:^|[-+*/%&|^=<>!?:,({[;]|\breturn)\s*$/.test(s.slice(0, i)) && /[A-Za-z_]/.test(s[i + 1] || '') ? ruta(s, i + 1) : null;      // *it y *p, si no es una multiplicación
+      const hay = de && !de.llama && !/^\s*(?:\+\+|--|=(?!=))/.test(s.slice(de.fin)) ? vale(s.slice(i, de.fin)) : undefined;
+      if (hay !== undefined) {
+        trozos.push([i, breve(hay, s.slice(i, de.fin)), 'vv', de.fin - i]);
+        valores++; i = de.fin; continue;
+      }
       if (!/[A-Za-z_]/.test(s[i])) {                    // un número, un texto o un signo; de un paréntesis se entra a ver qué hay dentro
         const j = PAREJA[s[i]] ? i + 1 : salta(s, i);
         trozos.push([i, s.slice(i, j), '', j - i]);

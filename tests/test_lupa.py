@@ -24,6 +24,23 @@ class Lupa(unittest.TestCase):
                     self.assertEqual(next((" ".join(x.split()) for l, x in hay if t["codigo"][l - 1].strip().startswith(linea)), None), que)
 
     @unittest.skipIf(falta(), "hace falta g++ y libclang")
+    def test_lo_que_hay_detras_de_un_puntero(self):
+        self.en("cpp", H + """
+int main() {
+    vector<int> v = {4, 7};
+    set<int> c = {3, 8};
+    int s = 0, k = 5, *p = &k;
+    for (auto it = v.begin(); it != v.end(); ++it) {
+        if (*it > 6) s = s * *p + 1;
+        s += *it;
+    }
+    auto q = c.lower_bound(5);
+    s = 2 * *q - k;
+    if (p == &s) s = 1;
+    *p = s;
+}""", {"if (*it > 6)": "7 > 6 ✓ s = 4 * 5 + 1 → 21", "s += *it": "s += 4 → 4", "s = 2 * *q": "s = 2 * 8 - 5 → 11", "*p = s": None}, {"if (*it > 6)": "4 > 6 ✗"})
+
+    @unittest.skipIf(falta(), "hace falta g++ y libclang")
     def test_cpp(self):
         self.en("cpp", H + """
 const int MOD = 1e9 + 7;

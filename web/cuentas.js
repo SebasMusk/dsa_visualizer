@@ -79,6 +79,12 @@ function campo(v, k, p) {
   return Array.isArray(v) ? v[{first: 0, second: 1}[k]] : v[k];
 }
 
+/** *it y *p: lo que hay ahí. Un puntero a una variable suelta llega como «→ 7». */
+function alOtroLado(v, p) {
+  if (esIterador(v)) { const a = apuntado(v, p.vars); return a.clave === undefined ? a.valor : undefined; }
+  const t = typeof v === 'string' && v.startsWith('→ ') ? v.slice(2) : '¿?';
+  return t === '¿?' || t === 'end()' ? undefined : /^-?\d{1,15}$/.test(t) ? +t : t;
+}
 /** El texto → una función (paso, ¿es Python?) → valor; null si hay algo que no entiende. */
 function lee(texto) {
   const P = [];
@@ -147,7 +153,7 @@ function lee(texto) {
           f = (p, py) => { const v = g(p, py); return v ? m(v, p.tipoDe && quien ? p.tipoDe(quien) : '') : undefined; };
         } else {
           const larga = ruta && ruta + '.' + c.id;
-          f = (p, py) => { const n = !larga || larga in p.vars ? larga : enLlamada(p.son, larga); return n && n in p.vars ? p.vars[n] : campo(g(p, py), c.id, p); };
+          f = (p, py) => { const n = larga && [enLlamada(p.son, larga), larga].find(x => x in p.vars); return n ? p.vars[n] : campo(g(p, py), c.id, p); };
           ruta = larga;
           continue;
         }
@@ -162,6 +168,7 @@ function lee(texto) {
       const f = una();
       return (p, py) => { const v = num(f(p, py)); return v === undefined ? undefined : op(v); };
     }
+    if (hay('*')) { i++; const f = una(); return (p, py) => py ? undefined : alOtroLado(f(p, py), p); }
     return pieza();
   }
   function cuenta(minimo) {
