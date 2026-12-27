@@ -240,7 +240,7 @@ class Instrumentador:
         self.opciones = 0 if "-include-pch" in base else 0x04 | 0x100 | 0x40 | 0x800
 
     # ── análisis ─────────────────────────────────────────────────────────────
-    def analizar(self, src: str):
+    def analizar(self, src: str, de_nuevo: bool = False):
         archivos = [(self.ruta, src)]
         self.mios = None
         if self.a_fondo and self.a_fondo != re.findall(r".*\bconst(?:expr|eval|init)\b.*", src):
@@ -257,8 +257,13 @@ class Instrumentador:
             self.a_fondo, self.tu = re.findall(r".*\bconst(?:expr|eval|init)\b.*", src) or [""], None
             return self.analizar(src)
         e = self._error(errores)
-        if any(d.severity == ci.Diagnostic.Fatal for d in errores):      # libclang no se recupera: el programa siguiente saldría mal también
+        # Después de un par de programas mal, libclang puede quejarse también del siguiente, que está bien: «templates can only be declared in namespace or class scope», sin decir
+        # dónde. Así que después de un error empieza de cero, que con la librería ya digerida tarda lo mismo. Si no lo está tarda más, y solo se hace si no dice dónde.
+        if "-include-pch" in self.args or any(d.severity == ci.Diagnostic.Fatal for d in errores):
             self.tu = None
+        elif not e.linea and not de_nuevo:
+            self.tu = None
+            return self.analizar(src, True)
         raise e
 
     def fallos(self, src: str) -> List[int]:
