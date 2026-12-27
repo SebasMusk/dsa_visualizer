@@ -13,6 +13,9 @@ CPP = {
     "una cabecera de todas partes, y otra comentada": ("#include <malloc.h>\n//#include <conio.h>\nint main(){\n cout<<1;\n}", 0, ""),
     # Los que ve el analizador
     "= en un if": ("int main(){\n int x=3;\n if(x=5) cout<<x;\n}", 5, "¿era ==?"),
+    "while (!cin.eof())": ("int main(){\n int x,s=0;\n while(!cin.eof()){\n  cin>>x;\n  s+=x;\n }\n cout<<s;\n}", 5, "hay una vuelta de más, sin dato. Es while (cin>>x)"),
+    "while (!feof(stdin))": ('int main(){\n int s=0;\n while(!feof(stdin)){\n  int x;\n  scanf("%d",&x);\n  s+=x;\n }\n cout<<s;\n}', 5, 'Es while (scanf("%d",&x) != EOF)'),
+    "eof que está bien": ("int main(){\n int x,s=0;\n while(!cin.eof()){\n  cin>>x;\n  if(cin.fail()) break;\n  s+=x;\n }\n while(!cin.eof()){\n  cin>>x>>ws;\n  s+=x;\n }\n while(cin>>x) if(!cin.eof()) s++;\n cout<<s;\n}", 0, ""),
     "= en un if con más cosas": ("bool f(int x){ return x>2; }\nint main(){\n int a=1,b=2;\n if(a=0||f(b)) cout<<a;\n}", 6, "¿era ==?"),
     "= en un if de una macro": ("#define rep(i,a,b) for(int i=a;i<b;i++)\nint main(){\n int x=1;\n rep(i,0,3) if(x=i) cout<<x;\n}", 6, "¿era ==?"),
     "= adrede": ("int f(){ static int n=3; return n--; }\nint main(){\n int x;\n while(x=f()) cout<<x;\n if(x=f()) cout<<x;\n if((x=f())) cout<<x;\n}", 0, ""),

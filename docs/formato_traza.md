@@ -231,7 +231,8 @@ de la llamada (`avisos/bucles.py`).
 guarda en lugar de comparar: ¿era ==?"}]`. Van por líneas, uno en cada una y cinco como mucho. Los pone `avisos/`.
 
 `origen`, si está, dice de dónde sale el primer dato que no es el que se espera: `{"mensaje": "El «40» es rooms, y la línea 22 le suma 1 en todas las
-vueltas…", "linea": 22, "paso": 16}`, con el paso contando desde 0. Solo lleva `mensaje` si los datos son los mismos y cambia cómo se escriben. Lo pone
+vueltas…", "linea": 22, "paso": 16}`, con el paso contando desde 0. Solo lleva `mensaje` si los datos son los mismos y cambia cómo se escriben. Con
+`"lee": true`, lo que pasa es que un dato se ha leído a medias, y eso explica también lo que ha quedado sin leer. Lo pone
 `app.py`, que sabe qué se espera, con `avisos/salida.py`.
 
 `a_ciegas`, si está, es la lista de funciones de C++ que se ejecutan sin poder seguirlas, porque sus llaves salen de una

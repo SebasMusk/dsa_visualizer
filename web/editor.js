@@ -156,7 +156,7 @@ function dictamina(cuenta, dice, recien) {
     if (t.error.original) $('estado').title += '\n' + t.error.original;
   } else if (t.truncada) di(conOjo(punto(noLee && frase(noLee), 'Se ven los ' + t.pasos.length + ' primeros pasos: prueba con una entrada más pequeña')), 'ojo');
   else if (cuenta.mal) {
-    const porque = !Casos.falla() ? '' : noLee ? ': ' + noLee : entrada.sobra ? ', y queda entrada sin leer' : t.origen ? '. ' + t.origen.mensaje : t.juez ? '' : '. Prueba con «¿En qué línea está?»';      // si es el caso que se ve
+    const porque = !Casos.falla() ? '' : noLee ? ': ' + noLee : entrada.sobra && !(t.origen && t.origen.lee) ? ', y queda entrada sin leer' : t.origen ? '. ' + t.origen.mensaje : t.juez ? '' : '. Prueba con «¿En qué línea está?»';      // si es el caso que se ve
     di(conOjo((dice || (van === 1 ? (t.juez ? 'Al juez no le vale: ' + t.juez.mal : 'La salida no es la esperada') : cuenta.bien + ' de ' + van + ' casos bien')) + porque), 'mal');
   } else if (recien && doc.ejercicio && doc.ejercicio.intento && doc.ejercicio.archivo && van) {
     if (!$('e-prueba').hidden && resuelto.codigo === cm.getValue() && resuelto.e === doc.ejercicio) return di(resuelto.dice, 'bien');      // sigue siendo la misma: ya está dicho

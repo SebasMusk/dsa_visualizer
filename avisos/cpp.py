@@ -348,6 +348,21 @@ def _entrada(p: _Programa) -> Iterator[Aviso]:
             yield n, "%c lee también el salto de línea que ha quedado: con un espacio delante, scanf(\" %c\", …), se lo salta", lambda t, n=n, x=m[1]: "\\n" in repr(al_pasar(t, n, x))
 
 
+def _hasta_el_final(p: _Programa) -> Iterator[Aviso]:
+    """while (!cin.eof()) { cin >> x; s += x; }: eof no es verdad hasta que se intenta leer y ya no queda nada, y la última vuelta no lee."""
+    for m in re.finditer(r"\bwhile\s*\(\s*(?:!\s*(?:std\s*::\s*)?(cin\s*\.\s*eof)\s*\(\s*\)|!\s*(feof)\s*\(\s*stdin\s*\)|(?:std\s*::\s*)?(cin\s*\.\s*good)\s*\(\s*\))\s*\)\s*", p.limpio):
+        i = m.end()
+        fin = p.cierra(i) if p.limpio[i:i + 1] == "{" else _fin_de_frase(p, i)
+        dentro = p.limpio[i:fin]
+        lee = re.match(r"\{?\s*(?:[\w:<>, ]+;\s*)?((?:std\s*::\s*)?(?:cin\s*>>|getline\s*\(\s*(?:std\s*::\s*)?cin\b|scanf\s*\()[^;]*);", dentro)      # int x; cin >> x;
+        if fin < 0 or not lee or re.search(r"\b(?:eof|feof|fail|good|peek|ws|EOF|break|return|exit)\b|[!(]\s*(?:std\s*::\s*)?cin\b", dentro[lee.end():]) or re.search(r"\bws\b", lee[1]):
+            continue
+        como = " ".join(p.codigo[i + lee.start(1):i + lee.end(1)].split())
+        como = "cin >> x" if len(como) > 40 else como + (" != EOF" if como.startswith("scanf") else "")
+        quien = "".join((m[1] or m[2] or m[3]).split())
+        yield p.linea(m.start()), f"{quien}() no lo sabe hasta que se intenta leer y ya no queda nada: hay una vuelta de más, sin dato. Es while ({como})", None
+
+
 _COMPARAN = r"\b(?:stable_sort|sort|nth_element|partial_sort|max_element|min_element|priority_queue|set|multiset|map)\b"
 
 
@@ -620,7 +635,7 @@ def _copias(p: _Programa) -> Iterator[Aviso]:
                 yield f.extent.start.line, f"{f.spelling} trabaja con una copia de {copia}, y fuera no cambia nada: ponle un &, …& {copia}", None
 
 
-_MIRA: Sequence[Callable[[_Programa], Iterator[Aviso]]] = (_division, _letras, _iguales, _ternarios, _cifras, _entrada, _comparadores, _se_pierde, _rellenos, _ceros_delante, _dos_listas, _tapadas, _bucles, _se_mueve, _se_salta_uno, _sin_signo, _sin_sitio, _varios, _copias)
+_MIRA: Sequence[Callable[[_Programa], Iterator[Aviso]]] = (_division, _letras, _iguales, _ternarios, _cifras, _entrada, _hasta_el_final, _comparadores, _se_pierde, _rellenos, _ceros_delante, _dos_listas, _tapadas, _bucles, _se_mueve, _se_salta_uno, _sin_signo, _sin_sitio, _varios, _copias)
 
 
 def de_cpp(tu: Any, ruta: str, codigo: str, a_medias: bool = False, sin_fallar: Callable[..., Any] = lambda f, *a, **k: f(*a)) -> List[Aviso]:

@@ -618,6 +618,48 @@ class _Origen:
         return ""
 
 
+# ── Al leer y al escribir ─────────────────────────────────────────────────────
+def _con_texto_de_mas(da: List[str], b: List[str], t: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """«Dame n: 6» en lugar de «6»: la respuesta está bien, y sobra lo que se dice con ella."""
+    sobra, i = [], 0
+    for x in da:
+        if i < len(b) and _igual(x, b[i]):
+            i += 1
+        else:
+            sobra.append(x)
+    textos = [(k, m[0][1:-1]) for k, l in enumerate(t["codigo"], 1) if re.search(r"\b(?:cout|printf|puts|print|write|input)\b", l) for m in re.finditer(r'"(?:\\.|[^"\\])*"|' + r"'(?:\\.|[^'\\])*'", l)]
+    if i < len(b) or not sobra or any(_numerico(x) or not any(x in s for _, s in textos) for x in sobra) or {x.upper() for x in sobra} <= {"YES", "NO", "SI", "SÍ", "POSSIBLE", "IMPOSSIBLE"}:
+        return None                                                       # un NO y luego un SI es otra cosa: no ha parado
+    linea = next(k for k, s in textos if sobra[0] in s)
+    pregunta = t["lenguaje"] != "cpp" and re.search(r"\binput\s*\(\s*[rf]?[\"']", t["codigo"][linea - 1])
+    paso = next((k for k, p in enumerate(t["pasos"]) if p.get("tras") == linea), None)
+    return {"mensaje": f"La respuesta está bien, pero sobra «{corto(' '.join(sobra))}»: " + (f"input() también escribe lo que lleva dentro, y el juez lo ve. En la línea {linea}, input() a secas" if pregunta else "el juez solo quiere los datos"),
+            **({} if paso is None else {"linea": linea, "paso": paso})}
+
+def _a_medio_leer(t: Dict[str, Any], entrada: str) -> Optional[Dict[str, Any]]:
+    """cin >> s coge una palabra, y un char, una letra: si lo que queda sin leer es el resto de esa línea, es por eso."""
+    sobra, e = (t.get("lectura") or {}).get("sobra", ""), entrada.strip()
+    if t["lenguaje"] != "cpp" or not sobra or not e.endswith(sobra):
+        return None
+    antes = e[:-len(sobra)]
+    if not antes or "\n" in antes[len(antes.rstrip()):]:                  # la línea se ha leído entera
+        return None
+    s = _limpio(t).split("\n")
+    k = next((k for k in range(len(t["pasos"]) - 1, -1, -1) if re.search(r"\bcin\s*>>", s[(t["pasos"][k].get("tras") or 1) - 1])), None)
+    if k is None:
+        return None
+    linea = t["pasos"][k]["tras"]
+    m = re.search(r">>\s*([A-Za-z_]\w*)\s*;[^>]*$", s[linea - 1])
+    if not m or m[1] not in t["variables"]:
+        return None
+    texto, vale, leido = t["variables"][m[1]].get("tipo") == "str", t["pasos"][k].get("cambia", {}).get(m[1]), antes.split()[-1]
+    if not texto and isinstance(vale, str) and len(vale) == 1 and not antes[-1].isspace():
+        return {"mensaje": f"{m[1]} es un char, y solo coge una letra: de «{corto(leido + sobra.split()[0])}», la «{leido[-1]}». ¿Un int, o un string?", "linea": linea, "paso": k, "lee": True}
+    if texto and antes[-1].isspace():
+        return {"mensaje": f"cin >> {m[1]} solo lee hasta el primer espacio, «{corto(leido)}», y en esa línea queda «{corto(sobra.split(chr(10))[0])}»" + (f": getline(cin, {m[1]}) la lee entera" if sobra[0].isalpha() else " sin leer"), "linea": linea, "paso": k, "lee": True}
+    return None
+
+
 def por_que_no_es(t: Dict[str, Any], espera: str, entrada: str = "") -> Optional[Dict[str, Any]]:
     """{"mensaje", "linea", "paso"}, con el paso contando desde 0. None si no hay nada que decir."""
     da = t["salida"]
@@ -627,6 +669,9 @@ def por_que_no_es(t: Dict[str, Any], espera: str, entrada: str = "") -> Optional
     if como:
         return {"mensaje": como}
     datos, b = [(m.start(), m[0]) for m in re.finditer(r"\S+", da)], espera.split()
+    de_mas = _a_medio_leer(t, entrada) or _con_texto_de_mas([x for _, x in datos], b, t)
+    if de_mas:
+        return de_mas
     escrito = lambda pos: next((k for k, p in enumerate(t["pasos"]) if p.get("salida", 0) > pos), None)      # noqa: E731
     faltan = len(b) - len(datos)
     if faltan > 0:                                                        # le falta el principio, o el final, y lo demás está bien

@@ -93,6 +93,32 @@ class Salida(unittest.TestCase):
                 with self.subTest(codigo):
                     self.assertIn(dice, self.dice(lenguaje, codigo, "", espera)[0]["mensaje"])
 
+    def test_con_texto_de_mas(self):
+        """«Dame n: 6» en lugar de «6». Lo que escribe input("…") también cuenta."""
+        r, _, _ = self.dice("python", 'n = int(input("Dame n: "))\nprint("El doble es", 2 * n)\n', "3", "6")
+        self.assertEqual((r["mensaje"], r["linea"]), ("La respuesta está bien, pero sobra «Dame n: El doble es»: input() también escribe lo que lleva dentro, y el juez lo ve. En la línea 1, input() a secas", 1))
+        for codigo in ('n = int(input())\nprint(f"El doble es {2 * n}")\n', "n = int(input())\nprint('El doble es', 2 * n)\n"):
+            self.assertEqual(self.dice("python", codigo, "3", "6")[0]["mensaje"], "La respuesta está bien, pero sobra «El doble es»: el juez solo quiere los datos")
+        if not falta():
+            r, _, _ = self.dice("cpp", 'int main() {\n  int n;\n  cout << "Dame n: ";\n  cin >> n;\n  cout << 2 * n;\n}', "3", "6")
+            self.assertEqual((r["mensaje"], r["linea"]), ("La respuesta está bien, pero sobra «Dame n:»: el juez solo quiere los datos", 5))
+        for codigo, espera in ("print('NO')\nprint('YES')\n", "NO"), ("for x in ['ana', 'eva', 'luz']:\n    print(x)\n", "ana luz"), ("print('caso', 1, 5)\n", "5"):
+            r = por_que_no_es(trazar("python", codigo), espera)
+            self.assertNotIn("La respuesta está bien", (r or {}).get("mensaje", ""))
+
+    @unittest.skipIf(falta(), "hacen falta libclang y un compilador de C++")
+    def test_leido_a_medias(self):
+        """cin >> s es una palabra, y un char, una letra."""
+        casos = [("int main() {\n  string s;\n  cin >> s;\n  cout << s.size();\n}", "hola que tal", "12", "cin >> s solo lee hasta el primer espacio, «hola», y en esa línea queda «que tal»: getline(cin, s) la lee entera"),
+                 ("int main() {\n  string op;\n  cin >> op;\n  cout << op.size();\n}", "mete 5\n", "5", "cin >> op solo lee hasta el primer espacio, «mete», y en esa línea queda «5» sin leer"),
+                 ("int main() {\n  char c;\n  cin >> c;\n  cout << c - '0';\n}", "12\n", "12", "c es un char, y solo coge una letra: de «12», la «1». ¿Un int, o un string?")]
+        for codigo, entrada, espera, dice in casos:
+            with self.subTest(entrada):
+                r, _, _ = self.dice("cpp", codigo, entrada, espera)
+                self.assertEqual((r["mensaje"], r["linea"], r["lee"]), (dice, 5, True))
+        r, _, _ = self.dice("cpp", "int main() {\n  int n;\n  string s;\n  cin >> n >> s;\n  cout << n;\n}", "3 hola\n4 adios\n", "7")      # quedan líneas enteras: es otra cosa
+        self.assertNotIn("lee", r)
+
     def test_no_se_inventa_nada(self):
         """Una multiplicación que va creciendo no es una cuenta a la que le falte un if, y sumar entre todas las vueltas no es olvidarse de empezar otra vez."""
         r, _, _ = self.dice("python", "n = int(input())\np = 1\nfor _ in range(n):\n    a, b = map(int, input().split())\n    p *= a + b\nprint(p)\n", "2\n1 2\n3 4\n", "7")

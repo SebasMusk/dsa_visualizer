@@ -41,7 +41,7 @@ function noLee(l) {
   if (l && 'mal' in l) return 'la línea ' + l.mal + ' de la entrada ' + comoEs(l) + (sobra(l.pone) ? '. ' + sobra(l.pone) : ', y el programa espera otra cosa');
   if (!l || !('falta' in l)) return '';
   const quien = l.falta ? 'la línea ' + l.falta : 'el programa', dato = '«' + corta(l.pone || l.grande || '', 24) + '»';
-  if (l.pone) return quien + ' espera un número y en la entrada pone ' + dato + (sobra(l.pone) && '. ' + sobra(l.pone));
+  if (l.pone) return quien + ' espera un número y en la entrada pone ' + dato + (/^[-+]?\d*\.\d*$/.test(l.pone) ? ', con decimales: ¿un double?' : sobra(l.pone) && '. ' + sobra(l.pone));
   if (l.grande) return quien + ' lee ' + dato + ', que no cabe en esa variable' + (/^[-+]?\d{10,18}$/.test(l.grande) ? ': ¿long long?' : '');
   return quien + ' quiere leer más y ya no queda nada en la entrada';
 }
