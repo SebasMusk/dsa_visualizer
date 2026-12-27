@@ -209,6 +209,7 @@ PYTHON = {
     "un map que está bien": ("a = map(int, input().split())\nprint(max(a))\nit = map(int, input().split())\nprint(next(it), next(it))\nfor _ in range(2):\n    b = map(int, '1 2'.split())\n    print(sum(b))\n", "3 4\n5 6\n", 0, ""),
     "for c in s: c == 1": ("s = input()\nu = 0\nfor c in s:\n    if c == 1:\n        u += 1\nprint(u)\n", "101\n", 4, "'1', con comillas, o int(c)"),
     "g[i][j] == 1 en una rejilla de letras": ("g = ['01', '10']\nif g[0][1] == 1:\n    print(1)\n", "", 2, "int(g[0][1])"),
+    "infinitos que no son textos": ("from bisect import bisect_left\nd = [float('inf')] * 3\nif d[0] == 0:\n    print(1)\nx = float('inf')\nif x == 1:\n    print(2)\na = [1, 10 ** 20, float('inf')]\nprint(bisect_left(a, 5))\n", "", 0, ""),
     "comparaciones que están bien": ("s = '101'\nfor c in s:\n    if c == '1' or int(c) == 0:\n        print(c)\nfor x in [1, 0]:\n    if x == 1:\n        print(x)\nx = 'a'\nx = 1\nif x == 1:\n    print(s[0] == '1')\n", "", 0, ""),
     "for l in sys.stdin: l == 'fin'": ("import sys\nfor l in sys.stdin:\n    if l == 'fin':\n        break\n    print(len(l))\n", "ab\nfin\n", 3, "l.strip()"),
     "for l in sys.stdin, bien": ("import sys\nfor l in sys.stdin:\n    l = l.strip()\n    if l == 'fin':\n        break\n    print(l)\n", "ab\nfin\n", 0, ""),

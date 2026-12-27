@@ -34,8 +34,8 @@ def _desordenada(v: Any) -> bool:
     v = list(v) if isinstance(v, str) else v
     if not isinstance(v, list) or "¿?" in repr(v):
         return False
-    if all(isinstance(x, str) and re.fullmatch(r"-?\d{16,}", x) or type(x) is int for x in v):      # los enormes viajan como texto
-        v = [int(x) for x in v]
+    if all(type(x) in (int, float) or isinstance(x, str) and re.fullmatch(r"-?\d{16,}|-?∞", x) for x in v):      # los enormes y los infinitos viajan como texto
+        v = [float(x.replace("∞", "inf")) if isinstance(x, str) and "∞" in x else int(x) if isinstance(x, str) else x for x in v]
     try:
         return any(b < a for a, b in zip(v, v[1:]))
     except TypeError:                                                     # tienen de todo: no se sabe

@@ -14,6 +14,7 @@ _DE_UN_TEXTO = {"replace", "strip", "rstrip", "lstrip", "lower", "upper", "split
 _DAN_OTRO = {"sorted", "reversed", "max", "min", "sum", "abs", "len", "int", "str", "list", "set", "tuple", "map", "filter", "round", "enumerate", "zip"}
 _BUCLES = (ast.For, ast.While)
 _FUNCIONES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
+_NUMERO = re.compile(r"-?\d{16,}|-?∞|NaN")                                # los que en la traza van como texto: los enormes y los infinitos
 _VALE_MUCHO = 2 ** 53                                                     # a partir de aquí, un float no distingue un entero del siguiente
 
 
@@ -46,7 +47,7 @@ class _Programa:
         self.suyos = {n.name for n in self.nodos if isinstance(n, (ast.FunctionDef, ast.ClassDef))} | {x.asname or x.name for n in self.nodos if isinstance(n, ast.ImportFrom) for x in n.names}
         # El último que ha tenido cada variable que se ve, y las que en algún momento han sido otra cosa que un texto.
         self.valores = {n[:-2] if n.endswith("[]") else n: v for p in t.get("pasos", []) for n, v in p.get("cambia", {}).items() if v not in (None, "", [], {})}
-        self.no_texto = {n for p in t.get("pasos", []) for n, v in p.get("cambia", {}).items() if not isinstance(v, str) or re.fullmatch(r"-?\d{16,}", v)}
+        self.no_texto = {n for p in t.get("pasos", []) for n, v in p.get("cambia", {}).items() if not isinstance(v, str) or _NUMERO.fullmatch(v)}
 
     def funcion(self, n: ast.AST) -> ast.AST:
         """La función en la que está, o el programa entero."""
@@ -243,7 +244,7 @@ def _es_texto(p: _Programa, x: ast.AST) -> bool:
         return False
     v, dos = p.valores.get(_nombre(x.value)), isinstance(x.value, ast.Subscript) and not isinstance(x.value.slice, ast.Slice)
     v = p.valores.get(_nombre(x.value.value)) if dos else v               # type: ignore[attr-defined]
-    return isinstance(v, str) and not dos and _nombre(x.value) not in p.no_texto or isinstance(v, list) and all(isinstance(y, str) and not re.fullmatch(r"-?\d{16,}", y) for y in v)
+    return isinstance(v, str) and not dos and _nombre(x.value) not in p.no_texto or isinstance(v, list) and all(isinstance(y, str) and not _NUMERO.fullmatch(y) for y in v)
 
 
 def _no_son_iguales(p: _Programa) -> Iterator[Aviso]:
