@@ -71,7 +71,8 @@ python3 app.py
 ```
 
 En Windows, la última línea es `py app.py`. Se abre en el navegador. La primera vez pregunta si puede instalar lo único que necesita, libclang,
-en una carpeta `.venv` dentro del proyecto. Con `git pull` te llegan las soluciones nuevas del club.
+en una carpeta `.venv` dentro del proyecto. Con `git pull` te llegan las soluciones nuevas del club; si lo tenías abierto,
+vuelve a lanzarlo.
 
 Si en un Mac cada cambio tarda más de medio segundo, es que macOS examina cada programa recién
 compilado. Se le puede decir que confíe en lo que lanza tu terminal: Ajustes, Privacidad y

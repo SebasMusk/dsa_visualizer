@@ -11,6 +11,7 @@ import time
 import unittest
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 
 import app
 import galeria
@@ -927,6 +928,21 @@ class Navegador(unittest.TestCase):
                 if juntos:
                     self.assertLessEqual(p.evaluate("document.querySelector('#right').scrollHeight - document.querySelector('#right').clientHeight"), 4)
         self.assertEqual(self.errores, [])
+
+    def test_se_ha_vuelto_a_abrir(self):
+        """Si se cierra el visualizador y se abre otra vez, la página que se había quedado abierta se vuelve a cargar sola, con lo que había escrito."""
+        self.addCleanup(lambda: [o.para() for o in app.OBREROS.values()])
+        p = self.pagina(self.sirve(app.servidor(18897)))
+        p.click("#l-python")
+        self.escribe(p, "print(40 + 1)\n")
+        self.espera(p, "#outtext", "41")
+        self.assertFalse(p.is_visible("#nueva"))
+        with mock.patch.object(app.Manejador, "llave", "la de ahora"), mock.patch.object(app, "SELLO", "de antes de git pull"):
+            self.escribe(p, "print(40 + 2)\n")
+            self.espera(p, "#outtext", "42")
+            self.assertEqual(p.get_attribute("meta[name=llave]", "content"), "la de ahora")
+            self.assertTrue(p.is_visible("#nueva"))                # y si lo que está en marcha es la versión de antes, lo dice
+        self.assertEqual([e for e in self.errores if "403" not in e], [])
 
     def test_plegar_los_casos(self):
         """Sin la entrada y la salida esperada cabe más código. Se recuerda, y vuelven a salir cuando hacen falta."""

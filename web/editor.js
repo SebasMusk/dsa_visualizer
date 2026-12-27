@@ -28,7 +28,15 @@ const cm = CodeMirror.fromTextArea($('codigo'), {
 
 async function pide(ruta, datos) {
   const r = await fetch(ruta, {method: datos ? 'POST' : 'GET', headers: {'X-Llave': LLAVE, ...(datos ? {'Content-Type': 'application/json'} : {})}, body: datos && JSON.stringify(datos)});
+  if (r.status === 403) return seHaVueltoAAbrir();
   return r.json();
+}
+/** Esta página es de cuando el visualizador estaba abierto antes: ya no vale su llave. Se vuelve a cargar sola; lo escrito está guardado. */
+function seHaVueltoAAbrir() {
+  let hace = Infinity;
+  try { hace = Date.now() - (sessionStorage.getItem('viz.recarga') || 0); sessionStorage.setItem('viz.recarga', Date.now()); } catch (e) { hace = 0; }
+  if (hace > 10000 && !document.querySelector('dialog[open]')) location.reload();
+  return {fallo: 'El visualizador se ha cerrado y vuelto a abrir: recarga esta página. Lo que has escrito está guardado'};
 }
 const punto = (...frases) => frases.filter(Boolean).map((f, i, v) => i + 1 < v.length && !/[?!.]$/.test(f) ? f + '.' : f).join(' ');      // una detrás de otra
 /** El mensaje de arriba. Donde pone «línea 7» o «paso 12», se puede pulsar para ir. Si es la línea que ha fallado, también al paso en el que ha sido. */

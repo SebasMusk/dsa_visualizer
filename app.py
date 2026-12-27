@@ -34,7 +34,7 @@ from traza import LENGUAJES
 from vistas.aprender import con_reglas
 from vistas.hechos import sin_fallar
 
-AQUI = Path(__file__).resolve().parent
+AQUI, SELLO = Path(__file__).resolve().parent, arranque.sello()
 MAX_CUERPO, MAX_CASOS, MAX_N = 1_000_000, 8, 1_000_000
 LOTE = 250                                                   # entradas que se prueban de una vez al buscar un fallo
 LIMITE = {"cpp": (0.3, 3.0), "python": (1.0, 8.0)}           # segundos de ejecución: en vivo, y al pulsar Ejecutar
@@ -349,7 +349,7 @@ def _pagina(llave: str) -> str:
     """El editor, con los guiones del visor y las listas de temas y niveles ya puestas."""
     opciones = lambda d: "".join(f'<option value="{k}">{v}</option>' for k, v in d.items())      # noqa: E731
     pone = {"LLAVE": llave, "VISOR": "".join(f'<script src="/web/{f.relative_to(WEB).as_posix()}"></script>\n' for f in archivos_js()),
-            "TEMAS": opciones(contribuir.TEMAS), "NIVELES": opciones(contribuir.NIVELES)}
+            "TEMAS": opciones(contribuir.TEMAS), "NIVELES": opciones(contribuir.NIVELES), "AL_DIA": "hidden" if arranque.sello() == SELLO else ""}
     s = (WEB / "index.html").read_text(encoding="utf-8")
     for k, v in pone.items():
         s = s.replace("{{" + k + "}}", v)
@@ -393,10 +393,12 @@ class Manejador(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         ruta = self.path.split("?")[0]
-        if not self.es_de_casa(con_llave=ruta.startswith("/api/")):
+        if not self.es_de_casa(con_llave=ruta.startswith("/api/") and ruta != "/api/quien"):
             return self.json({"fallo": "No permitido."}, 403)
         if ruta == "/":
             return self.responde(200, _pagina(self.llave).encode(), "text/html; charset=utf-8")
+        if ruta == "/api/quien":                                 # lo pregunta app.py al arrancar, por si ya había uno abierto (ver arranque.py)
+            return self.json({"carpeta": str(AQUI), "sello": SELLO})
         if ruta == "/api/corpus":
             return self.json(corpus())
         if ruta == "/api/problema":                              # contesta cuando llega uno, o al rato
@@ -415,6 +417,10 @@ class Manejador(BaseHTTPRequestHandler):
         cuerpo = self.rfile.read(n)
         if not self.es_de_casa(con_llave=True):
             return self.json({"fallo": "No permitido."}, 403)
+        if self.path == "/api/cierra":                           # se ha abierto otra vez, con una versión más nueva
+            self.server.relevo = True
+            threading.Thread(target=self.server.shutdown, daemon=True).start()
+            return self.json({})
         accion = POST.get(self.path)
         if accion is None:
             return self.json({"fallo": "No existe."}, 404)
@@ -433,6 +439,7 @@ class Manejador(BaseHTTPRequestHandler):
 
 
 class Servidor(ThreadingHTTPServer):
+    relevo = False                                               # ¿se cierra porque ya hay otro?
     allow_reuse_address = sys.platform != "win32"                # ahí significa que dos programas pueden quedarse con el mismo puerto
 
     def handle_error(self, request: Any, client_address: Any) -> None:
@@ -456,7 +463,18 @@ def main() -> None:
     a.add_argument("--sin-navegador", action="store_true", help="no abre la página")
     o = a.parse_args()
     arranque.prepara()
+    url, otro = f"http://127.0.0.1:{o.puerto}", arranque.abierto(o.puerto)
+    if otro == SELLO:
+        print(f"El visualizador ya estaba abierto, en otra terminal: {url}")
+        if not o.sin_navegador:
+            webbrowser.open(url)
+        return
+    if otro:
+        print("Estaba abierto en otra terminal, con la versión de antes: aquel se cierra y sigue este.")
+        arranque.releva(o.puerto)
     s = servidor(o.puerto)
+    if s.server_port != o.puerto:
+        print(f"El puerto {o.puerto} lo está usando otro programa, así que este va en el {s.server_port}. Lo que escribas ahí se guarda aparte.")
     url = f"http://127.0.0.1:{s.server_port}"
     recibidor.abre()
     for ob in OBREROS.values():                               # que estén calientes cuando llegue la primera tecla
@@ -466,9 +484,12 @@ def main() -> None:
         webbrowser.open(url)
     try:
         s.serve_forever()
+        if s.relevo:
+            print("Se ha abierto otra vez en otra terminal, así que este se cierra.")
     except KeyboardInterrupt:
         print()
     finally:
+        s.server_close()
         for ob in OBREROS.values():
             ob.para()
 

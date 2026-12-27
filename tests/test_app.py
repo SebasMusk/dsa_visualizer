@@ -5,11 +5,13 @@ import io
 import json
 import os
 import signal
+import socket
 import subprocess
 import sys
 import threading
 import time
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import app
@@ -34,6 +36,34 @@ class Terminal(unittest.TestCase):
             p.communicate()
         self.assertIn("Visualizador en http://127.0.0.1:", primera)
         self.assertEqual((resto.strip(), p.returncode), ("", 0))
+
+    def abre(self, puerto, antes=""):
+        """app.py en una terminal. `antes`: lo que se cambia para que parezca otra versión."""
+        p = subprocess.Popen([sys.executable, "-X", "utf8", "-c", f"import sys, app\n{antes}\nsys.argv = ['app.py', '--sin-navegador', '--puerto', '{puerto}']\napp.main()"], cwd=Path(app.__file__).parent,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8")
+        self.addCleanup(p.communicate)
+        self.addCleanup(p.kill)
+        return p
+
+    def test_abrirlo_dos_veces(self):
+        """Si ya está abierto en otra terminal, se va a ese: en otro puerto, el navegador no enseñaría los programas guardados. Si ha llegado una versión nueva, se queda la nueva."""
+        uno = self.abre(18733)
+        self.assertIn("Visualizador en http://127.0.0.1:18733 ", uno.stdout.readline())
+        otra_vez = self.abre(18733)
+        self.assertIn("ya estaba abierto, en otra terminal: http://127.0.0.1:18733", otra_vez.communicate(timeout=30)[0])
+        self.assertEqual((otra_vez.returncode, uno.poll()), (0, None))
+        nueva = self.abre(18733, "app.SELLO = 'otra versión'")
+        self.assertIn("aquel se cierra", nueva.stdout.readline())
+        self.assertIn("Visualizador en http://127.0.0.1:18733 ", nueva.stdout.readline())
+        self.assertIn("este se cierra", uno.communicate(timeout=30)[0])
+        self.assertEqual((uno.returncode, nueva.poll()), (0, None))
+
+    def test_el_puerto_es_de_otro(self):
+        """Si en ese puerto hay otra cosa, aunque no conteste, se va al siguiente y se dice."""
+        with socket.create_server(("127.0.0.1", 18735)):
+            p = self.abre(18735)
+            self.assertIn("El puerto 18735 lo está usando otro programa", p.stdout.readline())
+            self.assertIn("Visualizador en http://127.0.0.1:18736 ", p.stdout.readline())
 
 
 class Servidor(unittest.TestCase):
@@ -69,6 +99,7 @@ class Servidor(unittest.TestCase):
         self.assertEqual(self.pide("POST", "/api/trazar", d, Host="otra.web")[0], 403)
         self.assertEqual(self.pide("GET", "/", Host="otra.web")[0], 403)             # DNS rebinding: no se le da la llave
         self.assertEqual(self.pide("GET", "/api/corpus", llave=False)[0], 403)
+        self.assertEqual(self.pide("POST", "/api/cierra", {}, llave=False)[0], 403)
         self.assertEqual(self.pide("POST", "/api/trazar", d)[0], 200)
 
     def test_archivos(self):
