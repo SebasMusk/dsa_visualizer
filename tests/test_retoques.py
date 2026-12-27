@@ -3,6 +3,7 @@ import random
 import re
 import unittest
 
+import contribuir
 from cpp import falta
 from retoques import busca
 from retoques.de_python import cambios
@@ -44,6 +45,20 @@ FALTA = {
     "quedarse con el primero": ("cpp", LEE_CPP + "  int en = -1;\n  for (int i = 0; i < n; i++) {\n    if (a[i] == k) {\n      en = i;\n    }\n  }\n  cout << en;\n}\n", PRIMERO, 11, "break;", "detras"),
     "quedarse con el primero, en Python": ("python", LEE_PY + "en = -1\nfor i in range(n):\n    if a[i] == k:\n        en = i\nprint(en)\n", PRIMERO, 6, "break", "detras"),
 }
+# Una línea entera que falta, en soluciones que están bien: de cada programa del corpus, cuáles se le quitan, de una en una. Si se puede escribir de dos maneras, va la otra
+SIN_UNA = {
+    "cses-1667-ejemplo.cpp": [("q.push(1);",), ("if (dist[v] != -1) continue;",), ("dist[v] = dist[u] + 1;",), ("q.push(v);",)],
+    "cses-1667-ejemplo.py": [("parent[v] = u",), ("cur = parent[cur]",)],
+    "cses-1668-ejemplo.cpp": [("color[u] = c;",)],
+    "cses-1668-ejemplo.py": [("color[u] = c",)],
+    "cses-1671-ejemplo.cpp": [("pq.pop();",), ("d[v] = d[u] + c;", "d[v] = c + w;"), ("pq.push({d[v], v});",)],
+    "cses-1671-ejemplo.py": [("dist[1] = 0",), ("dist[v] = d + w",)],
+    "cses-1193-ejemplo.cpp": [("x -= dx[d];",), ("if (nx < 0 || ny < 0 || nx >= n || ny >= m) continue;",), ("if (g[nx][ny] == '#' || dist[nx][ny] != -1) continue;",), ("por[nx][ny] = d;",)],
+    "cses-1193-ejemplo.py": [("por[nx][ny] = d",)],
+    "cses-1676-ejemplo.cpp": [("if (a == b) return false;",), ("parent[b] = a;",), ("size[a] += size[b];",)],
+    "cses-1676-ejemplo.py": [("self.parent[b] = a",)],
+    "cses-1630-ejemplo.cpp": [("hora += dura;",)],
+}
 
 
 class Retoques(unittest.TestCase):
@@ -68,6 +83,39 @@ class Retoques(unittest.TestCase):
                 with self.subTest(n):
                     r = busca(lenguaje, (H if lenguaje == "cpp" else "") + codigo, casos, segundos=300)
                     self.assertIn({"linea": linea, "pon": pon, "donde": donde}, r["sirven"])
+
+    def test_una_linea_entera(self):
+        """Se quita, y se sabe cuál era: por los cabos que deja sueltos (retoques/cabos.py)."""
+        fichas, casos = {f.archivo: f for f in contribuir.todas()}, contribuir.casos()
+        for archivo, lineas in SIN_UNA.items():
+            f = fichas[archivo]
+            for linea, *otra in lineas if f.lenguaje == "python" or not falta() else []:
+                with self.subTest(archivo, linea=linea):
+                    mal = re.sub(rf"(?m)^\s*{re.escape(linea)}[^\n]*\n", "", f.codigo, count=1)
+                    self.assertNotEqual(mal, f.codigo)
+                    r = busca(f.lenguaje, mal, [[f.entrada, f.salida], *casos[archivo][:20]], f.problema, segundos=300)
+                    self.assertTrue({linea, *otra} & {x.get("pon") for x in r["sirven"]}, r)
+
+    def test_pistas(self):
+        """Aunque no se encuentre, se dice qué queda suelto. Y en un programa que está bien, nada."""
+        entra, sale = ["3\n4 1 5\n", "2\n7 7\n"], ["10", "14"]
+        dice = {"python": ("n = int(input())\nsuma = 0\nfor x in map(int, input().split()):\n    cuadrado = x * x\nprint(suma * 3 + 1)\n", [(2, "suma vale siempre 0: ninguna línea le da otro valor"), (4, "cuadrado se calcula, y luego no se usa")]),
+                "cpp": (H + "void prepara() { }\nint main() {\n  int n;\n  cin >> n;\n  long long suma = 0;\n  for (int i = 0; i < n; i++) {\n    int x;\n    cin >> x;\n    int cuadrado = x * x;\n  }\n  cout << suma * 3 + 1;\n}\n",
+                        [(3, "a prepara no la llama nadie"), (7, "suma vale siempre 0: ninguna línea le da otro valor"), (11, "cuadrado se calcula, y luego no se usa")])}
+        for lenguaje, (codigo, pistas) in dice.items():
+            if lenguaje == "python" or not falta():
+                with self.subTest(lenguaje):
+                    r = busca(lenguaje, codigo, list(zip(entra, sale)), segundos=300)
+                    self.assertEqual([(x["linea"], x["dice"]) for x in r["pistas"]], pistas)
+
+    def test_nadie_la_llama(self):
+        """def criba(): …, y se le olvida llamarla. O a main()."""
+        primos = [["10\n", "4"], ["2\n", "1"], ["1\n", "0"], ["30\n", "10"], ["97\n", "25"]]
+        for lenguaje, codigo, pon in (("python", "def main():\n    n = int(input())\n    print(sum(all(x % d for d in range(2, x)) for x in range(2, n + 1)))\n", "main()"),
+                                      ("cpp", H + "bool no[105];\nvoid criba() {\n  for (int i = 2; i < 100; i++)\n    for (int j = 2 * i; j < 100; j += i) no[j] = true;\n}\nint main() {\n  int n, c = 0;\n  cin >> n;\n  for (int i = 2; i <= n; i++) c += !no[i];\n  cout << c;\n}\n", "criba();")):
+            if lenguaje == "python" or not falta():
+                with self.subTest(lenguaje):
+                    self.assertIn(pon, [x.get("pon") for x in busca(lenguaje, codigo, primos, segundos=300)["sirven"]])
 
     def test_en_lo_que_se_escribe(self):
         """La posición contando desde 0, y se pedía desde 1. La resta, sin valor absoluto."""

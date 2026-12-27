@@ -213,11 +213,13 @@ class FakeSys:
         self.version_info = sys.version_info
         self.float_info = sys.float_info
         self.argv: List[str] = ['main.py']
+        self._deepest = _MAX_RECURSION_LIMIT
 
     def setrecursionlimit(self, limit: int) -> None:
-        """Real limit, capped at _MAX_RECURSION_LIMIT. The instrumentor restores
-        the original limit when the run ends (success, error or timeout)."""
-        sys.setrecursionlimit(min(limit, _MAX_RECURSION_LIMIT))
+        """Real limit, capped at _MAX_RECURSION_LIMIT, or lower if run_plain() was
+        told so. The instrumentor restores the original limit when the run ends
+        (success, error or timeout)."""
+        sys.setrecursionlimit(min(limit, self._deepest))
 
     def getrecursionlimit(self) -> int:
         return sys.getrecursionlimit()
@@ -1755,10 +1757,11 @@ class CodeInstrumentor:
         return thread, used
 
     def _exec_once(self, compiled, stdin_text: str, traced: bool, cap: int = _MAX_OUTPUT_CHARS, streams: Optional[Tuple[Any, Any]] = None,
-                   names: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+                   names: Optional[Dict[str, Any]] = None, deepest: int = _MAX_RECURSION_LIMIT) -> Dict[str, Any]:
         """Run compiled code once in a fresh sandbox, in a daemon thread. `streams`: what it reads from and writes to, when somebody
-        answers it (see charla.py). `names`: variables that are already there when it starts."""
+        answers it (see charla.py). `names`: variables that are already there when it starts. `deepest`: as in run_plain()."""
         fake_sys = FakeSys(stdin_text, cap)
+        fake_sys._deepest = deepest
         if streams:
             fake_sys.stdin, fake_sys.stdout = streams
         elif traced:
@@ -1847,7 +1850,8 @@ class CodeInstrumentor:
     # ── Public API ────────────────────────────────────────────────────────────
 
     def run_plain(self, code: str, stdin_text: str = "", cap: int = _MAX_OUTPUT_CHARS, judge: Optional[Callable[[Dict[str, Any]], str]] = None, **k: Any) -> Dict[str, Any]:
-        """Just run it, untraced and 10–100× faster: {'stdout', 'overflowed', 'error', 'elapsed' in ms}. No snapshots. May raise SyntaxError."""
+        """Just run it, untraced and 10–100× faster: {'stdout', 'overflowed', 'error', 'elapsed' in ms}. No snapshots. May raise SyntaxError.
+        deepest: a lower cap for the recursion limit, if there is no point in going any further."""
         self._src_lines, self._last_line, self._judge = code.splitlines(), 0, judge
         return self._exec_once(compile(code, self._FILENAME, 'exec'), stdin_text, traced=False, cap=cap, **k)
 

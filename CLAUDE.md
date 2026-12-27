@@ -58,7 +58,8 @@ python3 -m vistas.aprender                   # cuánto aciertan las reglas y el 
   (`hechos.sin_fallar`, `intenta` en `web/visor.js`). En las pruebas, en cambio, el fallo se ve.
 - Una entrada de ejemplo que `generador.py` no entiende («Buscar un fallo»): a `tests/test_generador.py`.
 - Un fallo de los de siempre que «¿En qué línea está?» no encuentra: el cambio que lo arregla, en `retoques/de_cpp.py` y en
-  `retoques/de_python.py`, y el programa, en `tests/fallos.py`.
+  `retoques/de_python.py`, y el programa, en `tests/fallos.py`. Si lo que falta es una línea entera, en `retoques/cabos.py`, que vale para los dos
+  lenguajes: `cabos_cpp.py` y `cabos_python.py` solo dicen qué se hace con cada variable. Un cabo suelto en una solución que está bien es un fallo de ahí.
 - Los trazadores: `tests/test_azar.py` hace programas al azar que van escribiendo lo que valen sus variables, y mira que la traza
   diga lo mismo. Si falla, imprime el programa y la semilla.
 - Una solución nueva del corpus: comprobada contra una fuerza bruta, con un comentario al principio que

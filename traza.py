@@ -515,11 +515,11 @@ def salidas(lenguaje: str, codigo: str, entradas: Sequence[str], limite: float =
     return res
 
 
-def corre(codigo: str, entrada: str = "", limite: float = 2.0) -> Dict[str, Any]:
-    """Un programa de Python sin mirar lo que hace, que va mucho más deprisa: {"salida", "error", "ms"}."""
+def corre(codigo: str, entrada: str = "", limite: float = 2.0, **mas: Any) -> Dict[str, Any]:
+    """Un programa de Python sin mirar lo que hace, que va mucho más deprisa: {"salida", "error", "ms"}. `mas`: ver run_plain() en instrumentor.py."""
     codigo = codigo.replace("\r\n", "\n")
     try:
-        r = CodeInstrumentor(StateTracker(), timeout_seconds=limite).run_plain(codigo, entrada, ENTRADA_GRANDE, juez_python(codigo, entrada) if de_python(codigo) else None)
+        r = CodeInstrumentor(StateTracker(), timeout_seconds=limite).run_plain(codigo, entrada, ENTRADA_GRANDE, juez_python(codigo, entrada) if de_python(codigo) else None, **mas)
     except SyntaxError as e:
         raise NoCompila(*por_que(e.msg, codigo, e.lineno), e.msg) from None
     e = r["error"] or r["overflowed"] and {"type": "grande", "msg": f"Escribe más de {ENTRADA_GRANDE // 10 ** 6} MB.", "line": 0}

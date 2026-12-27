@@ -38,6 +38,10 @@ de Sevilla (CAUS).
   más allá, una `i` por una `j`, un `else`, un `continue` o un `return` que faltaba, marcar lo que ya se ha visto, apuntar la arista también al revés, mirar la
   última racha al salir del bucle… Si con uno pasan todos los casos, el fallo está ahí. Te dice la línea, y el cambio solo si se lo pides.
   Y si hay dos fallos a la vez, los dos.
+- **También si lo que falta es una línea entera.** Se te olvida `q.push(v)`, `dist[v] = dist[u] + 1`, `padre[b] = a`, `i++` o llamar a `criba()`. Una
+  línea que no está deja cabos sueltos: una variable que se mira y a la que nadie da otro valor, una que se calcula y nadie usa, una cola de
+  la que se saca y no se mete. Con ellos escribe las que podrían ser y las prueba. Y si no da con ella, te enseña los cabos: «línea 12, mejor vale siempre 0: ninguna
+  línea le da otro valor».
 - **Te dice si ha leído bien.** «Leída entera», «sobra desde la línea 3», «le falta un número en la línea 7»: muchas veces
   el fallo está ahí.
 - **Dice si entra en tiempo.** «¿Cuánto tarda?» lo mide con entradas cada vez más grandes: «Al doblar n,
@@ -171,7 +175,7 @@ otras personas, y te lo recuerda al abrirlas.
 | `cpp/` | el trazador de C++: mete sondas en el código con libclang y lo compila |
 | `instrumentor.py`, `tracker.py` | el trazador de Python |
 | `sintaxis_python.py`, `errores_python.py` | sus errores, en castellano y en su línea: los de escribir y los de ejecutar. Los de C++, en `cpp/errores.py` |
-| `retoques/` | en qué línea está el fallo: los cambios pequeños que se prueban en cada lenguaje |
+| `retoques/` | en qué línea está el fallo: los cambios pequeños que se prueban en cada lenguaje, y la línea que falta (`cabos.py`) |
 | `avisos/` | por qué falla: qué trozo de la línea, por qué no acaba un bucle, de dónde sale el dato que está mal, por qué no escribe nada y los despistes que no dan error |
 | `leetcode.py` | el juez de una clase `Solution` sin `main`; la parte de C++, en `cpp/leetcode.hpp` |
 | `vistas/` | qué dibujo le toca a cada variable |

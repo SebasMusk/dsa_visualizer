@@ -5,7 +5,9 @@ import ast
 import re
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from . import Corre, Retoque
+from vistas.hechos import sin_fallar
+
+from . import Corre, Retoque, cabos, cabos_python, letras_de
 
 _COMPARA = {ast.Lt: ("<", ["<=", ">"]), ast.LtE: ("<=", ["<", ">="]), ast.Gt: (">", [">=", "<"]), ast.GtE: (">=", [">", "<="]), ast.Eq: ("==", ["!=", "<=", ">="]), ast.NotEq: ("!=", ["=="]),
             ast.In: ("in", ["not in"]), ast.NotIn: ("not in", ["in"])}
@@ -19,7 +21,7 @@ _SENCILLAS = (ast.Expr, ast.AugAssign, ast.Assign)
 
 
 class _Programa:
-    def __init__(self, codigo: str) -> None:
+    def __init__(self, codigo: str, entrada: str = "") -> None:
         self.codigo, self.arbol = codigo, ast.parse(codigo)
         self.lineas = codigo.split("\n")
         self.empieza = [0]
@@ -27,6 +29,7 @@ class _Programa:
             self.empieza.append(self.empieza[-1] + len(x) + 1)
         self.van: List[Retoque] = []
         self.letras = sorted({n.value for n in ast.walk(self.arbol) if isinstance(n, ast.Constant) and isinstance(n.value, str) and len(n.value) == 1 and n.value.strip()})[:6]
+        self.letras += [x for x in letras_de(entrada) if x not in self.letras]
         self.padre: Dict[ast.AST, ast.AST] = {h: n for n in ast.walk(self.arbol) for h in ast.iter_child_nodes(n)}
         self.suyas = {n.name for n in ast.walk(self.arbol) if isinstance(n, ast.FunctionDef)}
         self.seguido = re.sub(r"\s", "", codigo)
@@ -40,6 +43,10 @@ class _Programa:
 
     def de(self, n: Any) -> Tuple[int, int]:
         return self.letra(n.lineno, n.col_offset), self.letra(n.end_lineno, n.end_col_offset)
+
+    def linea_de(self, n: Any) -> int:
+        """Su línea, si no tiene nada delante. En a = 1; b = 2, la de b es 0."""
+        return n.lineno if not self.lineas[n.lineno - 1].encode()[:n.col_offset].strip() else 0
 
     def texto(self, n: Any) -> str:
         a, b = self.de(n)
@@ -408,9 +415,15 @@ class _Programa:
             self.else_del_bucle(n, ultima)
         if isinstance(n, ast.While) and dentro:                           # while i < n: …, y a la i no se le suma nada
             cambian = {x.id for s in bloque for x in ast.walk(s) if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store)}
-            for x in dict.fromkeys(x.id for y in ast.walk(n.test) if isinstance(y, ast.Compare) for x in (y.left, *y.comparators) if isinstance(x, ast.Name)):
+            mira = list(dict.fromkeys(x.id for y in ast.walk(n.test) if isinstance(y, ast.Compare) for x in (y.left, *y.comparators) if isinstance(x, ast.Name)))
+            llaman = {id(x.func) for x in ast.walk(n) if isinstance(x, ast.Call)} | {id(x.value) for x in ast.walk(n) if isinstance(x, (ast.Subscript, ast.Attribute))}
+            usa = dict.fromkeys(x.id for x in ast.walk(n) if isinstance(x, ast.Name) and id(x) not in llaman and x.id in self.se_dan and x.id not in mira)
+            for x in [*mira, *[x for x in usa if x not in cambian][:3]]:  # while repite(y): …, o y solo sale dentro
                 for c in [] if x in cambian else [f"{x} += 1", f"{x} -= 1"]:
-                    self.detras(ultima, c)
+                    self.detras(ultima, c, 0 if x in mira else 2)
+                    if x not in mira:
+                        i = self.empieza[bloque[0].lineno - 1]
+                        self.van.append(Retoque(2, n.lineno, i, i, " " * bloque[0].col_offset + c + "\n", c, "vuelta"))
             self.sin_sacar(n)
         if isinstance(n, ast.If) and bloque is n.body and self.fuera(n) and ultima.lineno > n.lineno:
             self.sin_guardar(n, ultima)
@@ -549,14 +562,58 @@ class _Programa:
             while isinstance(p, ast.For):
                 mueven.insert(0, [x.id for x in ast.walk(p.target) if isinstance(x, ast.Name)])
                 p = self.padre.get(p)                                     # type: ignore[assignment]
+            f = self.funcion_de(n)
+            recibe = [a.arg for a in f.args.args if a.arg != "self"] if f is not None else []
+            for x in dict.fromkeys([v[0] for v in mueven[:-1] if v] + recibe) if len(mueven[-1]) == 1 else []:      # for v in g[u]: el padre también es vecino. O for i, for j: uno consigo mismo
+                sin_usar = f is not None and len(re.findall(rf"\b{re.escape(x)}\b", self.texto(f))) < 2
+                i, c = self.empieza[n.body[0].lineno - 1], f"if {mueven[-1][0]} == {x}: continue"
+                self.van.append(Retoque(0 if sin_usar else 1, n.lineno, i, i, " " * n.body[0].col_offset + c + "\n", c, "vuelta"))
+            cuenta = any(isinstance(h, ast.AugAssign) and isinstance(h.op, ast.Add) and isinstance(h.target, ast.Name) and isinstance(h.value, ast.Constant) and h.value.value == 1 for h in n.body)      # en todas las vueltas, sin mirar nada: es raro
             for x, cuantos in sorted(listas.items()):
                 if not re.fullmatch(r"[\w.]+", x) or cuantos > len(mueven) or cuantos > 2:
                     continue
                 for v in mueven[-1] if cuantos == 1 else mueven[-1][:1]:
                     e = f"{x}[{v}]" if cuantos == 1 else f"{x}[{mueven[-2][0]}][{v}]"
                     i, sangria = self.empieza[n.body[0].lineno - 1], " " * n.body[0].col_offset
-                    for c in [e, f"not {e}", *(f"{e} {s} {t!r}" for t in self.letras for s in ("!=", "=="))]:
-                        self.van.append(Retoque(2, n.lineno, i, i, f"{sangria}if {c}: continue\n", f"if {c}: continue", "vuelta"))
+                    de_letras = [f"{e} {s} {t!r}" for t in self.letras for s in ("!=", "==")]
+                    otras = [f"{y}[{mueven[-2][0]}][{v}]" for y, k in sorted(listas.items()) if k == 2 and y != x and re.fullmatch(r"[\w.]+", y)][:3] if cuantos == 2 else []      # un muro, o una casilla en la que ya se ha estado
+                    for c in [e, f"not {e}", *de_letras, *(f"{a} or {b}" for a in de_letras for b in otras)]:
+                        self.van.append(Retoque(0 if cuenta and cuantos == 2 else 2, n.lineno, i, i, f"{sangria}if {c}: continue\n", f"if {c}: continue", "vuelta"))
+
+    # ── Lo que falta al empezar una función ───────────────────────────────────
+    def funciones(self) -> None:
+        todas = [n for n in ast.walk(self.arbol) if isinstance(n, ast.FunctionDef)]
+        finds = [f.name for f in todas if len(f.args.args) == 1 and re.search(rf"\w\[{f.args.args[0].arg}\]", self.texto(f)) and (any(isinstance(x, ast.While) for x in ast.walk(f)) or re.search(rf"\b{f.name}\(\w+\[", self.texto(f)))]
+        for f in todas:
+            self.sin_caso_base(f)
+        for n in ast.walk(self.arbol):
+            if isinstance(n, (ast.FunctionDef, ast.For)) and n.body[0].lineno > n.lineno:
+                suyas = [a.arg for a in n.args.args if a.arg != "self"] if isinstance(n, ast.FunctionDef) else [x.id for x in ast.walk(n.target) if isinstance(x, ast.Name)]
+                self.sin_ir_a_la_raiz([f for f in finds if f != getattr(n, "name", "") and f not in {getattr(self.funcion_de(n), "name", "")}], suyas, n.lineno, self.empieza[n.body[0].lineno - 1], n.body[0].col_offset, "entra" if isinstance(n, ast.FunctionDef) else "vuelta")
+            elif isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Tuple) and "input" in self.texto(n.value) + "input" * ("stdin" in self.texto(n.value)):
+                self.sin_ir_a_la_raiz(finds, [x.id for x in n.targets[0].elts if isinstance(x, ast.Name)], n.end_lineno, self.empieza[n.end_lineno], n.col_offset, "detras")      # type: ignore[index, arg-type]
+
+    def sin_caso_base(self, f: Any) -> None:
+        """def mueve(n): mueve(n - 1), y en ningún sitio pone cuándo se acaba."""
+        def llama(n: Any) -> bool:
+            return any(isinstance(x, ast.Call) and (x.func.id if isinstance(x.func, ast.Name) else getattr(x.func, "attr", "")) == f.name for x in ast.walk(n))
+        if f.body[0].lineno == f.lineno or not any(llama(s.test if isinstance(s, ast.If) else s) for s in f.body if not isinstance(s, (ast.For, ast.While, ast.FunctionDef))):
+            return
+        recibe = [a.arg for a in f.args.args if a.arg != "self"][:4]
+        fuera = [x for x in dict.fromkeys(self.se_dan) if re.fullmatch(r"[a-z]", x) and x not in recibe][:3]
+        conds = [f"{a} {s} {b}" for a, b in zip(recibe, recibe[1:]) for s in (">", ">=", "==")] + [f"{x} {s}" for x in recibe[:3] for s in ("== 0", "<= 0", "< 0", "<= 1", "is None")] + [f"{x} {s} {y}" for x in recibe[:2] for y in [*fuera, *recibe] if x != y for s in ("==", ">=")]
+        vuelve = ["", " 0", " 1", *(f" {x}" for x in recibe[:2]), " True", " False"] if any(isinstance(x, ast.Return) and x.value is not None for x in ast.walk(f)) else [""]
+        i, sangria = self.empieza[f.body[0].lineno - 1], " " * f.body[0].col_offset
+        for c in dict.fromkeys(conds):
+            self.van += [Retoque(0, f.lineno, i, i, f"{sangria}if {c}: return{v}\n", f"if {c}: return{v}", "entra") for v in vuelve]
+
+    def sin_ir_a_la_raiz(self, finds: List[str], suyas: List[str], linea: int, i: int, col: int, donde: str) -> None:
+        """une(a, b), y se le olvida a = raiz(a)."""
+        suyas = suyas[:3]
+        for f in finds:
+            for xs in [[x] for x in suyas] + [[x, y] for k, x in enumerate(suyas) for y in suyas[k + 1:]]:
+                c = f"{', '.join(xs)} = {', '.join(f'{f}({x})' for x in xs)}"
+                self.van.append(Retoque(1, linea, i, i, " " * col + c + "\n", c, donde))
 
     def _indices(self, n: Any, base: bool = False) -> Any:
         res = []
@@ -567,32 +624,51 @@ class _Programa:
 
 
 def cambios(codigo: str) -> List[Retoque]:
-    p = _Programa(codigo)
+    return _con_cabos(codigo)[0]
+
+
+def _con_cabos(codigo: str, entrada: str = "") -> Tuple[List[Retoque], List[cabos.Cosa]]:
+    p = _Programa(codigo, entrada)
     p.expresiones()
     p.ordenes()
     p.guardas()
+    p.funciones()
+    van = p.van
+    sueltos = sin_fallar(cabos_python.pon, p)                             # las líneas que podrían faltar
+    if sueltos is None:
+        p.van = van
+
+    def queda(r: Retoque) -> Tuple[int, int, str]:
+        """Detrás de una línea o delante de la siguiente, el programa queda igual."""
+        return (r.ini + 1, r.fin + 1, r.nuevo[1:] + "\n") if r.ini == r.fin and r.nuevo.startswith("\n") else (r.ini, r.fin, r.nuevo)
     vistos: Set[Tuple[int, int, str]] = set()
-    return [r for r in sorted(p.van, key=lambda r: r.fase) if (r[2:] not in vistos and not vistos.add(r[2:]))]      # type: ignore[func-returns-value]
+    return [r for r in sorted(p.van, key=lambda r: r.fase) if (queda(r) not in vistos and not vistos.add(queda(r)))], sueltos or []      # type: ignore[func-returns-value]
 
 
-def prepara(codigo: str, _: str = "") -> Tuple[List[Retoque], Corre]:
+def prepara(codigo: str, entrada: str = "") -> Tuple[List[Retoque], Corre, List[cabos.Cosa]]:
     from traza import NoCompila, corre
     try:
-        todos = cambios(codigo)
+        todos, sueltos = _con_cabos(codigo, entrada)
     except SyntaxError:
         corre(codigo, "")                                                 # lanza NoCompila, con lo que le pasa
         raise
     cuelga: List[Any] = []
+    bien: List[float] = []
     tarda = [.05]                                                         # cuánto se le deja: si con un cambio tarda mucho más que el programa, es que ya no acaba
 
-    def hace(k: Optional[int], entrada: str) -> Dict[str, Any]:
+    def hace(k: Optional[int], entrada: str, del_todo: bool = False) -> Dict[str, Any]:
+        espera = (.1 + len(entrada) * 5e-6 if cuelga else 1.0) if k is None else min(max(tarda), 1.0)
+        corto = bool(cuelga) and k is not None and not del_todo           # casi todos los cambios lo dejan igual, sin acabar: a los que se corten, si no sirve ninguno, se vuelve
         try:
-            r = corre(codigo if k is None else todos[k].en(codigo), entrada, (.2 if cuelga else 1.0) if k is None else min(max(tarda), 1.0))
+            r = corre(codigo if k is None else todos[k].en(codigo), entrada, min(espera, max([.01 + len(entrada) * 2e-6, *(x / 4 for x in bien)])) if corto else espera, **({"deepest": 2000 + len(entrada)} if corto else {}))
         except NoCompila:
             return {"salida": "", "error": {"tipo": "SyntaxError"}}
+        if corto and (r["error"] or {}).get("tipo") in ("TimeoutError", "RecursionError"):
+            return {**r, "error": {**r["error"], "corto": True}}
         if k is None:
-            if (r["error"] or {}).get("tipo") == "TimeoutError":          # con los demás casos ya no hace falta esperar tanto para saberlo
+            if (r["error"] or {}).get("tipo") in ("TimeoutError", "RecursionError"):      # con los demás casos ya no hace falta esperar tanto para saberlo
                 cuelga.append(k)
             tarda.append(.05 + len(entrada) * 5e-6 if r["error"] else 20 * (r["ms"] or 0) / 1000)      # si se rompe, no se sabe lo que habría tardado
+            bien.extend([] if r["error"] else tarda[-1:])
         return r
-    return todos, hace
+    return todos, hace, sueltos

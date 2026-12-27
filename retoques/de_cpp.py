@@ -17,8 +17,9 @@ from clang.cindex import TypeKind as TK
 import leetcode
 from cpp import ErrorDeCompilacion, explica, motor, sistema
 from cpp.instrumentar import BUCLES, FUNCIONES, NUMEROS, STRUCTS
+from vistas.hechos import sin_fallar
 
-from . import Corre, Retoque
+from . import Corre, Retoque, cabos, cabos_cpp, letras_de
 
 _DELANTE = """#include "viz.hpp"\nstatic int vz_cual = [] { const char* p = getenv("VIZ_RETOQUE"); return p ? atoi(p) : -1; }(); static long long vz_van = 0, vz_tope = [] { const char* p = getenv("VIZ_TOPE"); return p ? atoll(p) : 1LL << 60; }(); """ \
            """static struct vz_dice { ~vz_dice() { if (getenv("VIZ_CUENTA")) fprintf(stderr, "\\nVIZ_VAN %lld\\n", vz_van); } } vz_dira; """ \
@@ -47,15 +48,17 @@ class _Pieza(NamedTuple):
 
 
 class _Programa:
-    def __init__(self, inst: Any) -> None:
+    def __init__(self, inst: Any, entrada: str = "") -> None:
         self.inst, self.raw = inst, inst.raw
         self.van: List[Tuple[Retoque, List[_Pieza]]] = []
         self.macros = self._macros()
         self.letras = sorted(set(re.findall(r"'(?:[^'\\\s]|\\.)'", self.raw.decode(errors="replace"))) - {r"'\n'"})[:6]
+        self.letras += [f"'{x}'" for x in letras_de(entrada) if f"'{x}'" not in self.letras]
         self.casillas: Optional[List[Tuple[str, int, str, int, int]]] = None
         self.quietas: Set[str] = set()                                    # las que son const
         self.sies: Set[str] = set()                                       # y las bool
         self.fuera: Optional[List[Tuple[str, str, str, int, int]]] = None
+        self.finds: Optional[List[Tuple[str, int]]] = None
         self.mod = next((c.spelling for c in inst.propios() if c.kind == K.VAR_DECL and re.search(rb"10{0,2}0{0,6}7\b|1e9\s*\+\s*7|998244353", self.raw[c.extent.start.offset:c.extent.end.offset])), "")
         for c in inst.propios():
             if c.kind in FUNCIONES:
@@ -155,6 +158,46 @@ class _Programa:
             return
         self.parientes = self._parientes(f, cuerpo)
         self.bloque(cuerpo, [])
+        self.sin_caso_base(f, cuerpo)
+        self.sin_ir_a_la_raiz(cuerpo, f.extent.start.line, "entra", [h for h in f.get_children() if h.kind == K.PARM_DECL])
+
+    def sin_caso_base(self, f: Any, cuerpo: Any) -> None:
+        """void mueve(int n) { mueve(n - 1); … }, y en ningún sitio pone cuándo se acaba."""
+        ordenes = list(cuerpo.get_children())
+        if not any(self.se_llama(s) for s in ordenes if s.kind not in (K.IF_STMT, *BUCLES) or s.kind == K.IF_STMT and self.se_llama(self.hijos(s)[0])):
+            return
+        recibe = [(h.spelling, h.type.get_canonical().kind) for h in f.get_children() if h.kind == K.PARM_DECL and h.spelling]
+        nums, sale = [x for x, t in recibe if t in _ENTEROS][:4], f.result_type.get_canonical().kind
+        otras = [x for x, tipo, _, a, _ in self._de_fuera() if tipo == "suelta" and a <= f.extent.start.offset][:3]
+        conds = [f"{a} {s} {b}" for a, b in zip(nums, nums[1:]) for s in (">", ">=", "==")] + [f"{x} {s}" for x in nums[:3] for s in ("== 0", "<= 0", "< 0", "<= 1")] + [f"{x} {s} {y}" for x in nums[:2] for y in [*otras, *nums] if x != y for s in ("==", ">=")] \
+            + [f"!{x}" for x, t in recibe if t == TK.POINTER]
+        vuelve = [""] if sale == TK.VOID else [" true", " false"] if sale == TK.BOOL else [" nullptr", *(f" {x}" for x, t in recibe if t == TK.POINTER)] if sale == TK.POINTER else [" 0", " 1", *(f" {x}" for x in nums[:2])] if sale in NUMEROS else []
+        i = cuerpo.extent.start.offset + 1
+        for c in dict.fromkeys(conds):
+            for v in vuelve:
+                self.orden(0, f.extent.start.line, i, i, f" if ({c}) return{v};", f" if ({_ESTE} && ({c})) return{v};", pon=f"if ({c}) return{v};", donde="entra")
+
+    def _finds(self, i: int) -> List[str]:
+        """Las funciones que van de un nodo a su raíz, raiz(x), que sigue p[x] hasta que no puede más, y ya se conocen en la posición `i`."""
+        if self.finds is None:
+            self.finds = []
+            suyas = [(f, f.spelling) for f in self.inst.propios() if f.kind == K.FUNCTION_DECL and f.result_type.kind in _ENTEROS]
+            for v in [c for f in self.inst.propios() for c in f.walk_preorder() if c.kind == K.VAR_DECL and re.search(r"=\s*\[&?\]", self.texto(c)[:60])]:
+                suyas += [(c, v.spelling) for c in v.walk_preorder() if c.kind == K.LAMBDA_EXPR][:1]
+            for f, nombre in suyas:
+                recibe, t = [h for h in f.get_children() if h.kind == K.PARM_DECL], self.texto(f)
+                if len(recibe) == 1 and recibe[0].type.kind in _ENTEROS and re.search(rf"\w\[\s*{re.escape(recibe[0].spelling)}\s*\]", t) and re.search(rf"\bwhile\b|\b{re.escape(nombre)}\(\w+\[", t):
+                    self.finds.append((nombre, f.extent.end.offset))
+        return [x for x, desde in self.finds if desde <= i]
+
+    def sin_ir_a_la_raiz(self, cuerpo: Any, linea: int, donde: str, vars_: List[Any]) -> None:
+        """une(a, b), y se le olvida a = raiz(a). `vars_`: las que acaban de recibir un valor."""
+        nums, i = [v.spelling for v in vars_ if v.spelling and v.type.get_canonical().kind in _ENTEROS][:3], cuerpo.extent.start.offset + 1
+        for f in self._finds(i) if nums and self.inst.es_llave(cuerpo) else []:
+            if f != self.esta.spelling:
+                for xs in [[x] for x in nums] + [[x, y] for k, x in enumerate(nums) for y in nums[k + 1:]]:
+                    c = ", ".join(f"{x} = {f}({x})" for x in xs) + ";"
+                    self.orden(1, linea, i, i, " " + c, f" if ({_ESTE}) {{ {c} }}", pon=c, donde=donde)
 
     def _parientes(self, f: Any, cuerpo: Any) -> Dict[str, List[Tuple[str, int, int]]]:
         """Con qué otra se puede haber confundido cada variable: las que mueven los bucles, las que recibe la función y las que se declaran juntas, si son del
@@ -263,6 +306,7 @@ class _Programa:
                     self.expresion(h)
             if cuerpo is not None and cuerpo.kind == K.COMPOUND_STMT and self.inst.es_llave(cuerpo):
                 self.guardas(cuerpo, [*bucles, s])
+                self.sin_ir_a_la_raiz(cuerpo, s.extent.start.line, "vuelta", [v for h in s.get_children() if h.kind in (K.VAR_DECL, K.UNEXPOSED_DECL) for v in ([h] if h.kind == K.VAR_DECL else h.get_children())] if k == K.CXX_FOR_RANGE_STMT else [])
                 if not bucles:
                     self.sin_vaciar(cuerpo, s)
             if k == K.FOR_STMT and len(hs) == 4:
@@ -372,7 +416,7 @@ class _Programa:
                 continue
             s = next((s for s in cuerpo.get_children() if re.search(rf"\b{x}\s*\.\s*(?:front|top|back)\s*\(", self.texto(s))), None)
             if s is not None and self.raw[self.inst.fin(s) - 1:self.inst.fin(s)] == b";":
-                de_atras = "_back" if re.search(rf"\b{x}\s*\.\s*back\s*\(", self.texto(s)) else "_front" if re.search(rf"\b(?:vector|deque)\b[^;]*\b{x}\b", self.raw.decode(errors="replace")) else ""
+                de_atras = "_back" if re.search(rf"\b{x}\s*\.\s*back\s*\(", self.texto(s)) else "_front" if re.search(rf"(?<!, )(?<!,)\b(?:vector|deque)\b[^;(]*\b{x}\b", self.raw.decode(errors="replace")) and not re.search(rf"\bpriority_queue\b[^;]*\b{x}\b", self.raw.decode(errors="replace")) else ""
                 c, b = f"{x}.pop{de_atras}();", self.inst.fin(s)
                 self.orden(0, s.extent.end.line, b, b, " " + c, f" if ({_ESTE}) {c}", pon=c, donde="detras")
 
@@ -380,9 +424,13 @@ class _Programa:
         """while (i < n) { … }, y a la i no se le suma nada."""
         dentro, i = self.texto(cond) + self.texto(cuerpo), cuerpo.extent.end.offset - 1
         if cuerpo.kind == K.COMPOUND_STMT and self.inst.es_llave(cuerpo):
-            for x in dict.fromkeys(c.spelling for c in cond.walk_preorder() if c.kind == K.DECL_REF_EXPR and self.es_entero(c)):
+            mira = list(dict.fromkeys(c.spelling for c in cond.walk_preorder() if c.kind == K.DECL_REF_EXPR and self.es_entero(c)))
+            usa = [c.spelling for c in cuerpo.walk_preorder() if c.kind == K.DECL_REF_EXPR and self.es_entero(c) and self.de_aqui(c.referenced) and c.referenced.location.offset < cond.extent.start.offset and not c.referenced.type.is_const_qualified()]
+            for x in [*mira, *[x for x in dict.fromkeys(usa) if x not in mira][:3]]:      # while (repite(y)) …, o y solo sale dentro
                 for c in [] if self.cambia(x, dentro) else [f"{x}++;", f"{x}--;"]:
-                    self.al_final(cuerpo, i, c)
+                    self.al_final(cuerpo, i, c, 0 if x in mira else 2)
+                    if x not in mira:
+                        self.orden(2, cond.extent.start.line, cuerpo.extent.start.offset + 1, cuerpo.extent.start.offset + 1, " " + c, f" if ({_ESTE}) {{ {c} }}", pon=c, donde="vuelta")
 
     def al_final(self, bloque: Any, i: int, c: str, fase: int = 1) -> None:
         """Una orden más, antes de la llave que lo cierra."""
@@ -488,7 +536,7 @@ class _Programa:
         """Una tabla que se va rellenando a partir de la primera casilla, y a la primera casilla no se le ha dado nada."""
         a, todo = bucle.extent.start.offset, self.raw.decode(errors="replace")
         dentro = self.raw[a:bucle.extent.end.offset].decode(errors="replace")
-        for x, cuantos, tipo, desde, hasta in sorted(set(self._casillas())):
+        for x, cuantos, tipo, desde, hasta in sorted(set(self.lista_de_casillas())):
             if cuantos <= 2 and x not in self.quietas and tipo in ("int", "long long", "long", "bool", "double") and desde <= a < hasta and re.search(rf"\b{x}\[", dentro) and not re.search(rf">>\s*{x}\b|&\s*\w+\s*:\s*{x}\s*\)", todo) \
                     and not re.search(rf"\b{x}(\[\s*0\s*\]){{{cuantos}}}\s*=[^=]", todo):
                 for c in ([f"{x}[0] = 1;", f"{x}[0] = 0;", f"{x}[1] = 1;", f"{x}[1] = 0;"] if cuantos == 1 else [f"{x}[0][0] = 1;", f"{x}[0][0] = 0;"]):
@@ -596,6 +644,11 @@ class _Programa:
         if m:
             nuevo = f"{m[1]}{m[4]}{m[3]}{m[2]}{m[5]}"
             self.orden(0, s.extent.start.line, a, b, nuevo, f"if ({_ESTE}) {{ {nuevo} }} else ")
+            leidas = [c.spelling for c in s.walk_preorder() if c.kind == K.DECL_REF_EXPR and c.type.get_canonical().kind in _ENTEROS][:3]
+            for f in self._finds(b):
+                for xs in [[x] for x in leidas] + [[x, y] for k, x in enumerate(leidas) for y in leidas[k + 1:]]:
+                    c = ", ".join(f"{x} = {f}({x})" for x in xs) + ";"
+                    self.orden(1, s.extent.start.line, b, b, " " + c, f" if ({_ESTE}) {{ {c} }}", pon=c, donde="detras")
             luego = self.raw[b:].decode(errors="replace")                 # se numeran desde 1, y las casillas, desde 0
             enteras = {c.spelling for c in s.walk_preorder() if c.kind == K.DECL_REF_EXPR and self.es_entero(c) and c.type.get_canonical().kind not in _LETRAS}
             indices = [x for x in re.findall(r">>\s*([A-Za-z_]\w*)\s*(?=>>|;)", t) if x in enteras and re.search(rf"\[\s*{x}\s*\]", luego)]
@@ -633,19 +686,26 @@ class _Programa:
         """for (…) for (…) cuantas++; A lo mejor solo tocaba en algunas: if (g[i][j] != '.') continue;"""
         if next((h.kind in BUCLES for h in cuerpo.get_children()), True):      # for i: for j: …, se mira en el de dentro
             return
-        mueven = [x for x in map(self.mueve, bucles) if x]
+        mueven, i = [x for x in map(self.mueve, bucles) if x], cuerpo.extent.start.offset + 1
         if not mueven:
             return
-        i = cuerpo.extent.start.offset + 1
-        for x, cuantos, tipo, desde, hasta in sorted(self._casillas()):
+        recibe = [h.spelling for h in self.esta.get_children() if h.kind == K.PARM_DECL and h.type.get_canonical().kind in _ENTEROS and h.spelling]
+        usa = self.texto(self.esta)
+        for x in dict.fromkeys([*mueven[:-1], *recibe]):                  # for (int v : g[u]): el padre también es vecino. O for i, for j: uno consigo mismo
+            sin_usar = len(re.findall(rf"\b{re.escape(x)}\b", usa)) < 2
+            self.orden(0 if sin_usar else 1, bucles[-1].extent.start.line, i, i, f" if ({mueven[-1]} == {x}) continue;", f" if ({_ESTE} && {mueven[-1]} == {x}) continue;", pon=f"if ({mueven[-1]} == {x}) continue;", donde="vuelta")
+        cuenta = any(re.fullmatch(r"(?:\+\+)?\s*\w+\s*(?:\+\+|\+=\s*1)?", t) and ("++" in t or "+=" in t) for t in (self.texto(h) for h in cuerpo.get_children() if h.kind.is_expression()))      # en todas las vueltas, sin mirar nada: es raro
+        for x, cuantos, tipo, desde, hasta in sorted(self.lista_de_casillas()):
             if cuantos > len(mueven) or cuantos > 2 or not desde <= i < hasta:
                 continue
             e = f"{x}[{mueven[-1]}]" if cuantos == 1 else f"{x}[{mueven[-2]}][{mueven[-1]}]"
             conds = [f"{e} {s} {t}" for t in self.letras for s in ("!=", "==")] if tipo == "char" else [e, "!" + e] if tipo in ("bool", "int", "long long") else []
+            if tipo == "char" and cuantos == 2:                           # un muro, o una casilla en la que ya se ha estado
+                conds += [f"{c} || {y}[{mueven[-2]}][{mueven[-1]}]" for c in conds for y, n, t, a, b in sorted(self.lista_de_casillas()) if n == 2 and t in ("bool", "int") and a <= i < b]
             for c in conds:
-                self.orden(2, bucles[-1].extent.start.line, i, i, f" if ({c}) continue;", f" if ({_ESTE} && ({c})) continue;", pon=f"if ({c}) continue;", donde="vuelta")
+                self.orden(0 if cuenta and cuantos == 2 else 2, bucles[-1].extent.start.line, i, i, f" if ({c}) continue;", f" if ({_ESTE} && ({c})) continue;", pon=f"if ({c}) continue;", donde="vuelta")
 
-    def _casillas(self) -> List[Tuple[str, int, str, int, int]]:
+    def lista_de_casillas(self) -> List[Tuple[str, int, str, int, int]]:
         """Las listas y las tablas que se miran por posición: cuántos índices llevan, qué hay en cada casilla, y desde dónde hasta dónde existen."""
         if self.casillas is None:
             self.casillas = []
@@ -897,14 +957,21 @@ def _con_todo(p: _Programa, quita: Set[int]) -> Tuple[str, List[Tuple[int, int, 
                 ordenes.append((k, q))
             else:
                 expresiones.setdefault((q.ini, q.fin), []).append((k, q.nuevo))
-    mete: List[Tuple[int, int, int, List[Tuple[int, str]]]] = []          # (dónde, ¿abre o cierra?, orden, [(de cuál es, texto), …])
+    mete: List[Tuple[int, int, Tuple[int, int, int], List[Tuple[int, str]]]] = []      # (dónde, ¿abre o cierra?, orden, [(de cuál es, texto), …]). Se abre primero lo que acaba más lejos, y se cierra primero lo que empezó más cerca
     for (a, b), alts in expresiones.items():
-        mete.append((a, 1, -b, [(-1, "("), *((k, f"vz_es({k}) ? ({x}) : ") for k, x in alts), (-1, "(")]))
-        mete.append((b, 0, -a, [(-1, "))")]))
+        mete.append((a, 1, (2, -b, 0), [(-1, "("), *((k, f"vz_es({k}) ? ({x}) : ") for k, x in alts), (-1, "(")]))
+        mete.append((b, 0, (-a, 0, 0), [(-1, "))")]))
+    juntas: Dict[Tuple[int, int], List[Tuple[int, str]]] = {}             # las que van detrás de una orden sin llaves: todas dentro de las mismas, que si no, son demasiadas unas dentro de otras
     for i, (k, q) in enumerate(ordenes):                                  # por fuera de las expresiones que empiecen en el mismo sitio
-        mete.append((q.ini, 1, -10 ** 9 + i if q.ini != q.fin else -10 ** 9 - i, [(k, q.antes.replace("\0", str(k)))]))
+        if q.antes == "{ " and q.luego.endswith(" }"):
+            juntas.setdefault((q.ini, q.fin), []).append((k, q.luego[:-2].replace("\0", str(k))))
+            continue
+        mete.append((q.ini, 1, (1, -q.fin, i) if q.ini != q.fin else (0, -i, 0), [(k, q.antes.replace("\0", str(k)))]))
         if q.luego:
-            mete.append((q.fin, 0, 10 ** 9 - i, [(k, q.luego.replace("\0", str(k)))]))
+            mete.append((q.fin, 0, (-q.ini, 1, -i), [(k, q.luego.replace("\0", str(k)))]))
+    for i, ((a, b), van_juntas) in enumerate(juntas.items(), len(ordenes)):
+        mete.append((a, 1, (1, -b, i), [(-1, "{ ")]))
+        mete.append((b, 0, (-a, 1, -i), [*van_juntas, (-1, " }")]))
     res, van, en, va = [_DELANTE.encode()], len(_DELANTE), [], 0
     for donde, _, _, textos in sorted(mete, key=lambda q: q[:3]):
         for k, x in [(-1, p.raw[va:donde]), *((k, x.encode()) for k, x in textos)]:
@@ -920,7 +987,7 @@ def _malos(donde: Iterable[int], en: List[Tuple[int, int, int]]) -> Set[int]:
     return {k for i in donde for a, b, k in en if a <= i < b}
 
 
-def prepara_en_su_estandar(codigo: str, entrada: str = "") -> Tuple[List[Retoque], Corre]:
+def prepara_en_su_estandar(codigo: str, entrada: str = "") -> Tuple[List[Retoque], Corre, List[cabos.Cosa]]:
     from traza import NoCompila
     try:
         return motor().en_su_estandar(lambda: prepara(codigo, entrada))
@@ -928,7 +995,7 @@ def prepara_en_su_estandar(codigo: str, entrada: str = "") -> Tuple[List[Retoque
         raise NoCompila(*explica(e, codigo), e.mensaje) from None
 
 
-def prepara(codigo: str, entrada: str = "") -> Tuple[List[Retoque], Corre]:
+def prepara(codigo: str, entrada: str = "") -> Tuple[List[Retoque], Corre, List[cabos.Cosa]]:
     m = motor()
     with m.cerrojo:
         m.de = ""                                                         # lo que se compila aquí no es el programa de verdad
@@ -939,7 +1006,8 @@ def prepara(codigo: str, entrada: str = "") -> Tuple[List[Retoque], Corre]:
         analizado, _ = m._analiza(codigo, False, inst, previo)
         if clase:
             juez, m.falta = leetcode.juez_cpp(codigo, clase, inst.firmas(clase), entrada)
-        p = _Programa(inst)
+        p = _Programa(inst, entrada)
+        sueltos = _lo_que_falta(p)
         p.van = _sin_repetir(p.van)
         quita: Set[int] = set()
         for intento in range(8):
@@ -959,19 +1027,29 @@ def prepara(codigo: str, entrada: str = "") -> Tuple[List[Retoque], Corre]:
     todos.sort(key=lambda x: x[1].fase)
     tope, tarda, cuelga = [3000000], [.2], []                             # cuántas veces se le deja llamar a vz_es() (eso son unos milisegundos), y cuánto se le espera: mucho más que al programa sin cambiar
 
-    def hace(k: Optional[int], entrada: str) -> Dict[str, Any]:
-        env = {"VIZ_CUENTA": "1", "VIZ_TOPE": "200000000"} if k is None else {"VIZ_RETOQUE": str(todos[k][0]), "VIZ_TOPE": str(max(tope))}
+    def hace(k: Optional[int], entrada: str, del_todo: bool = False) -> Dict[str, Any]:
+        poco = max([200000, *tope[1:]]) if 0 in tope and not del_todo else max(tope)      # si se llama a sí mismo sin parar, llegar al final de la pila tarda: casi todos los cambios lo dejan igual
+        env = {"VIZ_CUENTA": "1", "VIZ_TOPE": "20000000" if cuelga else "200000000"} if k is None else {"VIZ_RETOQUE": str(todos[k][0]), "VIZ_TOPE": str(poco)}
         t0 = time.monotonic()
         with m.cerrojo:
-            pasos, salida, stderr, rc = m.ejecutar(exe, entrada, 0, (.3 if cuelga else 2.0) if k is None else max(tarda), None, env, 0)
+            pasos, salida, stderr, rc = m.ejecutar(exe, entrada, 0, (.1 + len(entrada) * 2e-6 if cuelga else 2.0) if k is None else max(tarda), None, env, 0)
         no_acaba = rc in (9, -9) or any(x.get("error") == "timeout" for x in pasos)
         if k is None:
             van = re.findall(r"VIZ_VAN (\d+)", stderr)                    # si se rompe, no lo dice
             tope.append(20 * int(van[-1] if van else 0))
             tarda.append(min(20 * (time.monotonic() - t0), 1.0) if van else .3)
             cuelga.extend([k] * no_acaba)                                 # con los demás casos ya no hace falta esperar tanto para saberlo
-        return {"salida": salida, "error": {"tipo": "timeout" if no_acaba else "roto"} if rc or any("error" in x for x in pasos) else None}
-    return [r for _, r in todos], hace
+        return {"salida": salida, "error": {"tipo": "timeout" if no_acaba else "roto", "corto": rc == 9 and poco < max(tope)} if rc or any("error" in x for x in pasos) else None}
+    return [r for _, r in todos], hace, sueltos
+
+
+def _lo_que_falta(p: _Programa) -> List[cabos.Cosa]:
+    """Pone delante las líneas que podrían faltar (ver cabos.py), y devuelve los cabos sueltos. Si algo de eso falla, se sigue sin ello."""
+    van = p.van
+    sueltos = sin_fallar(cabos_cpp.pon, p, _ESTE)
+    if sueltos is None:
+        p.van = van
+    return sueltos or []
 
 
 def _sin_repetir(van: List[Tuple[Retoque, List[_Pieza]]]) -> List[Tuple[Retoque, List[_Pieza]]]:
