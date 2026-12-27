@@ -455,6 +455,7 @@ def a_traza(codigo: str, entrada: str, crudos: List[Dict[str, Any]], salida: str
             que = p["error"]
             if p.pop("eof", None):
                 lee["fin_en"] = p["linea"]
+            salta = p.get("salta")                        # ha llenado la salida en un bucle del que ya no se enseñaban las vueltas
             texto = "".join(lineas[p["linea"] - 1:p["linea"]]) if p["linea"] else ""
             error = {"tipo": que, "mensaje": _al_ejecutar("largo" if truncada and que == "timeout" else que, stderr, texto), "linea": p["linea"]}
             break

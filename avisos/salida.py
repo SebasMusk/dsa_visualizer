@@ -10,6 +10,7 @@ se escriben, se dice eso.
 from __future__ import annotations
 
 import ast
+import math
 import re
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
@@ -54,6 +55,16 @@ def _como_se_escribe(da: str, espera: str, py: bool) -> str:
     if len(a) == len(b) and len(a) > 2 and sorted(a) == sorted(b):
         return "Están todos, pero en otro orden"
     distintos = [(p, q) for p, q in zip(a, b) if not _igual(p, q)]
+    if distintos and len(a) == len(b) and {p for p, _ in distintos} <= {"True", "False", "true", "false", "1", "0"} and {q.upper() for _, q in distintos} <= {"YES", "NO", "SI", "SÍ"}:
+        si = next((q for q in b if q.upper() != "NO"), "YES")
+        return f"Se espera «{distintos[0][1]}», y sale «{distintos[0][0]}»: hay que escribir la palabra, " + (f"print('{si}' if … else 'NO')" if py else f'cout << (… ? "{si}" : "NO")')
+    if distintos and len(a) == len(b) and all("." in p and _numerico(p) and re.fullmatch(r"-?\d+", q) and float(p) == int(q) for p, q in distintos):
+        return "Es el mismo número, pero con decimales: " + ("con // en lugar de /, o con int(…), sale entero" if py else "guárdalo en un entero, o con setprecision(0)")
+    if distintos and len(a) == len(b) and all("." in p and _numerico(p) and re.fullmatch(r"-?\d+", q) for p, q in distintos):
+        if all(math.floor(float(p)) == int(q) for p, q in distintos):
+            return "Se espera sin decimales: " + (f"con // en lugar de /, sale {distintos[0][1]}" if py else f"entre dos enteros, / ya da {distintos[0][1]}")
+        if all(math.ceil(float(p)) == int(q) for p, q in distintos):
+            return "Se espera redondeado hacia arriba: " + ("(a + b - 1) // b" if py else "(a + b - 1) / b, entre enteros")
     if not distintos or len(a) != len(b) or not all(_numerico(p) and _numerico(q) for p, q in distintos):
         return ""
     if all("e" in p.lower() and abs(float(p) - float(q)) <= 1e-5 * max(1, abs(float(q))) for p, q in distintos):

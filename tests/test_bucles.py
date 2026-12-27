@@ -26,6 +26,9 @@ CPP = {
     "el de fuera": ("int main(){\n long long s=0; int n=1000000;\n for(int i=0;i<n;i++)\n  for(int j=0;j<n;j++) s+=i^j;\n cout<<s;\n}", 5, "tiene que llegar a 1.000.000"),
     "hasta la raíz": ("int main(){\n long long n=1000000000000000003LL; bool p=true;\n for(long long i=2;i*i<=n;i++) if(n%i==0) p=false;\n cout<<p;\n}", 5, "tiene que llegar a 1.000.000.000"),
     "falta el caso base": ("int f(int n){\n return n*f(n-1);\n}\nint main(){\n cout<<f(5);\n}", 4, "con n cada vez más pequeño"),
+    "el i++ fuera, y sin llaves": ("int main(){\n int i=0;\n while(i<3)\n  cout<<i;\n i++;\n}", 5, "La línea 7, que la cambia, queda fuera del bucle: sin llaves, solo se repite una línea"),
+    "el i++ detrás de la llave": ("int main(){\n int i=0,k=0;\n while(i<3){\n  k+=2;\n  k%=7;\n }\n i++;\n cout<<k;\n}", 5, "La línea 9, que la cambia, queda fuera del bucle: ¿iba antes de la llave?"),
+    "escribe sin parar": ("int main(){\n int n=3;\n for(int i=0;i<n;i--) cout<<i<<endl;\n}", 5, "la condición es i<n, y i va hacia abajo"),
     "vuelve a lo mismo": ("vector<vector<int>> g{{1},{0}};\nvoid dfs(int u){\n for(int v:g[u]) dfs(v);\n}\nint main(){\n dfs(0);\n}", 5, "¿falta marcar lo que ya se ha visitado?"),
     "repite cuentas": ("long long f(int n){\n if(n<2) return n;\n return f(n-1)+f(n-2);\n}\nint main(){\n cout<<f(60);\n}", 3, "repite cuentas: f(n=1)"),
 }
@@ -43,6 +46,7 @@ PYTHON = {
     "no es infinito": ("s = i = 0\nwhile i < 10 ** 9:\n    s += i\n    i += 1\nprint(s)\n", 2, "tiene que llegar a 1.000.000.000"),
     "el de fuera": ("n = 10 ** 6\ns = 0\nfor i in range(n):\n    for j in range(n):\n        s += i ^ j\nprint(s)\n", 3, "tiene que llegar a 1.000.000"),
     "falta el caso base": ("def f(n):\n    return n * f(n - 1)\nprint(f(5))\n", 2, "con n cada vez más pequeño"),
+    "el i += 1 fuera": ("i = 0\nwhile i < 3:\n    print(i)\n\ni += 1\n", 2, "siempre vale 0. La línea 5, que la cambia, queda fuera del bucle: ¿le falta sangría?"),
     "vuelve a lo mismo": ("import sys\nsys.setrecursionlimit(10 ** 6)\ng = [[1], [0]]\ndef dfs(u):\n    for v in g[u]:\n        dfs(v)\ndfs(0)\n", 6, "¿falta marcar lo que ya se ha visitado?"),
     "repite cuentas": ("def f(n):\n    if n < 2:\n        return n\n    return f(n - 1) + f(n - 2)\nprint(f(40))\n", 1, "repite cuentas: f(n=1)"),
 }

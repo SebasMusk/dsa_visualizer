@@ -72,6 +72,7 @@ _ERRORES: List[Tuple[str, str]] = [
     (r"bad operand type for abs\(\): '(\w+)'|type (\w+) doesn't define __round__ method", "eso es para números, y esto es {t0}"),
     (r"bad operand type for unary (\S+): '(\w+)'", "no se le puede poner {0} delante a {t1}"),
     (r"list indices must be integers or slices, not float|slice indices must be integers.*|'float' object cannot be interpreted as an integer", "aquí hace falta un entero, y es un número con decimales: ¿/ en lugar de //?"),
+    (r"(?:list|tuple|string) indices must be integers(?: or slices)?, not '?str'?", "el índice tiene que ser un entero, y es un texto: int(x), o, si es una letra, ord(x) - ord('a')"),
     (r"(?:list|tuple|string) indices must be integers(?: or slices)?, not '?(\w+)'?", "el índice tiene que ser un entero, y es {t0}"),
     (r"string indices must be integers$", "el índice de un texto tiene que ser un entero"),
     (r"'(\w+)' object cannot be interpreted as an integer", "aquí hace falta un entero, y es {t0}"),

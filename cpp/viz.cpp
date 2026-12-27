@@ -323,6 +323,7 @@ struct Traza {
   Traza();
   void a_disco(const char* s, size_t t) { al_archivo(fd, s, t); }
   static long vuelta_que_salta();
+  static std::pair<int, long> bucle_que_salta();
   void vuelca() { a_disco(buf, n); n = 0; }
   void escribe(const std::string& s) {
     total += s.size();
@@ -346,6 +347,7 @@ struct Traza {
     auto numero = [&](long x) { char c[24]; int n = 0; do c[n++] = char('0' + x % 10); while (x /= 10); while (n) b[k++] = c[--n]; };
     pon("{\"error\":\""); pon(que); pon("\",\"linea\":"); numero(std::max(va, 0));
     if (vez == 1 && salta) pon(",\"salto\":"), numero(std::max(vuelta_que_salta(), 0L));
+    if (vez == 1 && salta && !strcmp(que, "output")) { const auto [l, k] = bucle_que_salta(); pon(",\"salta\":["); numero(l); pon(","); numero(std::max(k, 0L)); pon("]"); }
     if (vez == 1 && feof(stdin)) pon(",\"eof\":true");
     pon("}\n");
     a_disco(b, k); vez = 3;
@@ -560,6 +562,7 @@ void acaba(int linea) {
 struct Bucle { int id, linea, ini, fin, marco; long va, mayor, esta, antes; bool libre; };
 static std::vector<Bucle>& bucles() { static auto& v = *new std::vector<Bucle>; return v; }
 long Traza::vuelta_que_salta() { return bucles()[salta - 1].antes; }
+std::pair<int, long> Traza::bucle_que_salta() { const Bucle& x = bucles()[salta - 1]; return {x.linea, x.va - traza().vueltas}; }
 /** Hay que llamarla cada vez que cambia qué bucles hay, o si se está saltando alguno. */
 static void ajusta() {
   auto& b = bucles(); Traza& t = traza();

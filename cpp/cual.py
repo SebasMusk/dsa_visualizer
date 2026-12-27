@@ -14,7 +14,7 @@ from typing import Any, Dict, Iterator, List, Optional, Tuple
 from clang.cindex import CursorKind as K
 from clang.cindex import TypeKind as TK
 
-from avisos.cual import NOSE, Falla, corto, nombra, numero, se_sale
+from avisos.cual import NOSE, Falla, corto, de_una_letra, nombra, numero, se_sale
 from avisos.estado import Estado, hechas
 
 from .arreglos import SUFIJO
@@ -250,7 +250,8 @@ class _Cuentas:
             return self.falla("indice", base, f"{self.texto(c)}: {sin}")
         tam = self.cuantos(base, v)
         if k < 0 or k >= (tam if tam is not None else self.como_mucho(base)):
-            return self.falla("indice", base, se_sale(self.texto(c), self.texto(donde), k, self.quien(base), tam, isinstance(v, str), False, self.ella(base)))
+            letra = self.pela(donde).type.get_canonical().kind in _LETRAS and self.pela(donde).kind != K.CHARACTER_LITERAL
+            return self.falla("indice", base, se_sale(self.texto(c), self.texto(donde), k, self.quien(base), tam, isinstance(v, str), False, self.ella(base)) + de_una_letra(self.texto(donde), k, letra))
         return self.de_la_traza(v[k], c.type) if k < len(v) else NOSE
 
     def ella(self, c: Any) -> bool:

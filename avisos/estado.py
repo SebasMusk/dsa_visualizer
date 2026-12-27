@@ -57,3 +57,14 @@ class Estado:
             if k and (k in self.v or k + "[]" in self.v):
                 return k if k in self.v else k + "[]"
         return None
+
+
+def se_salta_otro_igual(t: Dict[str, Any], linea: int, v: str, i: str) -> bool:
+    """Al quitar v[i] en esa línea, ¿era igual el siguiente? Si se pasa a la casilla i + 1, ese se queda sin mirar."""
+    e = Estado(t, 0)
+    for p in t["pasos"]:
+        a, k = (e.v.get(e.nombre(x) or "") for x in (v, i)) if linea in hechas(p) else (None, None)
+        e.pasa(p)
+        if isinstance(a, (list, str)) and isinstance(k, int) and 0 <= k < len(a) - 1 and a[k] == a[k + 1] and len(e.v.get(e.nombre(v) or "", a)) < len(a):
+            return True
+    return False

@@ -54,6 +54,16 @@ def se_sale(todo: str, indice: str, k: int, de: str, tam: Optional[int], letras:
     return f"{dice}{de} tiene {numero(tam)}" + (f" letras (de la {numero(desde)} a la {numero(hasta)})" if letras else f" (del {numero(desde)} al {numero(hasta)})")
 
 
+def de_una_letra(indice: str, k: int, letra: bool = False) -> str:
+    """veces[c], con c = 'a': ese índice es el 97. Y en veces[c - 'a'], qué letra era, si no iba de la a a la z. `letra`: el índice es una letra tal cual."""
+    if letra or re.fullmatch(r"ord\([^()]*(?:\([^()]*\)[^()]*)*\)", indice):
+        desde = next((c for c, n in (("a", 26), ("A", 26), ("0", 10)) if ord(c) <= k < ord(c) + n), "")
+        return f". El número de «{chr(k)}» es el {k}: {indice} - " + (f"ord('{desde}')" if indice.startswith("ord(") else f"'{desde}'") if desde else ""
+    m = re.search(r"-\s*(?:ord\(\s*)?'([aA0])'\s*\)?$", indice)
+    que = chr(ord(m[1]) + k) if m and 32 <= ord(m[1]) + k < 127 else ""
+    return "" if not que else ". Esa letra es un espacio" if que == " " else f". Esa letra es «{que}»" + (", mayúscula" if que.isupper() else ", minúscula" if que.islower() else "")
+
+
 def corto(x: str) -> str:
     x = " ".join(x.split())
     return x if len(x) <= 60 else x[:57] + "…"
@@ -177,7 +187,7 @@ class _Cuentas:
                 return v[k]
             if self.tipo != "IndexError":
                 return NOSE
-            return self.falla(se_sale(self.texto(n), self.texto(n.slice), k, self.quien(n.value), len(v), isinstance(v, str), True)
+            return self.falla(se_sale(self.texto(n), self.texto(n.slice), k, self.quien(n.value), len(v), isinstance(v, str), True) + de_una_letra(self.texto(n.slice), k)
                               + (". Para añadir, append" if isinstance(n.ctx, ast.Store) and v == [] else ""))
         if isinstance(v, _MAPAS) and _se_puede_comparar(k):
             if k in v:

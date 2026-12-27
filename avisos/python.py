@@ -6,6 +6,7 @@ import re
 from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Sequence, Set, Tuple
 
 from . import Aviso
+from .estado import se_salta_otro_igual
 
 _CAMBIAN = {"sort", "append", "extend", "reverse", "insert", "remove", "clear", "add", "discard", "update", "appendleft", "extendleft", "rotate"}      # y devuelven None
 _QUITAN = {"pop", "popleft", "popitem"}
@@ -37,6 +38,7 @@ def _llama_a(n: ast.AST, *cuales: str) -> bool:
 
 class _Programa:
     def __init__(self, codigo: str, t: Dict[str, Any]) -> None:
+        self.t = t
         self.codigo, self.lineas, self.arbol, self.error = codigo, codigo.split("\n"), ast.parse(codigo), t.get("error") or {}
         self.nodos = list(ast.walk(self.arbol))
         self.padre: Dict[ast.AST, ast.AST] = {h: n for n in self.nodos for h in ast.iter_child_nodes(n)}
@@ -219,6 +221,16 @@ def _mientras_se_recorre(p: _Programa) -> Iterator[Aviso]:
             quita = next((x for q in n.body for x in ast.walk(q) if _es_metodo(x, ("remove", "pop", "insert")) and _nombre(x.func.value) == a), None)
             if quita is not None and not any(isinstance(x, (ast.Break, ast.Return)) for q in n.body for x in ast.walk(q)):
                 yield quita.lineno, f"cambia {a} mientras se recorre, y se salta elementos: recorre una copia, for … in {a}[:]", None
+        if not (isinstance(n, ast.For) and isinstance(n.target, ast.Name) and _llama_a(n.iter, "range") and len(n.iter.args) == 1):      # type: ignore[attr-defined]
+            continue
+        i, hasta = n.target.id, n.iter.args[0]                            # type: ignore[attr-defined]
+        de = next((x.value for x in p.nodos if isinstance(x, ast.Assign) and _nombre(x.targets[0]) == _nombre(hasta) and len(p.pone(p.funcion(n), _nombre(hasta))) == 1), hasta) if isinstance(hasta, ast.Name) else hasta
+        a = _nombre(de.args[0]) if _llama_a(de, "len") and de.args else ""
+        dentro = [x for q in n.body for x in ast.walk(q)]
+        quita = next((x for x in dentro if _es_metodo(x, ("pop",)) and _nombre(x.func.value) == a and x.args and _nombre(x.args[0]) == i
+                      or isinstance(x, ast.Subscript) and isinstance(x.ctx, ast.Del) and _nombre(x.value) == a and _nombre(x.slice) == i), None) if a else None
+        if quita is not None and not any(isinstance(x, (ast.Break, ast.Return)) for x in dentro) and (p.error.get("tipo") == "IndexError" or se_salta_otro_igual(p.t, quita.lineno, a, i)):
+            yield quita.lineno, f"al quitar {a}[{i}], las de detrás se corren un sitio y {a} se acorta, pero range ya contaba con todas: haz otra lista con las que se quedan", None
 
 
 # ── Condiciones y cuentas ─────────────────────────────────────────────────────

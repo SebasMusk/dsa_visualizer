@@ -141,6 +141,9 @@ CPP_EJECUTANDO = {
         " cout<<lower_bound(d.begin(),d.end(),2,greater<int>())-d.begin();\n cout<<lower_bound(a,a+3,2)-a;\n for(int x:{3,1,2,5,4}){\n  auto it=lower_bound(l.begin(),l.end(),x);\n  if(it==l.end()) l.push_back(x); else *it=x;\n }\n cout<<l.size();\n}", "", 0, ""),
     "una letra que no se ve": ("int main(){\n string s=\"ab\";\n cout<<s[2]<<endl;\n}", "", 5, "la letra número 0, que no se ve"),
     "colores en la terminal": ("int main(){\n cout<<\"\\033[31mrojo\\033[0m\\t.\\n\";\n}", "", 0, ""),
+    "v.erase(v.begin() + i), y i++": ("int main(){\n vector<int> v{1,2,2,3};\n for(int i=0;i<(int)v.size();i++)\n  if(v[i]==2) v.erase(v.begin()+i);\n cout<<v.size();\n}", "", 6, "el i++ se la salta"),
+    "erase por casilla, bien": ("int main(){\n vector<int> v{1,2,2,3};\n for(int i=0;i<(int)v.size();i++) if(v[i]==2){ v.erase(v.begin()+i); i--; }\n for(int i=0;i<(int)v.size();i++) if(v[i]==1){ v.erase(v.begin()+i); break; }\n"
+        " for(int i=(int)v.size()-1;i>=0;i--) if(v[i]==3) v.erase(v.begin()+i);\n vector<int> w{4,5,6};\n for(int i=0;i<(int)w.size();i++) if(w[i]==5) w.erase(w.begin()+i);\n cout<<v.size()<<w.size();\n}", "", 0, ""),
     "scanf de una letra": ('int main(){\n int n; char c;\n scanf("%d",&n);\n scanf("%c",&c);\n printf("%d %c",n,c);\n}', "3\nx\n", 6, 'scanf(" %c"'),
     "scanf de una letra, bien": ('int main(){\n int n; char c;\n scanf("%d",&n);\n scanf(" %c",&c);\n printf("%d %c",n,c);\n}', "3\nx\n", 0, ""),
 }
@@ -166,6 +169,8 @@ PYTHON = {
     "res.append(camino)": ("def f(i, c):\n    if i == 2:\n        res.append(c)\n        return\n    f(i + 1, c)\n    c.append(i)\n    f(i + 1, c)\n    c.pop()\nres = []\nf(0, [])\nprint(res)\n", "", 3, "res.append(c[:])"),
     "res.append(camino[:])": ("def f(i, c):\n    if i == 2:\n        res.append(c[:])\n        return\n    f(i + 1, c)\n    c.append(i)\n    f(i + 1, c)\n    c.pop()\nres = []\nf(0, [])\nprint(res)\n", "", 0, ""),
     "quitar mientras se recorre": ("a = [1, 2, 2, 3]\nfor x in a:\n    if x == 2:\n        a.remove(x)\nprint(a)\n", "", 4, "for … in a[:]"),
+    "a.pop(i) con range(len(a))": ("a = [1, 2, 3, 4]\nn = len(a)\nfor i in range(n):\n    if a[i] % 2 == 0:\n        a.pop(i)\nprint(a)\n", "", 5, "range ya contaba con todas"),
+    "a.pop(i), bien": ("a = [1, 2, 3, 4]\nfor i in range(len(a)):\n    if a[i] == 2:\n        a.pop(i)\n        break\nfor i in range(len(a) - 1, -1, -1):\n    if a[i] % 2:\n        a.pop(i)\nfor i in range(len(a)):\n    a.pop()\nprint(a)\n", "", 0, ""),
     "x is 3": ("x = 3\nif x is 3:\n    print(x)\n", "", 2, "=="),
     "x == 1 or 2": ("x = 5\nif x == 1 or 2:\n    print(x)\n", "", 2, "x == 1 or x == 2"),
     "or que está bien": ("x = 5\ny = x or 3\nif x == 1 or x == 2 or y:\n    print(x)\n", "", 0, ""),

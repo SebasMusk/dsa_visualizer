@@ -10,6 +10,7 @@ from clang.cindex import CursorKind as K
 from clang.cindex import TypeKind as TK
 
 from . import Aviso, al_llegar, al_pasar, algo_escrito
+from .estado import se_salta_otro_igual
 
 # Lo que el analizador no mira si no se le pide.
 OPCIONES = ["-Wuninitialized", "-Wsometimes-uninitialized", "-Wself-assign", "-Wfor-loop-analysis", "-Wtautological-overlap-compare", "-Wtautological-unsigned-zero-compare",
@@ -536,6 +537,17 @@ def _se_mueve(p: _Programa) -> Iterator[Aviso]:
             break
 
 
+def _se_salta_uno(p: _Programa) -> Iterator[Aviso]:
+    """for (int i = 0; i < v.size(); i++) if (…) v.erase(v.begin() + i): el siguiente pasa a la casilla i, y el i++ se lo salta."""
+    for m in re.finditer(r"\bfor\s*(\()[^;:]*?\b(\w+)\s*=[^;]*;[^;]*;\s*(?:\2\s*\+\+|\+\+\s*\2)\s*\)\s*", p.limpio):
+        fin = p.cierra(m.end()) if p.limpio[m.end():m.end() + 1] == "{" else _fin_de_frase(p, m.end())
+        cuerpo = p.limpio[m.end():fin + 1]
+        x = re.search(rf"([A-Za-z_][\w.]*)\s*\.\s*erase\s*\(\s*\1\s*\.\s*begin\s*\(\s*\)\s*\+\s*{m[2]}\s*\)\s*;", cuerpo)
+        if x and not re.search(rf"\b(?:break|return|goto)\b|\b{m[2]}\s*(?:--|-=|=(?!=))|--\s*{m[2]}\b", cuerpo):
+            n = p.linea(m.end() + x.start())
+            yield n, f"al borrar la casilla {m[2]}, la siguiente ocupa su sitio, y el {m[2]}++ se la salta: con {m[2]}-- detrás no", lambda t, n=n, v=x[1], i=m[2]: se_salta_otro_igual(t, n, v, i)
+
+
 def _sin_signo(p: _Programa) -> Iterator[Aviso]:
     """i < v.size() - 1, con v vacío: 0 - 1, sin signo, es enorme."""
     x = r"([A-Za-z_][\w.]*)\s*\.\s*(?:size|length)\s*\(\s*\)\s*-\s*(\d+)"
@@ -608,7 +620,7 @@ def _copias(p: _Programa) -> Iterator[Aviso]:
                 yield f.extent.start.line, f"{f.spelling} trabaja con una copia de {copia}, y fuera no cambia nada: ponle un &, …& {copia}", None
 
 
-_MIRA: Sequence[Callable[[_Programa], Iterator[Aviso]]] = (_division, _letras, _iguales, _ternarios, _cifras, _entrada, _comparadores, _se_pierde, _rellenos, _ceros_delante, _dos_listas, _tapadas, _bucles, _se_mueve, _sin_signo, _sin_sitio, _varios, _copias)
+_MIRA: Sequence[Callable[[_Programa], Iterator[Aviso]]] = (_division, _letras, _iguales, _ternarios, _cifras, _entrada, _comparadores, _se_pierde, _rellenos, _ceros_delante, _dos_listas, _tapadas, _bucles, _se_mueve, _se_salta_uno, _sin_signo, _sin_sitio, _varios, _copias)
 
 
 def de_cpp(tu: Any, ruta: str, codigo: str, a_medias: bool = False, sin_fallar: Callable[..., Any] = lambda f, *a, **k: f(*a)) -> List[Aviso]:

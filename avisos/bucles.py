@@ -195,7 +195,7 @@ class _Bucle:
         if not self.cambian and self.t["pasos"][-1]["salida"] == self.t["pasos"][-3]["salida"]:
             otras = [f"{n} = {v}" for n, v in self.luego.items() if isinstance(v, (int, float)) and "." not in n]
             con = [self.vale(n) for n in self.cortas] or otras
-            return "este bucle no acaba: cada vuelta lo deja todo como estaba" + (f", con {_y(con[:3])}" if con else "")
+            return "este bucle no acaba: cada vuelta lo deja todo como estaba" + (f", con {_y(con[:3])}" if con else "") + self.se_queda_fuera(self.cortas)
         if self.cond is None:
             return None
         llama = re.search(r"\w\s*\((?!\s*\))", re.sub(r"\b(?:len|int|abs|min|max|and|or|not)\s*\(", " ", self.cond))      # lo que diga una función suya, no se sabe
@@ -203,8 +203,20 @@ class _Bucle:
         seguro = any(sum(p["linea"] == self.linea or any(x[0] == self.linea for x in p.get("si", ())) for p in ps) > 2 and not any(k in p.get("cambia", {}) for p in ps for k in self.clave.values()) for ps in (self.ultimos, self.pasos))
         if self.clave and not llama and not any(k in self.cambian for k in self.clave.values()) and (seguro or not any(_se_toca(self.t, self.linea, n) for n in self.clave)):
             n, *otras = self.clave
-            return "este bucle no acaba: la condición mira " + (f"{_y([n, *otras])}, y dentro no cambian" if otras else f"{n}, y dentro no cambia" + (f": siempre vale {self.luego[self.clave[n]]}" if n in self.cortas else ""))
+            return "este bucle no acaba: la condición mira " + (f"{_y([n, *otras])}, y dentro no cambian" if otras else f"{n}, y dentro no cambia" + (f": siempre vale {self.luego[self.clave[n]]}" if n in self.cortas else "")) + self.se_queda_fuera([n, *otras])
         return None
+
+    def se_queda_fuera(self, nombres: List[str]) -> str:
+        """Lo que cambia la condición está justo detrás del bucle: le falta sangría o, en C++, las llaves."""
+        codigo, py = self.t["codigo"], self.t["lenguaje"] == "python"
+        fin = max((b.end_lineno or self.linea for b in _de_python(self.t, self.linea)), default=self.linea) if py else self.linea + _entero(self.t, self.linea).count("\n")
+        k = next((k for k in range(fin + 1, len(codigo) + 1) if codigo[k - 1].split("#" if py else "//")[0].strip(" \t}")), 0)
+        l = codigo[k - 1].split("#" if py else "//")[0] if k else ""
+        x = "|".join(map(re.escape, nombres))
+        if not re.match(rf"\s*(?:(?:{x})\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>|//)?=(?!=))|(?:\+\+|--)\s*(?:{x})\s*;)", l) or py and len(l) - len(l.lstrip()) != len(codigo[self.linea - 1]) - len(codigo[self.linea - 1].lstrip()):
+            return ""
+        sin_llaves = not py and "{" not in _entero(self.t, self.linea)
+        return f". La línea {k}, que {'la cambia' if len(nombres) == 1 else 'cambia algo de eso'}, queda fuera del bucle" + (": ¿le falta sangría?" if py else ": sin llaves, solo se repite una línea" if sin_llaves else ": ¿iba antes de la llave?")
 
     def crece(self) -> Optional[str]:
         """Una cola que no se vacía, o una lista que se alarga mientras se recorre."""
