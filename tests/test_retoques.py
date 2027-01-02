@@ -34,6 +34,7 @@ LOS_DOS = {
 VARIOS, SUMAS = [["2\n2\n1 2\n1\n5\n", "3\n5"], ["1\n1\n4\n", "4"]], [["3 5\n5 2 3\n", "2"], ["2 1\n1 1\n", "1"], ["4 6\n3 2 1 9\n", "3"]]
 PRIMERO = [["4 3\n1 3 3 2\n", "1"], ["2 1\n5 5\n", "-1"], ["1 1\n1\n", "0"]]
 LEE_PY, LEE_CPP = "n, k = map(int, input().split())\na = list(map(int, input().split()))\n", "int main() {\n  int n, k;\n  cin >> n >> k;\n  vector<int> a(n);\n  for (int& x : a) cin >> x;\n"
+CAMINOS = [["3 3\n0 1 2\n1 2 3\n0 2 9\n", "5"], ["4 3\n0 2 1\n2 1 1\n1 3 1\n", "3"], ["2 1\n0 1 7\n", "7"], ["4 4\n0 1 5\n1 3 5\n0 2 1\n2 3 2\n", "3"]]      # de la 0 a la última
 # Lo que falta: (lenguaje, programa, casos, línea, qué hay que añadir, dónde)
 FALTA = {
     "volver a empezar en cada caso": ("cpp", "int main() {\n  int t;\n  cin >> t;\n  int s = 0;\n  while (t--) {\n    int n;\n    cin >> n;\n    for (int i = 0; i < n; i++) { int x; cin >> x; s += x; }\n    cout << s << \"\\n\";\n  }\n}\n", VARIOS, 7, "s = 0;", "vuelta"),
@@ -42,6 +43,14 @@ FALTA = {
     "lo mismo, en Python": ("python", "t = int(input())\ns = 0\nfor _ in range(t):\n    n = int(input())\n    for x in map(int, input().split()):\n        s += x\n    print(s)\n", VARIOS, 3, "s = 0", "vuelta"),
     "ordenar antes": ("cpp", LEE_CPP + "  int s = 0, c = 0;\n  for (int x : a) {\n    if (s + x > k) break;\n    s += x;\n    c++;\n  }\n  cout << c;\n}\n", SUMAS, 9, "sort(a.begin(), a.end());", "delante"),
     "ordenar antes, en Python": ("python", LEE_PY + "s = c = 0\nfor x in a:\n    if s + x > k:\n        break\n    s += x\n    c += 1\nprint(c)\n", SUMAS, 4, "a.sort()", "delante"),
+    "ordenar antes de mirar una casilla": ("python", LEE_PY + "print(a[0] + a[n // 2])\n", [["3 0\n5 1 4\n", "5"], ["4 0\n9 2 7 3\n", "9"], ["1 0\n6\n", "12"], ["5 0\n8 6 1 9 2\n", "7"]], 3, "a.sort()", "delante"),
+    "pasar por otro": ("cpp", "int main() {\n  int n, m;\n  cin >> n >> m;\n  vector<vector<long long>> d(n, vector<long long>(n, 1e9));\n  while (m--) {\n    int a, b, c;\n    cin >> a >> b >> c;\n    d[a][b] = d[b][a] = c;\n  }\n"
+                       "  for (int k = 0; k < n; k++) {\n    for (int i = 0; i < n; i++) {\n      for (int j = 0; j < n; j++) {\n      }\n    }\n  }\n  cout << d[0][n - 1];\n}\n", CAMINOS, 14, "d[i][j] = min(d[i][j], d[i][k] + d[k][j]);", "vuelta"),
+    "pasar por otro, en Python": ("python", "n, m = map(int, input().split())\nd = [[10 ** 9] * n for _ in range(n)]\nfor _ in range(m):\n    a, b, c = map(int, input().split())\n    d[a][b] = d[b][a] = c\n"
+                                  "for k in range(n):\n    for i in range(n):\n        for j in range(n):\n            pass\nprint(d[0][n - 1])\n", CAMINOS, 9, "d[i][j] = min(d[i][j], d[i][k] + d[k][j])", "detras"),
+    "un método que nadie llama": ("python", "class Fenwick:\n    def __init__(self, n):\n        self.t = [0] * (n + 1)\n\n    def suma(self, i):\n        s = 0\n        while i:\n            s += self.t[i]\n            i -= i & -i\n        return s\n\n"
+                                  "    def pon(self, i, x):\n        while i < len(self.t):\n            self.t[i] += x\n            i += i & -i\n\n\nn = int(input())\nft = Fenwick(n)\nfor i in range(1, n + 1):\n    x = int(input())\nprint(ft.suma(n // 2), ft.suma(n))\n",
+                                  [["2\n3\n4\n", "3 7"], ["4\n1\n5\n2\n9\n", "6 17"], ["1\n8\n", "0 8"], ["3\n2\n2\n6\n", "2 10"]], 21, "ft.pon(i, x)", "detras"),
     "quedarse con el primero": ("cpp", LEE_CPP + "  int en = -1;\n  for (int i = 0; i < n; i++) {\n    if (a[i] == k) {\n      en = i;\n    }\n  }\n  cout << en;\n}\n", PRIMERO, 11, "break;", "detras"),
     "quedarse con el primero, en Python": ("python", LEE_PY + "en = -1\nfor i in range(n):\n    if a[i] == k:\n        en = i\nprint(en)\n", PRIMERO, 6, "break", "detras"),
 }
@@ -60,10 +69,38 @@ SIN_UNA = {
     "cses-1630-ejemplo.cpp": [("hora += dura;",)],
     "cses-1095-ejemplo.cpp": [("a = a * a % MOD;",)],
     "contar-palabras-con-un-map-ejemplo.cpp": [("veces[s]++;",)],
-    "cses-1643-ejemplo.py": [("actual = max(x, actual + x)",)],
+    "cses-1643-ejemplo.py": [("actual = max(x, actual + x)",), ("mejor = max(mejor, actual)",)],
     "cses-1068-ejemplo.py": [("pasos.append(n)",)],
     "cses-1645-ejemplo.py": [("pila.append(i)",)],
     "cf-279b-ejemplo.py": [("mejor = max(mejor, der - izq + 1)",)],
+    "cses-2428-ejemplo.cpp": [("total += j - i + 1;",)],
+    "cses-1696-ejemplo.cpp": [("pareja[b] = a;",)],                       # a es lo que recibe la función, y hay cuatro números que están para todos
+    "cses-1622-ejemplo.cpp": [("sort(s.begin(), s.end());",)],
+    "cses-1074-ejemplo.cpp": [("sort(p.begin(), p.end());",)],
+    "cses-1092-ejemplo.cpp": [("falta -= x;",)],
+    "cses-1092-ejemplo.py": [("falta -= x",)],
+    "cses-1149-ejemplo.cpp": [("antes[c] = total;",)],                    # entre otras dos: ni al principio ni al final
+    "cses-1149-ejemplo.py": [("antes[c] = total",)],
+    "cses-2137-ejemplo.py": [("total += c * (c - 1) // 2",)],
+    "ordenar-por-mezcla-ejemplo.cpp": [("if (r - l <= 1) return;",)],
+    "cses-1646-sumas-de-tramos-con-un-fenwick-ejemplo.cpp": [("ft.add(i, x);",)],
+    "cses-1646-ejemplo.cpp": [("pre[i] += pre[i - 1];",)],
+    "cses-1646-sumas-acumuladas-ejemplo.py": [("pre.append(pre[-1] + x)",)],
+    "cses-3220-ejemplo.py": [("suma -= v[i - k]",)],
+    "cses-1648-fenwick-sumas-que-cambian-ejemplo.py": [("a[x] = y",)],
+    "cses-1619-ejemplo.py": [("sucesos.append((sale, -1))",)],            # la otra es con 1
+    "cses-1664-ejemplo.py": [("salto[k][t] = salto[k - 1][salto[k - 1][t]]",)],
+    "cses-1675-arbol-de-expansion-minimo-con--ejemplo.cpp": [("if (dentro[u]) continue;",)],      # después de sacarlo del montón
+    "minimo-de-cada-ventana-cola-monotona-ejemplo.py": [("dq.popleft()",)],
+    "escribir-todos-los-parentesis-correctos-ejemplo.cpp": [("todos.push_back(s);",)],
+    "cf-230b-ejemplo.py": [("primo[m] = False",)],
+    "cf-1398c-ejemplo.cpp": [("veces[0] = 1;",)],
+    # Estas no dejan ningún cabo suelto: se prueban las últimas
+    "cf-545c-ejemplo.cpp": [("caen++;",)],
+    "cses-2431-ejemplo.cpp": [("k--;",)],
+    "cses-2162-ejemplo.py": [("circulo.append(circulo.popleft())",)],
+    "parentesis-equilibrados-ejemplo.cpp": [("st.pop();",)],
+    "descomponer-en-factores-primos-ejemplo.py": [("factores.append(d)",)],
 }
 
 
@@ -97,7 +134,8 @@ class Retoques(unittest.TestCase):
             f = fichas[archivo]
             for linea, *otra in lineas if f.lenguaje == "python" or not falta() else []:
                 with self.subTest(archivo, linea=linea):
-                    mal = re.sub(rf"(?m)^\s*{re.escape(linea)}[^\n]*\n", "", f.codigo, count=1)
+                    sola = f.lenguaje == "python" and re.search(rf"(?m):\n\s*{re.escape(linea)}(?:  .*)?\n(?!\s*$)", f.codigo)      # si no quedaba nada más dentro, pass
+                    mal = re.sub(rf"(?m)^(\s*){re.escape(linea)}[^\n]*\n", r"\1pass\n" if sola else "", f.codigo, count=1)
                     self.assertNotEqual(mal, f.codigo)
                     r = busca(f.lenguaje, mal, [[f.entrada, f.salida], *casos[archivo][:20]], f.problema, segundos=300)
                     self.assertTrue({linea, *otra} & {x.get("pon") for x in r["sirven"]}, r)
@@ -200,6 +238,14 @@ class Retoques(unittest.TestCase):
             "int main() {\n  int n; cin >> n;\n  rep(i, 0, n) cin >> t[i];\n  sort(t, t + n);\n  ll r = 0;\n  switch (n % 2) { case 0: r = t[n / 2]; break; case 1: r = t[n / 2 + 1]; break; }\n  auto f = [&](ll x) { return mayor(x, 0LL); };\n  cout << f(r);\n}\n"
         r = busca("cpp", codigo, [["3\n3 1 2\n", "2"], ["1\n7\n", "7"], ["2\n4 5\n", "5"], ["5\n9 8 1 2 3\n", "3"]], segundos=300)
         self.assertEqual([x["linea"] for x in r["sirven"]], [14])
+
+    @unittest.skipIf(falta(), falta() or "")
+    def test_pedir_gigas(self):
+        """Un cambio que se va a pedir gigas se deja ahí: llenarlos para el ordenador de cualquiera."""
+        from retoques.de_cpp import prepara
+        _, hace, _ = prepara(H + "int main() {\n  long long n;\n  cin >> n;\n  vector<char> v(n);\n  cout << v.size();\n}\n")
+        self.assertEqual(hace(None, "1000"), {"salida": "1000", "error": None})
+        self.assertEqual(hace(0, "3000000000"), {"salida": "", "error": {"tipo": "timeout", "corto": False}})
 
     @unittest.skipIf(falta(), falta() or "")
     def test_clases_de_leetcode(self):

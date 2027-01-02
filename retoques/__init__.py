@@ -15,7 +15,7 @@ from typing import Any, Callable, Dict, Iterator, List, NamedTuple, Optional, Se
 
 from jueces import pega
 
-from .cabos import pistas
+from .cabos import ULTIMA, pistas
 
 Caso = Sequence[str]                                                      # (entrada, salida que se espera)
 Corre = Callable[..., Dict[str, Any]]                                     # (qué cambio, o None sin ninguno; la entrada; ¿sin prisa?) → {"salida", "error"}
@@ -94,7 +94,7 @@ def _prueba(lenguaje: str, codigo: str, casos: Sequence[Caso], problema: str, un
 
     cortados: List[int] = []                                              # a los que no se les ha dejado acabar
     for k, r in enumerate(todos):
-        if len(casos) >= (5 if cuelga else SEGURO) and (len({x.linea for x in sirven}) >= BASTAN or sirven and r.fase > todos[k - 1].fase):
+        if len(casos) >= (5 if cuelga else SEGURO) and (len({x.linea for x in sirven}) >= BASTAN or sirven and r.fase > todos[k - 1].fase) or sirven and r.fase == ULTIMA != todos[k - 1].fase:
             break
         for c in casos:
             sale = corre(k, c[0])
@@ -115,6 +115,7 @@ def _prueba(lenguaje: str, codigo: str, casos: Sequence[Caso], problema: str, un
         return
 
     mejoran: List[Tuple[int, int]] = []                                   # (cuántos pasan, con qué cambio)
+    todos = [r for r in todos if r.fase != ULTIMA]
     hay += len(todos)
     for k, r in enumerate(todos):
         if any(_va_bien(problema, c, corre(k, c[0])) for c in casos[:min(malos, 4)]):
@@ -131,6 +132,7 @@ def _prueba(lenguaje: str, codigo: str, casos: Sequence[Caso], problema: str, un
             mas, corre, _ = prepara(otro, casos[0][0])
         except Exception:                                                 # con el cambio puesto de verdad ya no se entiende: a por el siguiente
             continue
+        mas = [s for s in mas if s.fase != ULTIMA]
         hay += len(mas)
         for k, s in enumerate(mas):
             probados += 1

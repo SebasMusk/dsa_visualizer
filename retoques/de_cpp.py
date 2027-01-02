@@ -22,8 +22,13 @@ from vistas.hechos import sin_fallar
 from . import Corre, Retoque, cabos, cabos_cpp, letras_de
 
 _DELANTE = """#include "viz.hpp"\nstatic int vz_cual = [] { const char* p = getenv("VIZ_RETOQUE"); return p ? atoi(p) : -1; }(); static long long vz_van = 0, vz_tope = [] { const char* p = getenv("VIZ_TOPE"); return p ? atoll(p) : 1LL << 60; }(); """ \
-           """static struct vz_dice { ~vz_dice() { if (getenv("VIZ_CUENTA")) fprintf(stderr, "\\nVIZ_VAN %lld\\n", vz_van); } } vz_dira; """ \
-           """static inline bool vz_es(int k) { if (++vz_van > vz_tope) _Exit(9); return k == vz_cual; }\n#line 1 "main.cpp"\n"""
+           """static long long vz_pide = 0; static struct vz_dice { ~vz_dice() { if (getenv("VIZ_CUENTA")) fprintf(stderr, "\\nVIZ_VAN %lld %lld\\n", vz_van, vz_pide); } } vz_dira; """ \
+           """static inline bool vz_es(int k) { if (++vz_van > vz_tope) _Exit(9); return k == vz_cual; }"""
+# Cuánta memoria ha pedido, aunque ya la haya devuelto. Con un cambio se puede ir a pedir gigas, y el ordenador se queda parado
+_MEMORIA = """ static long long vz_cabe = [] { const char* p = getenv("VIZ_CABE"); return p ? atoll(p) : 4LL << 30; }(); """ \
+           """void* operator new(std::size_t n) { if (n > 1ULL << 40) throw std::bad_alloc(); if ((vz_pide += (long long)n) > vz_cabe && vz_cabe) _Exit(9); if (void* p = malloc(n ? n : 1)) return p; throw std::bad_alloc(); } """ \
+           """void operator delete(void* p) noexcept { free(p); } void operator delete(void* p, std::size_t) noexcept { free(p); }"""
+_EMPIEZA = """\n#line 1 "main.cpp"\n"""
 _LETRAS = {TK.CHAR_S, TK.CHAR_U, TK.SCHAR, TK.UCHAR}
 _ENTEROS = NUMEROS - {TK.BOOL, TK.FLOAT, TK.DOUBLE, TK.LONGDOUBLE}
 _ENVUELVE = {K.UNEXPOSED_EXPR, K.PAREN_EXPR}
@@ -59,6 +64,7 @@ class _Programa:
         self.sies: Set[str] = set()                                       # y las bool
         self.fuera: Optional[List[Tuple[str, str, str, int, int]]] = None
         self.finds: Optional[List[Tuple[str, int]]] = None
+        self.miradas: Set[str] = set()                                    # las listas que ya se han mirado antes de donde se está, fuera de los bucles
         self.mod = next((c.spelling for c in inst.propios() if c.kind == K.VAR_DECL and re.search(rb"10{0,2}0{0,6}7\b|1e9\s*\+\s*7|998244353", self.raw[c.extent.start.offset:c.extent.end.offset])), "")
         for c in inst.propios():
             if c.kind in FUNCIONES:
@@ -169,7 +175,7 @@ class _Programa:
         recibe = [(h.spelling, h.type.get_canonical().kind) for h in f.get_children() if h.kind == K.PARM_DECL and h.spelling]
         nums, sale = [x for x, t in recibe if t in _ENTEROS][:4], f.result_type.get_canonical().kind
         otras = [x for x, tipo, _, a, _ in self._de_fuera() if tipo == "suelta" and a <= f.extent.start.offset][:3]
-        conds = [f"{a} {s} {b}" for a, b in zip(nums, nums[1:]) for s in (">", ">=", "==")] + [f"{x} {s}" for x in nums[:3] for s in ("== 0", "<= 0", "< 0", "<= 1")] + [f"{x} {s} {y}" for x in nums[:2] for y in [*otras, *nums] if x != y for s in ("==", ">=")] \
+        conds = [f"{a} {s} {b}" for a, b in zip(nums, nums[1:]) for s in (">", ">=", "==")] + [f"{b} - {a} <= 1" for a, b in zip(nums, nums[1:])] + [f"{x} {s}" for x in nums[:3] for s in ("== 0", "<= 0", "< 0", "<= 1")] + [f"{x} {s} {y}" for x in nums[:2] for y in [*otras, *nums] if x != y for s in ("==", ">=")] \
             + [f"!{x}" for x, t in recibe if t == TK.POINTER]
         vuelve = [""] if sale == TK.VOID else [" true", " false"] if sale == TK.BOOL else [" nullptr", *(f" {x}" for x, t in recibe if t == TK.POINTER)] if sale == TK.POINTER else [" 0", " 1", *(f" {x}" for x in nums[:2])] if sale in NUMEROS else []
         i = cuerpo.extent.start.offset + 1
@@ -275,6 +281,8 @@ class _Programa:
                     self.declara(h)
                     if suelta and fin_ok and h.kind == K.VAR_DECL:
                         self.con_que_empieza(h, b)
+            if suelta and fin_ok and not bucles:
+                self.sin_ordenar(s)
             return
         if k == K.RETURN_STMT and hs:
             self.uno_mas_o_menos(1, hs[0])
@@ -284,6 +292,8 @@ class _Programa:
                 return
             if fin_ok:
                 self.orden(2, s.extent.start.line, a, b, ";", *_SIN)
+                if suelta and not bucles:
+                    self.sin_ordenar(s)
                 self.lee(s, a, b, t)
                 self.del_reves(s, a, b, t)
             return self.expresion(s)
@@ -518,19 +528,21 @@ class _Programa:
         return self.fuera
 
     def se_ordena(self, x: str) -> bool:
-        """Lo que hay en la lista, ¿se puede comparar? Un struct, solo si dice cómo."""
+        """¿Es una lista, o un texto, y lo que lleva dentro se puede comparar? Un struct, solo si dice cómo."""
         tipo = next((c.type.get_canonical().spelling for f in self.inst.propios() for c in f.walk_preorder() if c.kind == K.VAR_DECL and c.spelling == x), "")
         suyos = {c.spelling for c in self.inst.propios() if c.kind in STRUCTS}
-        return "complex<" not in tipo and (not suyos & set(re.findall(r"\w+", tipo)) or b"operator<" in self.raw.replace(b" ", b""))
+        return bool(re.match(r"(?:std::)?(?:__\w+::)?(?:(?:vector|basic_string|deque)<|string$)", tipo)) and "complex<" not in tipo and (not suyos & set(re.findall(r"\w+", tipo)) or b"operator<" in self.raw.replace(b" ", b""))
 
-    def sin_ordenar(self, bucle: Any) -> None:
-        """Una lista que se recorre sin haberla ordenado."""
-        a = bucle.extent.start.offset
-        dentro = self.raw[a:bucle.extent.end.offset].decode(errors="replace")
+    def sin_ordenar(self, s: Any) -> None:
+        """Una lista que se recorre, o de la que se mira una casilla, sin haberla ordenado."""
+        a = s.extent.start.offset
+        dentro = self.raw[a:s.extent.end.offset].decode(errors="replace")
         for x, tipo, _, desde, hasta in self._de_fuera():
-            if tipo == "lista" and self.se_ordena(x) and desde <= a < hasta and re.search(rf"\b{x}\b", dentro) and not re.search(rf">>\s*{x}\b", dentro):
+            mira = rf"\b{x}\b" if s.kind in BUCLES else rf"\b{x}(?:\[[^\]]*\](?!\s*[-+*/]?=[^=])|\.(?:front|back)\()"
+            if tipo in ("lista", "clear") and desde <= a < hasta and re.search(mira, dentro) and not re.search(rf">>\s*{x}\b|&\s*(\w+)\s*:\s*{x}\s*\).*>>\s*\1\b", dentro, re.S) and (s.kind in BUCLES or x not in self.miradas) and self.se_ordena(x):
+                self.miradas.add(x)
                 for c in (f"sort({x}.begin(), {x}.end());", f"sort({x}.rbegin(), {x}.rend());"):
-                    self.orden(1, bucle.extent.start.line, a, a, c + " ", f"if ({_ESTE}) {c} ", pon=c, donde="delante")
+                    self.orden(1, s.extent.start.line, a, a, c + " ", f"if ({_ESTE}) {c} ", pon=c, donde="delante")
 
     def sin_empezar(self, bucle: Any) -> None:
         """Una tabla que se va rellenando a partir de la primera casilla, y a la primera casilla no se le ha dado nada."""
@@ -972,7 +984,8 @@ def _con_todo(p: _Programa, quita: Set[int]) -> Tuple[str, List[Tuple[int, int, 
     for i, ((a, b), van_juntas) in enumerate(juntas.items(), len(ordenes)):
         mete.append((a, 1, (1, -b, i), [(-1, "{ ")]))
         mete.append((b, 0, (-a, 1, -i), [*van_juntas, (-1, " }")]))
-    res, van, en, va = [_DELANTE.encode()], len(_DELANTE), [], 0
+    delante = _DELANTE + _MEMORIA * (b"operator new" not in p.raw) + _EMPIEZA
+    res, van, en, va = [delante.encode()], len(delante), [], 0
     for donde, _, _, textos in sorted(mete, key=lambda q: q[:3]):
         for k, x in [(-1, p.raw[va:donde]), *((k, x.encode()) for k, x in textos)]:
             res.append(x)
@@ -1025,19 +1038,20 @@ def prepara(codigo: str, entrada: str = "") -> Tuple[List[Retoque], Corre, List[
     letra = _letras(analizado)
     todos = [(k, r._replace(ini=letra(r.ini), fin=letra(r.fin))) for k, (r, _) in enumerate(p.van) if k not in quita]
     todos.sort(key=lambda x: x[1].fase)
-    tope, tarda, cuelga = [3000000], [.2], []                             # cuántas veces se le deja llamar a vz_es() (eso son unos milisegundos), y cuánto se le espera: mucho más que al programa sin cambiar
+    tope, tarda, cuelga, pide = [3000000], [.2], [], [1 << 30]            # cuántas veces se le deja llamar a vz_es() (eso son unos milisegundos), cuánto se le espera y cuánta memoria: mucho más que al programa sin cambiar
 
     def hace(k: Optional[int], entrada: str, del_todo: bool = False) -> Dict[str, Any]:
         poco = max([200000, *tope[1:]]) if 0 in tope and not del_todo else max(tope)      # si se llama a sí mismo sin parar, llegar al final de la pila tarda: casi todos los cambios lo dejan igual
-        env = {"VIZ_CUENTA": "1", "VIZ_TOPE": "20000000" if cuelga else "200000000"} if k is None else {"VIZ_RETOQUE": str(todos[k][0]), "VIZ_TOPE": str(poco)}
+        env = {"VIZ_CUENTA": "1", "VIZ_TOPE": "20000000" if cuelga else "200000000"} if k is None else {"VIZ_RETOQUE": str(todos[k][0]), "VIZ_TOPE": str(poco), "VIZ_CABE": str(max(pide))}
         t0 = time.monotonic()
         with m.cerrojo:
             pasos, salida, stderr, rc = m.ejecutar(exe, entrada, 0, (.1 + len(entrada) * 2e-6 if cuelga else 2.0) if k is None else 2.0 if del_todo else max(tarda), None, env, espera=1.5)
         no_acaba = rc in (9, -9) or any(x.get("error") == "timeout" for x in pasos)
         a_medias = poco < max(tope) if rc == 9 else no_acaba and not del_todo      # si lo ha parado la hora, y no la cuenta, puede que fuera el ordenador: se vuelve, si no sirve ninguno
         if k is None:
-            van = re.findall(r"VIZ_VAN (\d+)", stderr)                    # si se rompe, no lo dice
-            tope.append(20 * int(van[-1] if van else 0))
+            van, pedida = (re.findall(r"VIZ_VAN (\d+) (\d+)", stderr) or [("", "0")])[-1]      # si se rompe, no lo dice
+            pide.append(4 * int(pedida))
+            tope.append(20 * int(van or 0))
             tarda.append(min(20 * (time.monotonic() - t0), 1.0) if van else .3)
             cuelga.extend([k] * no_acaba)                                 # con los demás casos ya no hace falta esperar tanto para saberlo
         return {"salida": salida, "error": {"tipo": "timeout" if no_acaba else "roto", "corto": a_medias} if rc or any("error" in x for x in pasos) else None}

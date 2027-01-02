@@ -119,6 +119,7 @@ class _Mira:
         self.caminos: List[Tuple[Any, List[Any], Any]] = []               # cada while o for, y su cuerpo
         self.llaman: Set[int] = set()                                     # las funciones a las que llama alguien que no es ella
         self.para: Tuple[List[str], Camino] = ([], ())                    # lo que mira el while en el que se está, y cuál es
+        self.de_si: Dict[int, List[str]] = {}                             # de lo que hay dentro de un if, qué mira el if
         self.casilla = 0                                                  # ¿es una casilla lo que se mira, y no la lista entera?
         self.escrito = ""                                                 # lo que se le está dando a una variable, si es un número escrito
         self.sigue: Dict[str, List[str]] = {}                             # de cada struct, los campos que llevan a otro igual
@@ -341,6 +342,11 @@ class _Mira:
             self.orden(s, hay, mueven, suyas)
             if not solo and s.kind.is_expression() and not self.p.en_macro(s.extent.start.offset):
                 self.sueltas.append((s, list(hay)))
+            m = re.match(r"(\w+)\.pop\w*\(\)$", self.p.texto(s)) if self.hondo and not solo and s.kind.is_expression() else None
+            for de in ordenes[max(ordenes.index(s) - 2, 0):ordenes.index(s)] if m and self.p.raw[self.p.inst.fin(s) - 1:self.p.inst.fin(s)] == b";" else []:      # auto [d, u] = pq.top(); pq.pop(); y a lo mejor, if (visto[u]) continue;
+                nums = [h.spelling for v in de.get_children() for h in ([v] if v.kind == K.VAR_DECL else v.get_children()) if h.kind in (K.VAR_DECL, K.UNEXPOSED_DECL) and h.type.get_canonical().kind in NUMEROS][:3] \
+                    if de.kind == K.DECL_STMT and re.search(rf"\b{m[1]}\.(?:top|front|back)\(", self.p.texto(de)) else []      # type: ignore[index]
+                self.miradas += [(q, list(hay), s.extent.end.line, self.p.inst.fin(s), "detras", "continue;") for q in [*((x,) for x in nums), *([(nums[0], nums[1])] if len(nums) == 2 else [])]]
             if self.quien and s.kind.is_expression() and re.match(rf"{re.escape(self.quien)}\(", self.p.texto(s)):
                 llaman.append(s)
         if self.hondo:
@@ -403,6 +409,8 @@ class _Mira:
         if k in BUCLES:
             return self.bucle(s, hs, hay, mueven)
         if k == K.IF_STMT:
+            for h in hs[1:2]:
+                self.de_si[h.extent.start.offset] = re.findall(r"[A-Za-z_]\w*", self.p.texto(hs[0]))
             for i, h in enumerate(hs):
                 if h.kind.is_expression() and i == 0:
                     self.anda(h)
@@ -485,7 +493,8 @@ class _Mira:
             nada = not re.search(r"=|\{\s*[^\s}]|\bbegin\b", tras) or que == cabos.VACIA and re.fullmatch(_CON_UNO, tras) is not None
             vale = tras.strip(" =") if que == cabos.VACIA and re.fullmatch(_CON_UNO, tras) else ""
         if que == cabos.LABERINTO:
-            return Cosa(d.spelling, que, linea=d.location.line, tipo=tipo, fija=u.lee and not u.hace & {"pone", "sube"} and not const, en=i)
+            vacia = re.match(r"(?:std::)?(?:__\w+::)?vector<(?:std::)?(?:__\w+::)?(?:basic_)?string", tipo) is not None and not tras.strip() and not u.hace and not u.cin and u.lee and not u.nace
+            return Cosa(d.spelling, que, vacia, linea=d.location.line, tipo=tipo, fija=u.lee and not u.hace & {"pone", "sube"} and not const, en=i)
         valia = vale if que in (cabos.NUMERO, cabos.SI) else "false" if que in (cabos.SIES, cabos.TABLA_SIES) and "true" not in tras else "0" if que in (cabos.LISTA, cabos.TABLA) and nada and "," not in tras else ""
         siempre = u.hace == {"pone"} and not u.cuenta and bool(valia) and u.valen == {valia}      # k = 0, y otra vez k = 0; usado[x] = false, y nunca es true
         nadie = (siempre or not u.hace & {"pone", "sube", "cin"} or que in (cabos.VACIA, cabos.PARES) and not u.crece and not u.cin) and (u.lee or bool(u.hace)) and not const and not u.nace      # nadie le da nada
@@ -498,12 +507,12 @@ class _Mira:
         campos = tuple("." + x for x in (self.campos.get(de_uno) or (("first", "second") if re.match(r"(?:std::)?(?:__\w+::)?pair<(?:int|long|longlong|double),(?:int|long|longlong|double)>$", de_uno) else ())))
         bucle = u.quieta_dentro(aqui, que in (cabos.COLA, cabos.COLA_PARES)) if que in DE_VARIAS or que == cabos.VACIA and u.hace & {"quita"} else 0
         bucle = bucle or int(bool(aqui) and que in DE_VARIAS and not u.hace and not const and copia)      # y a por no se le pone nada
-        return Cosa(d.spelling, que, nadie and nada or bucle > 0, not u.lee and not u.cin and (bool(u.hace) or u.nace or que == cabos.NUMERO and bool(vale) and not nada), d.location.line, tipo, vale or ("0" if que == cabos.NUMERO else ""), fija, u.lee and u.hace == {"sube"}, campos, de_uno != tipo, i, relleno=relleno, const=const, clavada=clavada or d.spelling in para[0] and nadie and nada)
+        return Cosa(d.spelling, que, nadie and nada or bucle > 0, not u.lee and not u.cin and (bool(u.hace) or u.nace or que == cabos.NUMERO and bool(vale) and not nada), d.location.line, tipo, vale or ("0" if que == cabos.NUMERO else ""), fija, u.lee and u.hace == {"sube"}, campos, de_uno != tipo, i, relleno=relleno, const=const, clavada=clavada or d.spelling in para[0] and nadie and nada, leida=u.cin)
 
     def lo_que_hay(self) -> List[Cosa]:
         """Los cabos que se podrían contar. De un parámetro que no se usa, o de algo que solo se lee de la entrada, no hay nada que decir."""
         res = [self.cosa(u.c) for u in self.usos.values() if not u.nace and u.c.kind == K.VAR_DECL and not (u.cin and not u.lee) and not self.p.en_macro(u.c.location.offset)]
-        res = [c for c in res if c is not None and (c.quieta or c.muerta)]
+        res = [c for c in res if c is not None and cabos.suelto(c)]
         for s, hay, colas, _, camino, _, _ in self.colas:                    # se vacía, y dentro del bucle, donde se recorren los vecinos, no se mete nada
             solo_eso = any(h.kind in BUCLES for h in self.p.hijos(s)[-1].walk_preorder()) and re.fullmatch(r"!\s*\w+\s*\.\s*empty\(\s*\)|\w+\s*\.\s*size\(\s*\)(?:\s*>\s*0)?", self.p.texto(self.p.hijos(s)[0]))      # en while (!st.empty() && …) st.pop(); se mete después
             for d in (d for d in hay if solo_eso and d.spelling in colas and d.location.offset in self.usos):
@@ -518,9 +527,15 @@ class _Mira:
                and all(a.type.get_canonical().kind in NUMEROS for a in c.get_arguments())]
         return res if len(res) < 3 else []
 
+    def metodos(self) -> Dict[str, List[Tuple[str, int]]]:
+        """De cada struct, los métodos que no devuelven nada y a los que no llama nadie: ft.add(i, x). En una plantilla hay muchos así, y no dice nada."""
+        res = [(s.type.get_canonical().spelling, f.spelling, len(list(f.get_arguments()))) for s in self.p.inst.propios() if s.kind in STRUCTS for f in s.get_children()
+               if f.kind == K.CXX_METHOD and f.is_definition() and f.result_type.kind == TK.VOID and f.location.offset not in self.llaman and all(a.type.get_canonical().kind in NUMEROS for a in f.get_arguments())]
+        return {s: [(f, n) for de, f, n in res if de == s] for s, _, _ in res} if len(res) < 3 else {}
+
     def sitios(self) -> List[_Hueco]:
         res = []
-        sin_llamar = self.sin_llamar()
+        sin_llamar, metodos = self.sin_llamar(), self.metodos()
         signo = "-" if re.search(r"\bpush\(\s*[{(]?\s*-|\bemplace\(\s*-|make_pair\(\s*-", self.p.raw.decode(errors="replace")) else ""
         restos = list(dict.fromkeys(re.findall(r"%=?\s*([A-Za-z_]\w*)", re.sub(r'"[^"\n]*"', "", self.p.raw.decode(errors="replace")))))
         for b, hay, mueven, suyas, bucle, llaman, camino, cerca, entra, para in self.crudos:
@@ -528,18 +543,18 @@ class _Mira:
             hondo = max([self.usos[d.location.offset].hondo for d in hay if d.location.offset in self.usos] + [len(mueven), int(bucle)])
             cosas = [c for c in (self.cosa(d, hondo, camino, para) for d in vistas.values()) if c is not None]
             llama = [(f.spelling, len(list(f.get_arguments()))) for f in sin_llamar if f.location.offset not in camino[:1] and f.extent.end.offset <= b.extent.start.offset]
+            llama += [(f"{d.spelling}.{f}", n) for d in vistas.values() if metodos and d.location.offset < b.extent.start.offset for f, n in metodos.get(d.type.get_canonical().spelling, [])]
+            t = self.p.texto(b)
             if bucle:                                                      # cin >> a >> b, y en este bucle no se usan: que en otro sí no quiere decir nada
-                t = self.p.texto(b)
                 leidas = {*re.findall(r">>\s*([A-Za-z_]\w*)\b(?!\s*[\[.(])", t), *mueven[-3:]}
                 cosas = [c._replace(muerta=True) if c.nombre in leidas and len(re.findall(rf"\b{re.escape(c.nombre)}\b", t)) == (c.nombre in suyas) else c for c in cosas]
-            if not llama and not any(c.quieta or c.muerta or c.fija or c.sube for c in cosas):
-                continue
             solo = b.kind != K.COMPOUND_STMT
             ordenes = [] if solo else list(b.get_children())
             acaba = bool(ordenes) and ordenes[-1].kind in _FUERA
             fin = b.extent.start.offset if solo else ordenes[-1].extent.start.offset if acaba else b.extent.end.offset - 1
             linea = b.extent.start.line if solo or not ordenes else (ordenes[-2] if acaba and len(ordenes) > 1 else ordenes[-1]).extent.end.line
-            s = Sitio(cosas, mueven, suyas, [d.spelling for d in hay if d.kind == K.PARM_DECL and d.type.get_canonical().kind in NUMEROS], self.p.letras, cerca, llama, signo=signo, restos=restos)
+            cambian = [x or y for x, y in re.findall(r"\b([A-Za-z_]\w*)\s*(?:\+\+|--|[-+*/%&|^]?=(?!=))|(?:\+\+|--)\s*([A-Za-z_]\w*)", t)]
+            s = Sitio(cosas, mueven, suyas, [d.spelling for d in hay if d.kind == K.PARM_DECL and d.type.get_canonical().kind in NUMEROS], self.p.letras, cerca, llama, signo=signo, restos=restos, cambian=cambian, si=self.de_si.get(b.extent.start.offset, []))
             res.append(_Hueco(s, linea, fin, "detras", self.p.inst.fin(b) if solo else 0))
             if (bucle or entra) and not solo:
                 res.append(_Hueco(s, entra or b.extent.start.line, b.extent.start.offset + 1, "entra" if entra else "vuelta"))
@@ -589,6 +604,9 @@ class _Mira:
             t, fin = p.texto(s) + ";", p.inst.fin(s)
             if len(t) > 100 or "\n" in t or re.search(r"\bc(?:in|out|err)\b|\bprintf|\bscanf|\bgetline", t) or p.raw[fin - 1:fin] != b";":
                 continue
+            for x in dict.fromkeys(re.findall(r"\b(\w+)\.(?:front|top)\(\)", t)):      # q.push(q.front()); y detrás no se saca
+                if not re.match(rf"\s*{x}\.pop", p.raw[fin:fin + 200].decode(errors="replace")) and f"{x}.pop" not in t:
+                    p.orden(1, s.extent.end.line, fin, fin, f" {x}.pop();", f" if ({este}) {x}.pop();", pon=f"{x}.pop();", donde="detras")
             for c in cabos.hermanas(t, conoce(hay, s.extent.start.offset)):
                 if re.sub(r"\s", "", c) not in todo:
                     p.orden(1, s.extent.end.line, fin, fin, " " + c, f" if ({este}) {{ {c} }}", pon=c, donde="detras")
@@ -603,44 +621,58 @@ class _Mira:
 
 def escribe(o: Orden, cosas: Sequence[Cosa]) -> Tuple[str, str]:
     """(cómo se enseña, cómo se compila)."""
+    def fuera(x: str) -> str:
+        return re.sub(r"\bstd::|\b__\w+::", "", next((c.tipo for c in cosas if c.nombre == x), "")).split("<")[0]
     como, a, b = o
-    b = {"sí": "true", "no": "false"}.get(b, b)
+    b = re.sub(r"(\w+)\[-1\]", lambda m: f"{m[1]}.{ {'queue': 'front', 'stack': 'top', 'priority_queue': 'top'}.get(fuera(m[1]), 'back')}()", {"sí": "true", "no": "false"}.get(b, b))
     if como == "sigue":
         return f"{a} = max({b}, {a} + {b});", f"{a} += {b}; if ({a} < {b}) {a} = {b};"
     if como in ("max", "min"):                                            # que valga aunque uno sea long long y el otro no
         return f"{a} = {como}({a}, {b});", f"if ({a} {'<' if como == 'max' else '>'} {b}) {a} = {b};"
     if como == "llama":
         return f"{a}({b});", f"{a}({b});"
+    if como == "resta":
+        t = ", ".join(f"{x}--" for x in a.split(", ")) + ";"
+        return t, t
+    if como == "gira":
+        t = {"queue": f"{a}.push({a}.front()); {a}.pop();", "deque": f"{a}.push_back({a}.front()); {a}.pop_front();"}.get(fuera(a), "")
+        return t, t
     if como == "saca":
-        tipo = next((c.tipo for c in cosas if c.nombre == a), "")
-        t = f"{a}.pop{'_back' if re.match(r'(?:std::)?(?:__[0-9a-zA-Z]+::)?(?:vector|deque)', tipo) else ''}();"
+        t = f"{a}.pop{'' if fuera(a) not in ('vector', 'deque') else '_front' if b and fuera(a) == 'deque' else '_back'}();"
         return t, t
     if como != "mete":
         t = f"{a}{'++' if como == '+=' else '--'};" if como in ("+=", "-=") and b == "1" else f"{a} {como} {b};"
         return t, t
-    c = next((c for c in cosas if c.nombre == re.split(r"\[", a)[0]), None)
-    fuera = re.sub(r"\bstd::|\b__\w+::", "", c.tipo).split("<")[0] if c else ""
-    llama = "push_back" if "[" in a or fuera in ("vector", "deque") else "insert" if "set" in fuera else "push"
+    llama = "push_back" if "[" in a or fuera(a) in ("vector", "deque") else "insert" if "set" in fuera(a) else "push"
     t = f"{a}.{llama}({'{' + b + '}' if ', ' in b else b});"
     return t, t
 
 
 def pon(p: Any, este: str, tope: int = 500) -> List[Cosa]:
     """Pone delante de los cambios de `p` las líneas que podrían faltar por los cabos que quedan sueltos, y detrás, otras que faltan a menudo. Devuelve los cabos."""
+    def asi(h: _Hueco, fase: int, t: str, hace: str) -> Tuple[Any, ...]:
+        """Lo que hay que decirle a p.orden."""
+        if h.solo:
+            return fase, h.linea, h.en, h.solo, f"{{ {p.raw[h.en:h.solo].decode(errors='replace')} {t} }}", "{ ", f" if ({este}) {{ {hace} }} }}", t, h.donde
+        return fase, h.linea, h.en, h.en, f" {t}" if h.donde == "vuelta" else f"{t} ", f"if ({este}) {{ {hace} }} ", "", t, h.donde
     m, los_demas, p.van = _Mira(p), p.van, []
     van: List[Tuple[int, int, int, Any]] = []                             # de más a menos probable, y de cada sitio, primero los primeros
+    ultimas: List[Tuple[int, Any]] = []                                   # y si nada sirve, entre dos líneas (antes[c] = total;, y detrás cambia total), y lo que se hace en otro sitio y ahí no
     vistas: Set[Tuple[int, str]] = set()
     for h in sorted(m.sitios(), key=lambda h: (-len(h.sitio.mueven), h.en)):
         for k, (fase, lejos, o) in enumerate(cabos.ordenes(h.sitio)):
             t, hace = escribe(o, h.sitio.hay)
+            if h.medio and fase == 1 and lejos < 2 and h.sitio.mueven and (h.en, t) not in vistas and any(c.quieta and c.nombre == o[1].split("[")[0] for c in h.sitio.hay):
+                ultimas.append((0, asi(h, cabos.ULTIMA, t, hace)))
             if (h.en, t) in vistas or h.medio and fase and (o[0] != "-=" or lejos):
                 continue
             vistas.add((h.en, t))
-            if h.solo:
-                van.append((fase, lejos, k, (fase, h.linea, h.en, h.solo, f"{{ {p.raw[h.en:h.solo].decode(errors='replace')} {t} }}", "{ ", f" if ({este}) {{ {hace} }} }}", t, h.donde)))
-            else:
-                van.append((fase, lejos, k, (fase, h.linea, h.en, h.en, f" {t}" if h.donde == "vuelta" else f"{t} ", f"if ({este}) {{ {hace} }} ", "", t, h.donde)))
-    for *_, x in sorted(van, key=lambda q: q[:3])[:tope]:
+            van.append((fase, lejos, k, asi(h, fase, t, hace)))
+        for t, hace in [escribe(o, h.sitio.hay) for o in cabos.por_si_acaso(h.sitio)]:
+            if t and (h.en, t) not in vistas:
+                vistas.add((h.en, t))
+                ultimas.append((1 + h.medio, asi(h, cabos.ULTIMA, t, hace)))
+    for x in [*(x for *_, x in sorted(van, key=lambda q: q[:3])[:tope]), *(x for _, x in sorted(ultimas, key=lambda q: q[0])[:200])]:
         p.orden(*x)
     p.van += los_demas
     m.otras(este)

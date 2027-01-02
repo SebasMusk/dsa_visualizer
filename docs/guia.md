@@ -76,9 +76,10 @@ uno: un `<` por un `<=`, una casilla más allá, una `i` por una `j`, un `else`,
 la arista también al revés, mirar la última racha al salir del bucle… Si con uno pasan todos los casos, el fallo está ahí. Te dice la línea, y el cambio solo
 si se lo pides. Si hay dos fallos a la vez, los dos.
 
-También si lo que falta es **una línea entera**: `q.push(v)`, `dist[v] = dist[u] + 1`, `i++` o llamar a `criba()`. Una línea que no está deja cabos sueltos: una
-variable que se mira y a la que nadie da otro valor, una que se calcula y nadie usa, una cola de la que se saca y no se mete. Con ellos escribe las que
-podrían ser y las prueba. Si no da con ella, te enseña los cabos: «línea 12, mejor vale siempre 0: ninguna línea le da otro valor».
+También si lo que falta es **una línea entera**: `q.push(v)`, `dist[v] = dist[u] + 1`, el `sort`, el caso base, `suma -= a[i]`, `a--, b--` para contar desde 0 o
+llamar a `criba()`. Una línea que no está deja cabos sueltos: una variable que se mira y a la que nadie da otro valor, una que se calcula y nadie usa, una cola
+de la que se saca y no se mete. Con ellos escribe las que podrían ser y las prueba, y luego otras de las que se olvidan a menudo. Si no da con ella, te enseña
+los cabos: «línea 12, mejor vale siempre 0: ninguna línea le da otro valor».
 
 **Buscar un fallo** es para cuando el juez dice que está mal y no con qué. De tu ejemplo saca un programita de Python que hace entradas parecidas (`n` y `m`, y
 luego `m` aristas; una permutación; un laberinto…): si no son como las del problema, lo cambias ahí mismo. Para saber qué tendría que salir compara con la

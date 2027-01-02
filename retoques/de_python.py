@@ -524,13 +524,21 @@ class _Programa:
                 self.detras(n, o)
 
     def sin_ordenar(self, bloque: List[Any]) -> None:
-        """Una lista que se recorre sin haberla ordenado."""
+        """Una lista que se recorre, o de la que se mira una casilla, sin haberla ordenado."""
         listas = {t.id: self.texto(s.value) for s in bloque if isinstance(s, ast.Assign) for t in s.targets if isinstance(t, ast.Name) and isinstance(s.value, (ast.List, ast.ListComp, ast.Call, ast.BinOp))}
+        vistas: Set[str] = set()
         for s in bloque:
-            if isinstance(s, (ast.For, ast.While)):
-                i, sangria = self.empieza[s.lineno - 1], " " * s.col_offset
-                for x in sorted({n.id for n in ast.walk(s) if isinstance(n, ast.Name) and n.id in listas})[:4]:
-                    self.van += [Retoque(1, s.lineno, i, i, f"{sangria}{x}.sort({c})\n", f"{x}.sort({c})", "delante") for c in ("", "reverse=True")]
+            es_bucle = isinstance(s, (ast.For, ast.While))
+            i, sangria = self.empieza[s.lineno - 1], " " * s.col_offset
+            mira = {n.id for n in ast.walk(s) if isinstance(n, ast.Name) and n.id in listas} if es_bucle else \
+                {n.value.id for n in ast.walk(s) if isinstance(n, ast.Subscript) and isinstance(n.ctx, ast.Load) and isinstance(n.value, ast.Name) and n.value.id in listas} - vistas if isinstance(s, (ast.Assign, ast.Expr)) and s.lineno == self.linea_de(s) else set()
+            vistas |= mira
+            for x in sorted({n.value.id for n in ast.walk(s) if isinstance(n, ast.Subscript) and isinstance(n.value, ast.Name)}) if es_bucle else []:      # veces[0] = 1: el tramo que no quita nada
+                if re.search(rf"(?m)^{x}\s*=\s*(?:dict\(\)|\{{\s*\}}|(?:collections\.)?(?:Counter\(\)|defaultdict\(int\)))", self.codigo):
+                    self.van.append(Retoque(2, s.lineno, i, i, f"{sangria}{x}[0] = 1\n", f"{x}[0] = 1", "delante"))
+            for x in sorted(mira)[:4]:
+                self.van += [Retoque(1, s.lineno, i, i, f"{sangria}{x}.sort({c})\n", f"{x}.sort({c})", "delante") for c in ("", "reverse=True")]
+            if es_bucle:
                 cuantos: Dict[str, int] = {}                              # y una tabla que se va rellenando, y a la primera casilla no se le ha dado nada
                 for n in ast.walk(s):
                     if isinstance(n, ast.Subscript) and isinstance(self._indices(n, True), ast.Name) and self._indices(n, True).id in listas:
@@ -601,7 +609,7 @@ class _Programa:
             return
         recibe = [a.arg for a in f.args.args if a.arg != "self"][:4]
         fuera = [x for x in dict.fromkeys(self.se_dan) if re.fullmatch(r"[a-z]", x) and x not in recibe][:3]
-        conds = [f"{a} {s} {b}" for a, b in zip(recibe, recibe[1:]) for s in (">", ">=", "==")] + [f"{x} {s}" for x in recibe[:3] for s in ("== 0", "<= 0", "< 0", "<= 1", "is None")] + [f"{x} {s} {y}" for x in recibe[:2] for y in [*fuera, *recibe] if x != y for s in ("==", ">=")]
+        conds = [f"{a} {s} {b}" for a, b in zip(recibe, recibe[1:]) for s in (">", ">=", "==")] + [f"{b} - {a} <= 1" for a, b in zip(recibe, recibe[1:])] + [f"{x} {s}" for x in recibe[:3] for s in ("== 0", "<= 0", "< 0", "<= 1", "is None")] + [f"{x} {s} {y}" for x in recibe[:2] for y in [*fuera, *recibe] if x != y for s in ("==", ">=")]
         vuelve = ["", " 0", " 1", *(f" {x}" for x in recibe[:2]), " True", " False"] if any(isinstance(x, ast.Return) and x.value is not None for x in ast.walk(f)) else [""]
         i, sangria = self.empieza[f.body[0].lineno - 1], " " * f.body[0].col_offset
         for c in dict.fromkeys(conds):
