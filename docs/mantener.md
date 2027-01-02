@@ -32,6 +32,11 @@ Todo esto está en *Settings*:
   merging* y *Require status checks to pass*. Como obligatorias, pon solo las que se pasan siempre: `soluciones (cpp)`, `soluciones (py)` y `fichas`. Si pones
   otra, una propuesta que solo trae una solución se queda esperándola y no se puede unir.
 
+## Las imágenes del README
+
+Salen de la propia aplicación. Si cambia su aspecto, `python3 docs/imagenes.py` las vuelve a hacer: necesita `pip install playwright pillow` y, para la
+animación, `ffmpeg` y `gifsicle`.
+
 ## Seguridad
 
 Las comprobaciones ejecutan el código de cada propuesta. Lo hacen en una máquina de GitHub de usar y tirar, sin permisos ni contraseñas, así que no puede tocar
