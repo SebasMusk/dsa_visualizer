@@ -635,7 +635,7 @@ class _Origen:
             if len(suman) == len(cambian) and set(suman) in ({1}, {-1}) and self.c.de_uno_en_uno(x, da):
                 if not sitio[1] and self.en_todas(da):                    # en cuantos[x] += 1, cada vuelta es de una casilla
                     return {"mensaje": f"{es}, y la línea {da} le {'suma' if suman[0] > 0 else 'resta'} 1 en todas las vueltas, sin mirar nada antes: ¿no debería ser solo en algunas?", "linea": da, "paso": cambian[0][0]}
-                return {"mensaje": f"{es}, y la línea {da} le {'suma' if suman[0] > 0 else 'resta'} 1, y lo ha hecho {len(cambian)} veces" + (" o más" if self.a_saltos else ""), "linea": da, "paso": j}
+                return {"mensaje": f"{es}: la línea {da} le {'suma' if suman[0] > 0 else 'resta'} 1, y ha corrido {len(cambian)} veces" + (" o más" if self.a_saltos else ""), "linea": da, "paso": j}
             falta = self.se_deja(x, da, [q[0] for q in cambian])
             if falta:
                 return {"mensaje": f"{es}, y la línea {da} {falta}", "linea": da, "paso": cambian[0][0]}

@@ -173,7 +173,7 @@ class Salida(unittest.TestCase):
         self.assertNotIn("¿", r["mensaje"])
         r, _, _ = self.dice("python", "n = 0\nfor x in 4, 5, 6:\n    if x % 2 == 0:\n        n += 1\nprint(n)\n", "", "1")
         self.assertNotIn("¿", r["mensaje"])
-        self.assertIn("le suma 1, y lo ha hecho 2 veces", r["mensaje"])
+        self.assertIn("le suma 1, y ha corrido 2 veces", r["mensaje"])
         t = trazar("python", "print(7)\n")
         self.assertIsNone(por_que_no_es(t, "7"))
         self.assertIsNone(por_que_no_es(t, ""))
