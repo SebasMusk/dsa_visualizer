@@ -103,8 +103,13 @@ class Navegador(unittest.TestCase):
         p.fill("#f-autor", "SebasMusk")
         for c in p.query_selector_all("#ficha input[type=checkbox]"):
             c.check()
+        p.click("#f-prepara")                                # falta la idea
+        self.assertTrue(p.is_hidden("#f-hecha"))
+        p.fill("#f-idea", "Los ordena Python.")
         p.click("#f-prepara")
         self.espera(p, "#f-archivo", "ordenar-tres-numeros-sebasmusk.py")
+        self.assertIn("# Los ordena Python.\na = [3, 1, 2]", p.text_content("#f-texto"))
+        self.assertIn("Propose changes", p.text_content("#f-nota"))
         self.assertIn("a: barras", p.text_content("#f-texto"))
         self.assertIn("github.com", p.get_attribute("#f-enlace", "href"))
         self.assertEqual(self.errores, [])

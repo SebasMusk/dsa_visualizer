@@ -9,7 +9,7 @@ from pathlib import Path
 
 import contribuir
 from cpp import falta
-from js_renderer import html_de_traza
+from js_renderer import html_de_traza, html_de_trazas
 from tracker import StateTracker
 from traza import desde_snapshots, trazar
 from vistas.aprender import con_reglas
@@ -143,7 +143,13 @@ class Pagina(unittest.TestCase):
         """El código de alguien puede contener </script>: no debe salirse del suyo."""
         h = html_de_traza(trazar("python", 's = "</script><script>alert(1)</script><!--"\nprint(s)\n'), "<b>")
         self.assertEqual(h.count("</script>"), 1)
-        self.assertIn("<title>&lt;b></title>", h)
+        self.assertIn("<title>&lt;b&gt;</title>", h)
+
+    def test_varias_en_la_misma(self):
+        """Las soluciones de una propuesta, para quien la revisa (contribuir.py --animaciones): se elige cuál, y sus títulos también son de cualquiera."""
+        t = trazar("python", "print(1)\n")
+        h = html_de_trazas([("Una", t), ("</select><script>", t)])
+        self.assertEqual((h.count("</script>"), h.count("<option"), h.count("</select><script>")), (1, 2 + html_de_traza(t).count("<option"), 0))
 
 
 if __name__ == "__main__":

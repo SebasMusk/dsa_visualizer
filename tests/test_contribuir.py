@@ -1,8 +1,12 @@
 """El formato de las contribuciones."""
+import contextlib
+import io
 import json
+import tempfile
 import unittest
+from pathlib import Path
 
-from contribuir import CASOS, MARCAS, RUTA, TEMAS, Ficha, FichaMal, Vista, archivos, casos, comprueba, ejecuta, enlace, escribe, lee, rellena, repasa, ruta, todas
+from contribuir import CASOS, CORPUS, MARCAS, RUTA, TEMAS, Ficha, FichaMal, Vista, archivos, casos, comprueba, con_idea, ejecuta, enlace, escribe, lee, main, rellena, repasa, ruta, todas
 from traza import coincide
 
 
@@ -88,6 +92,26 @@ class Formato(unittest.TestCase):
         for codigo, idea in (("// Se ordena\n//  y ya\n#include <map>\n// esto no\n", "Se ordena y ya"), ("/* Se ordena\n * y ya */\nint x;\n", "Se ordena y ya"), ("#pragma GCC optimize\n// no\n", ""), ("int x;\n", "")):
             self.assertEqual(Ficha("cpp", codigo).idea, idea)
         self.assertEqual(Ficha("python", "# Se ordena\n# y ya\n\n# esto no\nx = 1\n").idea, "Se ordena y ya")
+
+    def test_poner_la_idea(self):
+        """La que se escribe al contribuir va delante, en un comentario. Si es la que ya había, nada."""
+        larga = "Se ordena y se junta la más ligera con la más pesada, " * 4 + "y ya \\"
+        for lenguaje, codigo, idea, queda in (("cpp", "int x;\n", " Se ordena\n y ya ", "// Se ordena y ya\nint x;\n"), ("python", "x = 1\n", "Se ordena", "# Se ordena\nx = 1\n"),
+                                              ("cpp", "// Se ordena\n// y ya\nint x;\n", "Se ordena y ya", "// Se ordena\n// y ya\nint x;\n"), ("cpp", "int x;\n", " ", "int x;\n"),
+                                              ("cpp", "// plantilla de otro\nint x;\n", "Se ordena", "// Se ordena\n\n// plantilla de otro\nint x;\n")):
+            f = Ficha(lenguaje, codigo)
+            con_idea(f, idea)
+            self.assertEqual(f.codigo, queda)
+        f = Ficha("cpp", "int x;\n")
+        con_idea(f, larga)
+        self.assertTrue(f.codigo.endswith("\nint x;\n") and all(x.startswith("// ") and not x.endswith("\\") for x in f.codigo.split("\n")[:-2]), f.codigo)
+        self.assertEqual(f.idea, larga.rstrip("\\").strip())
+
+    def test_animaciones(self):
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(main([f"--animaciones={d}/ver.html", str(CORPUS / "cses-1192-ejemplo.py")]), 0)
+            h = (Path(d) / "ver.html").read_text(encoding="utf-8")
+        self.assertIn("<title>Contar habitaciones (cses-1192-ejemplo.py)</title>", h)
 
     def test_casos(self):
         """casos/<tema>.json: cada ejercicio con los suyos, de menor a mayor. Valen para otra solución del mismo problema."""

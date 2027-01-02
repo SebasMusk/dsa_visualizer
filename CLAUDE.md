@@ -1,17 +1,18 @@
 # Para trabajar en este proyecto
 
 Visualizador de programas de C++ y Python para programación competitiva. Lee primero `README.md`
-(qué hace) y `docs/formato_traza.md` (lo que une los trazadores con el visor).
+(qué hace), `docs/por_dentro.md` (qué hay en cada archivo) y `docs/formato_traza.md` (lo que une los trazadores con el visor).
 
 ## Órdenes
 
 ```
 python3 app.py                               # el editor, en http://127.0.0.1:8765
 source .venv/bin/activate                    # para las pruebas; app.py, contribuir.py y galeria.py lo usan solos
-python3 -m unittest                          # todas las pruebas (~8 min)
+python3 -m unittest                          # todas las pruebas (un cuarto de hora)
 python3 -m unittest tests.test_cpp           # solo las de C++
 python3 contribuir.py                        # ejecuta y comprueba todo corpus/
 python3 contribuir.py --arregla corpus/*     # vuelve a escribir señales y salidas
+python3 contribuir.py --animaciones=ver.html corpus/x.cpp    # cómo se ven, en un archivo que se abre solo
 python3 -m vistas.aprender                   # cuánto aciertan las reglas y el modelo
 ```
 
@@ -42,6 +43,8 @@ python3 -m vistas.aprender                   # cuánto aciertan las reglas y el 
   que Apple no trae de g++ (`bits/stdc++.h`, `pb_ds`, `__gcd`…) está en `cpp/shim/`.
 - **Mirar no rompe nada.** El trazador lee memoria que puede estar a medias o ser ya de otra cosa: siempre dentro
   de `mira` (`cpp/viz.cpp`), que si se rompe vuelve atrás y deja que el programa siga.
+- **El reloj no dice si un programa no acaba.** En un ordenador ocupado corre aunque al programa no le dejen trabajar: los límites cuentan lo que
+  trabaja el procesador (`le_deben` en `cpp/viz.cpp`, `_Clock` en `instrumentor.py`).
 - `.github/workflows/` ejecuta código de cualquiera: siempre `pull_request`, nunca
   `pull_request_target`, y con permiso solo de lectura.
 - `app.py` ejecuta código, así que solo atiende a su propia página (dirección, origen y llave). No

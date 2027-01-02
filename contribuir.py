@@ -26,12 +26,14 @@ contribuye) y, detrás de la almohadilla, las señales que había en el código 
     python3 contribuir.py                    comprueba todo el corpus
     python3 contribuir.py corpus/x.cpp       comprueba un archivo
     python3 contribuir.py --arregla x.cpp    le escribe la salida, las vistas que falten y las señales
+    python3 contribuir.py --animaciones=ver.html corpus/x.cpp    y deja ahí cómo se ven, para abrirlo en un navegador
 """
 from __future__ import annotations
 
 import json
 import re
 import sys
+import textwrap
 import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -40,6 +42,7 @@ from urllib.parse import quote
 
 import arranque
 from charla import JuezMal
+from js_renderer import html_de_trazas
 from traza import LENGUAJES, FaltaEntrada, NoCompila, primer_fallo, trazar
 from vistas.aprender import Consejero, Ejemplo
 from vistas.reglas import DIBUJOS
@@ -319,6 +322,15 @@ def consejero() -> Consejero:
     return Consejero(ejemplos())
 
 
+def con_idea(f: Ficha, idea: str) -> None:
+    """La pone al principio del programa, en un comentario, si no está ya."""
+    idea = " ".join(idea.split())
+    if idea and idea != f.idea:
+        raya = "// " if f.lenguaje == "cpp" else "# "
+        lineas = [raya + x.rstrip("\\") for x in textwrap.wrap(idea, 110)]      # una barra al final se comería la línea siguiente
+        f.codigo = "\n".join(lineas) + "\n" + "\n" * bool(f.idea) + f.codigo
+
+
 def enlace(f: Ficha) -> Tuple[str, bool]:
     """Página de GitHub con el archivo ya escrito. GitHub hace el fork y la petición de cambios
     por ti. Si el código no cabe en la dirección, el segundo valor es False y hay que pegarlo."""
@@ -328,7 +340,7 @@ def enlace(f: Ficha) -> Tuple[str, bool]:
 
 
 def main(args: List[str]) -> int:
-    arregla = "--arregla" in args
+    arregla, deja, animaciones = "--arregla" in args, next((a.partition("=")[2] for a in args if a.startswith("--animaciones=")), ""), []
     rutas = [Path(a) for a in args if not a.startswith("--")] or archivos()
     c, banco, fallos = consejero(), casos(), 0
     for p in rutas:
@@ -339,6 +351,10 @@ def main(args: List[str]) -> int:
                 rellena(f, t)
                 p.write_text(escribe(f), encoding="utf-8")
             mal = comprueba(f, t, banco.get(p.name) or banco.get(f.problema or "-", ()))
+            if deja and t is not None:
+                for n, v in f.vistas.items():
+                    t["variables"].setdefault(n, {})["vista"] = v.dibujo
+                animaciones.append((f"{f.titulo} ({p.name})", t))
             mal += [f"línea {a['linea']}: {a['mensaje']} Si no es un despiste, es que avisos/ avisa de más" for a in (t or {}).get("avisos", [])]
         except FichaMal as e:
             mal = [str(e)]
@@ -348,6 +364,8 @@ def main(args: List[str]) -> int:
             mal = [str(e)]
         fallos += bool(mal)
         print(f"{'MAL' if mal else 'bien'}  {p.name}" + "".join(f"\n       {m}" for m in mal))
+    if animaciones:
+        Path(deja).write_text(html_de_trazas(animaciones), encoding="utf-8")
     print(f"\n{len(rutas) - fallos} de {len(rutas)} bien")
     return 1 if fallos else 0
 

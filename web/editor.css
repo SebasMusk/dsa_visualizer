@@ -61,7 +61,7 @@ div.CodeMirror span.CodeMirror-matchingbracket{color:var(--verde);outline:1px so
 dialog{margin:auto;width:min(720px,calc(100vw - 32px));max-height:min(86vh,900px);background:#181818;color:#dedede;border:1px solid #3a3a3a;border-radius:10px;padding:18px 20px 20px;font:15px/1.5 var(--sans);overflow-y:auto}
 dialog::backdrop{background:rgba(0,0,0,.6)}
 .dcab{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.dcab h2{font:600 19px/1.25 var(--sans);color:#f2f2f2}
-dialog input:not([type=checkbox]),dialog select{width:100%;background:#101010;border:1px solid #3a3a3a;border-radius:6px;padding:9px 11px;font:15px var(--sans);color:#ececec}
+dialog input:not([type=checkbox]),dialog select,#ficha textarea{width:100%;background:#101010;border:1px solid #3a3a3a;border-radius:6px;padding:9px 11px;font:15px var(--sans);color:#ececec}
 #d-ejemplos{width:min(940px,calc(100vw - 32px));height:min(86vh,760px);overflow:hidden}#d-ejemplos[open]{display:flex;flex-direction:column}
 #d-ejemplos h2{flex:1}#d-ejemplos .dcab{flex-wrap:wrap;gap:8px}#temario{display:grid;grid-template-columns:270px minmax(0,1fr);gap:18px;flex:1;min-height:0;margin-top:14px}#temas,#lista{overflow-y:auto;min-height:0}
 #temas button{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;background:none;border:0;border-radius:6px;padding:7px 10px;color:#c9c9c9;font:14.5px/1.35 var(--sans);cursor:pointer}
@@ -88,7 +88,7 @@ dialog input:not([type=checkbox]),dialog select{width:100%;background:#101010;bo
 #b-parece{margin:0 0 10px;padding:9px 12px;border-left:3px solid var(--verde);background:#142019;font-size:15px;line-height:2}#b-cual{margin:0 0 12px;font-size:15px}#b-es{width:min(360px,100%);margin-left:6px;background:#101010;border:1px solid var(--borde);border-radius:6px;padding:6px 9px;color:#eee;font:14px var(--sans)}
 #d-busca #b-trozos{margin:10px 0 0;max-width:none;display:flex;flex-wrap:wrap;gap:3px 13px}#b-trozos .enlace{margin:0}#b-otro .seg{float:right;margin-left:16px}#b-codigo{clear:both}#d-busca .fila{align-items:center;margin:0 -20px -20px;padding:14px 20px;position:sticky;bottom:-20px;background:#181818;z-index:5}#b-busca{min-width:96px}#b-estado{flex:1 1 200px}#b-estado.bien{color:var(--verde)}#b-estado.ojo{color:var(--naranja)}#b-estado.mal{display:block}
 .dos{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:14px}
-#ficha{display:grid;gap:14px}#ficha label:not(.casilla){display:grid;gap:5px;font-weight:500}#ficha small{font-weight:400;color:var(--gris)}
+#ficha{display:grid;gap:14px}#ficha label:not(.casilla){display:grid;gap:5px;font-weight:500}#ficha small{font-weight:400;color:var(--gris)}#ficha textarea{height:auto;min-height:84px;resize:vertical;line-height:1.45}
 #ficha fieldset{border:1px solid var(--borde);border-radius:8px;padding:10px 14px 14px}#ficha legend{padding:0 6px;font-weight:500}#ficha fieldset p{color:var(--gris);font-size:14px;margin-bottom:8px}
 .vfila{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,220px);gap:12px;align-items:center;padding:4px 0}.vfila code{font:14px var(--mono);color:var(--verde);overflow-wrap:anywhere}
 .casilla{display:flex;gap:10px;align-items:flex-start}.casilla input{width:18px;height:18px;margin-top:2px;accent-color:var(--verde);flex:none}

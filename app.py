@@ -309,10 +309,11 @@ def ficha(d: Dict[str, Any]) -> Dict[str, Any]:
     f.juez, f.tema, f.nivel = str(d.get("juez") or ""), str(d.get("tema", "")), int(d["nivel"]) if str(d.get("nivel", "")).isdigit() else 2
     f.original = next((x.original for x in contribuir.todas() if f.problema and x.problema == f.problema and x.original != f.titulo), "")
     f.vistas = {str(n): contribuir.Vista(str(v)) for n, v in (d.get("vistas") or {}).items()}
+    contribuir.con_idea(f, str(d.get("idea") or ""))
     mal = contribuir.repasa(f)
     if mal:
         return {"mal": mal}
-    r = trazar({**d, "vivo": False})
+    r = trazar({**d, "codigo": f.codigo, "vivo": False})
     if "traza" not in r:
         n = r.get("no_compila")
         return {"mal": [f"No compila. Línea {n['linea']}: {n['mensaje']}" if n else r.get("fallo") or r.get("juez_mal") or "No se ha podido ejecutar."]}

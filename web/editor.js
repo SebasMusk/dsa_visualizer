@@ -533,8 +533,13 @@ $('sep').onkeydown = e => { const d = {ArrowLeft: -3, ArrowRight: 3}[e.key]; if 
 
 // ── Contribuir ────────────────────────────────────────────────────────────────
 let preparada = null;
+/** Lo que dice el comentario con el que empieza el programa, si empieza con uno. */
+function primerComentario() {
+  const m = /^\s*(?:\/\*([^]*?)\*\/|((?:[ \t]*(?:\/\/|#(?! *(?:include|define|pragma|ifn?def|!))).*\n)+))/.exec(cm.getValue() + '\n');
+  return m ? (m[1] || m[2]).split('\n').map(x => x.replace(/^\s*(?:\/\/+|#+|\*+)?/, '').trim()).filter(Boolean).join(' ') : '';
+}
 function datos() {
-  return {lenguaje, codigo: cm.getValue(), juez: doc.juez, entrada: Casos.entrada(), titulo: $('f-titulo').value, problema: $('f-problema').value.trim(), tema: $('f-tema').value, nivel: $('f-nivel').value, autor: $('f-autor').value.trim(),
+  return {lenguaje, codigo: cm.getValue(), juez: doc.juez, entrada: Casos.entrada(), titulo: $('f-titulo').value, problema: $('f-problema').value.trim(), idea: $('f-idea').value, tema: $('f-tema').value, nivel: $('f-nivel').value, autor: $('f-autor').value.trim(),
     vistas: Object.fromEntries([...$('f-vistas').querySelectorAll('select')].map(s => [s.dataset.v, s.value]))};
 }
 $('b-contribuye').onclick = () => {
@@ -542,7 +547,7 @@ $('b-contribuye').onclick = () => {
   const v = Visor.vistas();
   $('f-vistas').innerHTML = Object.keys(v).map(n => '<label class="vfila"><code>' + esc(n) + '</code><select data-v="' + esc(n) + '">' +
     Visor.opciones(n).map(o => '<option value="' + o + '"' + (o === v[n] ? ' selected' : '') + '>' + esc(NOMBRE[o] || 'No mostrar') + '</option>').join('') + '</select></label>').join('') || '<p>Esta solución no usa estructuras que se puedan elegir.</p>';
-  $('f-autor').value = recuerda('autor', '');
+  $('f-autor').value = recuerda('autor', ''); $('f-idea').value = primerComentario() || $('f-idea').value;
   if (doc.ejercicio) for (const [id, k] of [['f-titulo', 'titulo'], ['f-problema', 'problema'], ['f-tema', 'tema'], ['f-nivel', 'nivel']]) if (doc.ejercicio[k]) $(id).value = doc.ejercicio[k];
   $('f-mal').textContent = ''; $('ficha').hidden = false; $('f-hecha').hidden = true;
   $('d-contribuye').showModal();
@@ -557,13 +562,14 @@ $('ficha').onsubmit = async e => {
   guarda('autor', $('f-autor').value.trim());
   preparada = r;
   $('f-archivo').textContent = r.archivo; $('f-texto').textContent = r.texto; $('f-enlace').href = r.enlace;
-  $('f-nota').textContent = r.cabe ? 'GitHub abrirá el archivo ya escrito. Pulsa «Propose new file» y luego «Create pull request».'
-    : 'Es largo y no cabe en el enlace: copia el archivo y pégalo en la página de GitHub que se abre.';
+  $('f-nota').textContent = (r.cabe ? 'GitHub se abre con el archivo ya escrito.' : 'Es largo y no cabe en el enlace: al pulsar se copia, y lo pegas en la página de GitHub que se abre.') +
+    ' Si es la primera vez, pulsa «Fork this repository». Después, «Commit changes…», «Propose changes» y «Create pull request».';
   $('ficha').hidden = true; $('f-hecha').hidden = false;
 };
 $('f-atras').onclick = () => { $('ficha').hidden = false; $('f-hecha').hidden = true; };
+$('f-enlace').onclick = () => { if (preparada && !preparada.cabe) navigator.clipboard.writeText(preparada.texto).catch(() => $('f-copia').click()); };
 $('f-copia').onclick = async () => { try { await navigator.clipboard.writeText(preparada.texto); $('f-nota').textContent = 'Copiado.'; } catch (e) { getSelection().selectAllChildren($('f-texto')); $('f-nota').textContent = 'Cópialo desde aquí abajo: ya está seleccionado.'; } };
-$('f-guarda').onclick = async () => { const r = await pide('/api/guardar', datos()); $('f-nota').textContent = r.guardado ? 'Guardado en ' + r.guardado + '. Súbelo con git add, commit y push.' : (r.mal || [r.fallo]).join(' '); };
+$('f-guarda').onclick = async () => { const r = await pide('/api/guardar', datos()); $('f-nota').textContent = r.guardado ? 'Guardado en ' + r.guardado + '. Ahora, con git, súbelo a tu fork: en CONTRIBUTING.md está paso a paso.' : (r.mal || [r.fallo]).join(' '); };
 
 // ── Llevarse la animación ─────────────────────────────────────────────────────
 $('b-baja').onclick = async () => {

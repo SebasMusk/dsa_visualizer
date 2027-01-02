@@ -1,32 +1,60 @@
 # Contribuir
 
+Se puede añadir una solución, un caso con el que falla otra, una explicación, un dibujo o un aviso. O contar [qué no se ve
+bien](https://github.com/SebasMusk/dsa_visualizer/issues/new/choose), que también ayuda.
+
+- [Añadir una solución](#añadir-una-solución), sin saber git o [con git](#con-git)
+- [Añadir casos](#añadir-casos)
+- [Mejorar las explicaciones](#mejorar-las-explicaciones)
+- [Añadir un dibujo](#añadir-un-dibujo)
+- [Añadir un aviso](#añadir-un-aviso)
+- [Arreglar algo](#arreglar-algo)
+
 ## Añadir una solución
 
 1. Abre el visualizador, pega tu solución y una entrada **pequeña** (con 6 u 8 elementos se ve
    mejor que con 100) y ejecútala.
-2. Pulsa **Contribuir**. Elige el tema y el nivel, comprueba que cada estructura se dibuja como toca
-   y cambia lo que esté mal: de ahí aprende el visualizador.
-3. Pulsa **Preparar** y luego **Proponer en GitHub**. Se abre GitHub con el archivo ya escrito:
-   *Propose new file* y *Create pull request*. No hace falta saber git.
+2. Pulsa **Contribuir**. Elige el tema y el nivel, cuenta la idea en una o dos frases, comprueba que cada estructura
+   se dibuja como toca y cambia lo que esté mal: de ahí aprende el visualizador.
+3. Pulsa **Preparar** y luego **Proponer en GitHub**. Se abre GitHub con el archivo ya escrito. Si es la primera vez,
+   pulsa *Fork this repository*; después, *Commit changes…*, *Propose changes* y *Create pull request*.
 
-GitHub ejecuta el programa y comprueba que compila, que acaba bien, que da la salida que dice y, si
-ya hay otra solución de ese problema, que acierta también sus casos.
-Cuando alguien del club lo acepta, sale en la galería y mejora los dibujos de todo el mundo.
+No hace falta saber git, solo tener una cuenta en GitHub.
 
-Si prefieres hacerlo a mano, pon el archivo en `corpus/`, con la ficha al principio (mira
-cualquiera de los que hay), y:
+### Con git
+
+Haz un [fork](https://github.com/SebasMusk/dsa_visualizer/fork) y trabaja en una rama, una por propuesta:
 
 ```
-python3 contribuir.py --arregla corpus/cf-1167c-tu-usuario.cpp
+git clone https://github.com/TU-USUARIO/dsa_visualizer
+cd dsa_visualizer
+git switch -c cf-1167c
+python3 app.py                                            # Contribuir, Preparar y «Guardar en mi copia»
+python3 contribuir.py corpus/cf-1167c-tu-usuario.cpp      # lo mismo que va a comprobar GitHub
+git add corpus
+git commit -m "Una solución de News Distribution"
+git push -u origin cf-1167c                               # contesta con el enlace para abrir el pull request
 ```
+
+También puedes escribir el archivo a mano, con la ficha al principio: mira cualquiera de los que hay. Con
+`python3 contribuir.py --arregla corpus/cf-1167c-tu-usuario.cpp` se rellena sola la salida y los dibujos.
+
+### Qué pasa después
+
+- GitHub la ejecuta y comprueba que compila, que acaba bien, que da la salida que dice y, si ya hay otra solución de ese
+  problema, que acierta también sus casos. Tarda unos cinco minutos. Si es lo primero que propones, antes tiene que darle
+  permiso alguien del club.
+- Si sale en rojo, entra en los detalles: dice con qué entrada ha fallado. Para corregirla, edita el archivo en la misma
+  rama; no hace falta abrir otra propuesta.
+- Cuando alguien del club la acepta, sale en la galería y mejora los dibujos de todo el mundo.
 
 ### Qué se puede enviar
 
 - Código **tuyo**. Si llevas una plantilla de otros (KACTL, la de tu equipo…), dilo en un comentario.
 - De concursos **ya terminados**. Nada de un concurso en marcha, ni aunque sea virtual.
 - Sin copiar el enunciado: pon el enlace. La entrada, mejor inventada por ti.
-- Con un comentario al principio que diga la idea en una o dos frases: es la pista que se da a quien
-  intenta el ejercicio.
+- Con la idea al principio, en un comentario de una o dos frases: es la pista que se da a quien intenta el ejercicio. La
+  aplicación lo pone por ti.
 - Aceptas que se comparta con la [licencia MIT](LICENSE).
 
 ¿No sabes por dónde empezar? En *Ejercicios* se ve cuántos hay de cada tema: los que menos tienen son
@@ -101,12 +129,11 @@ así que cada regla lleva en `tests/test_avisos.py` un caso en el que avisa y ot
 
 ## Arreglar algo
 
-`python3 -m unittest` pasa todas las pruebas en unos diez minutos, y `python3 -m unittest tests.test_cpp`,
-solo las de C++. Si has encontrado un programa que se rompe al
-dibujarlo, añádelo a `tests/test_cpp.py` o a `tests/test_python.py`: aunque no sepas arreglarlo, ya
-es media solución.
+`python3 -m unittest` pasa todas las pruebas, en un cuarto de hora, y `python3 -m unittest tests.test_cpp`, solo las de C++.
+Si has encontrado un programa que se rompe al dibujarlo, añádelo a `tests/test_cpp.py` o a `tests/test_python.py`:
+aunque no sepas arreglarlo, ya es media solución.
 
-Para quien mantiene el repositorio: las pruebas ejecutan el código de cada propuesta en una máquina
-de GitHub de usar y tirar, sin permisos ni contraseñas. No cambies `pull_request` por
-`pull_request_target` en `.github/workflows/`: le daría al código de cualquiera permiso para
-escribir aquí.
+Qué hay en cada archivo está en [docs/por_dentro.md](docs/por_dentro.md). Para cambios grandes, cuéntalo antes en una
+[incidencia](https://github.com/SebasMusk/dsa_visualizer/issues/new/choose): así no se trabaja dos veces en lo mismo.
+
+Si llevas el repositorio, lo que hay que hacer cuando llega una propuesta está en [docs/mantener.md](docs/mantener.md).
