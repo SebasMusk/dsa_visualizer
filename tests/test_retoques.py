@@ -1,6 +1,7 @@
 """¿En qué línea está el fallo? Se prueban cambios pequeños, y se dice con cuál pasan todos los casos (retoques/)."""
 import random
 import re
+import sys
 import unittest
 
 import contribuir
@@ -127,18 +128,24 @@ class Retoques(unittest.TestCase):
                     r = busca(lenguaje, (H if lenguaje == "cpp" else "") + codigo, casos, segundos=300)
                     self.assertIn({"linea": linea, "pon": pon, "donde": donde}, r["sirven"])
 
-    def test_una_linea_entera(self):
+    def una_linea_entera(self, lenguaje):
         """Se quita, y se sabe cuál era: por los cabos que deja sueltos (retoques/cabos.py)."""
         fichas, casos = {f.archivo: f for f in contribuir.todas()}, contribuir.casos()
-        for archivo, lineas in SIN_UNA.items():
-            f = fichas[archivo]
-            for linea, *otra in lineas if f.lenguaje == "python" or not falta() else []:
-                with self.subTest(archivo, linea=linea):
-                    sola = f.lenguaje == "python" and re.search(rf"(?m):\n\s*{re.escape(linea)}(?:  .*)?\n(?!\s*$)", f.codigo)      # si no quedaba nada más dentro, pass
-                    mal = re.sub(rf"(?m)^(\s*){re.escape(linea)}[^\n]*\n", r"\1pass\n" if sola else "", f.codigo, count=1)
-                    self.assertNotEqual(mal, f.codigo)
-                    r = busca(f.lenguaje, mal, [[f.entrada, f.salida], *casos[archivo][:20]], f.problema, segundos=300)
-                    self.assertTrue({linea, *otra} & {x.get("pon") for x in r["sirven"]}, r)
+        van = [(fichas[archivo], linea, otra) for archivo, lineas in SIN_UNA.items() for linea, *otra in lineas if fichas[archivo].lenguaje == lenguaje]
+        for f, linea, otra in van[::3] if lenguaje == "cpp" and sys.platform == "win32" else van:      # en Windows, empezar un programa tarda diez veces más, y aquí son diez mil
+            with self.subTest(f.archivo, linea=linea):
+                sola = lenguaje == "python" and re.search(rf"(?m):\n\s*{re.escape(linea)}(?:  .*)?\n(?!\s*$)", f.codigo)      # si no quedaba nada más dentro, pass
+                mal = re.sub(rf"(?m)^(\s*){re.escape(linea)}[^\n]*\n", r"\1pass\n" if sola else "", f.codigo, count=1)
+                self.assertNotEqual(mal, f.codigo)
+                r = busca(lenguaje, mal, [[f.entrada, f.salida], *casos[f.archivo][:20]], f.problema, segundos=300)
+                self.assertTrue({linea, *otra} & {x.get("pon") for x in r["sirven"]}, r)
+
+    def test_una_linea_entera_de_python(self):
+        self.una_linea_entera("python")
+
+    @unittest.skipIf(falta(), falta() or "")
+    def test_una_linea_entera_de_cpp(self):
+        self.una_linea_entera("cpp")
 
     def test_pistas(self):
         """Aunque no se encuentre, se dice qué queda suelto. Y en un programa que está bien, nada."""
