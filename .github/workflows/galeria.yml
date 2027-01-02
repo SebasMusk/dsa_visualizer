@@ -1,5 +1,5 @@
 # Publica la galería en GitHub Pages cada vez que cambia main.
-# Hay que activarlo una vez: Settings → Pages → Source → GitHub Actions.
+# Hay que activarlo una vez: Settings → Pages → Source → GitHub Actions. Mientras no lo esté, se dibuja pero no se publica.
 name: Galería
 
 on:
@@ -29,6 +29,10 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - run: python3 galeria.py
+      - name: Falta activar GitHub Pages
+        if: ${{ !github.event.repository.has_pages }}
+        run: |
+          echo "La galería está dibujada, pero no se publica: falta activarla en Settings → Pages → Source → **GitHub Actions**. Después, vuelve a lanzar esto con «Run workflow»." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _sitio
@@ -36,6 +40,7 @@ jobs:
   # …y este, que sí puede, no ejecuta ninguna.
   publica:
     needs: dibuja
+    if: ${{ github.event.repository.has_pages }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
