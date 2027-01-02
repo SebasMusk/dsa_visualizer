@@ -256,8 +256,13 @@ class Charla:
                     return s.decode(errors="replace")
                 quieto = time.monotonic() - t0
                 if quieto > min(self.silencio, self.limite):
-                    despierta()                              # que diga dónde se ha quedado, y si es que espera algo
-                    return ""
+                    despierta()                              # que lo deje y diga dónde se ha quedado, y si es que espera algo
+                    try:
+                        p.wait(1)
+                        return ""
+                    except subprocess.TimeoutExpired:        # no le habían dejado trabajar, y sigue: ver suena, en viz.cpp
+                        t0 = time.monotonic()
+                        continue
                 if quieto > .0005:
                     time.sleep(.0003)
 

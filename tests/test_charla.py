@@ -149,6 +149,12 @@ class Cpp(_Situaciones, unittest.TestCase):
     BUCLE = ('if (r == "YES") lo = m + 1;', 'if (r == "YES") while (true) lo += 0;')
     SIN_VACIAR, VACIA = [("int main() {", "int main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);"), ("endl", '"\\n"')], r"endl o cout.flush\(\)"
 
+    def test_antes_prepara_algo(self):
+        """Se pasa más de un segundo sin decir nada, pero no es que no acabe: está calculando, y luego pregunta."""
+        espera = "int main() {\n    for (auto t = chrono::steady_clock::now(); chrono::steady_clock::now() - t < chrono::milliseconds(1300);) {}"
+        mal, error, t = self.queda(("int main() {", espera))
+        self.assertEqual((mal, error, t["salida"][-5:]), (None, None, "! 37\n"))
+
     def test_otras_maneras_de_vaciar(self):
         for cambios in ([("endl", '"\\n"')],                 # cin vacía cout antes de leer, si no se le dice que no
                         [("<< endl", '<< "\\n" << flush')], [("<< endl;", "<< '\\n'; cout.flush();")],

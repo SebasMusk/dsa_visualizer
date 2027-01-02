@@ -270,8 +270,8 @@ class Motor:
         pasos = [{"lee": lee}] * bool(lee) + [p for p in pasos if "lee" not in p]
         with open(sale, "rb") as f:
             salida = f.read(MAX_SALIDA + 1)
-        if charla and not salida and not charla.leido and charla.silencio < SILENCIO * 3 and any(p.get("error") == "espera" for p in pasos[-1:]):
-            charla.otra_vez(SILENCIO * 3)                 # no ha llegado a decir nada: en un ordenador muy cargado, quizá aún estaba arrancando
+        if charla and not salida and not charla.leido and charla.silencio < SILENCIO * 3 and any(p.get("error") in ("espera", "timeout") for p in pasos[-1:]):
+            charla.otra_vez(SILENCIO * 3)                 # no ha llegado a decir nada: aún estaba preparando algo o, en un ordenador muy cargado, arrancando
             return self.ejecutar(exe, entrada, max_pasos, limite, charla, corta)
         return pasos, salida[:MAX_SALIDA].decode(errors="ignore"), stderr, rc
 

@@ -405,6 +405,8 @@ static void suena(bool en_read) {
   static volatile sig_atomic_t veces = 0;
   if (veces) traza().muere(sin_tiempo());
   if (le_deben()) return;
+  const Traza& t = traza();              // si pregunta quien le contesta, y no espera nada, es que aún iba a ello: se mira otra vez enseguida
+  if (const double ha = reloj() - t.empezo; t.charla && !en_read && trabajado() * 2 < ha && ha < t.limite + t.de_mas) return alarma(20);
   veces = 1; parado = en_read; traza().cortar = 1; deprisa = false; alarma(60);      // primero, por las buenas
 }
 static void se_rompe(Rotura que, const void* donde) {
