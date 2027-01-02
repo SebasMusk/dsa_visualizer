@@ -1,3 +1,1 @@
-streamlit>=1.32.0
-google-generativeai>=0.7.0
-python-dotenv>=1.0.0
+libclang>=16

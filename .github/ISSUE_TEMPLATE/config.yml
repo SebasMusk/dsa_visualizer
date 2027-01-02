@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Cómo se usa
+    url: https://github.com/SebasMusk/dsa_visualizer/blob/main/docs/guia.md
+    about: Qué hace cada botón, los mensajes y qué hacer si va lento o no arranca.
+  - name: Añadir una solución, un dibujo o un aviso
+    url: https://github.com/SebasMusk/dsa_visualizer/blob/main/CONTRIBUTING.md
+    about: Una solución no necesita una incidencia. Se propone desde la aplicación, con el botón «Contribuir».

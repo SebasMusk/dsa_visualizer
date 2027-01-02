@@ -1,0 +1,24 @@
+// ext/rope para los compiladores que no lo traen. Una cuerda de verdad corta y pega en O(log n); esta copia.
+#pragma once
+#include <string>
+
+namespace __gnu_cxx {
+
+template <class T> struct rope : std::basic_string<T> {
+  using base = std::basic_string<T>;
+  using base::base;
+  rope() = default;
+  rope(const base& s) : base(s) {}
+  rope substr(size_t desde, size_t n = 1) const { return base::substr(desde, n); }
+  void insert(size_t donde, const rope& r) { base::insert(donde, r); }
+  void insert(size_t donde, const T& x) { base::insert(donde, 1, x); }
+  void replace(size_t donde, const T& x) { (*this)[donde] = x; }
+  void replace(size_t donde, size_t n, const rope& r) { base::replace(donde, n, r); }
+  auto mutable_begin() { return this->begin(); }
+  auto mutable_end() { return this->end(); }
+  T& mutable_reference_at(size_t i) { return (*this)[i]; }
+  friend rope operator+(const rope& a, const rope& b) { rope c = a; c += b; return c; }
+};
+using crope = rope<char>;
+
+}  // namespace __gnu_cxx

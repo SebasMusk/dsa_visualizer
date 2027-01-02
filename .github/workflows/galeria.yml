@@ -1,0 +1,54 @@
+# Publica la galería en GitHub Pages cada vez que cambia main.
+# Hay que activarlo una vez: Settings → Pages → Source → GitHub Actions. Mientras no lo esté, se dibuja pero no se publica.
+name: Galería
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: galeria
+  cancel-in-progress: true
+
+jobs:
+  # Este trabajo ejecuta las soluciones, así que no puede publicar nada…
+  dibuja:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python3 galeria.py
+      - name: Falta activar GitHub Pages
+        if: ${{ !github.event.repository.has_pages }}
+        run: |
+          echo "La galería está dibujada, pero no se publica: falta activarla en Settings → Pages → Source → **GitHub Actions**. Después, vuelve a lanzar esto con «Run workflow»." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _sitio
+
+  # …y este, que sí puede, no ejecuta ninguna.
+  publica:
+    needs: dibuja
+    if: ${{ github.event.repository.has_pages }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publica.outputs.page_url }}
+    steps:
+      - id: publica
+        uses: actions/deploy-pages@v5

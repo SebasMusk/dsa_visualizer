@@ -1,0 +1,36 @@
+name: Un programa que no se ve bien
+description: No se dibuja, se dibuja mal o da un error que no debería.
+body:
+  - type: dropdown
+    id: lenguaje
+    attributes:
+      label: Lenguaje
+      options: [C++, Python]
+    validations:
+      required: true
+  - type: textarea
+    id: codigo
+    attributes:
+      label: El código
+      description: Entero, para poder probarlo. Si puedes recortarlo sin que deje de fallar, mejor.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: entrada
+    attributes:
+      label: La entrada
+      render: text
+  - type: textarea
+    id: pasa
+    attributes:
+      label: Qué se ve y qué debería verse
+      description: Una captura ayuda mucho.
+    validations:
+      required: true
+  - type: input
+    id: sistema
+    attributes:
+      label: Ordenador
+      description: Si va lento o C++ no funciona, pega arriba lo que escribe «python3 diagnostico.py».
+      placeholder: Mac con M2, Ubuntu 24.04, Windows 11…

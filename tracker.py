@@ -67,6 +67,11 @@ class StateTracker:
     def snapshots(self) -> List[Snapshot]:
         return self._snapshots
 
+    @property
+    def watched(self) -> Dict[str, Any]:
+        """Live values (not copies) of the variables that the next snapshot will contain."""
+        return self._watched
+
     def __len__(self) -> int:
         return len(self._snapshots)
 
@@ -80,7 +85,7 @@ class StateTracker:
         self._highlights.clear()
         self._metadata.clear()
 
-    def watch(self, **kwargs: Any) -> None:
+    def watch(self, /, **kwargs: Any) -> None:
         """
         Register variables to include in every subsequent snapshot.
 
@@ -91,7 +96,7 @@ class StateTracker:
         """
         self._watched.update(kwargs)
 
-    def replace_watched(self, **kwargs: Any) -> None:
+    def replace_watched(self, /, **kwargs: Any) -> None:
         """Make exactly these variables the watched set (drops all others)."""
         self._watched = dict(kwargs)
 
@@ -100,7 +105,7 @@ class StateTracker:
         for name in names:
             self._watched.pop(name, None)
 
-    def highlight(self, **kwargs: Any) -> None:
+    def highlight(self, /, **kwargs: Any) -> None:
         """
         Declare which indices / nodes to emphasise in the next snapshot.
 

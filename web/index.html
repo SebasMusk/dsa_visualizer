@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="llave" content="{{LLAVE}}">
+<title>DSA Visualizer</title>
+<link rel="icon" href="/web/logo.svg">
+<link rel="stylesheet" href="/web/vendor/codemirror/codemirror.css">
+<link rel="stylesheet" href="/web/visor.css">
+<link rel="stylesheet" href="/web/editor.css">
+</head>
+<body>
+<header id="cab">
+  <img src="/web/logo.svg" alt="" width="40" height="40">
+  <h1>DSA Visualizer <span>Club de Algoritmia, Universidad de Sevilla</span></h1>
+  <div class="seg" role="group" aria-label="Lenguaje">
+    <button type="button" id="l-cpp" aria-pressed="true">C++</button><button type="button" id="l-python" aria-pressed="false">Python</button>
+  </div>
+  <label class="inter" title="Vuelve a ejecutar el programa cada vez que paras de escribir"><input type="checkbox" id="vivo" role="switch" checked><span>En vivo</span></label>
+  <button type="button" class="b fuerte" id="b-ejecuta" title="Ejecutar y ver desde el principio (Ctrl o ⌘ + Intro)">Ejecutar</button>
+  <span class="hueco"></span>
+  <button type="button" class="b" id="b-ejemplos">Ejercicios</button>
+  <button type="button" class="b" id="b-contribuye">Contribuir</button>
+  <button type="button" class="b" id="b-ayuda" title="Ayuda" aria-label="Ayuda">?</button>
+</header>
+
+<div id="nueva" role="status" {{AL_DIA}}><p>Ha llegado una versión nueva. Para usarla, vuelve a abrir el visualizador desde la terminal. Lo que has escrito se queda.</p></div>
+<div id="llega" role="status" hidden>
+  <p>Ha llegado <b id="llega-titulo"></b><small id="llega-juez"></small></p>
+  <button type="button" class="b fuerte" id="llega-nuevo">Empezarlo</button><button type="button" class="b" id="llega-casos">Usar solo sus casos</button><button type="button" class="b" id="llega-no">Descartar</button>
+</div>
+
+<div id="app">
+  <div id="bar">
+    <div id="badge">—</div>
+    <div id="estado" role="status">Arrancando…</div>
+    <select id="bvalores" title="Valores junto al código" aria-label="Valores junto al código">
+      <option value="todas">Valores en cada línea</option><option value="linea">Valores en la línea actual</option><option value="no">Sin valores</option>
+    </select>
+    <button id="btoggle" type="button">⟨ Ocultar código</button>
+  </div>
+  <div id="main">
+    <div id="left">
+      <div id="archivo" hidden><b id="a-nombre"></b><span id="a-dice" role="status">Se vuelve a dibujar cada vez que lo guardas</span></div>
+      <div id="ejercicio" hidden>
+        <b id="e-titulo"></b>
+        <a id="e-enunciado" target="_blank" rel="noopener">Enunciado</a><button type="button" id="e-pista" aria-expanded="false">Pista</button><button type="button" id="e-cambia"></button><button type="button" id="e-sigue" hidden>Siguiente</button><button type="button" id="e-prueba" title="La prueba con más entradas y, si falla con alguna, te la enseña" hidden>Comprobar</button>
+        <p id="e-idea" hidden></p>
+      </div>
+      <textarea id="codigo" spellcheck="false" aria-label="Código"></textarea>
+      <div id="caja-entrada">
+        <div id="casos"><button type="button" id="caso-pliega" aria-expanded="true" aria-controls="cajas" title="Esconder la entrada y la salida esperada, y dejar más sitio al código">Casos</button><div id="pestanas" role="tablist" aria-label="Casos de prueba"></div>
+          <button type="button" id="caso-mas" title="Añadir otro caso" aria-label="Añadir otro caso">+</button><button type="button" id="caso-menos" hidden>Quitar este</button>
+          <button type="button" id="caso-linea" title="Prueba cambios pequeños en tu programa hasta que salgan bien todos los casos, y te dice en qué línea" hidden>¿En qué línea está?</button><button type="button" id="caso-busca" title="Prueba el programa con muchas entradas pequeñas al azar y, si falla con alguna, te la enseña">Buscar un fallo</button><button type="button" id="caso-mide" title="Mide el programa con entradas cada vez más grandes, para ver si entra en tiempo">¿Cuánto tarda?</button></div>
+        <div id="cajas">
+          <label><span class="sec-title"><span id="r-entrada">Entrada</span> <span id="leida" role="status"></span></span><textarea id="entrada" spellcheck="false" placeholder="Pega aquí el ejemplo del enunciado, entero si quieres"></textarea></label>
+          <label id="caja-espera"><span class="sec-title">Salida esperada <span id="veredicto" role="status"></span><button type="button" id="e-calcula" title="Ejecuta la solución de este ejercicio con tu entrada" hidden>Sacarla de la solución</button><button type="button" class="enlace" id="juez-pon" title="Tu programa pregunta y un juez le va contestando">¿Es interactivo?</button></span><textarea id="esperada" spellcheck="false" placeholder="Si la pones, se comprueba"></textarea></label>
+          <div id="caja-juez" hidden><span class="sec-title">Juez <span id="v-juez" role="status"></span><button type="button" class="enlace" id="juez-quita">Quitarlo</button></span><div id="juez"></div></div>
+        </div>
+      </div>
+      <div id="meta-wrap">
+        <div class="sec-title">Variables</div>
+        <div id="scbadges" class="badges"></div>
+      </div>
+    </div>
+    <div id="sep" role="separator" aria-orientation="vertical" aria-label="Ancho del código" tabindex="0"></div>
+    <div id="right"></div>
+  </div>
+  <div id="outwrap"><span id="outlabel">Salida</span><pre id="outtext"></pre></div>
+  <div id="ctrl">
+    <button class="cbtn" id="bprev" type="button" title="Anterior (←)" aria-label="Paso anterior">⏮</button>
+    <button class="cbtn" id="bplay" type="button" title="Reproducir o pausar" aria-label="Reproducir o pausar">▶</button>
+    <button class="cbtn" id="bnext" type="button" title="Siguiente (→)" aria-label="Paso siguiente">⏭</button>
+    <button class="cbtn ctext" id="bover" type="button" title="Paso sobre: avanza sin entrar en las funciones que se llaman (Shift+→)">↷ sobre</button>
+    <button class="cbtn ctext" id="bout" type="button" title="Salir: avanza hasta volver de la función actual">⤴ salir</button>
+    <button class="cbtn" id="bpregunta" type="button" aria-pressed="false" title="Se para antes de las líneas que importan y te pregunta qué va a pasar">Pregúntame</button>
+    <input type="range" id="slider" min="0" max="0" value="0" aria-label="Paso">
+    <span id="counter">1 / 1</span>
+    <select id="speed" title="Velocidad de reproducción" aria-label="Velocidad">
+      <option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option>
+    </select>
+    <button class="cbtn" id="b-baja" type="button" title="Descargar esta animación: un archivo que se abre en cualquier navegador" aria-label="Descargar esta animación">⤓</button>
+  </div>
+</div>
+
+<dialog id="d-ejemplos" aria-labelledby="t-ejemplos">
+  <form method="dialog" class="dcab"><h2 id="t-ejemplos">Ejercicios</h2><button class="b" id="b-blanco" type="button">Empezar en blanco</button><button class="b" aria-label="Cerrar">Cerrar</button></form>
+  <input type="search" id="busca" placeholder="Busca un problema, un algoritmo o una estructura" aria-label="Buscar">
+  <div id="temario"><nav id="temas" aria-label="Temas"></nav><ul id="lista"></ul></div>
+</dialog>
+
+<dialog id="d-ayuda" aria-labelledby="t-ayuda">
+  <form method="dialog" class="dcab"><h2 id="t-ayuda">Cómo se lee</h2><button class="b">Cerrar</button></form>
+  <h3>En el dibujo</h3>
+  <dl class="leyenda">
+    <dt><i class="c-borde">7</i></dt><dd>La casilla que mira o cambia esa línea. Debajo pone con qué nombre: <code>i</code>, <code>x-peso</code>…</dd>
+    <dt><i class="c-nuevo">7</i></dt><dd>Lo que acaba de cambiar.</dd>
+    <dt><i class="c-aqui">7</i></dt><dd>En un grafo o en una rejilla, dónde está el programa.</dd>
+    <dt><i class="c-visto">7</i></dt><dd>Lo que ya se ha visitado. En una recursión, las llamadas que han acabado.</dd>
+    <dt><i class="c-espera">7</i></dt><dd>Lo que espera en la cola o en la pila. En una recursión, las llamadas a medias.</dd>
+  </dl>
+  <h3>Arriba</h3>
+  <p>La línea que acaba de correr y, debajo de cada cosa, lo que valía. Tras la flecha, cuánto ha quedado: <code>dp[3][6] = max(5, 0 + 8) → 8</code>.</p>
+  <p>Si un bucle da muchísimas vueltas, se ven las primeras y las demás pasan en un solo paso: <code>⋯ 999 980 vueltas más, de golpe</code>. Y de una lista enorme se dibujan solo las casillas que se usan.</p>
+  <h3>El ejemplo del enunciado</h3>
+  <p>Cópialo entero de la página del problema, con sus títulos, y pégalo en <b>Entrada</b>: la salida va sola a su caja y, si trae varios ejemplos, sale un caso por cada uno.</p>
+  <h3>Junto a la entrada</h3>
+  <p>Si el programa la ha leído entera. Si no, qué ha quedado sin leer o en qué línea se ha parado: porque ya no había nada, porque esperaba un número y pone otra cosa o porque el número no cabe en un <code>int</code>.</p>
+  <h3>Junto al código</h3>
+  <dl class="leyenda">
+    <dt><code>x = 1 4 <b>9</b></code></dt><dd>Los valores que ha ido tomando. El último, el de ahora.</dd>
+    <dt><code>✓ ✗ 3 &lt; 8 ✓</code></dt><dd>Lo que ha decidido el <code>if</code> o el <code>while</code> cada vez y, si acaba de hacerlo, con qué números.</dd>
+    <dt><code>▸</code></dt><dd>La línea que corre a continuación. La que acaba de correr va destacada.</dd>
+    <dt><i class="n-mal">12</i></dt><dd>Donde ha fallado o, si el programa no acaba, el bucle en el que estaba.</dd>
+    <dt><i class="n-ojo">12</i></dt><dd>Un despiste: no da error, pero seguramente no hace lo que querías, como <code>if (x = 5)</code> o un <code>;</code> detrás del <code>for</code>. Arriba dice qué es, y también al poner el ratón encima.</dd>
+  </dl>
+  <h3>Pregúntame</h3>
+  <p>La animación se para antes de las líneas que importan y dices tú qué va a pasar: cuánto va a valer <code>dp[i][j]</code>, si se cumple un <code>if</code>, qué sale de la cola. Deja de preguntar por una línea cuando la aciertas dos veces seguidas. Vale con cualquier programa, también con los tuyos. Un sí o un no se contesta también con las teclas <kbd>S</kbd> y <kbd>N</kbd>.</p>
+  <h3>Buscar un fallo</h3>
+  <p>Cuando un juez dice que está mal y no dice con qué: prueba el programa con mil entradas pequeñas al azar y se queda con la más corta que falle. Para saber qué tendría que salir, se compara con la solución del ejercicio o con otro programa tuyo, más lento pero más sencillo. Si es un programa suelto, mira si tus casos son los de alguno de los ejercicios, y también se lo puedes decir tú.</p>
+  <h3>¿En qué línea está?</h3>
+  <p>Sale cuando un caso no coincide, se rompe o no acaba. Ejecuta tu programa cambiándole cada vez una sola cosa pequeña: un <code>&lt;</code> por un <code>&lt;=</code>, una casilla más allá, una <code>i</code> por una <code>j</code>, el valor con el que empieza algo, un <code>else</code>, un <code>continue</code> o un <code>return</code> que faltaba, marcar lo que ya se ha visto. O una línea entera que falta: <code>q.push(v)</code>, <code>i++</code>, llamar a una función. Si con una pasan todos los casos, el fallo está ahí. Primero te dice la línea; el cambio, solo si lo pides. Si no da con él, te enseña lo que ve raro: una variable que nunca cambia, una que se calcula y no se usa. Con varios casos es mucho más seguro que con uno: en los ejercicios los tiene todos, y si pegas un programa y por tu ejemplo se sabe de cuál es, usa también los suyos. Si hay ocho o más y con ningún cambio pasan todos, prueba de dos en dos.</p>
+  <h3>¿Cuánto tarda?</h3>
+  <p>Cuando se pasa de tiempo, o para saberlo antes de enviarlo: lo mide con entradas cada vez más grandes, sin dibujar nada, y de cuánto tarda más al doblar <code>n</code> saca cómo crece y hasta qué <code>n</code> da tiempo en un segundo. Al final prueba con los datos que suelen dar problemas: ya ordenados, todos iguales, un árbol en fila…</p>
+  <h3>Problemas interactivos</h3>
+  <p>En algunos problemas tu programa pregunta y un juez le va contestando. Pulsa <b>¿Es interactivo?</b> y escribe ese juez, que son unas líneas de Python: con <code>input()</code> lee lo que escribe tu programa, con <code>print()</code> le contesta y con <code>assert</code> dice qué está mal. En <code>entrada</code> tiene lo que solo sabe él. La conversación se ve en <b>Salida</b>.</p>
+  <h3>C++ y Python</h3>
+  <p>Todos los ejercicios están en los dos. Con uno abierto, el botón del lenguaje enseña ese mismo en el otro, con los casos que tengas; si lo estás resolviendo, cada lenguaje guarda lo suyo.</p>
+  <h3>Con tu editor de siempre</h3>
+  <p>Si prefieres escribir en VS Code, en Vim o donde sea, ábrelo así en la terminal: <code>python3 app.py mia.cpp</code>. Se dibuja aquí, y otra vez cada vez que lo guardas. En tu archivo no se escribe nunca.</p>
+  <h3>Con el teclado</h3>
+  <dl class="leyenda">
+    <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Un paso atrás o adelante, si no estás escribiendo.</dd>
+    <dt><kbd>Mayús</kbd> <kbd>→</kbd></dt><dd>Avanza sin entrar en la función a la que se llama.</dd>
+    <dt><kbd>Ctrl</kbd> <kbd>Intro</kbd></dt><dd>Ejecuta y lo enseña desde el principio. En un Mac, <kbd>⌘</kbd>.</dd>
+    <dt>Un número de línea</dt><dd>Al pulsarlo se va a la siguiente vez que corre.</dd>
+    <dt><u>línea 22</u></dt><dd>En un mensaje, al pulsarlo se va a esa línea y al momento del que habla. También con <u>paso 81</u>.</dd>
+  </dl>
+  <h3>Soluciones de LeetCode</h3>
+  <p>Pega la clase tal cual, sin <code>main</code>, y pon la entrada como sale en el enunciado: <code>nums = [2,7,11,15], target = 9</code>.</p>
+  <h3>Traer un problema con un clic</h3>
+  <p>Con la extensión <a href="https://github.com/jmerle/competitive-companion" target="_blank" rel="noopener">Competitive Companion</a> para Chrome o Firefox, su botón + en la página de un problema (de Codeforces, CSES, AtCoder…) trae aquí el nombre y los ejemplos.</p>
+</dialog>
+
+<dialog id="d-busca" aria-labelledby="t-busca">
+  <form method="dialog" class="dcab"><h2 id="t-busca">Buscar un fallo</h2><button class="b">Cerrar</button></form>
+  <p>Se prueba el programa con mil entradas pequeñas al azar. Si falla con alguna, se queda como un caso más, para ver paso a paso qué hace con ella.</p>
+  <h3>Cómo se hace una entrada <button type="button" class="enlace" id="b-vuelve" hidden>Volver a sacarlo del ejemplo</button></h3>
+  <p class="nota">Lo dice este programa de Python, sacado de tu ejemplo. Si lo que sale no es como las entradas del problema, cámbialo.</p>
+  <div class="mitades"><div id="b-genera"></div><div><pre id="b-muestra" aria-label="Una de las entradas que salen"></pre><button type="button" class="b" id="b-otra">Otra</button></div></div>
+  <p class="nota" id="b-trozos">Para cambiarlo, trozos hechos:</p>
+  <h3>Con qué se compara</h3>
+  <p class="nota"><span id="b-solucion">Con lo que escribe la solución de este ejercicio.</span> <button type="button" class="enlace" id="b-noes" hidden>No es ese</button></p>
+  <div id="b-cual">
+    <p id="b-parece" role="status" hidden></p>
+    <label for="b-es">¿Es uno de los ejercicios que hay aquí?</label> <input id="b-es" list="b-nombres" placeholder="Counting Rooms, 1192…" autocomplete="off" spellcheck="false"><datalist id="b-nombres"></datalist>
+  </div>
+  <div id="b-otro">
+    <div class="seg" role="group" aria-label="Lenguaje del otro programa"><button type="button" id="b-cpp" aria-pressed="true">C++</button><button type="button" id="b-python" aria-pressed="false">Python</button></div>
+    <p class="nota">Si no, con otro programa que lo resuelva, aunque sea lento: el que prueba todas las posibilidades, por ejemplo. Si no pones ninguno, solo se mira que el tuyo no se rompa.</p>
+    <div id="b-codigo"></div>
+  </div>
+  <div class="fila"><button type="button" class="b fuerte" id="b-busca">Buscar</button><p id="b-estado" role="status"></p></div>
+</dialog>
+
+<dialog id="d-mide" aria-labelledby="t-mide">
+  <form method="dialog" class="dcab"><h2 id="t-mide">¿Cuánto tarda?</h2><button class="b">Cerrar</button></form>
+  <p id="m-titulo" role="status"></p><p id="m-porque"></p><p id="m-peor"></p><p id="m-otra"></p>
+  <table id="m-tabla" class="mide"><thead><tr><th scope="col">n</th><th scope="col"><span>un segundo</span></th><th scope="col"></th></tr></thead><tbody id="m-barras"></tbody></table>
+  <table id="m-tabla2" class="mide" hidden><caption id="m-cuantos"></caption><tbody id="m-formas"></tbody></table>
+  <p class="nota">Se mide como en un juez, sin dibujar nada. <span id="m-tam">Todos los tamaños de la entrada valen n, y los números van de 1 a n, al azar.</span> <button type="button" class="enlace" id="m-como">Ver cómo se hacen las entradas</button></p>
+</dialog>
+
+<dialog id="d-linea" aria-labelledby="t-linea">
+  <form method="dialog" class="dcab"><h2 id="t-linea">¿En qué línea está el fallo?</h2><button class="b">Cerrar</button></form>
+  <p id="l-dice" role="status"></p>
+  <div id="l-sirven"></div>
+  <p id="l-ojo"></p>
+  <p class="nota">Se ejecuta tu programa cambiándole cada vez una sola cosa pequeña: un «&lt;» por un «&lt;=», una casilla más allá, una i por una j, el valor con el que empieza algo, un «continue» que faltaba, algo que no se ha marcado… Si con una pasan todos los casos, el fallo está ahí, o muy cerca.</p>
+</dialog>
+
+<dialog id="d-contribuye" aria-labelledby="t-contribuye">
+  <form method="dialog" class="dcab"><h2 id="t-contribuye">Contribuir con esta solución</h2><button class="b">Cerrar</button></form>
+  <form id="ficha">
+    <label>Título<input id="f-titulo" required maxlength="80" placeholder="News Distribution"></label>
+    <label>Enlace al problema <small>si lo hay</small><input id="f-problema" type="url" pattern="https://.*" placeholder="https://codeforces.com/problemset/problem/1167/C"></label>
+    <div class="dos"><label>Tema<select id="f-tema" required><option value="">Elige uno</option>{{TEMAS}}</select></label><label>Nivel<select id="f-nivel">{{NIVELES}}</select></label></div>
+    <label>La idea, en una o dos frases <small>es la pista que se le da a quien lo intente</small><textarea id="f-idea" required rows="3" maxlength="600" placeholder="Se ordenan y se juntan de dos en dos mientras quepan: la más ligera con la más pesada."></textarea></label>
+    <label>Tu usuario de GitHub<input id="f-autor" required maxlength="39" autocomplete="username"></label>
+    <fieldset><legend>¿Se ve cada cosa como toca?</legend>
+      <p>De esto aprende el visualizador. Si algo está mal, cámbialo.</p>
+      <div id="f-vistas"></div>
+    </fieldset>
+    <label class="casilla"><input type="checkbox" required> La solución es mía y la comparto con licencia MIT.</label>
+    <label class="casilla"><input type="checkbox" required> El concurso ya ha terminado y el juez me la ha aceptado.</label>
+    <p id="f-mal" class="mal" role="alert"></p>
+    <button class="b fuerte" id="f-prepara">Preparar</button>
+  </form>
+  <div id="f-hecha" hidden>
+    <p>Lista: <code id="f-archivo"></code></p>
+    <p id="f-nota"></p>
+    <div class="fila"><a class="b fuerte" id="f-enlace" target="_blank" rel="noopener">Proponer en GitHub</a><button type="button" class="b" id="f-copia">Copiar el archivo</button><button type="button" class="b" id="f-guarda">Guardar en mi copia</button><button type="button" class="b" id="f-atras">Volver</button></div>
+    <pre id="f-texto"></pre>
+  </div>
+</dialog>
+
+<script src="/web/vendor/codemirror/codemirror.js"></script>
+<script src="/web/vendor/codemirror/clike.js"></script>
+<script src="/web/vendor/codemirror/python.js"></script>
+<script src="/web/vendor/codemirror/closebrackets.js"></script>
+<script src="/web/vendor/codemirror/matchbrackets.js"></script>
+<script src="/web/vendor/codemirror/comment.js"></script>
+{{VISOR}}
+<script src="/web/pegado.js"></script>
+<script src="/web/casos.js"></script>
+<script src="/web/mios.js"></script>
+<script src="/web/busca.js"></script>
+<script src="/web/mide.js"></script>
+<script src="/web/retoques.js"></script>
+<script src="/web/archivo.js"></script>
+<script src="/web/editor.js"></script>
+</body>
+</html>
