@@ -6,7 +6,8 @@ const MAXF = 60, MAXC = 80;
 /** Las filas que llega a tener: si va creciendo, que las casillas no encojan por el camino. */
 const filasDe = (v, inf, {pasos = [], nombre} = {}) => inf.filas = Math.max(v.length, inf.filas || Math.max(0, ...pasos.map(p => { const x = p.vars[nombre]; return Array.isArray(x) ? x.length : 0; })));
 /** ¿No hay nada en ninguna de sus filas, en ningún paso? Es lo que se ve al escribir vector<vector<int>> adj(n + 1); y nada más. */
-const vacias = (v, inf, {pasos = [], nombre} = {}) => inf.vacias ??= pasos.length > 0 && pasos.every(p => { const x = p.vars[nombre]; return !Array.isArray(x) || x.every(f => Array.isArray(f) && !f.length); });
+const nada = x => Array.isArray(x) && x.every(f => Array.isArray(f) && !f.length);
+const vacias = (v, inf, {pasos = [], nombre} = {}) => inf.vacias ??= nada(v) && pasos.length > 0 && pasos.every(p => p.vars[nombre] == null || nada(p.vars[nombre]));      // un mapa de casillas también se ve así, y no es una lista
 
 Visor.dibujo({id: 'rejilla', nombre: 'Rejilla', entero: true,
   vale: v => Array.isArray(v) && v.length > 0 && v.every(f => (Array.isArray(f) || typeof f === 'string' && f.length > 1)) &&
@@ -28,7 +29,7 @@ Visor.dibujo({id: 'rejilla', nombre: 'Rejilla', entero: true,
     return {f, c, cs, cw: Math.max(cs, Math.min((W - 44) / c, inf.celda >= 50 ? inf.celda : 0)), arriba: cs >= 16 ? 36 : 8};      // con números largos, más anchas que altas
   },
   pinta(L, v, ctx) {
-    if (vacias(v, ctx.info, ctx)) return L.aviso(v.length === 1 ? '[ una lista, vacía ]' : `[ ${v.length} listas, todas vacías ]`);
+    if (vacias(v, ctx.info, ctx)) return L.aviso(v.length > 1 ? `[ ${v.length} listas, todas vacías ]` : v.length ? '[ una lista, vacía ]' : '[ vacía ]');
     const {hl, info, infoDe} = ctx, {f, c, cs, cw, arriba} = this.medida(v, L.W, info, ctx), libre = L.W - c * cw, x0 = Math.max(30, Math.min(libre - 6, Math.max(libre / 2, 62))), rol = {}, [f0, c0] = v.desde || [];
     const fila_ = v.desde ? k => String(k + f0) : rotulador(info, infoDe, v.length, 0), col_ = v.desde ? k => String(k + c0) : rotulador(info, infoDe, c, 1);
     for (const r of ['path', 'updated', 'current', 'frontier', 'visited']) for (const k of hl[r] || []) if (Array.isArray(k) && !rol[k]) rol[k] = r;
