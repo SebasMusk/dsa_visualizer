@@ -17,7 +17,7 @@ Si falta algo, dilo en la propia propuesta. Quien la ha hecho lo corrige en la m
 |---|---|---|
 | **Soluciones** | siempre. Ejecuta todo `corpus/` con sus casos, mira que las fichas estén bien y deja las animaciones | unos 5 minutos |
 | **Pruebas** | si cambia el programa, y no solo soluciones, casos o textos. En Linux y en Windows | una media hora |
-| **En un Mac** | igual, en un Mac con Apple Silicon | entre media hora y una hora |
+| **En un Mac** | igual, pero solo en las propuestas, en un Mac con Apple Silicon | entre media hora y una hora |
 | **Galería** | al unir algo a `main`: la vuelve a dibujar y la publica | unos 5 minutos |
 
 Si «En un Mac» sale en rojo y dentro pone *not acquired by Runner*, no ha fallado nada: GitHub no tenía un Mac libre. Se vuelve a lanzar más tarde con *Re-run jobs*.
