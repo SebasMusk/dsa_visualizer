@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 from typing import Dict, Iterator, List, NamedTuple, Sequence, Set, Tuple
 
+ULTIMA = 3                                                                # la fase de lo que solo se prueba si con todo lo demás no sale
 # Qué es cada variable
 NUMERO, SI, LETRA, TEXTO = "número", "sí o no", "letra", "texto"
 LISTA, SIES, TABLA, TABLA_SIES, VACIA = "lista", "lista de síes", "tabla", "tabla de síes", "lista vacía"      # una lista vacía es a la que se le van poniendo cosas
@@ -38,13 +39,15 @@ class Cosa(NamedTuple):
     const: bool = False                                                   # no se le puede dar otro valor, o es de las que no se cambian: MOD
     clavada: bool = False                                                 # la mira el while en el que se está, y ahí nadie la cambia
     relleno: str = ""                                                     # con qué se llenó al principio, si no es con ceros: -1, INF
+    leida: bool = False                                                   # se lo da la entrada
 
 
 class Sitio(NamedTuple):
     """Dónde se puede poner una línea: al final de un bloque o, si es un bucle, también al empezar cada vuelta. `mueven`: las variables de los bucles en los que está, el de dentro al final. `suyas`: a las que
     ese bloque da valor; `cerca`: a las que se lo dan los de fuera, sin salir del bucle. `recibe`: lo que recibe la función. `letras`: las que nombra el programa. `llama`: las funciones que no
     llama nadie, y cuántos números reciben. `vacias`: las colas del bucle que empieza justo ahí, si nadie les ha metido nada; `casillas`: en cuáles se acaba de escribir algo, y `metidas`: qué se acaba
-    de meter en la cola. `signo`: «-», si en el montón las cosas entran en negativo. `restos`: con qué se hace % en el programa."""
+    de meter en la cola. `signo`: «-», si en el montón las cosas entran en negativo. `restos`: con qué se hace % en el programa. `cambian`: las que
+    cambian en algún sitio del bloque, aunque sea en otro bucle que tenga dentro. `si`: las que mira el if del que es ese bloque."""
     hay: Sequence[Cosa]
     mueven: Sequence[str]
     suyas: Sequence[str]
@@ -57,6 +60,8 @@ class Sitio(NamedTuple):
     metidas: Sequence[Tuple[str, ...]] = ()
     signo: str = ""
     restos: Sequence[str] = ()
+    cambian: Sequence[str] = ()
+    si: Sequence[str] = ()
 
 
 DE_VARIAS = {LISTA, SIES, TABLA, TABLA_SIES, COLA, COLA_PARES, CONJUNTO, MAPA}      # a un número que solo cambia fuera del bucle no le pasa nada raro
@@ -93,13 +98,13 @@ class Uso:
         return 0
 
 
-Orden = Tuple[str, str, str]                                              # («=», «+=», «/=», «max», «min», «sigue», «mete», «saca» o «llama»; a quién; qué)
+Orden = Tuple[str, str, str]                                              # («=», «+=», «/=», «max», «min», «sigue», «mete», «saca», «gira», «resta» o «llama»; a quién; qué)
 
 
 def _escoge(cosas: Sequence[Cosa], s: Sitio, *cuales: str) -> List[str]:
-    """Las de esas clases, y primero las que nadie mira y las que se acaban de calcular o de leer."""
+    """Las de esas clases, y primero las que nadie mira y las que se acaban de calcular o de leer. Las que valen siempre lo mismo, como n, al final."""
     van = [c for c in cosas if c.que in cuales]
-    return [c.nombre for c in sorted(van, key=lambda c: (not c.muerta, c.nombre not in s.suyas, c.nombre not in s.mueven, c.nombre not in s.cerca))]
+    return [c.nombre for c in sorted(van, key=lambda c: (not c.muerta, c.nombre not in s.suyas, c.nombre not in s.mueven, c.nombre not in s.cerca, c.nombre not in s.cambian, c.nombre not in s.recibe))]
 
 
 def _parejas(s: Sitio) -> List[Tuple[str, str]]:
@@ -134,7 +139,7 @@ def _llamadas(s: Sitio) -> Iterator[Orden]:
     dentro = list(s.mueven)[::-1][:2]
     for f, n in s.llama:
         unos = list(dict.fromkeys([*dentro, *numeros, "1", "0"]))
-        varios = {0: [""], 1: unos, 2: [*(f"{a}, {b}" for a, b in _parejas(s)[:4]), "1, 0", "0, -1", "1, -1", "0, 1", "0, 0", *(f"{a}, {b}" for a in ("0", "1") for x in numeros for b in (x, f"{x} - 1")), *(f"{x}, 0" for x in unos[:3])],
+        varios = {0: [""], 1: unos, 2: [*(f"{a}, {b}" for a, b in _parejas(s)[:4]), *(f"{a}, {b}" for a in dentro[:1] for b in numeros[:3] if a != b), "1, 0", "0, -1", "1, -1", "0, 1", "0, 0", *(f"{a}, {b}" for a in ("0", "1") for x in numeros for b in (x, f"{x} - 1")), *(f"{x}, 0" for x in unos[:3])],
                   3: ["1, 0, 0", "0, -1, 0", *(f"{a}, {b}" for a in ("1", "0") for x in numeros for b in (f"0, {x} - 1", f"1, {x}", f"0, {x}"))]}.get(n, [])
         yield from (("llama", f, x) for x in varios)
 
@@ -157,6 +162,8 @@ def ordenes(s: Sitio) -> Iterator[Tuple[int, int, Orden]]:
     for r in s.hay:
         if r.const or r.nombre in s.mueven and not r.clavada or r.muerta and r.que in (NUMERO, LETRA, SI):
             continue
+        if r.que == LABERINTO and r.quieta:                               # todas.push_back(actual)
+            yield from ((1, 0, ("mete", r.nombre, c.nombre)) for c in s.hay if c.que == TEXTO)
         if r.que == LABERINTO:                                            # nadie lo cambia: a lo mejor había que ir marcando por dónde se pasa
             for i, j in _parejas(s) if r.fija else []:
                 yield from ((1, 0, ("=", f"{r.nombre}[{i}][{j}]", x)) for x in dict.fromkeys([*s.letras[:4], "'#'", "'0'"]))      # la suya, o una que no sea ninguna
@@ -166,18 +173,29 @@ def ordenes(s: Sitio) -> Iterator[Tuple[int, int, Orden]]:
             yield from ((0, 0, (como, r.nombre, "1")) for como in ("+=", "-="))
             yield from ((0, 0, (como, r.nombre, f"{x}[{r.nombre}]")) for x in listas for como in ("=", "+="))
             yield from ((0, 0, (como, r.nombre, "2")) for como in ("/=", "*="))      # while (n > 0) { …; n /= 2; }
+            yield from ((0, 0, (como, r.nombre, f"{r.nombre} & -{r.nombre}")) for como in ("-=", "+="))      # while (i > 0) { s += t[i]; i -= i & -i; }
         if r.clavada and r.que == PUNTERO:
             yield from ((0, 0, ("=", r.nombre, r.nombre + sigue)) for sigue in r.empieza.split())
         if r.clavada and r.que in (COLA, COLA_PARES):                     # while (!st.empty() && …) st.pop();
             yield 0, 0, ("saca", r.nombre, "")
+        if r.que in (COLA, COLA_PARES) and r.nombre in s.si:              # if (q.front() <= i - k) q.pop();
+            yield from ((1, 0, ("saca", r.nombre, por)) for por in ("", "delante"))
         if r.fija:
             yield from ((2, 0, ("=", r.nombre, x)) for x in [*s.mueven[::-1][:2], *[c.nombre for c in s.hay if c.que == NUMERO and c.nombre in s.suyas][:2]])      # if (…) fin = x;
             yield from ((2, 0, (como, r.nombre, "1")) for como in ("+=", "-="))
+            yield from ((2, 0, (como, r.nombre, x)) for x in dict.fromkeys([*[c.nombre for c in s.hay if c.que == NUMERO and c.nombre in s.suyas][:2], *s.mueven[::-1][:1], *(f"{x}[{i}]" for x in listas[:1] for i in s.mueven[-1:])]) for como in ("max", "min"))      # int mejor = a[0];
+            yield from ((2, 0, ("-=", r.nombre, x)) for x in dict.fromkeys([*s.mueven[::-1][:1], *[c.nombre for c in s.hay if c.que == NUMERO and c.nombre in s.suyas][:2]]))      # if (x <= falta) { …; falta -= x; }
             yield from ((2, 0, ("=", r.nombre, f"{r.nombre} * {w} % {m}")) for m in s.restos[:2] for w in [r.nombre, *[x for x in [*s.suyas, *s.cerca, *s.recibe] if any(c.nombre == x and c.que == NUMERO for c in s.hay)][:2]])      # a = a * a % m
             yield from ((2, 0, ("sigue", r.nombre, w)) for i in s.mueven[-1:] for w in [i, *(f"{x}[{i}]" for x in listas[:2])])      # actual = max(x, actual + x)
             yield from ((2, 1, ("=", r.nombre, f"{x}[{r.nombre}]")) for x in listas)      # x = padre[x], x -= dx[d]
             yield from ((2, 1, (como, r.nombre, f"{x}[{i}]")) for x in listas for i in [i for i in [*s.suyas, *s.mueven] if i != r.nombre and any(c.nombre == i and c.que == NUMERO for c in s.hay)][:2] for como in ("+=", "-="))
             continue
+        if r.que == NUMERO and r.nombre in s.recibe:                      # for (int j = 0; …) if (k >> j & 1) u = salto[j][u];
+            yield from ((2, 0, ("=", r.nombre, w)) for c in s.hay if c.que == TABLA for i in s.mueven[-1:] for w in (f"{c.nombre}[{i}][{r.nombre}]", f"{c.nombre}[{r.nombre}][{i}]"))
+        if r.sube and r.que == NUMERO and s.mueven:                       # la ventana se mueve, y lo que se queda fuera sigue sumando: suma -= a[i], suma -= a[i - k]
+            de = [c.nombre for c in s.hay if c.que in (LISTA, MAPA, VACIA) and not c.quieta][:2]
+            yield from ((2, 0, ("-=", r.nombre, f"{x}[{i}]")) for x in de for i in dict.fromkeys(y for y in s.suyas if y != r.nombre and any(c.nombre == y and c.que == NUMERO for c in s.hay)))
+            yield from ((2, 0, ("-=", r.nombre, f"{x}[{s.mueven[-1]} - {c.nombre}]")) for x in de for c in s.hay if c.que == NUMERO and not c.sube and c.nombre not in (r.nombre, s.mueven[-1]) and c.nombre in s.si)
         if r.sube and r.que == LISTA:
             for i in dict.fromkeys([*s.mueven[::-1], *_escoge(s.hay, s, NUMERO)[:3]]):
                 yield 2, int(i not in a_mano), ("-=", f"{r.nombre}[{i}]", "1")
@@ -203,6 +221,7 @@ def _con(r: Cosa, s: Sitio) -> Iterator[Orden]:
     """Lo que se podría hacer con r en ese sitio."""
     otras, x = [c for c in s.hay if c.nombre != r.nombre], r.nombre
     numeros, dentro = _escoge(otras, s, NUMERO)[:6], list(s.mueven)[::-1]
+    muertas = [c.nombre for c in otras if c.muerta and c.que == NUMERO][:4]
     if r.que not in (NUMERO, SI, LETRA):                                  # dp = nuevo
         yield from (("=", x, c.nombre) for c in otras if c.tipo and c.tipo == r.tipo and c.muerta)
     en_ella = [f"{c.nombre}[{i}]" for c in otras if c.muerta and c.que in (LISTA, MAPA) for i in dict.fromkeys([*dentro[:1], *numeros[:3]])] + [f"{c.nombre}[{i}]" for c in otras if c.que == LISTA and not c.muerta for i in dict.fromkeys([*dentro[:2], *s.recibe[:1]])][:4]
@@ -223,11 +242,17 @@ def _con(r: Cosa, s: Sitio) -> Iterator[Orden]:
         yield "+=", x, "1"
         yield from (("sigue", x, w) for w in [*dentro[:1], *en_ella[:2]] if r.quieta)      # actual = max(x, actual + x)
         yield from (("*=" if r.empieza == "1" else "^=", x, w) for w in [*numeros, *en_ella] if r.quieta)
-        yield from (("=", x, f"{x} * {w} % {m}") for m in s.restos[:2] for w in numeros if r.quieta and r.empieza == "1" and w != m)      # r = r * a % m
+        yield from (("=", x, f"{x} * {w} % {m}") for m in s.restos[:2] for w in [*numeros, "2"] if r.quieta and r.empieza == "1" and w != m)      # r = r * a % m
+        yield from (("+=", x, f"{w} * ({w} - 1) / 2") for w in numeros[:2] if r.quieta)      # las parejas que se pueden hacer con w
+        yield from ((como, x, cuenta) for k, a in enumerate(muertas) for b in muertas[k + 1:] if r.quieta for cuenta in (f"{a} * {b}", f"{a} + {b}", f"abs({a} - {b})") for como in ("+=", "max", "min"))      # total += a * b
         yield from ((como, x, f"{a} - {b}{mas}") for a in donde[:3] for b in donde[:3] if a != b and r.quieta for mas in (" + 1", "") for como in ("max", "+="))      # mejor = max(mejor, r - l + 1)
     elif r.que in (LISTA, VACIA):
         if r.que == VACIA:
             yield from (("mete", x, w) for w in [*numeros, *en_ella, *dentro[:1]])
+            if r.quieta and r.empieza:                                    # pre = [0], y pre.append(pre[-1] + x)
+                yield from (("mete", x, f"{x}[-1] + {w}") for w in [*numeros[:3], *(f"{c.nombre}[{i}]" for c in otras if c.que == LISTA for i in dentro[:1])])
+            if r.quieta and r.tipo == LISTA:                              # en Python, una lista puede ser de cualquier cosa: todas.append(actual[:])
+                yield from (("mete", x, w) for c in otras for w in ([c.nombre] if c.que == TEXTO else [f"{c.nombre}[:]", f"''.join({c.nombre})"] if c.que in (LISTA, VACIA, COLA) else []))
         if r.que == LISTA:
             yield from de_otra
             for i in donde:
@@ -237,12 +262,23 @@ def _con(r: Cosa, s: Sitio) -> Iterator[Orden]:
                 yield "=", f"{x}[{i}]", "1"
             yield from (("+=", f"{x}[{v}]", "1") for v in en_ella)
             yield from (("=", f"{x}[{v}]", i) for v in en_ella for i in dentro[:1])
+            yield from _de_antes(r, s, [f"{c.nombre}[{i}]" for c in otras if c.que == LISTA and not c.quieta for i in dentro[:1]][:3] + [w for w in numeros if w in s.suyas][:2])
+            yield from (("=", f"{x}[{i}]", f"{c.nombre}[-1]") for c in otras if c.que == COLA or c.que == VACIA and not c.quieta for i in dentro[:1])      # el primero mayor, con una pila
+            for c in [c for c in otras if c.que == LETRA and c.nombre in (*s.mueven, *s.suyas)][:2] if r.quieta else []:
+                yield from (("+=", f"{x}[{c.nombre} - {a}]", "1") for a in dict.fromkeys([*(y for y in s.letras if y.strip("'\"") in ("a", "A", "0")), "'a'", "'A'", "'0'"]))      # veces[c - 'a']++
     elif r.que == SI:
         yield from (("=", x, w) for w in (["no"] if r.empieza.lower() == "true" else ["sí"]) if r.quieta)
     elif r.que == SIES:
-        yield from (("=", f"{x}[{i}]", "sí") for i in [*donde, *en_ella])
+        yield from (("=", f"{x}[{i}]", w) for i in [*donde, *en_ella] for w in ("sí", "no"))      # o no, si empezaron todos en que sí: la criba
     elif r.que in (TABLA, TABLA_SIES):
         juntos = _parejas(s)[:4]
+        if r.que == TABLA and len(dentro) > 2:                            # for k: for i: for j:, y dentro, nada
+            j, i, k = dentro[:3]
+            yield "min", f"{x}[{i}][{j}]", f"{x}[{i}][{k}] + {x}[{k}][{j}]"
+        if r.que == TABLA and len(dentro) == 1:                           # un tramo de uno: dp[i][i] = a[i]
+            yield from (("=", f"{x}[{dentro[0]}][{dentro[0]}]", w) for w in [*(f"{c.nombre}[{dentro[0]}]" for c in otras if c.que == LISTA and not c.quieta), "1", "0"][:4])
+        if r.que == TABLA and len(dentro) > 1:
+            yield from _de_antes(r, s, [c.nombre for c in otras if c.que == TABLA and not c.quieta][:2])
         pares = juntos + [(i, j) for k, j in enumerate(dentro) for i in dentro[k + 1:]][:3] + [(i, j) for i in numeros[:3] for j in numeros[:3] if i != j]
         for i, j in dict.fromkeys(pares):
             yield from (("=", f"{x}[{i}][{j}]", w) for w in (["sí"] if r.que == TABLA_SIES else [w for w in dict.fromkeys([*dentro[:1], *numeros]) if w not in (i, j)][:3] + ["1"]))
@@ -250,6 +286,8 @@ def _con(r: Cosa, s: Sitio) -> Iterator[Orden]:
                 yield "+=", f"{x}[{i}][{j}]", "1"
                 yield from (("=", f"{x}[{i}][{j}]", f"{x}[{a}][{b}] + 1") for a, b in juntos if (i, j) in juntos and (a, b) != (i, j) and r.quieta)
     elif r.que in (CUBOS, CUBOS_PARES):
+        if r.quieta:                                                      # todas.push_back(actual)
+            yield from (("mete", x, c.nombre) for c in otras if c.que in (LISTA, VACIA) and c.tipo and f"<{c.tipo}>" in r.tipo)
         for i in donde:
             for w in donde:
                 if w != i and r.que == CUBOS:
@@ -278,6 +316,56 @@ def _con(r: Cosa, s: Sitio) -> Iterator[Orden]:
         yield from (("+=", x, w) for w in [*letras, *_escoge(otras, s, TEXTO)[:2]])
 
 
+def _de_antes(r: Cosa, s: Sitio, de: Sequence[str]) -> Iterator[Orden]:
+    """Lo que se calcula con las casillas de antes: sumas acumuladas, factoriales, caminos en una cuadrícula, saltos de dos en dos… `de`: de dónde salen los datos."""
+    x, i = r.nombre, s.mueven[-1] if s.mueven else ""
+    if r.que == LISTA and i:
+        yield "+=", f"{x}[{i}]", f"{x}[{i} - 1]"
+        for esta, antes in ((i, f"{i} - 1"), (f"{i} + 1", i)):
+            yield from (("=", f"{x}[{esta}]", f"{x}[{antes}] {como} {w}") for w in de for como in "+^")
+            yield from (("=", f"{x}[{esta}]", f"{x}[{antes}] * {esta} % {m}") for m in s.restos[:1])
+        yield "=", f"{x}[{i}]", f"{x}[{i} - 1] + {x}[{i} - 2]"
+    elif r.que == TABLA:
+        i, j = s.mueven[-2:]
+        yield from (("=", f"{x}[{i}][{j}]", w) for w in (f"{x}[{i} - 1][{j}] + {x}[{i}][{j} - 1]", f"{x}[{i} - 1][{j} - 1] + {x}[{i} - 1][{j}]", f"max({x}[{i} - 1][{j}], {x}[{i}][{j} - 1])",
+                                                         f"{x}[{i} - 1][{x}[{i} - 1][{j}]]", f"{x}[{x}[{i}][{j} - 1]][{j} - 1]"))
+        yield "=", f"{x}[{j}][{i}]", f"{x}[{x}[{j}][{i} - 1]][{i} - 1]"
+        for w in de:
+            yield "=", f"{x}[{i}][{j}]", f"{w}[{i}][{j}] + {x}[{i} - 1][{j}] + {x}[{i}][{j} - 1] - {x}[{i} - 1][{j} - 1]"
+            yield "=", f"{x}[{i} + 1][{j} + 1]", f"{w}[{i}][{j}] + {x}[{i}][{j} + 1] + {x}[{i} + 1][{j}] - {x}[{i}][{j}]"
+
+
+def por_si_acaso(s: Sitio) -> Iterator[Orden]:
+    """Lo último: nada dice que falte, pero en otros sitios del programa se hace, y en este no."""
+    numeros = [x for x in dict.fromkeys([*s.suyas, *s.mueven[::-1], *s.cerca]) if any(c.nombre == x and c.que == NUMERO for c in s.hay)][:4]
+    leidas = [x for x in dict.fromkeys(s.suyas) if any(c.nombre == x and c.leida and c.que == NUMERO for c in s.hay)][:4]
+    yield from (("resta", ", ".join(van), "") for van in dict.fromkeys([*zip(leidas, leidas[1:]), *((x,) for x in leidas)]))      # cin >> a >> b; a--, b--; y se cuenta desde 0
+    for r in s.hay:
+        x = r.nombre
+        if r.const or r.muerta or r.quieta and r.que != COLA:
+            continue
+        if r.que == NUMERO and x not in s.suyas and (r.sube or x in s.si):      # en una rama se cuenta, y en la otra no; if (a[k + 1] > a[k]) k++;
+            yield from ((como, x, "1") for como in (("+=", "-=") if x in s.si else ("+=",)))
+        elif r.que == VACIA:
+            yield from (("mete", x, w) for w in numeros[:3])
+        elif r.que in (COLA, COLA_PARES):
+            yield from (("saca", x, por) for por in ("", "delante"))
+            yield "gira", x, ""                                           # el primero, al final: el corro
+        elif r.que == TEXTO:
+            yield from (("+=", x, c.nombre) for c in s.hay if c.que == LETRA and c.nombre in (*s.mueven, *s.suyas))
+        elif r.que == TABLA and len(s.mueven) == 1:                       # un tramo de uno: dp[i][i] = a[i]
+            yield from (("=", f"{x}[{i}][{i}]", w) for i in s.mueven for w in [*(f"{c.nombre}[{i}]" for c in s.hay if c.que == LISTA and not c.quieta), "1"][:3])
+        elif r.que == MAPA:
+            if not s.mueven and not s.cerca and x in s.suyas:             # veces[0] = 1, antes de empezar: el tramo que no quita nada
+                yield "=", f"{x}[0]", "1"
+            yield from (("+=", f"{x}[{i}]", "1") for i in numeros[:2])
+        elif r.que == LISTA:
+            yield from (("=", f"{x}[{a}]", b) for a, b in [*_parejas(s)[:3], *((a, b) for a in s.mueven[-1:] for b in s.cerca[:2] if {a, b} <= {*numeros})])      # cin >> i >> y; y a[i] se queda como estaba. O padre[v] = u
+            yield from (("=" if x in s.si else "+=", f"{x}[{i}]", f"{x}[{i} - 1]") for i in s.mueven[-1:] if i in numeros)
+            if r.sube:
+                yield from (("+=", f"{x}[{i}]", "1") for i in numeros[:2])
+
+
 def guardas(quien: Sequence[str], s: Sitio, limites: Sequence[Tuple[str, str]], o: str, esta: str) -> List[str]:
     """Por qué habría que saltarse esa casilla, v o (nx, ny): porque se sale, porque es un muro o porque ya se ha estado en ella. `limites`: cuánto mide la tabla. `o`: cómo se escribe eso, y `esta`:
     cómo se escribe que algo está en un conjunto."""
@@ -290,7 +378,7 @@ def guardas(quien: Sequence[str], s: Sitio, limites: Sequence[Tuple[str, str]], 
 
 
 def hermanas(orden: str, hay: Sequence[Cosa]) -> List[str]:
-    """Está x -= dx[d], y falta y -= dy[d]: la misma orden, con las variables que se llaman igual menos una letra, o que nacieron en la misma línea que ellas."""
+    """Está x -= dx[d], y falta y -= dy[d]: la misma orden, con las variables que se llaman igual menos una letra, o que nacieron en la misma línea que ellas. Y si entran con 1, a lo mejor salen con -1."""
     suyas, van = [c for c in hay if _nombra(c.nombre, orden)], []         # type: List[Cosa], List[Tuple[int, Dict[str, str]]]
     for p in suyas:
         for q in hay:
@@ -304,7 +392,13 @@ def hermanas(orden: str, hay: Sequence[Cosa]) -> List[str]:
                 van.append((int(q.linea != p.linea), otra))
     van += [(1, {**a, **b}) for k, (i, a) in enumerate(van) for j, b in van[k + 1:] if not i and not j and not a.keys() & b.keys()]      # i -= DF[d], y falta j -= DC[d]
     res = [re.sub(r"(?<![\w.'\"])[A-Za-z_]\w*", lambda m: otra.get(m[0], m[0]), orden) for _, otra in sorted(van, key=lambda r: r[0])]
+    res = [y for x in res for y in (re.sub(r", ([-+]?)1(?=\s*[)}])", lambda m: ", 1" if m[1] == "-" else ", -1", x), x)]
     return [x for x in dict.fromkeys(res) if x != orden][:8]
+
+
+def suelto(c: Cosa) -> bool:
+    """¿Es para decirlo? Un lado = 8 vale siempre 8 porque es lo que mide algo; lo que se va a ir cambiando empieza en 0, en 1 o en infinito."""
+    return c.muerta or c.quieta and not (c.que == NUMERO and re.fullmatch(r"\d{1,4}", c.empieza) is not None and int(c.empieza) > 1)
 
 
 def pistas(cosas: Sequence[Cosa]) -> List[Tuple[int, str]]:

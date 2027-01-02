@@ -1809,7 +1809,8 @@ class CodeInstrumentor:
             fake_sys.stdin, fake_sys.stdout = streams
         elif traced:
             fake_sys.stdin = _WatchedStdin(stdin_text)
-        result: Dict[str, Any] = {'error': None, 'elapsed': None, 'done': False}
+        result: Dict[str, Any] = {'error': None, 'elapsed': None, 'ended': False, 'done': False, 'left': False}
+        leaving = threading.Lock()
 
         sandbox_globals = {**_make_safe_globals(fake_sys), **(names or {})}
         if traced:
@@ -1828,8 +1829,9 @@ class CodeInstrumentor:
                 exec(compiled, sandbox_globals)  # noqa: S102
                 if self._judge:
                     fake_sys.stdout.write(self._judge(sandbox_globals) + '\n')
+                result['ended'] = True
             except SystemExit:
-                pass  # sys.exit() / exit() → normal termination
+                result['ended'] = True      # sys.exit() / exit() → normal termination
             except _Timeout as exc:
                 result['error'] = {
                     'type': 'TimeoutError',
@@ -1859,10 +1861,17 @@ class CodeInstrumentor:
                 result['done'] = True
 
         def _run() -> None:
-            try:
-                _execute()
-            except _Timeout:                # it came while an error of the program was being looked into
-                result['error'] = result['error'] or {'type': 'TimeoutError', 'msg': f"Tiempo límite de {self.timeout}s superado.", 'line': self._last_line or None}
+            while not result['left']:
+                try:
+                    if not result['done']:
+                        _execute()
+                    with leaving:           # from here on nobody stops it, and if an exception was on its way, it is dropped: outside of this it would only make noise
+                        ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_ulong(threading.get_ident()), None)
+                        result['left'] = True
+                except _Timeout:            # it came while an error of the program was being looked into, or when it was about to leave
+                    if not result['ended']:
+                        result['error'] = result['error'] or {'type': 'TimeoutError', 'msg': f"Tiempo límite de {self.timeout}s superado.", 'line': self._last_line or None}
+                    result['done'] = True
 
         with _RecursionLimit():
             thread, self.stack_size_used = self._start_big_stack_thread(_run)
@@ -1872,9 +1881,10 @@ class CodeInstrumentor:
                 thread.join(timeout=left)
                 left = clock.left()
             for _ in range(5):              # where the hooks do not reach it, or in a program that catches everything
-                if result['done'] or not thread.is_alive():      # it may be just leaving: an exception there would only make noise
-                    break
-                ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_ulong(thread.ident), ctypes.py_object(_Timeout))
+                with leaving:
+                    if result['done'] or result['left'] or not thread.is_alive():
+                        break
+                    ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_ulong(thread.ident), ctypes.py_object(_Timeout))
                 thread.join(timeout=.2)
 
         if not result['done']:

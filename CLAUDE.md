@@ -62,7 +62,8 @@ python3 -m vistas.aprender                   # cuánto aciertan las reglas y el 
 - Una entrada de ejemplo que `generador.py` no entiende («Buscar un fallo»): a `tests/test_generador.py`.
 - Un fallo de los de siempre que «¿En qué línea está?» no encuentra: el cambio que lo arregla, en `retoques/de_cpp.py` y en
   `retoques/de_python.py`, y el programa, en `tests/fallos.py`. Si lo que falta es una línea entera, en `retoques/cabos.py`, que vale para los dos
-  lenguajes: `cabos_cpp.py` y `cabos_python.py` solo dicen qué se hace con cada variable. Un cabo suelto en una solución que está bien es un fallo de ahí.
+  lenguajes: `cabos_cpp.py` y `cabos_python.py` solo dicen qué se hace con cada variable. Un cabo suelto en una solución que está bien es un fallo de ahí. La
+  que se olvida a menudo y no deja ninguno va en `por_si_acaso`, que se prueba lo último: cada una tarda un poco más en decir que no se encuentra nada.
 - Los trazadores: `tests/test_azar.py` hace programas al azar que van escribiendo lo que valen sus variables, y mira que la traza
   diga lo mismo. Si falla, imprime el programa y la semilla.
 - Una solución nueva del corpus: comprobada contra una fuerza bruta, con un comentario al principio que
