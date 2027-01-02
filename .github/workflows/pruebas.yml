@@ -1,0 +1,98 @@
+# Las pruebas del visualizador, en Linux y en Windows; en un Mac, aparte (mac.yml). Si lo que cambia son solo soluciones, casos o textos,
+# no hacen falta: de eso se encarga soluciones.yml.
+#
+# Aquí se ejecuta código que ha escrito cualquiera. Por eso es `pull_request` y no `pull_request_target`, el permiso es solo de lectura y no
+# se usa ningún secreto.
+name: Pruebas
+
+on:
+  pull_request:
+    paths-ignore: ["corpus/**", "casos/**", "docs/**", "**.md", ".github/ISSUE_TEMPLATE/**"]
+  push:
+    branches: [main]
+    paths-ignore: ["corpus/**", "casos/**", "docs/**", "**.md", ".github/ISSUE_TEMPLATE/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONUNBUFFERED: "1"      # que se vea por dónde va mientras corre
+
+jobs:
+  # Qué hay en cada máquina y cuánto tarda cada pieza. Acaba enseguida: si lo otro falla o va lento, aquí se ve por qué.
+  diagnostico:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-26.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python3 diagnostico.py
+
+  # Repartidas en tres, para no esperar una hora (ver tests/parte.py).
+  pruebas:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-26.04, windows-latest]
+        parte: [1, 2, 3]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45      # en Windows van más despacio
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: El navegador, para probar también el editor y la galería
+        if: runner.os == 'Linux'
+        run: pip install playwright            # usa el Chrome que ya trae la máquina
+      - run: python3 -m tests.parte ${{ matrix.parte }} 3
+
+  firefox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt playwright
+      - run: python3 -m playwright install --with-deps firefox
+      - run: NAVEGADOR=firefox python3 -m unittest tests.test_navegador
+
+  # En Windows, una de cada pocas: ahí compila g++, y tarda más.
+  soluciones-windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python3 contribuir.py corpus/cses-1[6-9]*.cpp corpus/cf-*.cpp
+        shell: bash

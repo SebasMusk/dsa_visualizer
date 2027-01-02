@@ -38,7 +38,7 @@ python3 -m vistas.aprender                   # cuánto aciertan las reglas y el 
 - **Sin dependencias nuevas** salvo que no haya otra manera. Hoy solo hay una: `libclang`.
 - Tiene que funcionar en **Mac con Apple Silicon**, en Linux y en Windows, con clang o con solo g++. Lo que
   cada sistema hace a su manera (señales, procesos, archivos, qué compilador) está en `cpp/sistema.py` y
-  `cpp/sistema.hpp`, y en ningún otro sitio: lo comprueban las máquinas de `.github/workflows/comprobar.yml`. Lo
+  `cpp/sistema.hpp`, y en ningún otro sitio: lo comprueban las máquinas de `.github/workflows/pruebas.yml`. Lo
   que Apple no trae de g++ (`bits/stdc++.h`, `pb_ds`, `__gcd`…) está en `cpp/shim/`.
 - **Mirar no rompe nada.** El trazador lee memoria que puede estar a medias o ser ya de otra cosa: siempre dentro
   de `mira` (`cpp/viz.cpp`), que si se rompe vuelve atrás y deja que el programa siga.

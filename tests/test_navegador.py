@@ -1029,8 +1029,12 @@ class Navegador(unittest.TestCase):
         self.assertTrue(self.errores and all("de prueba" in e for e in self.errores), self.errores)
 
     def test_galeria(self):
+        todas = galeria.contribuir.todas()
+        unos = {t: list(dict.fromkeys(f.grupo for f in todas if f.tema == t))[:3] for t in galeria.contribuir.TEMAS}      # de cada tema, tres: con todos tarda tres minutos
         with tempfile.TemporaryDirectory() as d:
-            n = galeria.construye(Path(d) / "sitio")
+            with mock.patch.object(galeria.contribuir, "todas", lambda: [f for f in todas if f.grupo in unos[f.tema]]):
+                n = galeria.construye(Path(d) / "sitio")
+            self.assertEqual(n, 3 * len(unos))
             url = self.sirve(ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Callado, directory=Path(d) / "sitio")))
             for ancho in (1280, 390):
                 with self.subTest(ancho=ancho):

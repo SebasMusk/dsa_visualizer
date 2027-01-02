@@ -1,0 +1,68 @@
+# Lo mismo en un Mac con Apple Silicon. Va aparte porque a veces GitHub no tiene uno libre: cancela el trabajo y sale en rojo sin que haya fallado nada.
+# En ese caso, se vuelve a lanzar más tarde con «Re-run jobs». Por eso mismo se pide uno detrás de otro, y no dos a la vez.
+#
+# Aquí se ejecuta código que ha escrito cualquiera. Por eso es `pull_request` y no `pull_request_target`, el permiso es solo de lectura y no
+# se usa ningún secreto.
+name: En un Mac
+
+on:
+  pull_request:
+    paths-ignore: ["corpus/**", "casos/**", "docs/**", "**.md", ".github/ISSUE_TEMPLATE/**"]
+  push:
+    branches: [main]
+    paths-ignore: ["corpus/**", "casos/**", "docs/**", "**.md", ".github/ISSUE_TEMPLATE/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  pruebas:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Qué hay en este Mac, también con el Python que trae, que es el 3.9
+        run: |
+          python3 diagnostico.py
+          /usr/bin/python3 -m venv /tmp/de-serie
+          /tmp/de-serie/bin/python -m pip install --quiet -r requirements.txt
+          /tmp/de-serie/bin/python diagnostico.py
+      - name: El motor de Safari, para probar también el editor y la galería
+        run: |
+          pip install playwright
+          python3 -m playwright install webkit
+      - name: Pruebas
+        if: success() || failure()
+        run: NAVEGADOR=webkit python3 -m unittest
+
+  # Solo las de C++: en Python da igual dónde.
+  soluciones:
+    needs: pruebas
+    if: ${{ !cancelled() }}
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python3 contribuir.py corpus/*.cpp
