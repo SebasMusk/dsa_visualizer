@@ -113,6 +113,14 @@ FALLAN['sin inicializar'] = (H + 'int main(){\n int x;\n int y=3;\n if(y>2) y++;
 
 @unittest.skipIf(falta(), falta() or "")
 class Cpp(unittest.TestCase):
+    def test_un_ordenador_cargado(self):
+        """El reloj corre y el programa no ha podido trabajar: no es que no acabe. Aquí duerme, que es lo mismo visto desde fuera."""
+        duerme = H + "int main() {\nint n;\ncin >> n;\nthis_thread::sleep_for(chrono::milliseconds(%d));\nwhile (n %% 2) %s;\ncout << n << endl;\n}\n"
+        t = trazar("cpp", duerme % (600, "n++"), "7\n", limite=.3)
+        self.assertEqual((t["salida"], t["error"]), ("8\n", None))
+        t = trazar("cpp", duerme % (600, "n += 2"), "7\n", limite=.3)
+        self.assertEqual(t["error"]["tipo"], "timeout")
+
     def test_lo_que_devuelve_un_puntero_const(self):
         t = trazar("cpp", H + "const char* que(int x) { return x ? \"uno\" : \"otro\"; }\nconst int* sig(const int* p) { return p + 1; }\nint main() {\n int a[2] = {3, 8};\n cout << que(1) << *sig(a);\n}\n")
         self.assertEqual((t["salida"], [p["llamada"]["texto"] for p in t["pasos"] if p.get("llamada", {}).get("tipo") == "sale"]), ("uno8", ["que(x=1) → uno", "sig(p) → 8"]))

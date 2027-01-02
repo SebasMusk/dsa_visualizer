@@ -1,7 +1,9 @@
 """El trazador de Python: clases, nodos, variables de fuera de la función y sandbox."""
 import sys
+import time
 import unittest
 
+from instrumentor import _Clock
 from traza import NoCompila, trazar
 
 
@@ -16,6 +18,19 @@ def final(traza):
 
 
 class Python(unittest.TestCase):
+    def test_un_ordenador_cargado(self):
+        """Lo que cuenta es lo que trabaja el programa: si el ordenador está ocupado y no le deja, aún le queda tiempo. Si es él quien no para, no."""
+        reloj = _Clock(.05, 1.0)
+        time.sleep(.1)
+        self.assertGreater(reloj.left(), .01)
+        reloj, hasta = _Clock(.05, 1.0), time.process_time() + .1
+        while time.process_time() < hasta:
+            pass
+        self.assertLessEqual(reloj.left(), 0)
+        reloj = _Clock(.05, .05)
+        time.sleep(.15)
+        self.assertLessEqual(reloj.left(), 0)                    # tampoco se le espera sin fin
+
     def test_objetos(self):
         """Un objeto se llama siempre igual: también mientras se construye, dentro de sus métodos y si lo cambia otra función."""
         t = trazar("python", "class Pila:\n    def __init__(self, n):\n        self.tope = -1\n        self.v = [0] * n\n    def mete(self, x):\n        self.tope += 1\n        self.v[self.tope] = x\n"

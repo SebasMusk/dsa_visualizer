@@ -1032,14 +1032,15 @@ def prepara(codigo: str, entrada: str = "") -> Tuple[List[Retoque], Corre, List[
         env = {"VIZ_CUENTA": "1", "VIZ_TOPE": "20000000" if cuelga else "200000000"} if k is None else {"VIZ_RETOQUE": str(todos[k][0]), "VIZ_TOPE": str(poco)}
         t0 = time.monotonic()
         with m.cerrojo:
-            pasos, salida, stderr, rc = m.ejecutar(exe, entrada, 0, (.1 + len(entrada) * 2e-6 if cuelga else 2.0) if k is None else max(tarda), None, env, 0)
+            pasos, salida, stderr, rc = m.ejecutar(exe, entrada, 0, (.1 + len(entrada) * 2e-6 if cuelga else 2.0) if k is None else 2.0 if del_todo else max(tarda), None, env, espera=1.5)
         no_acaba = rc in (9, -9) or any(x.get("error") == "timeout" for x in pasos)
+        a_medias = poco < max(tope) if rc == 9 else no_acaba and not del_todo      # si lo ha parado la hora, y no la cuenta, puede que fuera el ordenador: se vuelve, si no sirve ninguno
         if k is None:
             van = re.findall(r"VIZ_VAN (\d+)", stderr)                    # si se rompe, no lo dice
             tope.append(20 * int(van[-1] if van else 0))
             tarda.append(min(20 * (time.monotonic() - t0), 1.0) if van else .3)
             cuelga.extend([k] * no_acaba)                                 # con los demás casos ya no hace falta esperar tanto para saberlo
-        return {"salida": salida, "error": {"tipo": "timeout" if no_acaba else "roto", "corto": rc == 9 and poco < max(tope)} if rc or any("error" in x for x in pasos) else None}
+        return {"salida": salida, "error": {"tipo": "timeout" if no_acaba else "roto", "corto": a_medias} if rc or any("error" in x for x in pasos) else None}
     return [r for _, r in todos], hace, sueltos
 
 

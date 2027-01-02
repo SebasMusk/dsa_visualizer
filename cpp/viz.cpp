@@ -309,7 +309,8 @@ struct Traza {
   int hondura[BUCLES] = {};              // y dentro de cuántos está, contándolo a él
   size_t total = 0, cap = 1 << 22; volatile size_t n = 0; char* buf;
   volatile sig_atomic_t cortar = 0; bool acabada = false, roto = false; long salida = 0;      // `roto`: el bucle que está acabando, acaba con un break
-  bool charla = false; double empezo = 0;      // un problema interactivo: alguien le contesta
+  bool charla = false;                   // un problema interactivo: alguien le contesta
+  double empezo = 0, limite = 0, de_mas = 0;      // cuánto puede trabajar, y cuánto más se le espera si el ordenador está muy cargado: ver le_deben
   size_t abierto = 0;                    // cuántas llamadas había en el último paso, si falta decir qué línea le sigue
   struct Visto { std::string valor; unsigned id = 0; };
   std::unordered_map<std::string, Visto> antes; std::unordered_set<std::string> dicha;
@@ -392,9 +393,18 @@ static const char* sin_tiempo() {
   if (!traza().charla) return "timeout";
   return parado && trabajado() * 2 < reloj() - traza().empezo ? "espera" : "timeout";      // casi todo el rato ha estado parado, y no porque otros no le dejaran
 }
+// En un ordenador muy cargado el reloj corre, pero a él casi no le dejan trabajar: se le da el rato que le deben, sin pasarse de `de_mas`.
+static bool le_deben() {
+  const Traza& t = traza();
+  const double suyo = trabajado(), le_queda = t.limite + t.de_mas - (reloj() - t.empezo);
+  if (t.charla || suyo > .75 * t.limite || le_queda <= 0) return false;
+  alarma(long(1000 * std::min(t.limite - suyo, le_queda)) + 1);
+  return true;
+}
 static void suena(bool en_read) {
   static volatile sig_atomic_t veces = 0;
   if (veces) traza().muere(sin_tiempo());
+  if (le_deben()) return;
   veces = 1; parado = en_read; traza().cortar = 1; deprisa = false; alarma(60);      // primero, por las buenas
 }
 static void se_rompe(Rotura que, const void* donde) {
@@ -465,7 +475,8 @@ Traza::Traza() : buf((char*)malloc(cap)) {
   if (const char* m = getenv("VIZ_MIRA")) { std::istringstream s(m); for (long k; s >> k;) mira.push_back(k); std::sort(mira.rbegin(), mira.rend()); if (!mira.empty()) proxima = mira.back(); }
   vigila();
   charla = getenv("VIZ_CHARLA"); empezo = reloj();
-  if (const char* t = getenv("VIZ_TIMEOUT_MS")) alarma(atol(t));
+  if (const char* m = getenv("VIZ_DE_MAS_MS")) de_mas = atol(m) * 1e-3;
+  if (const char* m = getenv("VIZ_TIMEOUT_MS")) limite = atol(m) * 1e-3, alarma(atol(m));
 }
 
 static void con_coma(std::string& o) { if (!o.empty()) o += ','; }

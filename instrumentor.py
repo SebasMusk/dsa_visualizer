@@ -92,6 +92,9 @@ _SAFE_MODULES: Dict[str, Any] = {
 
 _MAX_OUTPUT_CHARS = 1_000_000
 
+# On a busy computer, seconds that a program can go on past its limit, if it has hardly been able to work.
+_EXTRA = 2.0
+
 # Highest recursion limit user code may request via sys.setrecursionlimit().
 _MAX_RECURSION_LIMIT = 200_000
 # Snapshots keep at most this many items per container (the renderer never shows
@@ -322,6 +325,18 @@ def _quiet_methods(tree: ast.AST) -> Set[int]:
 
 class _Again(BaseException):
     """The objects of a class turned out to be nodes: the whole program has to be drawn like that."""
+
+
+class _Clock:
+    """How long a program has left. What counts is how much it works: on a busy computer the clock on the wall runs and the program hardly does,
+    so it gets what it is owed, up to `extra` seconds more."""
+
+    def __init__(self, limit: float, extra: float) -> None:
+        self.limit, self.extra, self._began, self._cpu = limit, extra, time.perf_counter(), time.process_time()
+
+    def left(self) -> float:
+        gone, used = time.perf_counter() - self._began, time.process_time() - self._cpu
+        return self.limit - gone if used > .75 * self.limit else min(self.limit - used, self.limit + self.extra - gone)
 
 
 class _Timeout(BaseException):
@@ -852,7 +867,8 @@ class CodeInstrumentor:
         self._given: Dict[str, Any] = {}   # names that the program finds already defined
         self._nodes: Dict[int, list] = {}  # id(obj) → [number, ref to the object, class, last fields shown, the same ones at a glance]
         self._node_count = 0
-        self._deadline = 0.0
+        self._deadline = 0.0                 # when to look at _clock
+        self._clock = _Clock(timeout_seconds, 0)
         self._last_line = 0
         self._out: Optional[io.StringIO] = None   # stdout of the traced run
         self._snap_out_len = 0                     # out_len of the last snapshot
@@ -909,11 +925,17 @@ class CodeInstrumentor:
 
     # ── sys.settrace hooks ────────────────────────────────────────────────────
 
+    def _late(self) -> bool:
+        """It is past the deadline: does it have any time left?"""
+        left = self._clock.left()
+        self._deadline = time.perf_counter() + left
+        return left <= 0
+
     def _call_hook(self, frame, event, arg):
         """Global hook ('call' events): trace user frames, record function calls."""
         if frame.f_code.co_filename != self._FILENAME:
             return None
-        if time.perf_counter() > self._deadline:
+        if time.perf_counter() > self._deadline and self._late():
             if self._skipping is None:
                 raise _Timeout()
             self._hurry = True                     # the hook of that loop knows how many turns there have been: it stops in its next line
@@ -999,7 +1021,7 @@ class CodeInstrumentor:
         if event == 'line':
             self._raised = None                    # somebody caught it
         try:
-            if event == 'line' and time.perf_counter() > self._deadline:
+            if event == 'line' and time.perf_counter() > self._deadline and self._late():
                 raise _Timeout()
             if not self._stopped:
                 self._on_line_or_return(frame, event, arg)
@@ -1207,7 +1229,7 @@ class CodeInstrumentor:
     def _skip(self, loop: _Loop) -> None:
         """From here to its end, the turns of this loop run without being looked at: at full speed, nearly."""
         del self._running[self._running.index(loop) + 1:]
-        span, deadline, clock = loop.span, self._deadline, time.perf_counter
+        span, clock = loop.span, time.perf_counter
         first, last, turn = span.first, span.last, span.turn
         unseen = next((k for k, x in self._forever.items() if x is span), 0) if sys.version_info < (3, 10) else 0        # `while True`, there, is not a line that runs
         turn, inner, ran = unseen or turn, span.inner, 0
@@ -1216,7 +1238,7 @@ class CodeInstrumentor:
         def fast(frame, event, arg):
             nonlocal turns, events, at, failed, trouble, ran
             events += 1
-            late = (self._hurry or not events & 511) and clock() > deadline
+            late = (self._hurry or not events & 511) and clock() > self._deadline and self._late()
             if event == 'line' and not late:
                 line = frame.f_lineno
                 if unseen:
@@ -1782,6 +1804,7 @@ class CodeInstrumentor:
         answers it (see charla.py). `names`: variables that are already there when it starts. `deepest`: as in run_plain()."""
         fake_sys = FakeSys(stdin_text, cap)
         fake_sys._deepest = deepest
+        extra = 0 if streams else _EXTRA       # there, waiting for the other one is not being slow
         if streams:
             fake_sys.stdin, fake_sys.stdout = streams
         elif traced:
@@ -1797,7 +1820,7 @@ class CodeInstrumentor:
             t0 = time.perf_counter()
             try:
                 if traced:
-                    self._deadline = t0 + self.timeout
+                    self._clock, self._deadline = _Clock(self.timeout, extra), t0 + self.timeout
                     sys.settrace(self._call_hook)
                 if self._judge:            # what LeetCode has already imported, with the same import as any program
                     exec(compile(leetcode.PREVIO, '<leetcode>', 'exec'), sandbox_globals)  # noqa: S102
@@ -1843,7 +1866,11 @@ class CodeInstrumentor:
 
         with _RecursionLimit():
             thread, self.stack_size_used = self._start_big_stack_thread(_run)
-            thread.join(timeout=self.timeout + (.3 if traced else 0))      # the hooks stop it on their own
+            clock = _Clock(self.timeout + (.3 if traced else 0), extra)      # the hooks stop it on their own
+            left = clock.limit
+            while left > 0 and not result['done'] and thread.is_alive():
+                thread.join(timeout=left)
+                left = clock.left()
             for _ in range(5):              # where the hooks do not reach it, or in a program that catches everything
                 if result['done'] or not thread.is_alive():      # it may be just leaving: an exception there would only make noise
                     break
@@ -1942,7 +1969,7 @@ class CodeInstrumentor:
         def light(frame, event, arg):              # nothing else is going to be shown: only that it ends in time
             nonlocal ticks
             ticks += 1
-            if not ticks & 255 and time.perf_counter() > self._deadline:
+            if not ticks & 255 and time.perf_counter() > self._deadline and self._late():
                 self._last_line = frame.f_lineno
                 raise _Timeout()
             return light

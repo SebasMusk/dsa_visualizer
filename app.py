@@ -40,7 +40,7 @@ AQUI, SELLO = Path(__file__).resolve().parent, arranque.sello()
 MAX_CUERPO, MAX_CASOS, MAX_N = 1_000_000, 8, 1_000_000
 LOTE = 250                                                   # entradas que se prueban de una vez al buscar un fallo
 LIMITE = {"cpp": (0.3, 3.0), "python": (1.0, 8.0)}           # segundos de ejecución: en vivo, y al pulsar Ejecutar
-MARGEN = {"cpp": 25.0, "python": 4.0}                        # lo que además puede tardar en compilar y escribir la traza
+MARGEN = {"cpp": 25.0, "python": 6.0}                        # lo que además puede tardar en compilar y escribir la traza
 
 
 class Obrero:

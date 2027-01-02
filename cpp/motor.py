@@ -234,12 +234,13 @@ class Motor:
         return r
 
     def ejecutar(self, exe: Path, entrada: str, max_pasos: int, limite: float, charla: Optional[Charla] = None, corta: Optional[Dict[str, str]] = None, espera: float = 3.0) -> Tuple[List[Dict[str, Any]], str, str, int]:
-        """`espera`: lo que se le da de más, a uno que lleva sondas, para que acabe por su cuenta y cuente hasta dónde ha llegado."""
+        """`limite`: lo que puede trabajar. `espera`: lo que se le da de más. Una parte, por si el ordenador está muy cargado y no le dejan; el resto, para que
+        acabe por su cuenta y cuente hasta dónde ha llegado."""
         traza, sale, avisa = self.dir / "traza.jsonl", self.dir / "salida.txt", self.dir / "avisa"
         traza.write_bytes(b"")
         if avisa.exists():
             avisa.unlink()
-        env = sistema.entorno({"VIZ_OUT": str(traza), "VIZ_MAX": str(max_pasos), "VIZ_TIMEOUT_MS": str(int(limite * 1000)),
+        env = sistema.entorno({"VIZ_OUT": str(traza), "VIZ_MAX": str(max_pasos), "VIZ_TIMEOUT_MS": str(int(limite * 1000)), "VIZ_DE_MAS_MS": str(int(espera * 667)),
                                "MALLOC_PERTURB_": "85", "MallocPreScribble": "1", "MallocScribble": "1",      # memoria nueva con 0xAA, liberada con 0x55
                                **({"VIZ_CHARLA": "1", "VIZ_AVISA": str(avisa)} if charla else {}), **({"VIZ_SIN_RESTO": "1"} if self.suya else {}), **(corta or {})})
         with open(sale, "wb") as fo, tempfile.TemporaryFile() as fe, sistema.entrada_de(self.dir, entrada.encode()) as (de, datos):
