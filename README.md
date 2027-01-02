@@ -57,12 +57,14 @@ python3 app.py
 En Windows, la última línea es `py app.py`. Se abre en el navegador. La primera vez pregunta si puede instalar lo único que
 necesita, libclang, en una carpeta `.venv` dentro del proyecto. Con `git pull` llega lo nuevo; si lo tenías abierto, vuelve a lanzarlo.
 
+Si no tienes git, descárgalo con el botón verde de arriba, *Code → Download ZIP*.
+
 Si algo no funciona o va lento, `python3 diagnostico.py` dice qué hay en tu ordenador y cuánto tarda cada pieza.
 
 ## Para empezar
 
 1. Pulsa **Ejercicios**, abre uno que conozcas y dale a ▶. Con las flechas del teclado vas paso a paso.
-2. Pulsa **Resolverlo yo** y escribe tu solución. **Comprobar** lo prueba con decenas de casos y, si falla con alguno, te lo enseña dibujado.
+2. Pulsa **Resolverlo yo** y escribe tu solución. **Comprobar** la prueba con decenas de casos y, si falla con alguno, te lo enseña dibujado.
 3. O pega un programa tuyo y, en **Entrada**, el ejemplo del enunciado entero. La salida va sola a su sitio, y si no coincide te dice de dónde sale el dato que está mal.
 
 Si no sabes por dónde seguir, [la ruta](docs/ruta.md) dice qué hay que saber de cada tema y por qué ejercicios empezar.
