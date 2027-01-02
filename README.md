@@ -8,7 +8,7 @@
 
 [![Pruebas](https://github.com/SebasMusk/dsa_visualizer/actions/workflows/pruebas.yml/badge.svg?branch=main)](https://github.com/SebasMusk/dsa_visualizer/actions/workflows/pruebas.yml)
 [![Licencia MIT](https://img.shields.io/badge/licencia-MIT-2ea44f)](LICENSE)
-[![Mac, Linux y Windows](https://img.shields.io/badge/Mac_·_Linux_·_Windows-00838f)](#instalarlo)
+[![Mac, Linux y Windows](https://img.shields.io/badge/Mac%20%C2%B7%20Linux%20%C2%B7%20Windows-00838f)](#instalarlo)
 
 [Ver la galería](https://sebasmusk.github.io/dsa_visualizer/) · [Instalarlo](#instalarlo) · [Guía de uso](docs/guia.md) · [Contribuir](CONTRIBUTING.md)
 
