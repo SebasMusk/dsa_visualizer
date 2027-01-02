@@ -1,9 +1,12 @@
 """El trazador de Python: clases, nodos, variables de fuera de la función y sandbox."""
 import sys
+import threading
 import time
 import unittest
+from unittest import mock
 
-from instrumentor import _Clock
+from instrumentor import CodeInstrumentor, _Clock
+from tracker import StateTracker
 from traza import NoCompila, trazar
 
 
@@ -30,6 +33,15 @@ class Python(unittest.TestCase):
         reloj = _Clock(.05, .05)
         time.sleep(.15)
         self.assertLessEqual(reloj.left(), 0)                    # tampoco se le espera sin fin
+
+    def test_se_acaba_el_tiempo_al_romperse(self):
+        """Una recursión sin fin, a la que se le acaba el tiempo justo cuando se está rompiendo: siempre se dice algún error, y en la terminal no sale nada."""
+        codigo, avisos = "import sys\nsys.setrecursionlimit(10 ** 6)\ndef f(n, x):\n    return f(n + 1, [x]) + 1\nf(0, [])\n", []
+        with mock.patch.object(sys, "unraisablehook", avisos.append), mock.patch.object(threading, "excepthook", avisos.append):
+            for k in range(200):
+                r = CodeInstrumentor(StateTracker(), timeout_seconds=.0001 * k).run_plain(codigo, deepest=4000)
+                self.assertIn((r["error"] or {}).get("type"), ("RecursionError", "TimeoutError"))
+        self.assertEqual(avisos, [])
 
     def test_objetos(self):
         """Un objeto se llama siempre igual: también mientras se construye, dentro de sus métodos y si lo cambia otra función."""
