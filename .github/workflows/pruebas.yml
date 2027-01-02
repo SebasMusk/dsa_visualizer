@@ -43,15 +43,34 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python3 diagnostico.py
 
-  # Repartidas en tres, para no esperar una hora (ver tests/parte.py).
+  # Repartidas, para no esperar una hora (ver tests/parte.py).
   pruebas:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-26.04, windows-latest]
-        parte: [1, 2, 3]
+        os: [ubuntu-latest, ubuntu-26.04]
+        parte: [1, 2]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45      # en Windows van más despacio
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt playwright      # el navegador, para probar también el editor y la galería: usa el Chrome que ya trae la máquina
+      - run: python3 -m tests.parte ${{ matrix.parte }} 2
+
+  # En Windows compila g++, y tarda el doble.
+  pruebas-windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2, 3, 4]
+    runs-on: windows-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
@@ -61,10 +80,7 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements.txt
-      - name: El navegador, para probar también el editor y la galería
-        if: runner.os == 'Linux'
-        run: pip install playwright            # usa el Chrome que ya trae la máquina
-      - run: python3 -m tests.parte ${{ matrix.parte }} 3
+      - run: python3 -m tests.parte ${{ matrix.parte }} 4
 
   firefox:
     runs-on: ubuntu-latest
@@ -81,7 +97,7 @@ jobs:
       - run: python3 -m playwright install --with-deps firefox
       - run: NAVEGADOR=firefox python3 -m unittest tests.test_navegador
 
-  # En Windows, una de cada pocas: ahí compila g++, y tarda más.
+  # En Windows, una de cada pocas.
   soluciones-windows:
     runs-on: windows-latest
     timeout-minutes: 45
