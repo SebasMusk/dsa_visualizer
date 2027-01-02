@@ -91,6 +91,8 @@ class Navegador(unittest.TestCase):
         self.espera(p, "#outtext", "1")
         self.assertEqual(p.input_value("[data-panel='d.p'] .vcomo"), "bosque")
 
+        self.escribe(p, "adj = [[] for _ in range(4)]\n")     # lo primero que se escribe de un grafo: aún no tiene nada
+        self.espera(p, "#right", "4 listas, todas vacías")
         self.escribe(p, "a = [3, 1\n")                       # a medias, en vivo
         self.espera(p, "#estado", "ínea")
         self.escribe(p, "a = [3, 1, 2]\na.sort()\nprint(a)\n")

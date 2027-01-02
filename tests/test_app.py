@@ -288,7 +288,7 @@ class Servidor(unittest.TestCase):
         """La animación, en un archivo que se abre solo: sin pedir nada a nadie, con los dibujos elegidos y aunque el título lleve cualquier cosa."""
         d = {"lenguaje": "python", "codigo": "a = [3, 1]\na.sort()\nprint(a)\n", "entrada": "", "titulo": "Ordenar </title><script>", "vistas": {"a": "barras"}}
         html = json.loads(self.pide("POST", "/api/pagina", d)[1])["html"]
-        self.assertIn("<title>Ordenar &lt;/title>&lt;script></title>", html)
+        self.assertIn("<title>Ordenar &lt;/title&gt;&lt;script&gt;</title>", html)
         self.assertIn('"vista":"barras"', html)
         self.assertNotRegex(html, r'(src|href)="')
         self.assertIn("fallo", json.loads(self.pide("POST", "/api/pagina", {**d, "codigo": "x = = 1"})[1]))
